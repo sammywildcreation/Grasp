@@ -1,26 +1,221 @@
 @import "tailwindcss";
 
+/* Dark mode switches by class, never by system preference alone.
+   Put `class="dark"` on <html> (or any subtree) to flip it. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ---------------------------------------------------------------------------
+   Raw token values.
+
+   Every value here is transcribed from the Figma Style Guide, page
+   "Style Guide", board "Grasp — design foundations (current)":
+     01 Typefaces · 02 Type ramp · 03 Colour tokens · 04 Radius · 05 Components
+
+   Light is the default. `.dark` overrides only the values that differ.
+   Nothing in this file is invented — see PENDING below for the two that
+   are still waiting on a value.
+--------------------------------------------------------------------------- */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* TEXT */
+  --text-strong-950: #0e121b; /* Headings, primary copy */
+  --text-sub-600: #525866; /* Body and descriptions */
+  --text-soft-400: #99a0ae; /* Meta, hints, disabled */
+  --text-white-0: #ffffff; /* Text on a filled button */
+
+  /* SURFACE */
+  --bg-white-0: #ffffff; /* Page and card ground */
+  --bg-weak-50: #f5f5f5; /* Secondary buttons, wells */
+  --bg-soft-200: #f7f7f7; /* Hover, inset areas */
+
+  /* LINE */
+  --stroke-soft-200: #f2f2f2; /* Card and input borders */
+  --stroke-sub-300: #cacfd8; /* Dividers with more weight */
+
+  /* BRAND */
+  --orange-500: #fa5d19; /* Primary action, active nav, focus ring */
+  --orange-50: #feede6; /* Tints behind brand elements */
+
+  /* STATE */
+  --state-error-base: #fb3748; /* Failures, destructive actions */
+  --state-error-lighter: #ffebec; /* Error backgrounds */
+  --state-success-base: #1fc16b; /* Confirmations */
+  --state-success-lighter: #e0faec; /* Success backgrounds */
+  --state-warning-base: #ff8447; /* Limits and cautions */
+  --state-warning-lighter: #fff1eb; /* Warning backgrounds */
+  --state-information-base: #335cff; /* Neutral notices */
+  --state-information-lighter: #ebf1ff; /* Notice backgrounds */
+
+  /* PENDING — measured from the frames, dark value not yet given.
+     Do not treat these as settled. /styleguide shows a banner while
+     they are unresolved. */
+  --bg-active-50: #fffbfa; /* Sidebar active row. Measured off "Library — history list". */
+  --surface-inverse: #0e121b; /* Toast ground, source-card Open button. Measured off 05 Components. */
+  --surface-inverse-text: #ffffff;
+}
+
+.dark {
+  /* TEXT */
+  --text-strong-950: #ffffff;
+  --text-sub-600: #99a0ae;
+  --text-soft-400: #717784;
+  --text-white-0: #0e121b;
+
+  /* SURFACE
+     TRAP 2: bg/white-0 is pure black in dark, not a dark grey. The file's own
+     "Worth fixing" note says it should be nearer #0b0b0c. Shipped as drawn. */
+  --bg-white-0: #000000;
+  --bg-weak-50: #101010;
+  --bg-soft-200: #202427;
+
+  /* LINE */
+  --stroke-soft-200: #2b303b;
+  --stroke-sub-300: #525866;
+
+  /* BRAND
+     TRAP 1: orange/50 does not invert — it stays a light tint. Never put
+     text/strong-950 on it. Notices use bg/weak-50 + a 3px orange left border. */
+  --orange-500: #ff8447;
+  --orange-50: #fff1eb;
+
+  /* STATE
+     TRAP 3: every "lighter" state token inverts to a full-strength colour in
+     dark. A gentle tint in light becomes a saturated block. Never use one as a
+     notice background — see Notice, which uses bg/weak-50 + orange left border. */
+  --state-error-base: #e93544;
+  --state-error-lighter: #fb3748;
+  --state-success-base: #1daf61;
+  --state-success-lighter: #1fc16b;
+  --state-warning-base: #e97135;
+  --state-warning-lighter: #ff9147;
+  --state-information-base: #335cff;
+  --state-information-lighter: #476cff;
+
+  /* PENDING — these two still carry their light values in dark because no
+     dark value has been given. They are wrong on purpose rather than guessed. */
+  --bg-active-50: #fffbfa;
+  --surface-inverse: #0e121b;
+  --surface-inverse-text: #ffffff;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* --- Colour ------------------------------------------------------------ */
+  --color-text-strong-950: var(--text-strong-950);
+  --color-text-sub-600: var(--text-sub-600);
+  --color-text-soft-400: var(--text-soft-400);
+  --color-text-white-0: var(--text-white-0);
+
+  --color-bg-white-0: var(--bg-white-0);
+  --color-bg-weak-50: var(--bg-weak-50);
+  --color-bg-soft-200: var(--bg-soft-200);
+
+  --color-stroke-soft-200: var(--stroke-soft-200);
+  --color-stroke-sub-300: var(--stroke-sub-300);
+
+  --color-orange-500: var(--orange-500);
+  --color-orange-50: var(--orange-50);
+
+  --color-state-error-base: var(--state-error-base);
+  --color-state-error-lighter: var(--state-error-lighter);
+  --color-state-success-base: var(--state-success-base);
+  --color-state-success-lighter: var(--state-success-lighter);
+  --color-state-warning-base: var(--state-warning-base);
+  --color-state-warning-lighter: var(--state-warning-lighter);
+  --color-state-information-base: var(--state-information-base);
+  --color-state-information-lighter: var(--state-information-lighter);
+
+  --color-bg-active-50: var(--bg-active-50);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-surface-inverse-text: var(--surface-inverse-text);
+
+  /* --- Typefaces (01) ---------------------------------------------------- */
+  /* Cal Sans: page titles and hero lines only. Never below 24px, never body
+     copy or UI labels. Onest: everything else. */
+  --font-display: var(--font-cal-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
+
+  /* --- Type ramp (02) ---------------------------------------------------- */
+  /* Ten steps. Line heights are explicit pixel values, never Auto. */
+  --text-display: 40px;
+  --text-display--line-height: 48px;
+  --text-display--font-weight: 400;
+
+  --text-page-title: 32px;
+  --text-page-title--line-height: 40px;
+  --text-page-title--font-weight: 400;
+
+  --text-section: 24px;
+  --text-section--line-height: 32px;
+  --text-section--font-weight: 600;
+
+  --text-card-title: 19px;
+  --text-card-title--line-height: 26px;
+  --text-card-title--font-weight: 600;
+
+  --text-body-large: 16px;
+  --text-body-large--line-height: 24px;
+  --text-body-large--font-weight: 400;
+
+  --text-body: 14.5px;
+  --text-body--line-height: 22px;
+  --text-body--font-weight: 400;
+
+  --text-ui-label: 14px;
+  --text-ui-label--line-height: 20px;
+  --text-ui-label--font-weight: 500;
+
+  --text-small: 13px;
+  --text-small--line-height: 19px;
+  --text-small--font-weight: 400;
+
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-caption--font-weight: 400;
+
+  --text-micro-label: 11px;
+  --text-micro-label--line-height: 15px;
+  --text-micro-label--font-weight: 500;
+
+  /* --- Radius (04) ------------------------------------------------------- */
+  /* Six values, by role. The bigger the surface, the softer the corner. */
+  --radius-6: 6px; /* Chips, tags */
+  --radius-10: 10px; /* Small buttons, menu items */
+  --radius-12: 12px; /* Buttons, inputs, OTP boxes */
+  --radius-14: 14px; /* Cards, toasts, inline notices */
+  --radius-18: 18px; /* Dialogs, panels, big cards */
+  /* "Full" (pills, avatars, status dots) is Tailwind's built-in rounded-full. */
+
+  /* --- Spacing ----------------------------------------------------------- */
+  /* The foundations board has no spacing section, so this was measured off the
+     Light Theme frames. The file sits on a 4px grid, which is Tailwind's own
+     default scale — p-2 = 8px, p-3 = 12px, p-3.5 = 14px, p-5 = 20px, p-6 = 24px,
+     p-10 = 40px all match what is drawn. One recurring value is off that grid: */
+  --spacing-source-card-gap: 15px; /* Gap between the three source boxes (3×262 + 2×15 = 816) */
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* ---------------------------------------------------------------------------
+   Base
+--------------------------------------------------------------------------- */
+
+@layer base {
+  html {
+    /* bg/soft-200 is the page ground behind the panels. */
+    background-color: var(--bg-soft-200);
   }
-}
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  body {
+    background-color: var(--bg-soft-200);
+    color: var(--text-strong-950);
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    line-height: 22px;
+  }
+
+  /* Focus states, 05 Components + "Focus states and keyboard order":
+     "One rule: a 2px orange ring sitting 2px outside the shape, never replacing
+     the border. Anything that can be clicked can be tabbed to, and shows this." */
+  :focus-visible {
+    outline: 2px solid var(--orange-500);
+    outline-offset: 2px;
+  }
 }
