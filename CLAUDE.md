@@ -1,0 +1,233 @@
+# Grasp
+
+Read this before doing anything in this repo.
+
+Grasp is a study workspace. You bring a source — a PDF, an audio or video file, a
+YouTube link, or a live recording you make in the app — and Grasp gives back a
+summary, a quiz and flashcards, each one carrying the page number or timestamp it
+came from. It works on top of your own material. It does not replace it.
+
+Built and designed by Samuel Balogun (Lagos, Nigeria). The design is finished —
+113 screens per theme, 226 total, light and dark — and lives in Figma. The code
+does not exist yet. That is what this repo is for.
+
+---
+
+## Who it is for
+
+Three people, one problem: they are studying alone, from material nobody is going
+to explain to them.
+
+- A student handed a PDF instead of the teaching, then examined on it.
+- Someone working full-time with an hour a night, where re-reading is the hour gone.
+- A self-taught learner on free material, with nobody to ask when a section does
+  not land.
+
+None of them lack motivation. Design for someone tired, on mobile data, in a room
+with bad acoustics.
+
+---
+
+## Locked product decisions
+
+These were settled during design. Do not reopen them, do not "improve" them, and
+do not quietly implement something adjacent. If a decision looks wrong once it is
+running, say so and wait for an answer.
+
+**Sources and the library**
+
+- Library reads like **history, not saved folders**. The name stays "Library".
+  There are no collections, no "New collection", no "N sources" cards.
+- The dashboard shows a **snippet of recent files** — file cards with type, size
+  and date — and a **Show More** link that opens the full Library page.
+- Clicking any file in Library (document, audio and video, recording, or link)
+  opens **that file's history page**: every activity ever made from it, summary
+  included.
+- **Only the latest activity of each kind is kept per file.** A new quiz on the
+  same source replaces the old quiz. Same for flashcards, same for summary.
+- From a viewed activity there is always a **back button** to the default history
+  view.
+- **Deleting a source deletes everything made from it.** Delete the PDF, the quiz
+  built from it stops existing. This is a hard cascade, not a soft flag.
+
+**Links**
+
+- The feature is **"bring your link"**, not a YouTube feature. Any link. Most of
+  them are web pages — an article, a course page, documentation — and those are
+  read as text.
+- If a link contains a video, **the video plays embedded inside Grasp** through the
+  host's own player. Grasp does not fetch, convert or store the media.
+- **There is no download.** A user cannot download a video they pasted. This is a
+  product decision as much as a legal one and it is not up for negotiation.
+- Grasp's job with a linked video is to play it and generate from it, not to
+  acquire it.
+- Getting the *text* of a third-party video has no officially supported route —
+  YouTube's caption download is restricted to videos you own. So a linked video
+  may be playable but not readable. When that happens, **say so**. Never generate
+  a summary from a title and a description and present it as a summary of the
+  video.
+
+**Recording**
+
+- Transcription runs **when the recording stops**, not live. There is no live
+  transcript.
+- During recording the user sees a **live audio level meter** and nothing else
+  pretending to be a transcript.
+- Before recording starts there is a **"what is this about?" subject field** — it
+  primes vocabulary and proper nouns, which is exactly where transcription fails.
+- There is a **mic check** before the user commits to an hour, and a **low-input
+  warning** during recording that fires within seconds, while it can still be
+  fixed.
+- **Raw audio is saved before transcription starts.** If transcription fails the
+  recording is not lost.
+- The finished transcript is **editable**, with **low-confidence words marked** so
+  the user knows where to look.
+- Processing reveals the summary **chapter by chapter** rather than sitting on a
+  spinner.
+
+**Reading**
+
+- Read aloud starts **from wherever the user selects**, or reads the full text.
+  Text **highlights as it is read**. Selecting from anywhere in the document must
+  work.
+- The read-aloud control bar has pause, volume, speed (1x / 1.5x / 2x) and cancel.
+
+**Navigation and account**
+
+- The sidebar item is **Home** with a home icon. It is not "New Chat" and it has
+  no plus icon.
+- **No Projects, no Spaces.** Library covers what "My Space" used to.
+- **No role picker at signup.** Anyone can use it for themselves; roles are titles.
+- Signup includes an **OTP** step.
+- The settings tab that used to hold pricing is a **subscription info page** —
+  current package, account info, and an Upgrade button that opens pricing.
+- **No keyboard-shortcut badges anywhere.** Every ⌘ badge was deliberately stripped
+  out of the design. Do not reintroduce them.
+
+**Brand**
+
+- The logo is the **bracket G**: a white mark on an orange rounded tile. The old
+  bolt mark is retired — if you find it anywhere, it is wrong.
+- Demo and placeholder content uses a **professional subject** (business,
+  management, impact measurement), never a school-science topic.
+
+**Not decided, do not invent**
+
+- Pricing tiers and numbers.
+- Mobile app. Web first. Mobile has not been designed.
+- Breakpoints and responsive behaviour below desktop — deliberately deferred to
+  build time, so this is yours to decide, but decide it out loud.
+
+---
+
+## Scope right now
+
+Build four things. Nothing else.
+
+1. **Bring in a source** — upload a document, upload audio or video, paste a link.
+2. **Record and transcribe** — record in the browser, transcribe on stop.
+3. **Generate** — summary, quiz, flashcards, each citing its page or timestamp.
+4. **Library and per-file history** — with the latest-of-each-kind rule and the
+   delete cascade.
+
+Everything else waits: settings pages, share sheets, subscription, the eight
+interaction states, read-aloud, dark mode polish, the full empty-state set. They
+are designed and they are not urgent. A finished design system is not a to-do list.
+
+When something feels like it belongs in scope, it probably does not. Ask.
+
+---
+
+## Stack
+
+- **Next.js 16** (App Router), TypeScript, React Server Components by default.
+- **Tailwind CSS** with the design tokens below mapped into the theme.
+- **Supabase** — Postgres, Auth, and Storage. Row Level Security on from the first
+  table, not retrofitted.
+- **AssemblyAI** for transcription (async, not streaming — matches the
+  transcribe-on-stop decision, and it returns per-word confidence which the
+  transcript editor needs).
+- **Claude** for summary, quiz and flashcard generation.
+- **Vercel** for hosting.
+
+See `BUILD-PLAN.md` for why each one, what it costs, and where the free tiers run
+out.
+
+### Scaffold decisions (21 Sep 2026)
+
+Settled while running `create-next-app`. Versions pinned by the scaffold:
+Next 16.3.5, React 19.2.8, Tailwind 4, TypeScript 5, ESLint 9.
+
+- **No `src/` directory.** `app/` and `components/` sit at the repo root, which is
+  what the `components/` convention below assumes.
+- **Import alias is `@/*`**, rooted at the repo root.
+- **Turbopack** is the dev and build bundler — it is the Next 16 default, so
+  `next dev` already uses it and the scripts carry no `--turbopack` flag.
+- **Tailwind 4 has no `tailwind.config.js`.** Theme configuration is CSS-first:
+  the design tokens go in an `@theme` block in `app/globals.css`, wired through
+  `@tailwindcss/postcss`. Anything written for Tailwind 3 config files does not
+  apply.
+- The folder is `Grasp` but npm names cannot carry capitals, so the package is
+  named `grasp` in `package.json`.
+
+---
+
+## The design is the specification
+
+Figma file key: `wPNvQdnmloIjURczoFkr4r`
+
+Pages: Style Guide, Light Theme (`50:4301`), Dark Mode (`417:9637`).
+Sections on both themes: Authentication, Document & Text, Flash Card, Record,
+Video & Audio, Settings, Interactions, and New screens.
+
+Before building any screen, open the matching frame. Do not build from a
+description of a screen when the screen itself is sitting in the file. Copy is
+final — use the exact strings from the design, do not paraphrase them, and do not
+write new microcopy without asking.
+
+### Design token traps
+
+These are real and they were found the hard way. All three will look correct in
+light mode and break in dark.
+
+- **`orange/50` does not invert.** It stays a light tint (`#fff1eb`) in dark mode.
+  Anything using it as a background with `text/strong-950` on top becomes white on
+  near-white. Use `bg/weak-50` with a 3px orange left border for notices instead.
+- **`bg/white-0` is pure `#000000` in dark mode**, not a dark grey. Check contrast
+  before using it as a surface.
+- **`state/*/lighter` tokens invert to full-strength colours** in dark mode. A
+  gentle tint in light becomes a saturated block in dark.
+
+Never hardcode a hex. If a value is not in the token set, that is a question, not
+a licence to invent one.
+
+---
+
+## Conventions
+
+- **Server Components by default.** `"use client"` only where there is genuine
+  interactivity, and put it as low in the tree as possible.
+- **No secrets in client code.** Transcription and generation keys live in server
+  routes and Edge Functions only.
+- **Every table gets RLS**, written in the same migration that creates the table.
+- **Migrations are files**, committed. No clicking around in the Supabase dashboard
+  and hoping to remember.
+- **Long jobs do not run in request handlers.** Transcription and generation are
+  background work with status the UI can poll.
+- Components in `components/`, one per file, named after what the design calls it.
+- Keep the vocabulary the design uses: *source*, *activity*, *history*, *summary*,
+  *quiz*, *flashcards*, *transcript*. Not "document", not "artifact", not "note".
+
+---
+
+## Working agreement
+
+- **Run it before saying it works.** Start the dev server, open the page, check the
+  console. "Should work" is not a status.
+- **Small commits with real messages.** A commit per working piece, not per session.
+- **When you hit a product question, stop and ask.** Sam designed all of this on
+  purpose; guessing at intent throws that away. A blocked question is cheaper than
+  a wrong feature.
+- **Do not add dependencies casually.** Each one is a thing that breaks later.
+- When a decision gets made in conversation, add it to this file in the same
+  session. This file is how the next session knows what today's session learned.
