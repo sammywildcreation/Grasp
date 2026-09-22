@@ -48,18 +48,43 @@ from pg_policies
 where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 
--- 5. Cascade check: deleting a source must take its children with it.
---    Expect four rows referencing sources, all with delete_rule = CASCADE.
-select
-  tc.table_name    as child_table,
-  rc.delete_rule
-from information_schema.referential_constraints rc
-join information_schema.table_constraints tc
-  on tc.constraint_name = rc.constraint_name
- and tc.constraint_schema = rc.constraint_schema
-where rc.unique_constraint_name in (
-  select constraint_name
-  from information_schema.table_constraints
-  where table_name = 'sources' and constraint_type = 'PRIMARY KEY'
+-- 5. Cascade tree from sources.
+--    "Delete the PDF, the quiz built from it stops existing" is three hops
+--    deep, so the direct children are not enough to prove it. This walks the
+--    whole tree. Expect 9 rows and CASCADE in every one:
+--
+--      depth 1  source_pages, transcripts, activities
+--      depth 2  summaries, quiz_questions, quiz_attempts, flashcards
+--      depth 3  quiz_answers (twice, via questions and attempts),
+--               flashcard_reviews
+with recursive fk as (
+  select
+    con.conrelid::regclass::text  as child,
+    con.confrelid::regclass::text as parent,
+    con.confdeltype               as del
+  from pg_constraint con
+  where con.contype = 'f'
+),
+tree as (
+  select child, parent, del, 1 as depth,
+         parent || ' -> ' || child as path
+  from fk
+  where parent = 'sources'
+  union all
+  select f.child, f.parent, f.del, t.depth + 1,
+         t.path || ' -> ' || f.child
+  from fk f
+  join tree t on f.parent = t.child
 )
-order by tc.table_name;
+select
+  depth,
+  path,
+  case del
+    when 'c' then 'CASCADE'
+    when 'a' then 'NO ACTION'
+    when 'r' then 'RESTRICT'
+    when 'n' then 'SET NULL'
+    when 'd' then 'SET DEFAULT'
+  end as on_delete
+from tree
+order by depth, path;
