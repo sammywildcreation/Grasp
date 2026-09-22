@@ -8,6 +8,7 @@ import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
+import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { Toast } from "@/components/Toast";
@@ -215,6 +216,28 @@ function Gallery() {
           Dashboard: the three source boxes, then the link field, then Library,
           then Recents — left to right, top to bottom, matching what you see.
         </Notice>
+      </Block>
+
+      <Block title="Ways in">
+        <div className="flex flex-wrap gap-source-card-gap">
+          <SourceBox
+            icon="cloud-upload"
+            title="Documents"
+            formats="PDF, DOCX, TXT"
+            href="/upload"
+          />
+          <SourceBox
+            icon="play-list"
+            title="Audio &amp; video"
+            formats="MP3, MP4, MOV, WAV"
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          A box either goes somewhere or says it does not. Documents links to
+          the upload screen; the rest are dimmed and labelled rather than left
+          looking identical to the one that works and doing nothing when
+          pressed.
+        </p>
       </Block>
 
       <Block title="Citation">

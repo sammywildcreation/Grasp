@@ -1,3 +1,4 @@
+import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { Notice } from "@/components/Notice";
 import { SourceBox } from "@/components/SourceBox";
@@ -7,9 +8,12 @@ export const metadata = { title: "Home — Grasp" };
 /**
  * The first-run dashboard, from "First run — dashboard" (5629:8817).
  *
- * Every string here is the design's. Nothing on this page does anything yet:
- * bringing in a source is Phase 2, so the three boxes and the link field are
- * present and inert rather than wired to a handler that cannot work.
+ * Every string here is the design's, apart from the unavailable labels, which
+ * are mine.
+ *
+ * Documents goes to the upload screen. Audio & video, Record and the link
+ * field have nothing behind them until later phases, so they are dimmed and
+ * labelled rather than left looking identical to the one that works.
  */
 export default function HomePage() {
   return (
@@ -24,7 +28,12 @@ export default function HomePage() {
       </p>
 
       <div className="mt-12 flex flex-wrap justify-center gap-source-card-gap">
-        <SourceBox icon="cloud-upload" title="Documents" formats="PDF, DOCX, TXT" />
+        <SourceBox
+          icon="cloud-upload"
+          title="Documents"
+          formats="PDF, DOCX, TXT"
+          href="/upload"
+        />
         <SourceBox
           icon="play-list"
           title="Audio &amp; video"
@@ -39,13 +48,19 @@ export default function HomePage() {
 
       <p className="mt-10 text-caption text-text-soft-400">or</p>
 
-      <div className="mt-4 flex w-full max-w-[816px] items-center gap-5 rounded-18 bg-bg-weak-50 px-5 py-3">
-        <span className="flex size-[50px] shrink-0 items-center justify-center rounded-14 bg-bg-white-0 text-state-error-base">
+      {/* Links are Phase 7. This looks like a field and is not one, so it is
+          dimmed and labelled rather than left looking ready to type into. */}
+      <div
+        aria-disabled="true"
+        className="mt-4 flex w-full max-w-[816px] cursor-not-allowed items-center gap-5 rounded-18 bg-bg-weak-50 px-5 py-3"
+      >
+        <span className="flex size-[50px] shrink-0 items-center justify-center rounded-14 bg-bg-white-0 text-text-soft-400">
           <Icon name="link-05" className="size-6" />
         </span>
         <p className="flex-1 text-body-large font-light text-text-soft-400">
           Paste a link
         </p>
+        <Chip>Not available yet</Chip>
       </div>
 
       <div className="mt-16 w-full max-w-[516px]">
