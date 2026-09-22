@@ -52,7 +52,7 @@ export function Sidebar({
     .toUpperCase();
 
   return (
-    <nav className="flex h-full w-66 shrink-0 flex-col justify-between rounded-24 bg-bg-white-0">
+    <nav className="flex h-full w-66 shrink-0 flex-col justify-between rounded-18 bg-bg-white-0">
       <div>
         <div className="flex items-center gap-2.5 border-b border-stroke-soft-200 px-3.5 py-5">
           <Logo />
@@ -66,7 +66,7 @@ export function Sidebar({
             <a
               key={item.label}
               href="#"
-              className={`flex h-10.5 items-center gap-2 rounded-8 px-3 py-2 text-ui-label font-light ${
+              className={`flex h-10.5 items-center gap-2 rounded-10 px-3 py-2 text-ui-label font-light ${
                 item.active
                   ? "bg-bg-active-50 text-text-strong-950"
                   : "text-text-soft-400 hover:bg-hover-weak"
@@ -91,7 +91,7 @@ export function Sidebar({
             <a
               key={title}
               href="#"
-              className="truncate rounded-8 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-weak"
+              className="truncate rounded-10 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-weak"
             >
               {title}
             </a>
@@ -104,7 +104,7 @@ export function Sidebar({
           type="submit"
           title="Sign out"
           aria-label={`${user.name} — sign out`}
-          className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-weak"
+          className="flex w-full items-center gap-2 rounded-14 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-weak"
         >
           <span
             aria-hidden="true"

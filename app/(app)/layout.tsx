@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           onSignOut={signOut}
         />
       </div>
-      <main className="min-w-0 flex-1 rounded-24 bg-bg-white-0">
+      <main className="min-w-0 flex-1 rounded-18 bg-bg-white-0">
         {children}
       </main>
     </div>

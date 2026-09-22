@@ -39,8 +39,8 @@ export default function HomePage() {
 
       <p className="mt-10 text-caption text-text-soft-400">or</p>
 
-      <div className="mt-4 flex w-full max-w-[816px] items-center gap-5 rounded-30 bg-bg-weak-50 px-5 py-3">
-        <span className="flex size-[50px] shrink-0 items-center justify-center rounded-16 bg-bg-white-0 text-state-error-base">
+      <div className="mt-4 flex w-full max-w-[816px] items-center gap-5 rounded-18 bg-bg-weak-50 px-5 py-3">
+        <span className="flex size-[50px] shrink-0 items-center justify-center rounded-14 bg-bg-white-0 text-state-error-base">
           <Icon name="link-05" className="size-6" />
         </span>
         <p className="flex-1 text-body-large font-light text-text-soft-400">

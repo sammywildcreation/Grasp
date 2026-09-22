@@ -386,17 +386,6 @@ export default function StyleGuidePage() {
           Phase 0. Every component, light on the left and dark on the right.
         </p>
 
-        <div className="mt-4 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
-          <p className="text-ui-label text-text-strong-950">
-            Still waiting on Figma
-          </p>
-          <p className="mt-1 text-small text-text-sub-600">
-            No colour tokens are pending — the hover grounds, the strong
-            surfaces and the text-weight red are all ratified. What is left is
-            the quarantined radius set at the foot of the theme block, which
-            Sam is de-drifting in Figma.
-          </p>
-        </div>
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-2">

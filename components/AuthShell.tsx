@@ -29,7 +29,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
       <aside
         aria-hidden="true"
-        className="relative hidden w-[702px] shrink-0 overflow-hidden rounded-24 bg-orange-500 lg:block"
+        className="relative hidden w-[702px] shrink-0 overflow-hidden rounded-18 bg-orange-500 lg:block"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img

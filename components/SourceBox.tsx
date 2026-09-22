@@ -21,8 +21,8 @@ export function SourceBox({
   formats: string;
 }) {
   return (
-    <div className="flex h-[147px] w-[262px] flex-col gap-2.5 rounded-30 bg-bg-weak-50 py-3 pl-5 pr-3">
-      <span className="flex size-[50px] items-center justify-center rounded-16 bg-bg-white-0 text-orange-500">
+    <div className="flex h-[147px] w-[262px] flex-col gap-2.5 rounded-18 bg-bg-weak-50 py-3 pl-5 pr-3">
+      <span className="flex size-[50px] items-center justify-center rounded-14 bg-bg-white-0 text-orange-500">
         <Icon name={icon} className="size-6" />
       </span>
       <div className="flex flex-col gap-1">

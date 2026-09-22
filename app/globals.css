@@ -50,7 +50,7 @@
   --bg-active-50: #fffbfa; /* Sidebar active row. Measured off "Library — history list". */
   --surface-inverse: #0e121b; /* Source-card Open button. Measured off 05 Components. */
   --surface-inverse-text: #ffffff;
-  --purple-200: #cac0ff; /* Avatar ground in the sidebar account row. Measured; not in 03 Colour tokens. */
+  --purple-200: #cac0ff; /* Avatar accent. */
 
   /* Text-weight red. state/error/base is too light to carry 13px copy — it
      measures 3.35:1 on bg/weak-50. This is for helper text and error copy only;
@@ -225,7 +225,12 @@
   --radius-12: 12px; /* Buttons, inputs, OTP boxes */
   --radius-14: 14px; /* Cards, toasts, inline notices */
   --radius-18: 18px; /* Dialogs, panels, big cards */
-  /* "Full" (pills, avatars, status dots) is Tailwind's built-in rounded-full. */
+  /* "Full" (pills, avatars, status dots) is Tailwind's built-in rounded-full.
+
+     Six values and no more. The screens were drawn before the scale settled
+     and used 8, 15, 16, 24 and 30 as well; those are mapped onto these by role
+     rather than kept. The 03-Border Radius variable collection in Figma is
+     stale and does not match this — the Radii board is what counts. */
 
   /* --- Spacing ----------------------------------------------------------- */
   /* The foundations board has no spacing section, so this was measured off the
@@ -233,20 +238,6 @@
      default scale — p-2 = 8px, p-3 = 12px, p-3.5 = 14px, p-5 = 20px, p-6 = 24px,
      p-10 = 40px all match what is drawn. One recurring value is off that grid: */
   --spacing-source-card-gap: 15px; /* Gap between the three source boxes (3×262 + 2×15 = 816) */
-
-  /* --- Measured, not in the foundations board ----------------------------
-     The two colour values that were here — the required asterisk and the
-     divider text — are gone: the asterisk is state/error/base and the divider
-     rule is stroke/soft-200.
-
-     What is left is the radius drift Sam is still de-drifting in Figma, plus
-     purple/200. All measured off the frames, none invented, none ratified. */
-  --radius-8: 8px; /* Sidebar nav item */
-  --radius-15: 15px; /* Sidebar account row */
-  --radius-24: 24px; /* Sidebar and main panel shells */
-  --radius-30: 30px; /* The three source boxes on the dashboard */
-  --radius-16: 16px; /* Icon tile inside a source box */
-  --radius-logo: 10.667px; /* The bracket-G tile */
 
   --color-purple-200: var(--purple-200);
 }
