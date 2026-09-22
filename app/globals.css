@@ -48,10 +48,37 @@
 
   /* Measured from the frames; dark values settled in conversation 22 Sep 2026. */
   --bg-active-50: #fffbfa; /* Sidebar active row. Measured off "Library — history list". */
-  --surface-inverse: #0e121b; /* Toast ground, source-card Open button. Measured off 05 Components. */
+  --surface-inverse: #0e121b; /* Source-card Open button. Measured off 05 Components. */
   --surface-inverse-text: #ffffff;
   --surface-inverse-raised: #30333b; /* The "View" control sitting on the toast. Measured. */
   --purple-200: #cac0ff; /* Avatar ground in the sidebar account row. Measured; not in 03 Colour tokens. */
+
+  /* Text-weight red. state/error/base is too light to carry 13px copy — it
+     measures 3.35:1 on bg/weak-50. This is for helper text and error copy only;
+     borders and icons stay on state/error/base. */
+  --state-error-text: #c0332f;
+
+  /* PENDING — Sam is defining these in Figma. Placeholders until then.
+
+     surface-raised is the ground for anything that floats: toast, menu,
+     dropdown, popover. In light it is the value the toast is drawn on. In dark
+     it has to sit lighter than whatever it floats over and carry a hairline
+     border, which is why the border token is dark-only. */
+  --surface-raised: #0e121b;
+  --surface-raised-text: #ffffff;
+  --surface-raised-border: transparent;
+
+  /* PENDING — hover grounds, also Sam's to define. Derived from their own base
+     token with color-mix rather than written as hexes, so nothing here is an
+     invented colour: each one is its base nudged toward black in light and
+     toward white in dark. Replace the whole declaration with a real value. */
+  --hover-primary: color-mix(in oklab, var(--orange-500) 88%, black);
+  --hover-secondary: color-mix(in oklab, var(--bg-weak-50) 94%, black);
+  --hover-ghost: color-mix(in oklab, var(--bg-white-0) 96%, black);
+  --hover-sidebar-row: color-mix(in oklab, var(--bg-white-0) 96%, black);
+  --hover-destructive: color-mix(in oklab, var(--state-error-base) 88%, black);
+  --hover-inverse: color-mix(in oklab, var(--surface-inverse) 88%, white);
+  --hover-inverse-raised: color-mix(in oklab, var(--surface-inverse-raised) 88%, white);
 }
 
 .dark {
@@ -101,8 +128,29 @@
   --bg-active-50: #202427;
   --surface-inverse: #202427;
   --surface-inverse-text: #ffffff;
-  --surface-inverse-raised: #2b303b;
+  --surface-inverse-raised: #525866;
   --purple-200: #cac0ff;
+
+  /* Sam's instruction: keep the current value in dark. state/error/base's dark
+     value already measures 4.58:1 on bg/weak-50. */
+  --state-error-text: #e93544;
+
+  /* PENDING — placeholder. Lighter than either ground it can float over
+     (bg/soft-200 at #202427, bg/white-0 at #0b0b0c), with the hairline border
+     Sam asked for so it reads as an object and not a patch of page. */
+  --surface-raised: #2b303b;
+  --surface-raised-text: #ffffff;
+  --surface-raised-border: #525866;
+
+  /* PENDING — same derivation, mixed toward white because a dark ground has to
+     get lighter to register as hovered. */
+  --hover-primary: color-mix(in oklab, var(--orange-500) 88%, white);
+  --hover-secondary: color-mix(in oklab, var(--bg-weak-50) 88%, white);
+  --hover-ghost: color-mix(in oklab, var(--bg-white-0) 88%, white);
+  --hover-sidebar-row: color-mix(in oklab, var(--bg-white-0) 88%, white);
+  --hover-destructive: color-mix(in oklab, var(--state-error-base) 88%, white);
+  --hover-inverse: color-mix(in oklab, var(--surface-inverse) 85%, white);
+  --hover-inverse-raised: color-mix(in oklab, var(--surface-inverse-raised) 85%, white);
 }
 
 @theme inline {
@@ -134,6 +182,19 @@
   --color-bg-active-50: var(--bg-active-50);
   --color-surface-inverse: var(--surface-inverse);
   --color-surface-inverse-text: var(--surface-inverse-text);
+  --color-state-error-text: var(--state-error-text);
+
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-raised-text: var(--surface-raised-text);
+  --color-surface-raised-border: var(--surface-raised-border);
+
+  --color-hover-primary: var(--hover-primary);
+  --color-hover-secondary: var(--hover-secondary);
+  --color-hover-ghost: var(--hover-ghost);
+  --color-hover-sidebar-row: var(--hover-sidebar-row);
+  --color-hover-destructive: var(--hover-destructive);
+  --color-hover-inverse: var(--hover-inverse);
+  --color-hover-inverse-raised: var(--hover-inverse-raised);
 
   /* --- Typefaces (01) ---------------------------------------------------- */
   /* Cal Sans: page titles and hero lines only. Never below 24px, never body
