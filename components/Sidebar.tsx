@@ -49,7 +49,7 @@ export function Sidebar({
               className={`flex h-10.5 items-center gap-2 rounded-8 px-3 py-2 text-ui-label font-light ${
                 item.active
                   ? "bg-bg-active-50 text-text-strong-950"
-                  : "text-text-soft-400"
+                  : "text-text-soft-400 hover:bg-bg-soft-200"
               }`}
             >
               <Icon
@@ -71,7 +71,7 @@ export function Sidebar({
             <a
               key={title}
               href="#"
-              className="truncate rounded-8 px-3 py-2 text-ui-label font-light text-text-sub-600"
+              className="truncate rounded-8 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-bg-soft-200"
             >
               {title}
             </a>
@@ -82,7 +82,7 @@ export function Sidebar({
       <div className="p-3">
         <button
           type="button"
-          className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left"
+          className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-bg-weak-50"
         >
           <span
             aria-hidden="true"

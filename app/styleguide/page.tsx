@@ -130,19 +130,53 @@ function Gallery() {
           <Button variant="secondary">Secondary</Button>
           <Button variant="destructive">Delete everything</Button>
           <Button variant="ghost">Ghost</Button>
+          <Button variant="inverse">Open</Button>
         </div>
         <p className="text-small text-text-sub-600">
           Tab to any control: the ring is 2px orange/500, 2px outside the shape,
-          and never replaces the border.
+          and never replaces the border. Hover any of them — the ground darkens
+          in light and lightens in dark. The palette has no hover step for a
+          weak ground (bg/weak-50 to bg/soft-200 is a 0.8% move in light), so
+          this is a brightness shift rather than a token.
         </p>
+
+        <p className="text-caption text-text-soft-400">Disabled</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="primary" disabled>
+            Primary action
+          </Button>
+          <Button variant="secondary" disabled>
+            Secondary
+          </Button>
+          <Button variant="destructive" disabled>
+            Delete everything
+          </Button>
+          <Button variant="ghost" disabled>
+            Ghost
+          </Button>
+          <Button variant="inverse" disabled>
+            Open
+          </Button>
+        </div>
       </Block>
 
       <Block title="Input">
-        <div className="flex max-w-120 flex-col gap-3">
+        <div className="flex max-w-120 flex-col gap-4">
           <Input placeholder="Enter email address" />
           <Input defaultValue="sam@gmail.com" />
-          <Input defaultValue="sam@gmail.com" invalid />
+          <Input
+            id="email-error"
+            defaultValue="sam@gmail.com"
+            invalid
+            helper="That address does not look right."
+          />
+          <Input defaultValue="sam@gmail.com" disabled />
         </div>
+        <p className="text-small text-text-sub-600">
+          The error state keeps the weak ground and carries the error on the
+          border and the helper text. The design draws it on
+          state/error/lighter, which inverts to a saturated red block in dark.
+        </p>
       </Block>
 
       <Block title="Chips and tags">
@@ -280,11 +314,12 @@ function Gallery() {
 
           <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
             <p className="text-ui-label text-text-strong-950">
-              Trap 2 — bg/white-0 as a surface
+              Trap 2 — fixed at the root
             </p>
             <p className="mt-1 text-small text-text-sub-600">
-              In dark this is pure #000000, not a dark grey. Against bg/weak-50
-              at #101010 the edge is nearly invisible.
+              bg/white-0 used to resolve to pure #000000 in dark. It is now
+              #0b0b0c, so a card reads as a surface against bg/weak-50 at
+              #101010 instead of a hole.
             </p>
           </div>
 
