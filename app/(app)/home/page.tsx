@@ -1,0 +1,58 @@
+import { Icon } from "@/components/Icon";
+import { Notice } from "@/components/Notice";
+import { SourceBox } from "@/components/SourceBox";
+
+export const metadata = { title: "Home — Grasp" };
+
+/**
+ * The first-run dashboard, from "First run — dashboard" (5629:8817).
+ *
+ * Every string here is the design's. Nothing on this page does anything yet:
+ * bringing in a source is Phase 2, so the three boxes and the link field are
+ * present and inert rather than wired to a handler that cannot work.
+ */
+export default function HomePage() {
+  return (
+    <div className="flex flex-col items-center px-6 py-20">
+      <h1 className="text-center text-display font-display text-text-strong-950">
+        What do you want to learn?
+      </h1>
+      <p className="mt-4 text-center text-body-large text-text-soft-400">
+        Drop in a PDF, a recording or a link.
+        <br />
+        Grasp turns it into summaries, quizzes and flashcards.
+      </p>
+
+      <div className="mt-12 flex flex-wrap justify-center gap-source-card-gap">
+        <SourceBox icon="cloud-upload" title="Documents" formats="PDF, DOCX, TXT" />
+        <SourceBox
+          icon="play-list"
+          title="Audio &amp; video"
+          formats="MP3, MP4, MOV, WAV"
+        />
+        <SourceBox
+          icon="mic-02"
+          title="Record"
+          formats="A class, a meeting, a call"
+        />
+      </div>
+
+      <p className="mt-10 text-caption text-text-soft-400">or</p>
+
+      <div className="mt-4 flex w-full max-w-[816px] items-center gap-5 rounded-30 bg-bg-weak-50 px-5 py-3">
+        <span className="flex size-[50px] shrink-0 items-center justify-center rounded-16 bg-bg-white-0 text-state-error-base">
+          <Icon name="link-05" className="size-6" />
+        </span>
+        <p className="flex-1 text-body-large font-light text-text-soft-400">
+          Paste a link
+        </p>
+      </div>
+
+      <div className="mt-16 w-full max-w-[516px]">
+        <Notice title="First time here?">
+          Open a sample document and watch Grasp turn it into a quiz.
+        </Notice>
+      </div>
+    </div>
+  );
+}

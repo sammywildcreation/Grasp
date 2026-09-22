@@ -27,10 +27,27 @@ export const sidebarItems: SidebarItem[] = [
 export function Sidebar({
   items = sidebarItems,
   recent = ["Measuring Social Impact: A Practical Guide"],
+  user = { name: "Samuel Balogun", email: "Sam@gmail.com" },
+  onSignOut,
 }: {
   items?: SidebarItem[];
   recent?: string[];
+  user?: { name: string; email: string };
+  /**
+   * The design has a proper account menu (5635:8258) that Phase 1 does not
+   * build. Until it exists this is the only way out of the app, so the row
+   * signs out and says so rather than being a dead control.
+   */
+  onSignOut?: () => void;
 }) {
+  const initials = user.name
+    .split(" ")
+    .map((part) => part[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
     <nav className="flex h-full w-66 shrink-0 flex-col justify-between rounded-24 bg-bg-white-0">
       <div>
@@ -79,28 +96,30 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="p-3">
+      <form action={onSignOut} className="p-3">
         <button
-          type="button"
+          type="submit"
+          title="Sign out"
+          aria-label={`${user.name} — sign out`}
           className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-sidebar-row"
         >
           <span
             aria-hidden="true"
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-purple-200 text-ui-label text-text-strong-950"
           >
-            SB
+            {initials}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-ui-label text-text-strong-950">
-              Samuel Balogun
+              {user.name}
             </span>
             <span className="block truncate text-caption text-text-soft-400">
-              Sam@gmail.com
+              {user.email}
             </span>
           </span>
           <Icon name="arrow-down-double" className="size-5 text-text-soft-400" />
         </button>
-      </div>
+      </form>
     </nav>
   );
 }
