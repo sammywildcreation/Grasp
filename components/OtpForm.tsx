@@ -109,7 +109,7 @@ export function OtpForm({ email }: { email: string }) {
           </p>
         ) : invalid ? (
           <p role="alert" className="text-small text-state-error-text">
-            That code isn&rsquo;t right.
+            {authCopy.verify.wrong}
           </p>
         ) : (
           <p className="text-small text-orange-500">
@@ -130,7 +130,9 @@ export function OtpForm({ email }: { email: string }) {
           </p>
         ) : null}
 
-        <AuthSubmit>{authCopy.verify.submit}</AuthSubmit>
+        <AuthSubmit disabled={code.length < LENGTH}>
+          {authCopy.verify.submit}
+        </AuthSubmit>
       </form>
 
       <form action={resend}>

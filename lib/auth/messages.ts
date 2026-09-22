@@ -52,6 +52,12 @@ export const authCopy = {
     submit: "Verify",
     back: "Back to login",
 
+    // The frame reads "That code isn't right. 2 attempts left before we lock
+    // this for 15 minutes." The second sentence is dropped permanently —
+    // nothing counts attempts or locks anything — and Sam is removing it from
+    // the frame too.
+    wrong: "That code isn\u2019t right.",
+
     expiredTitle: "That code has expired",
     expiredBody:
       "Codes last 10 minutes. Ask for a new one and we will email it straight away.",

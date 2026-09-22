@@ -51,8 +51,6 @@
   --surface-inverse: #0e121b; /* Source-card Open button. Measured off 05 Components. */
   --surface-inverse-text: #ffffff;
   --purple-200: #cac0ff; /* Avatar ground in the sidebar account row. Measured; not in 03 Colour tokens. */
-  --required-asterisk: #fc5050; /* The * on an auth field label. Measured off 380:10315; not state/error/base. */
-  --auth-divider-text: #6f6f6f; /* "Or login with". Measured; the file calls it base/text-paragraph. */
 
   /* Text-weight red. state/error/base is too light to carry 13px copy — it
      measures 3.35:1 on bg/weak-50. This is for helper text and error copy only;
@@ -121,8 +119,6 @@
   --surface-inverse: #202427;
   --surface-inverse-text: #ffffff;
   --purple-200: #cac0ff;
-  --required-asterisk: #fc5050;
-  --auth-divider-text: #6f6f6f;
 
   --state-error-text: #fb3748;
 
@@ -239,10 +235,12 @@
   --spacing-source-card-gap: 15px; /* Gap between the three source boxes (3×262 + 2×15 = 816) */
 
   /* --- Measured, not in the foundations board ----------------------------
-     These are read off the Light Theme frames via get_design_context. They are
-     real values from the design, not invented ones — but they are NOT in
-     "04 Radius" or "03 Colour tokens", so they are quarantined here until Sam
-     ratifies them. Do not treat them as part of the system yet. */
+     The two colour values that were here — the required asterisk and the
+     divider text — are gone: the asterisk is state/error/base and the divider
+     rule is stroke/soft-200.
+
+     What is left is the radius drift Sam is still de-drifting in Figma, plus
+     purple/200. All measured off the frames, none invented, none ratified. */
   --radius-8: 8px; /* Sidebar nav item */
   --radius-15: 15px; /* Sidebar account row */
   --radius-24: 24px; /* Sidebar and main panel shells */
@@ -251,8 +249,6 @@
   --radius-logo: 10.667px; /* The bracket-G tile */
 
   --color-purple-200: var(--purple-200);
-  --color-required-asterisk: var(--required-asterisk);
-  --color-auth-divider-text: var(--auth-divider-text);
 }
 
 /* ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
@@ -29,9 +29,20 @@ export function AuthForm({
     undefined,
   );
 
+  // The frames draw the submit grey on an empty form. Native validity covers
+  // it: every field is required and the email field is typed, so this is the
+  // browser's own answer rather than a second set of rules to keep in step.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [valid, setValid] = useState(false);
+
   return (
     <div className="flex w-full flex-col gap-10">
-      <form action={action} className="flex w-full flex-col gap-6">
+      <form
+        ref={formRef}
+        action={action}
+        onInput={() => setValid(formRef.current?.checkValidity() ?? false)}
+        className="flex w-full flex-col gap-6"
+      >
         <div className="flex flex-col gap-2">
           <p className="text-[20px] leading-[30px] text-text-strong-950">
             {authCopy.greeting} 👋
@@ -93,11 +104,11 @@ export function AuthForm({
         ) : null}
 
         {next ? <input type="hidden" name="next" value={next} /> : null}
-        <AuthSubmit>{copy.submit}</AuthSubmit>
+        <AuthSubmit disabled={!valid}>{copy.submit}</AuthSubmit>
 
         <div className="flex items-center gap-3">
           <span className="h-px flex-1 bg-stroke-soft-200" />
-          <span className="text-ui-label text-auth-divider-text">
+          <span className="text-ui-label text-text-sub-600">
             {copy.divider}
           </span>
           <span className="h-px flex-1 bg-stroke-soft-200" />

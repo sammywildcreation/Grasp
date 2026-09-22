@@ -45,7 +45,7 @@ export function AuthField({
       >
         {label}
         {required ? (
-          <span aria-hidden="true" className="text-required-asterisk">
+          <span aria-hidden="true" className="text-state-error-base">
             *
           </span>
         ) : null}
