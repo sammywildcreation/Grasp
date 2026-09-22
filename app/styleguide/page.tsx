@@ -339,9 +339,10 @@ function Gallery() {
               Trap 4 — ink used as a surface
             </p>
             <p className="mt-1 text-small text-surface-inverse-text">
-              The toast ground is text/strong-950 in the file, which inverts to
-              white in dark. It is on --surface-inverse here, which is still
-              pending a dark value.
+              The toast ground used to be text/strong-950, an ink token, which
+              inverted to white in dark. It is bg/strong-950 now. This block is
+              the source-card Open button, the last surface still on
+              --surface-inverse.
             </p>
           </div>
         </div>
@@ -387,26 +388,15 @@ export default function StyleGuidePage() {
 
         <div className="mt-4 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
           <p className="text-ui-label text-text-strong-950">
-            Waiting on Figma
+            Still waiting on Figma
           </p>
-          <ul className="mt-1 list-disc pl-5 text-small text-text-sub-600">
-            <li>
-              <code>--surface-raised</code> and its border — the ground for
-              anything that floats. Placeholder values; the dark one is lighter
-              than its ground with a hairline border, as specified.
-            </li>
-            <li>
-              The seven <code>--hover-*</code> grounds. Each is currently its
-              base token mixed toward black in light and white in dark, so no
-              invented hex is sitting in the palette.
-            </li>
-            <li>
-              The quarantined radius values at the foot of the theme block, and
-              eleven copy fixes being made in the frames.
-            </li>
-          </ul>
+          <p className="mt-1 text-small text-text-sub-600">
+            No colour tokens are pending — the hover grounds, the strong
+            surfaces and the text-weight red are all ratified. What is left is
+            the quarantined radius set at the foot of the theme block, which
+            Sam is de-drifting in Figma.
+          </p>
         </div>
-
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-2">

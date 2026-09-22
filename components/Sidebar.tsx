@@ -6,8 +6,11 @@ import { Logo } from "./Logo";
  * "Library — history list".
  *
  * Home with a home icon and Library, and nothing else. The frames also draw a
- * "Search Chats" item, but CLAUDE.md locks the sidebar to Home and Library and
- * locks the vocabulary away from "chat", so it is left out rather than renamed.
+ * Search item — it read "Search Chats" until the copy pass of 22 Sep 2026 and
+ * is now just "Search". It is still not built here: CLAUDE.md locks the
+ * sidebar to Home and Library, and dropping the word "Chats" resolves the
+ * vocabulary clash but not that lock. Whether Search now belongs is Sam's
+ * call, not something to add quietly.
  * There is no plus icon and no keyboard-shortcut badge.
  *
  * Measured: panel 264px on radius 24, nav items 42px tall on radius 8 with a
@@ -66,7 +69,7 @@ export function Sidebar({
               className={`flex h-10.5 items-center gap-2 rounded-8 px-3 py-2 text-ui-label font-light ${
                 item.active
                   ? "bg-bg-active-50 text-text-strong-950"
-                  : "text-text-soft-400 hover:bg-hover-sidebar-row"
+                  : "text-text-soft-400 hover:bg-hover-weak"
               }`}
             >
               <Icon
@@ -88,7 +91,7 @@ export function Sidebar({
             <a
               key={title}
               href="#"
-              className="truncate rounded-8 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-sidebar-row"
+              className="truncate rounded-8 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-weak"
             >
               {title}
             </a>
@@ -101,7 +104,7 @@ export function Sidebar({
           type="submit"
           title="Sign out"
           aria-label={`${user.name} — sign out`}
-          className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-sidebar-row"
+          className="flex w-full items-center gap-2 rounded-15 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-weak"
         >
           <span
             aria-hidden="true"

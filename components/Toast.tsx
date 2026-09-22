@@ -19,16 +19,16 @@ export function Toast({
   action?: string;
 }) {
   return (
-    <div className="inline-flex items-center gap-3 rounded-14 border border-surface-raised-border bg-surface-raised py-3 pl-4 pr-3">
+    <div className="inline-flex items-center gap-3 rounded-14 bg-bg-strong-950 py-3 pl-4 pr-3">
       <span
         aria-hidden="true"
         className="size-2 shrink-0 rounded-full bg-state-success-base"
       />
-      <p className="text-ui-label font-sans text-surface-raised-text">
+      <p className="text-ui-label font-sans text-text-white-0">
         {message}
       </p>
       {action ? (
-        <Button variant="inverseRaised" className="ml-4">
+        <Button variant="surface" className="ml-4">
           {action}
         </Button>
       ) : null}
