@@ -193,8 +193,10 @@ Settled while building the design system in code.
   The one edit made to them is swapping the baked stroke hex for
   `currentColor`; `Icon` renders them as a CSS mask so they take a token colour.
 - **Where the frames contradict a locked decision, CLAUDE.md wins.** The
-  sidebar is Home and Library — the "Search Chats" item and the "+ New Chat"
-  header button are not built.
+  sidebar is Home and Library — the Search item and the "+ New Chat" header
+  button are not built. As of the copy pass of 22 Sep 2026 that item reads
+  "Search" rather than "Search Chats", which settles the vocabulary clash but
+  not the lock on the sidebar, so it stays out until Sam says otherwise.
 - **Responsive**: desktop layout holds from 1024px. Below that the right panel
   goes first, then the sidebar. Nothing below desktop is designed, so this is a
   build-time choice and nothing more.
@@ -218,6 +220,22 @@ Settled while building the design system in code.
 - **Pending tokens carry `color-mix` off their base token, never a guessed hex.**
   That way an unratified value is obviously derived and cannot quietly become
   part of the palette.
+
+### Tokens ratified (22 Sep 2026)
+
+No colour token is pending any more. `surface-raised` and
+`surface-inverse-raised` were deleted rather than filled in — the toast uses
+`bg/strong-950`, `text/white-0` and `bg/surface-800`, all of which invert, so
+it needs no border to read against the page.
+
+- **Hover tokens are named by the surface, not the component**: `hover/primary`,
+  `hover/weak`, `hover/strong`, `hover/error`. Weak and ghost grounds share
+  `hover/weak`; dark grounds share `hover/strong`.
+- **`state/error/text`** is `#d02533` / `#fb3748`, for error copy only. Borders
+  and icons stay on `state/error/base`.
+- Still quarantined: the radius set (8, 15, 16, 24, 30, 10.667), `purple/200`,
+  the required asterisk and the auth divider grey. Sam is de-drifting the radii
+  in Figma.
 
 ### Phase 1 decisions (22 Sep 2026)
 
