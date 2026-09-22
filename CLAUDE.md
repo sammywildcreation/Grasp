@@ -170,6 +170,52 @@ Next 16.3.5, React 19.2.8, Tailwind 4, TypeScript 5, ESLint 9.
 - The folder is `Grasp` but npm names cannot carry capitals, so the package is
   named `grasp` in `package.json`.
 
+### Phase 0 decisions (22 Sep 2026)
+
+Settled while building the design system in code.
+
+- **The foundations board is the source of truth for colour**, not the 19,406px
+  swatch dump on the same page. The board is named "Grasp — design foundations
+  (current)"; the dump is legacy. 19 colour tokens, six radii, ten type steps.
+- **Spacing was measured off the Light Theme frames.** The file sits on
+  Tailwind's own 4px grid — 8, 12, 14, 20, 24, 40 all land on it — so the base
+  scale is kept and only one recurring off-grid value is named
+  (`--spacing-source-card-gap`, 15px, the gap between the three source boxes).
+- **Cal Sans is vendored**, the lean "cossui" variable cut from
+  github.com/calcom/font, SIL Open Font License, with `OFL.txt` beside it.
+  Onest comes from Google via `next/font`. No new package dependencies.
+- **Tokens ship exactly as drawn, and components avoid the broken pairings.**
+  `bg/white-0` still goes pure black and the "lighter" state tokens still
+  invert. Notices use `bg/weak-50` with a 3px orange left border instead of a
+  state tint.
+- **Icons are exported assets, never hand-drawn.** They live in `public/icons`,
+  committed rather than linked because Figma's asset URLs expire after a week.
+  The one edit made to them is swapping the baked stroke hex for
+  `currentColor`; `Icon` renders them as a CSS mask so they take a token colour.
+- **Where the frames contradict a locked decision, CLAUDE.md wins.** The
+  sidebar is Home and Library — the "Search Chats" item and the "+ New Chat"
+  header button are not built.
+- **Responsive**: desktop layout holds from 1024px. Below that the right panel
+  goes first, then the sidebar. Nothing below desktop is designed, so this is a
+  build-time choice and nothing more.
+- **A variant owns its ground and its ink.** Do not re-colour a Button by
+  passing `bg-*` or `text-*` alongside a variant — two utilities of the same
+  kind resolve by stylesheet order, not by the order written, which produced an
+  unreadable toast in dark.
+
+### A fourth trap, and a fifth
+
+The three traps above are not the whole set.
+
+- **Ink used as a surface.** The toast ground in the file is `text/strong-950`,
+  which inverts to `#ffffff` in dark — a black toast becomes a white one. Any
+  ink token used as a surface has this problem.
+- **The foundations board is a summary, not the full system.** The screens use
+  radii (8, 15, 16, 24, 30), a type step (18/26), a font weight (Onest Light
+  300) and a colour (`purple/200`) that the board does not list. These are
+  quarantined at the bottom of the `@theme` block in `globals.css` until they
+  are ratified.
+
 ---
 
 ## The design is the specification
