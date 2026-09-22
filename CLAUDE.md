@@ -205,10 +205,19 @@ Settled while building the design system in code.
 - **The error state does not use a state tint as a ground.** Inputs keep
   `bg/weak-50` and carry the error on a `state/error/base` border and red helper
   text, the same reasoning as Notice.
-- **Hover is a brightness shift, not a token.** `bg/weak-50` to `bg/soft-200` is
-  a 0.8% move in light — a dead button. Buttons darken in light and lighten in
-  dark. The palette has no hover step for a weak ground, and a real one would be
-  better than this mechanism.
+- **Hover is a token per variant** (`--hover-*`). The brightness filter that
+  preceded them is gone. `bg/weak-50` to `bg/soft-200` was a 0.8% move in light,
+  which is why the token pair could not do this job.
+- **Anything that floats uses `--surface-raised`** — toast, menu, dropdown,
+  popover. In dark it sits lighter than its ground and carries a hairline
+  border. A dark surface with neither is invisible: the toast measured 1.00:1
+  against the page before this existed.
+- **Error copy uses `--state-error-text`**, a text-weight red (`#c0332f` in
+  light, 5.13:1 on `bg/weak-50`). `state/error/base` is for borders and icons
+  only — it is 3.35:1 on weak-50 and cannot carry 13px text.
+- **Pending tokens carry `color-mix` off their base token, never a guessed hex.**
+  That way an unratified value is obviously derived and cannot quietly become
+  part of the palette.
 - **Disabled is `bg/weak-50` with `text/soft-400` ink**, in every variant,
   following that token's own documented role.
 
