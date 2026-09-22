@@ -1,0 +1,66 @@
+/**
+ * Auth copy, taken verbatim from the Figma frames. Nothing here is written by
+ * hand — if a string is needed that is not in a frame, that is a question for
+ * Sam, not a licence to write one.
+ *
+ * Sources:
+ *   Login                  380:10315
+ *   Register               380:10529
+ *   OTP — enter code       5647:7354
+ *   OTP — wrong code       5647:7726
+ *   OTP — code expired     5647:7912
+ */
+export const authCopy = {
+  greeting: "Hello There",
+  headline: "Learn smarter. Grasp anything.",
+
+  login: {
+    emailLabel: "Email Address",
+    emailPlaceholder: "Enter email address",
+    passwordLabel: "Password",
+    forgot: "Forgot Password?",
+    submit: "Sign In",
+    divider: "Or login with",
+    google: "Sign in with Google",
+    apple: "Sign in with Apple",
+    switchPrompt: "Don't have an account ?",
+    switchAction: "Sign Up",
+  },
+
+  register: {
+    nameLabel: "Full Name",
+    namePlaceholder: "Enter name",
+    emailLabel: "Email Address",
+    emailPlaceholder: "Enter email address",
+    passwordLabel: "Password",
+    confirmLabel: "Confirm Password",
+    submit: "Create account",
+    divider: "Or login with",
+    google: "Sign up with Google",
+    apple: "Sign up with Apple",
+    switchPrompt: "Already have an account?",
+    switchAction: "Sign In",
+  },
+
+  verify: {
+    title: "Check your email",
+    // The email address is interpolated; the sentence is the design's.
+    body: (email: string) =>
+      `We sent a 6-digit code to ${email}. It expires in 10 minutes.`,
+    resendPrompt: "Didn't get it?",
+    resendAction: "Resend code",
+    submit: "Verify",
+    back: "Back to login",
+
+    expiredTitle: "That code has expired",
+    expiredBody:
+      "Codes last 10 minutes. Ask for a new one and we will email it straight away.",
+    expiredHint: "The old code no longer works, even if you find it later.",
+    expiredSubmit: "Send a new code",
+  },
+
+  panel: {
+    headline: "Understand Anything With Ease.",
+    body: "Gain quick clarity on any document you upload. Summaries, flashcards, quizzes and key insights.",
+  },
+} as const;

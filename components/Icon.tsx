@@ -17,7 +17,11 @@ export type IconName =
   | "play-list"
   | "cloud-upload"
   | "mic-02"
-  | "link-05";
+  | "link-05"
+  | "mail-02"
+  | "square-lock-02"
+  | "eye"
+  | "arrow-left";
 
 export function Icon({
   name,

@@ -52,6 +52,8 @@
   --surface-inverse-text: #ffffff;
   --surface-inverse-raised: #30333b; /* The "View" control sitting on the toast. Measured. */
   --purple-200: #cac0ff; /* Avatar ground in the sidebar account row. Measured; not in 03 Colour tokens. */
+  --required-asterisk: #fc5050; /* The * on an auth field label. Measured off 380:10315; not state/error/base. */
+  --auth-divider-text: #6f6f6f; /* "Or login with". Measured; the file calls it base/text-paragraph. */
 
   /* Text-weight red. state/error/base is too light to carry 13px copy — it
      measures 3.35:1 on bg/weak-50. This is for helper text and error copy only;
@@ -130,6 +132,8 @@
   --surface-inverse-text: #ffffff;
   --surface-inverse-raised: #525866;
   --purple-200: #cac0ff;
+  --required-asterisk: #fc5050;
+  --auth-divider-text: #6f6f6f;
 
   /* Sam's instruction: keep the current value in dark. state/error/base's dark
      value already measures 4.58:1 on bg/weak-50. */
@@ -274,6 +278,8 @@
 
   --color-surface-inverse-raised: var(--surface-inverse-raised);
   --color-purple-200: var(--purple-200);
+  --color-required-asterisk: var(--required-asterisk);
+  --color-auth-divider-text: var(--auth-divider-text);
 }
 
 /* ---------------------------------------------------------------------------

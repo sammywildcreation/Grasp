@@ -1,0 +1,79 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Icon, type IconName } from "./Icon";
+
+/**
+ * The auth form field, measured off 380:10315.
+ *
+ * Deliberately not the product Input component: auth fields sit on bg/white-0
+ * with a stroke/soft-200 border at radius 10 and carry a leading icon, where
+ * the product input is a weak-ground box at radius 12. Two different controls
+ * in the design, so two here.
+ *
+ * The password variant gets the eye toggle the frame draws.
+ */
+export function AuthField({
+  label,
+  name,
+  type = "text",
+  icon,
+  placeholder,
+  required = true,
+  autoComplete,
+  defaultValue,
+}: {
+  label: string;
+  name: string;
+  type?: "text" | "email" | "password";
+  icon: IconName;
+  placeholder?: string;
+  required?: boolean;
+  autoComplete?: string;
+  defaultValue?: string;
+}) {
+  const id = useId();
+  const [revealed, setRevealed] = useState(false);
+  const isPassword = type === "password";
+  const inputType = isPassword && revealed ? "text" : type;
+
+  return (
+    <div className="flex w-full flex-col gap-1">
+      <label
+        htmlFor={id}
+        className="flex items-center gap-px text-ui-label font-normal text-text-strong-950"
+      >
+        {label}
+        {required ? (
+          <span aria-hidden="true" className="text-required-asterisk">
+            *
+          </span>
+        ) : null}
+      </label>
+
+      <div className="flex w-full items-center gap-2 rounded-10 border border-stroke-soft-200 bg-bg-white-0 py-2.5 pl-3 pr-2.5 focus-within:border-orange-500">
+        <Icon name={icon} className="size-5 text-text-soft-400" />
+        <input
+          id={id}
+          name={name}
+          type={inputType}
+          required={required}
+          autoComplete={autoComplete}
+          defaultValue={defaultValue}
+          placeholder={placeholder}
+          className="min-w-0 flex-1 bg-transparent text-ui-label text-text-strong-950 outline-none placeholder:text-text-soft-400"
+        />
+        {isPassword ? (
+          <button
+            type="button"
+            onClick={() => setRevealed((v) => !v)}
+            className="rounded-6 text-text-soft-400"
+            aria-label={revealed ? "Hide password" : "Show password"}
+          >
+            <Icon name="eye" className="size-5" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
