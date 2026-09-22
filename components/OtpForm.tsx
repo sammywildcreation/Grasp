@@ -28,6 +28,10 @@ export function OtpForm({ email }: { email: string }) {
     undefined,
   );
 
+  // Nothing sets "expired" today: GoTrue returns the same error for an
+  // expired code and a wrong one, so verifyOtp always reports "invalid". The
+  // state and its copy stay wired up because the screen is designed and the
+  // distinction is recoverable from our own send timestamp if Sam wants it.
   const expired = state?.error === "expired";
   const invalid = state?.error === "invalid";
   const code = digits.join("");

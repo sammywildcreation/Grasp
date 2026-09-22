@@ -81,8 +81,21 @@ export async function verifyOtp(
   });
 
   if (error) {
-    // "expired" is its own screen in the design, with its own copy.
-    if (/expired/i.test(error.message)) return { error: "expired" };
+    // GoTrue cannot tell an expired code from a wrong one. Every failure comes
+    // back identically — code `otp_expired`, message "Token has expired or is
+    // invalid", HTTP 403 — and the SDK's ErrorCode union has no invalid-token
+    // member at all. Verified against this project with a wrong 6-digit code,
+    // a wrong 8-digit code and a non-numeric token: all three responses were
+    // byte-identical.
+    //
+    // So this shows the invalid state, which is true either way. The expired
+    // screen would be worse when wrong: it tells someone their code is dead
+    // and to request another, which throws away a code that may be perfectly
+    // good and costs them another email round trip.
+    //
+    // Distinguishing them needs our own clock, not the API's answer — we know
+    // when we sent the code and the expiry is a fixed 600s. That is a real
+    // option, and it is Sam's call.
     return { error: "invalid" };
   }
 

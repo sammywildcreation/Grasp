@@ -33,6 +33,22 @@ CLI or psql to run them against.
    10 minutes" and "Codes last 10 minutes", and Supabase's default is an hour,
    so without this the screen is lying.
 
+6. **Set Email OTP Length to 6.** Authentication → Providers → Email. The
+   default sends 8 digits and the design draws six boxes, so the code does not
+   fit the screen — found on the first real signup. The six boxes are fixed in
+   `OtpForm.tsx`, so if this setting ever drifts back the code becomes
+   physically unenterable rather than merely ugly.
+
+## Settings the code depends on
+
+If any of these three drift, something breaks quietly:
+
+| Setting | Must be | Breaks how |
+|---|---|---|
+| Confirm signup template | uses `{{ .Token }}` | user gets a link, never a code |
+| OTP expiry | `600` | the screen's copy becomes untrue |
+| Email OTP Length | `6` | code cannot be typed into six boxes |
+
 ## What is still open
 
 - **Google and Apple sign-in** are drawn on the auth frames and rendered
