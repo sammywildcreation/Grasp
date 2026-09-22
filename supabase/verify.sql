@@ -88,3 +88,31 @@ select
   end as on_delete
 from tree
 order by depth, path;
+
+-- 6. Realtime.
+--    Publication membership and replica identity are not visible over the REST
+--    API, so this is the only way to confirm the Realtime migration landed.
+--
+--    Expect three rows: sources, activities, summaries.
+select schemaname, tablename
+from pg_publication_tables
+where pubname = 'supabase_realtime'
+order by tablename;
+
+--    Expect 'f' (full) for sources and activities. Without it an UPDATE
+--    arrives carrying only the primary key for unchanged columns, so a status
+--    flip would reach the UI without the error_code that explains it.
+select
+  c.relname as table_name,
+  c.relreplident as replica_identity
+from pg_class c
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public'
+  and c.relname in ('sources', 'activities', 'summaries')
+order by c.relname;
+
+-- 7. Migration history, newest first. Use this when `db push` says the remote
+--    is up to date and you want to know what it thinks it already applied.
+select version, name
+from supabase_migrations.schema_migrations
+order by version desc;
