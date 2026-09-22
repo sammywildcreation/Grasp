@@ -12,8 +12,8 @@
      01 Typefaces · 02 Type ramp · 03 Colour tokens · 04 Radius · 05 Components
 
    Light is the default. `.dark` overrides only the values that differ.
-   Nothing in this file is invented — see PENDING below for the two that
-   are still waiting on a value.
+   Nothing here is invented: every value is transcribed from the board or
+   measured off a frame, except the handful marked as decided in conversation.
 --------------------------------------------------------------------------- */
 
 :root {
@@ -46,9 +46,7 @@
   --state-information-base: #335cff; /* Neutral notices */
   --state-information-lighter: #ebf1ff; /* Notice backgrounds */
 
-  /* PENDING — measured from the frames, dark value not yet given.
-     Do not treat these as settled. /styleguide shows a banner while
-     they are unresolved. */
+  /* Measured from the frames; dark values settled in conversation 22 Sep 2026. */
   --bg-active-50: #fffbfa; /* Sidebar active row. Measured off "Library — history list". */
   --surface-inverse: #0e121b; /* Toast ground, source-card Open button. Measured off 05 Components. */
   --surface-inverse-text: #ffffff;
@@ -93,12 +91,14 @@
   --state-information-base: #335cff;
   --state-information-lighter: #476cff;
 
-  /* PENDING — these two still carry their light values in dark because no
-     dark value has been given. They are wrong on purpose rather than guessed. */
-  --bg-active-50: #fffbfa;
-  --surface-inverse: #0e121b;
+  /* Both resolve to bg/soft-200 in dark, chosen so the active row and the dark
+     surfaces lift off the #000000 panel ground instead of sinking into it.
+     The raised control moves up with them; #2b303b is stroke/soft-200's dark
+     value, borrowed for the role rather than a new hex — worth ratifying. */
+  --bg-active-50: #202427;
+  --surface-inverse: #202427;
   --surface-inverse-text: #ffffff;
-  --surface-inverse-raised: #30333b;
+  --surface-inverse-raised: #2b303b;
   --purple-200: #cac0ff;
 }
 

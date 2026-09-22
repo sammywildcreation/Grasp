@@ -350,22 +350,6 @@ export default function StyleGuidePage() {
           Phase 0. Every component, light on the left and dark on the right.
         </p>
 
-        <div className="mt-4 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
-          <p className="text-ui-label text-text-strong-950">
-            Two tokens are pending a dark value
-          </p>
-          <ul className="mt-1 list-disc pl-5 text-small text-text-sub-600">
-            <li>
-              <code>--bg-active-50</code> — the sidebar active row. Light is
-              #fffbfa, measured. Dark is carrying the light value, so the active
-              row is wrong in the dark column on purpose.
-            </li>
-            <li>
-              <code>--surface-inverse</code> (and its raised variant) — the
-              toast ground and the source-card Open button. Same situation.
-            </li>
-          </ul>
-        </div>
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-2">
