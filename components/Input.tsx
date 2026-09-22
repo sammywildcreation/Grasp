@@ -6,7 +6,9 @@ import type { InputHTMLAttributes } from "react";
  *   rest      bg/weak-50, no visible border
  *   hover     bg/soft-200, whose documented role is "Hover, inset areas"
  *   focus     a 2px orange/500 border, plus the global focus ring outside it
- *   error     bg/weak-50 ground, 2px state/error/base border, red helper text
+ *   error     bg/weak-50 ground, 2px state/error/base border, and helper text
+ *             on state/error/text — a text-weight red, because
+ *             state/error/base only reaches 3.35:1 on bg/weak-50 in light
  *   disabled  bg/weak-50 ground with text/soft-400 ink, whose documented role
  *             is "Meta, hints, disabled"
  *
@@ -49,7 +51,7 @@ export function Input({
         <p
           id={helperId}
           className={`text-small font-sans ${
-            invalid ? "text-state-error-base" : "text-text-sub-600"
+            invalid ? "text-state-error-text" : "text-text-sub-600"
           }`}
         >
           {helper}

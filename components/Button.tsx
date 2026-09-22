@@ -14,18 +14,15 @@ import type { ButtonHTMLAttributes } from "react";
  *           2px outside the shape, never replacing the border. It comes from
  *           the global :focus-visible rule, so every variant gets it.
  *
- * hover     Not drawn anywhere in the file. The first attempt moved the weak
- *           variants onto bg/soft-200, whose documented role is "Hover, inset
- *           areas" — but measured on the page that is #f5f5f5 to #f7f7f7 in
- *           light, a 0.8% step, which is a dead button. The palette simply has
- *           no hover step for a weak ground in light: there is no orange/600
- *           and no neutral between weak-50 and sub-300.
+ * hover     Every variant moves onto its own hover token. Those tokens are
+ *           PENDING — Sam is defining them in Figma — and until then each one
+ *           is its base token nudged toward black in light and toward white in
+ *           dark, so no invented hex is sitting in the palette.
  *
- *           So every variant shifts brightness instead — down in light, up in
- *           dark, since a dark ground has to get lighter to register. No new
- *           colour enters the palette and it works on filled and unfilled
- *           grounds alike. It is a mechanism, not a token, and a real hover
- *           token would be better. Flagged for Sam.
+ *           Sam named four: primary, secondary, ghost and the sidebar row.
+ *           destructive, inverse and inverseRaised have tokens on the same
+ *           derivation, because leaving three variants with no hover puts the
+ *           dead button straight back. Worth confirming he wants those too.
  *
  * disabled  text/soft-400's documented role is "Meta, hints, disabled", so a
  *           disabled control drops to a bg/weak-50 ground with text/soft-400
@@ -49,20 +46,18 @@ const base =
   "disabled:cursor-not-allowed disabled:bg-bg-weak-50 disabled:text-text-soft-400 " +
   "disabled:border-transparent";
 
-/**
- * Light grounds darken on hover, dark grounds lighten — a ground already near
- * black cannot get darker and still be seen to change.
- */
-const hover =
-  "transition-[filter] enabled:hover:brightness-95 dark:enabled:hover:brightness-125";
-
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-orange-500 text-text-white-0",
-  secondary: "bg-bg-weak-50 text-text-strong-950",
-  destructive: "bg-state-error-base text-text-white-0",
-  ghost: "bg-bg-white-0 text-text-strong-950 border border-stroke-soft-200",
-  inverse: "bg-surface-inverse text-surface-inverse-text",
-  inverseRaised: "bg-surface-inverse-raised text-surface-inverse-text",
+  primary: "bg-orange-500 text-text-white-0 enabled:hover:bg-hover-primary",
+  secondary:
+    "bg-bg-weak-50 text-text-strong-950 enabled:hover:bg-hover-secondary",
+  destructive:
+    "bg-state-error-base text-text-white-0 enabled:hover:bg-hover-destructive",
+  ghost:
+    "bg-bg-white-0 text-text-strong-950 border border-stroke-soft-200 enabled:hover:bg-hover-ghost",
+  inverse:
+    "bg-surface-inverse text-surface-inverse-text enabled:hover:bg-hover-inverse",
+  inverseRaised:
+    "bg-surface-inverse-raised text-surface-inverse-text enabled:hover:bg-hover-inverse-raised",
 };
 
 export function Button({
@@ -73,7 +68,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`${base} ${hover} ${variants[variant]} ${className}`}
+      className={`${base} transition-colors ${variants[variant]} ${className}`}
       {...props}
     />
   );
