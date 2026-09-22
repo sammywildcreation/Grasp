@@ -268,6 +268,29 @@ it needs no border to read against the page.
   we lock this for 15 minutes" is gone from the code and from the frame.
   Nothing counts attempts and nothing locks.
 
+### Phase 1 is complete (22 Sep 2026)
+
+Verified end to end against the live project: sign up, receive a 6-digit code,
+verify it, land on the dashboard, with the sidebar showing the name from
+`profiles` — which proves the signup trigger fired and RLS allows the owner
+through. Eleven tables, RLS enforcing on every one (checked from outside: an
+anon insert is rejected with `42501` on all eleven).
+
+What Phase 1 does not include, by design: no upload, no generation, no Library
+page. The three source boxes and the link field on `/home` are present and
+inert until Phase 2.
+
+Three Supabase settings the code depends on — the Confirm signup template on
+`{{ .Token }}`, OTP expiry at `600`, and Email OTP Length at `6`. They are in
+`supabase/README.md` with how each one fails. `supabase/verify.sql` re-checks
+the schema after any migration.
+
+**GoTrue cannot distinguish an expired OTP from a wrong one.** Every failure
+returns code `otp_expired`, message "Token has expired or is invalid", HTTP
+403. The designed expired screen is therefore unreachable, and failures report
+invalid, which is true either way. Separating them needs our own send
+timestamp, not the API.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
@@ -281,6 +304,11 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The sidebar Search item is not built.** The copy pass renamed it from
   "Search Chats" to "Search", which settles the vocabulary clash but not the
   lock on Home and Library.
+- **Library has no href** until Phase 4 builds the page. It renders as an inert
+  row rather than a link that 404s, and can never be the active row.
+- **The sidebar's Recent section has no designed empty state.** When a user has
+  no sources the section is absent. The frames draw a document there even on
+  first run, which is the bug that shipped once.
 - **Supabase config the design depends on**: the Confirm signup template must
   use `{{ .Token }}` (default is a magic link) and OTP expiry must be 600
   seconds (default is an hour) or the OTP screen's copy is untrue.
