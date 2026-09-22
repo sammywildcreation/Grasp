@@ -20,10 +20,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   if (!user) redirect("/login");
 
-  const fullName =
-    typeof user.user_metadata?.full_name === "string"
-      ? user.user_metadata.full_name
-      : (user.email ?? "");
+  // The name lives in profiles. user_metadata is only the transport that
+  // carries it through signUp to the trigger that creates the row.
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name")
+    .eq("id", user.id)
+    .single();
+
+  const fullName = profile?.full_name ?? user.email ?? "";
 
   return (
     <div className="flex min-h-dvh gap-2 bg-bg-soft-200 p-2 py-3">

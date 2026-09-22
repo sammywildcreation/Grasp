@@ -38,14 +38,3 @@ CLI or psql to run them against.
 - **Google and Apple sign-in** are drawn on the auth frames and rendered
   disabled, because no OAuth provider is configured. Each needs credentials
   from Google and Apple and a redirect URL, which is your account work again.
-
-- **The lockout copy.** "That code isn't right. 2 attempts left before we lock
-  this for 15 minutes" promises attempt counting and a timed lock. Supabase
-  rate-limits OTP requests but does not expose a per-code attempt count, and
-  BUILD-PLAN's data model has no table to keep one in. The wrong-code screen
-  currently shows the first sentence only.
-
-- **Where the full name lives.** The Register frame asks for one and the data
-  model has no profiles table, so it goes in `user_metadata`. That works, but
-  it is not queryable alongside sources, which matters the first time something
-  needs to list users.

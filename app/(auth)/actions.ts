@@ -55,8 +55,9 @@ export async function signUp(
   const { error } = await supabase.auth.signUp({
     email,
     password,
-    // BUILD-PLAN's data model has no profiles table, so the name the Register
-    // frame asks for lives in user_metadata. Flagged for Sam.
+    // Metadata is the transport, not the store: a trigger on auth.users reads
+    // full_name out of it and writes the profiles row, which is what the app
+    // reads back. signUp has no other way to pass a value through.
     options: { data: { full_name: fullName } },
   });
 
