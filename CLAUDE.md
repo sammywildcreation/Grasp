@@ -234,8 +234,18 @@ it needs no border to read against the page.
 - **`state/error/text`** is `#d02533` / `#fb3748`, for error copy only. Borders
   and icons stay on `state/error/base`.
 - Colour quarantine is empty: the required asterisk is `state/error/base` and
-  the divider rule is `stroke/soft-200`. Still unratified and still measured,
-  not invented: the radius set (8, 15, 16, 24, 30, 10.667) and `purple/200`.
+  the divider rule is `stroke/soft-200`. `purple/200` is ratified as the avatar
+  accent.
+- **The radius scale is six values**, from the Style Guide's Radii board: 6
+  chips and tags, 10 small buttons and menu items, 12 buttons, inputs and OTP
+  boxes, 14 cards, toasts and inline notices, 18 dialogs, panels and big cards,
+  full for pills, avatars and status dots. Nothing else is a radius. The
+  **03-Border Radius variable collection in Figma is stale** and disagrees —
+  ignore it, the board is what counts.
+- The screens were drawn before that settled and used 8, 15, 16, 24 and 30.
+  They are mapped onto the six by role, not kept as exceptions. The logo's
+  10.667 corner is the artwork's own geometry, not a scale step, and lives
+  inline in `Logo.tsx`.
 
 ### Phase 1 decisions (22 Sep 2026)
 
