@@ -3,13 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./Button";
+import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
-import {
-  createUpload,
-  startExtraction,
-  MAX_UPLOAD_BYTES,
-} from "@/app/(app)/actions";
+import { createUpload, startExtraction } from "@/app/(app)/actions";
+import { MAX_UPLOAD_BYTES } from "@/lib/upload";
 
 type Status = "idle" | "uploading" | "processing" | "ready" | "failed";
 
@@ -78,31 +76,40 @@ export function DocumentUpload() {
 
     setStatus("uploading");
 
-    const ticket = await createUpload(file.name, file.size, file.type);
-    if (!ticket.ok) {
+    // Every step here can throw, not just return an error. A server action
+    // whose module fails to load rejects rather than resolving, and without
+    // this catch the spinner ran forever on a failure that took five seconds
+    // — which is how a broken import looked like a hang.
+    try {
+      const ticket = await createUpload(file.name, file.size, file.type);
+      if (!ticket.ok) {
+        setStatus("failed");
+        setError(ticket.error);
+        return;
+      }
+
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("sources")
+        .uploadToSignedUrl(ticket.path, ticket.token, file);
+
+      if (uploadError) {
+        setStatus("failed");
+        setError(uploadError.message);
+        return;
+      }
+
+      setSourceId(ticket.sourceId);
+      setStatus("processing");
+
+      const started = await startExtraction(ticket.sourceId);
+      if (!started.ok) {
+        setStatus("failed");
+        setError(started.error ?? "Could not start processing.");
+      }
+    } catch (e) {
       setStatus("failed");
-      setError(ticket.error);
-      return;
-    }
-
-    const supabase = createClient();
-    const { error: uploadError } = await supabase.storage
-      .from("sources")
-      .uploadToSignedUrl(ticket.path, ticket.token, file);
-
-    if (uploadError) {
-      setStatus("failed");
-      setError(uploadError.message);
-      return;
-    }
-
-    setSourceId(ticket.sourceId);
-    setStatus("processing");
-
-    const started = await startExtraction(ticket.sourceId);
-    if (!started.ok) {
-      setStatus("failed");
-      setError(started.error ?? "Could not start processing.");
+      setError(e instanceof Error ? e.message : String(e));
     }
   }, []);
 
@@ -112,6 +119,28 @@ export function DocumentUpload() {
         title="Processing"
         status={status === "uploading" ? "Uploading..." : "Reading the pages..."}
       />
+    );
+  }
+
+  if (status === "failed") {
+    return (
+      <div className="mx-auto flex max-w-120 flex-col items-start gap-4 py-24">
+        {/* The message comes from whatever failed — the action, the upload or
+            the extraction job — rather than being flattened into one line. */}
+        <Notice title="That upload did not work">
+          {error ?? "Something went wrong."}
+        </Notice>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setStatus("idle");
+            setError(null);
+            setSourceId(null);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
     );
   }
 

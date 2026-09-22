@@ -1,15 +1,10 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { ACCEPTED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload";
 
-/**
- * The upload screen says "PDF, up to 50MB." — it promised three formats until
- * 22 Sep 2026, when the copy was narrowed to what actually works. DOCX and TXT
- * go back when they do. The limit is enforced here and the type is checked
- * rather than trusted.
- */
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
-const ACCEPTED = new Set(["application/pdf"]);
+// Nothing but async functions may be exported from this file. The limits it
+// enforces live in @/lib/upload for that reason — see the note there.
 
 export type UploadTicket =
   | { ok: true; sourceId: string; path: string; token: string }
@@ -25,7 +20,7 @@ export async function createUpload(
   size: number,
   mimeType: string,
 ): Promise<UploadTicket> {
-  if (!ACCEPTED.has(mimeType)) {
+  if (!ACCEPTED_MIME_TYPES.has(mimeType)) {
     return { ok: false, error: "Only PDF is supported so far." };
   }
   if (size > MAX_UPLOAD_BYTES) {
