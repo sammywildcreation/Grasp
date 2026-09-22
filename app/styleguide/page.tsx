@@ -385,6 +385,28 @@ export default function StyleGuidePage() {
           Phase 0. Every component, light on the left and dark on the right.
         </p>
 
+        <div className="mt-4 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
+          <p className="text-ui-label text-text-strong-950">
+            Waiting on Figma
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-small text-text-sub-600">
+            <li>
+              <code>--surface-raised</code> and its border — the ground for
+              anything that floats. Placeholder values; the dark one is lighter
+              than its ground with a hairline border, as specified.
+            </li>
+            <li>
+              The seven <code>--hover-*</code> grounds. Each is currently its
+              base token mixed toward black in light and white in dark, so no
+              invented hex is sitting in the palette.
+            </li>
+            <li>
+              The quarantined radius values at the foot of the theme block, and
+              eleven copy fixes being made in the frames.
+            </li>
+          </ul>
+        </div>
+
       </header>
 
       <div className="grid grid-cols-1 xl:grid-cols-2">
