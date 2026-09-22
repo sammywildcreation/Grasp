@@ -142,7 +142,7 @@ export function DocumentUpload() {
           Drag and drop your document
         </h1>
         <p className="text-body-large text-text-soft-400">
-          PDF, DOCX or TXT, up to 50MB.
+          PDF, up to 50MB.
         </p>
 
         <input

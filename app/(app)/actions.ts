@@ -3,9 +3,10 @@
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * The upload screen says "PDF, DOCX or TXT, up to 50MB." Only PDF is wired up
- * — DOCX and TXT come after PDF works — so the limit is enforced here and the
- * type is checked rather than trusted.
+ * The upload screen says "PDF, up to 50MB." — it promised three formats until
+ * 22 Sep 2026, when the copy was narrowed to what actually works. DOCX and TXT
+ * go back when they do. The limit is enforced here and the type is checked
+ * rather than trusted.
  */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const ACCEPTED = new Set(["application/pdf"]);

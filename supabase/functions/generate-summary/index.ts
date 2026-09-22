@@ -1,3 +1,4 @@
+/// <reference path="../_shared/edge-runtime.d.ts" />
 /**
  * generate-summary
  *
