@@ -62,9 +62,12 @@
   --text-white-0: #0e121b;
 
   /* SURFACE
-     TRAP 2: bg/white-0 is pure black in dark, not a dark grey. The file's own
-     "Worth fixing" note says it should be nearer #0b0b0c. Shipped as drawn. */
-  --bg-white-0: #000000;
+     TRAP 2 IS FIXED AT THE ROOT. bg/white-0 used to resolve to pure #000000 in
+     dark, which made cards float oddly against #101010 and left anything dark
+     sitting on them with no edge. It is now #0b0b0c, the value the file's own
+     "Worth fixing" note proposed. Sam is updating the Figma variable to match,
+     so the design and this file agree. */
+  --bg-white-0: #0b0b0c;
   --bg-weak-50: #101010;
   --bg-soft-200: #202427;
 
