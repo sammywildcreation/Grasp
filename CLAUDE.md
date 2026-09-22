@@ -202,6 +202,15 @@ Settled while building the design system in code.
   passing `bg-*` or `text-*` alongside a variant — two utilities of the same
   kind resolve by stylesheet order, not by the order written, which produced an
   unreadable toast in dark.
+- **The error state does not use a state tint as a ground.** Inputs keep
+  `bg/weak-50` and carry the error on a `state/error/base` border and red helper
+  text, the same reasoning as Notice.
+- **Hover is a brightness shift, not a token.** `bg/weak-50` to `bg/soft-200` is
+  a 0.8% move in light — a dead button. Buttons darken in light and lighten in
+  dark. The palette has no hover step for a weak ground, and a real one would be
+  better than this mechanism.
+- **Disabled is `bg/weak-50` with `text/soft-400` ink**, in every variant,
+  following that token's own documented role.
 
 ### A fourth trap, and a fifth
 
@@ -239,8 +248,10 @@ light mode and break in dark.
 - **`orange/50` does not invert.** It stays a light tint (`#fff1eb`) in dark mode.
   Anything using it as a background with `text/strong-950` on top becomes white on
   near-white. Use `bg/weak-50` with a 3px orange left border for notices instead.
-- **`bg/white-0` is pure `#000000` in dark mode**, not a dark grey. Check contrast
-  before using it as a surface.
+- **`bg/white-0` was pure `#000000` in dark mode.** Fixed 22 Sep 2026: it is
+  `#0b0b0c` in both the code and the Figma variable. Cards read as surfaces
+  again instead of holes. Left here because anything built before that date
+  assumed the old value.
 - **`state/*/lighter` tokens invert to full-strength colours** in dark mode. A
   gentle tint in light becomes a saturated block in dark.
 
