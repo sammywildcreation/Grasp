@@ -52,6 +52,8 @@
   --bg-active-50: #fffbfa; /* Sidebar active row. Measured off "Library — history list". */
   --surface-inverse: #0e121b; /* Toast ground, source-card Open button. Measured off 05 Components. */
   --surface-inverse-text: #ffffff;
+  --surface-inverse-raised: #30333b; /* The "View" control sitting on the toast. Measured. */
+  --purple-200: #cac0ff; /* Avatar ground in the sidebar account row. Measured; not in 03 Colour tokens. */
 }
 
 .dark {
@@ -96,6 +98,8 @@
   --bg-active-50: #fffbfa;
   --surface-inverse: #0e121b;
   --surface-inverse-text: #ffffff;
+  --surface-inverse-raised: #30333b;
+  --purple-200: #cac0ff;
 }
 
 @theme inline {
@@ -191,6 +195,21 @@
      default scale — p-2 = 8px, p-3 = 12px, p-3.5 = 14px, p-5 = 20px, p-6 = 24px,
      p-10 = 40px all match what is drawn. One recurring value is off that grid: */
   --spacing-source-card-gap: 15px; /* Gap between the three source boxes (3×262 + 2×15 = 816) */
+
+  /* --- Measured, not in the foundations board ----------------------------
+     These are read off the Light Theme frames via get_design_context. They are
+     real values from the design, not invented ones — but they are NOT in
+     "04 Radius" or "03 Colour tokens", so they are quarantined here until Sam
+     ratifies them. Do not treat them as part of the system yet. */
+  --radius-8: 8px; /* Sidebar nav item */
+  --radius-15: 15px; /* Sidebar account row */
+  --radius-24: 24px; /* Sidebar and main panel shells */
+  --radius-30: 30px; /* The three source boxes on the dashboard */
+  --radius-16: 16px; /* Icon tile inside a source box */
+  --radius-logo: 10.667px; /* The bracket-G tile */
+
+  --color-surface-inverse-raised: var(--surface-inverse-raised);
+  --color-purple-200: var(--purple-200);
 }
 
 /* ---------------------------------------------------------------------------
