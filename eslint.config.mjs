@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Supabase Edge Functions are Deno, not Node: their own globals, their own
+    // module specifiers. Checked with `deno check`, not from here.
+    "supabase/functions/**",
   ]),
 ]);
 

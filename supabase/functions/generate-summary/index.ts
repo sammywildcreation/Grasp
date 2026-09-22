@@ -1,0 +1,204 @@
+/**
+ * generate-summary
+ *
+ * Chunks a document's extracted text, asks Claude for a summary in which every
+ * section names the chunk it came from, maps those chunk IDs back to page
+ * numbers here, and throws away anything citing a chunk we never sent.
+ *
+ * The model is never asked for a page number and never sees one.
+ *
+ * Returns 202 and works in the background; status lands on the activity row
+ * and the UI reads it over Realtime.
+ */
+import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
+import { chunkPages, renderChunks, resolveCitations } from "../_shared/citations.ts";
+
+/** Bump when the prompt changes, so rejection rates stay comparable. */
+const PROMPT_VERSION = "summary-2026-09-22";
+
+/** Config, not a constant, so models can be compared on rejection rate. */
+const MODEL = Deno.env.get("GENERATION_MODEL") ?? "claude-sonnet-5";
+
+const SYSTEM = `You summarise study material for someone learning it alone.
+
+You will be given numbered chunks of a document. Each chunk starts with its id
+in square brackets, like [c007].
+
+Return JSON only, matching exactly:
+
+{"overview": string, "sections": [{"heading": string, "body": string, "chunk_id": string}]}
+
+Rules:
+- Every section MUST carry the chunk_id of the chunk it was written from.
+- Use ONLY chunk ids that appear in the material given to you. Never invent one.
+- Never write a page number, a chunk number, or any reference of your own.
+- If you cannot attribute a section to a specific chunk, leave the section out.
+- Write plainly. The reader is tired and studying alone.`;
+
+type ModelOutput = { overview?: unknown; sections?: unknown };
+
+async function callClaude(apiKey: string, material: string): Promise<ModelOutput> {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 8000,
+      system: SYSTEM,
+      messages: [{ role: "user", content: material }],
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+
+  const payload = await res.json();
+  const text = (payload.content ?? [])
+    .filter((b: { type: string }) => b.type === "text")
+    .map((b: { text: string }) => b.text)
+    .join("");
+
+  // The model may wrap JSON in prose or a fence despite being told not to.
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start === -1 || end === -1) throw new Error("Model returned no JSON object");
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+async function generate(sourceId: string, userId: string, activityId: string) {
+  const db = serviceClient();
+  const started = Date.now();
+
+  const fail = async (code: string, message: string) => {
+    await db.from("activities").update({ status: "failed" }).eq("id", activityId);
+    await db.from("generation_runs").insert({
+      activity_id: activityId,
+      source_id: sourceId,
+      user_id: userId,
+      kind: "summary",
+      model: MODEL,
+      prompt_version: PROMPT_VERSION,
+      duration_ms: Date.now() - started,
+      error_code: code,
+    });
+    console.error(`generate-summary ${code}: ${message}`);
+  };
+
+  try {
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) return fail("no_api_key", "ANTHROPIC_API_KEY is not set");
+
+    const { data: pages } = await db
+      .from("source_pages")
+      .select("page, text")
+      .eq("source_id", sourceId)
+      .order("page");
+
+    if (!pages || pages.length === 0) {
+      return fail("no_text", "Source has no extracted text");
+    }
+
+    const chunks = chunkPages(pages);
+    if (chunks.length === 0) return fail("no_text", "Text produced no chunks");
+
+    const output = await callClaude(apiKey, renderChunks(chunks));
+    const sections = Array.isArray(output.sections) ? output.sections : [];
+
+    const { accepted, rejected, rejectionRate } = resolveCitations(sections, chunks);
+
+    await db.from("generation_runs").insert({
+      activity_id: activityId,
+      source_id: sourceId,
+      user_id: userId,
+      kind: "summary",
+      model: MODEL,
+      prompt_version: PROMPT_VERSION,
+      items_returned: sections.length,
+      items_rejected: rejected.length,
+      duration_ms: Date.now() - started,
+    });
+
+    if (rejected.length > 0) {
+      console.warn(
+        `generate-summary rejected ${rejected.length}/${sections.length} ` +
+          `(${(rejectionRate * 100).toFixed(1)}%) — ${JSON.stringify(rejected)}`,
+      );
+    }
+
+    // Every section citing a chunk we never sent means the model was not
+    // reading the material. Publishing the remains would be worse than failing.
+    if (accepted.length === 0) {
+      return fail("all_citations_rejected", `0 of ${sections.length} sections cited a real chunk`);
+    }
+
+    const overview = typeof output.overview === "string" ? output.overview.trim() : "";
+
+    await db.from("summaries").upsert(
+      { activity_id: activityId, overview, sections: accepted },
+      { onConflict: "activity_id" },
+    );
+    await db.from("activities").update({ status: "ready" }).eq("id", activityId);
+  } catch (e) {
+    await fail("generation_failed", e instanceof Error ? e.message : String(e));
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+
+  const auth = req.headers.get("Authorization");
+  if (!auth) return json({ error: "Missing Authorization header" }, 401);
+
+  let sourceId: string;
+  try {
+    ({ sourceId } = await req.json());
+  } catch {
+    return json({ error: "Expected JSON body with sourceId" }, 400);
+  }
+  if (!sourceId) return json({ error: "Missing sourceId" }, 400);
+
+  const caller = callerClient(auth);
+  const { data: source } = await caller
+    .from("sources")
+    .select("id, user_id, status")
+    .eq("id", sourceId)
+    .single();
+
+  if (!source) return json({ error: "Not found" }, 404);
+  if (source.status !== "ready") {
+    return json({ error: `Source is ${source.status}, not ready` }, 409);
+  }
+
+  // unique (source_id, kind) makes regenerate an upsert. There is only ever
+  // one summary per source, and this is where that is relied on rather than
+  // remembered.
+  const db = serviceClient();
+  const { data: activity, error } = await db
+    .from("activities")
+    .upsert(
+      {
+        source_id: sourceId,
+        user_id: source.user_id,
+        kind: "summary",
+        status: "processing",
+        model: MODEL,
+        prompt_version: PROMPT_VERSION,
+      },
+      { onConflict: "source_id,kind" },
+    )
+    .select("id")
+    .single();
+
+  if (error || !activity) {
+    return json({ error: error?.message ?? "Could not start generation" }, 500);
+  }
+
+  EdgeRuntime.waitUntil(generate(sourceId, source.user_id, activity.id));
+
+  return json({ status: "processing", activityId: activity.id }, 202);
+});
