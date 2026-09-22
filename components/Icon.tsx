@@ -21,7 +21,8 @@ export type IconName =
   | "mail-02"
   | "square-lock-02"
   | "eye"
-  | "arrow-left";
+  | "arrow-left"
+  | "copy-link";
 
 export function Icon({
   name,

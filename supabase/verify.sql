@@ -5,7 +5,7 @@
 -- installed, and did the storage bucket and its policies land.
 
 -- 1. Every table in public, whether RLS is on, and how many policies it has.
---    Expect 11 rows, rls_enabled = true on all of them, policies >= 1.
+--    Expect 12 rows, rls_enabled = true on all of them, policies >= 1.
 select
   c.relname                as table_name,
   c.relrowsecurity         as rls_enabled,

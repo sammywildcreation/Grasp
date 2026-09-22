@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
@@ -28,6 +29,7 @@ export function DocumentUpload() {
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
   // Watch the row rather than poll it.
@@ -54,6 +56,9 @@ export function DocumentUpload() {
           if (next.status === "failed") {
             setError(next.error_message ?? "Processing failed.");
           }
+          // Extraction finished: the source page is where the pages and the
+          // summary live, so stop watching and go there.
+          if (next.status === "ready") router.push(`/sources/${sourceId}`);
         },
       )
       .subscribe();
@@ -61,7 +66,7 @@ export function DocumentUpload() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [sourceId]);
+  }, [sourceId, router]);
 
   const handleFile = useCallback(async (file: File) => {
     setError(null);

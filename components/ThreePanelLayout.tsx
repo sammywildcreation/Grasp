@@ -15,13 +15,14 @@ export function ThreePanelLayout({
   main,
   panel,
 }: {
+  /** Null when an outer layout already provides one. */
   sidebar: ReactNode;
   main: ReactNode;
   panel?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-full gap-2 bg-bg-soft-200 p-2 py-3">
-      <div className="hidden lg:block">{sidebar}</div>
+    <div className="flex min-h-full gap-2 bg-bg-soft-200">
+      {sidebar ? <div className="hidden lg:block">{sidebar}</div> : null}
       <main className="min-w-0 flex-1 rounded-18 bg-bg-white-0">{main}</main>
       {panel ? (
         <aside className="hidden w-110 shrink-0 rounded-18 bg-bg-white-0 xl:block">

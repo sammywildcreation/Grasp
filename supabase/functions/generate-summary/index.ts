@@ -38,6 +38,39 @@ Rules:
 
 type ModelOutput = { overview?: unknown; sections?: unknown };
 
+/**
+ * An Anthropic failure is not one thing, and flattening them all into
+ * "generation failed" costs someone an hour debugging code that works.
+ *
+ * The one that matters most here is an exhausted credit balance: it arrives as
+ * a 400, the same shape as a genuine bad request, and it is the single most
+ * likely first failure on a new account. It gets its own code so the UI can
+ * say the generation service is unavailable rather than implying a bug.
+ */
+export class GenerationError extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+function classifyAnthropicError(status: number, body: string): GenerationError {
+  const lower = body.toLowerCase();
+
+  if (lower.includes("credit balance") || lower.includes("insufficient")) {
+    return new GenerationError("no_credit", body);
+  }
+  if (status === 401 || status === 403) {
+    return new GenerationError("generation_auth_failed", body);
+  }
+  if (status === 429) {
+    return new GenerationError("generation_rate_limited", body);
+  }
+  if (status === 529 || status === 503) {
+    return new GenerationError("generation_overloaded", body);
+  }
+  return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
+}
+
 async function callClaude(apiKey: string, material: string): Promise<ModelOutput> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -55,7 +88,7 @@ async function callClaude(apiKey: string, material: string): Promise<ModelOutput
   });
 
   if (!res.ok) {
-    throw new Error(`Anthropic ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    throw classifyAnthropicError(res.status, (await res.text()).slice(0, 400));
   }
 
   const payload = await res.json();
@@ -76,7 +109,10 @@ async function generate(sourceId: string, userId: string, activityId: string) {
   const started = Date.now();
 
   const fail = async (code: string, message: string) => {
-    await db.from("activities").update({ status: "failed" }).eq("id", activityId);
+    await db
+      .from("activities")
+      .update({ status: "failed", error_code: code, error_message: message.slice(0, 500) })
+      .eq("id", activityId);
     await db.from("generation_runs").insert({
       activity_id: activityId,
       source_id: sourceId,
@@ -145,6 +181,7 @@ async function generate(sourceId: string, userId: string, activityId: string) {
     );
     await db.from("activities").update({ status: "ready" }).eq("id", activityId);
   } catch (e) {
+    if (e instanceof GenerationError) return fail(e.code, e.message);
     await fail("generation_failed", e instanceof Error ? e.message : String(e));
   }
 }
@@ -189,6 +226,8 @@ Deno.serve(async (req) => {
         status: "processing",
         model: MODEL,
         prompt_version: PROMPT_VERSION,
+        error_code: null,
+        error_message: null,
       },
       { onConflict: "source_id,kind" },
     )

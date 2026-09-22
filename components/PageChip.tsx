@@ -1,0 +1,25 @@
+import { Icon } from "./Icon";
+
+/**
+ * The citation, from the quiz explanation card (5631:8378).
+ *
+ * This is the whole argument of the product in one control: every generated
+ * claim carries the page it came from, so it can be checked. It is not
+ * decoration and it does not get dropped when space is tight.
+ *
+ * The page number never comes from the model. It is resolved in our own code
+ * from the chunk id the model returned, and a section whose chunk id we did
+ * not recognise never reaches this component — it was rejected before the
+ * summary was written.
+ *
+ * Drawn at radius 8, which is not on the ratified six-value scale. By role it
+ * is a chip, so it renders at 6.
+ */
+export function PageChip({ page }: { page: number }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption font-medium text-text-strong-950">
+      <Icon name="copy-link" className="size-3.5 text-text-sub-600" />
+      Page {page}
+    </span>
+  );
+}

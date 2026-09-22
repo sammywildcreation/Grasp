@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
 import { Notice } from "@/components/Notice";
+import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
 import { SourceCard } from "@/components/SourceCard";
@@ -214,6 +215,31 @@ function Gallery() {
           Dashboard: the three source boxes, then the link field, then Library,
           then Recents — left to right, top to bottom, matching what you see.
         </Notice>
+      </Block>
+
+      <Block title="Citation">
+        <div className="flex flex-wrap items-center gap-3">
+          <PageChip page={1} />
+          <PageChip page={42} />
+          <PageChip page={192} />
+        </div>
+        <div className="max-w-120 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+          <div className="flex items-start justify-between gap-3">
+            <h3 className="text-card-title text-text-strong-950">
+              Outputs, outcomes and impact
+            </h3>
+            <PageChip page={9} />
+          </div>
+          <p className="mt-2 text-body text-text-sub-600">
+            An output is what you produce; an outcome is what changes for the
+            people you produced it for.
+          </p>
+        </div>
+        <p className="text-small text-text-sub-600">
+          The page number is resolved from the chunk id the model returned, in
+          our code. A section citing a chunk we did not send never reaches this
+          component — it was rejected before the summary was written.
+        </p>
       </Block>
 
       <Block title="Source cards">
