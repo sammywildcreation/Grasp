@@ -1,0 +1,140 @@
+/**
+ * Citations.
+ *
+ * The rule from BUILD-PLAN section 6: the model never writes a page number. It
+ * is given chunks with opaque IDs, it returns the ID it used, and this file
+ * maps that ID back to a page. A model asked for a page number produces a
+ * plausible-looking one; a model asked which chunk it used can be checked.
+ *
+ * Two properties make that check meaningful:
+ *
+ * 1. A chunk never spans a page boundary, so every chunk maps to exactly one
+ *    page and the mapping is total. A long page becomes several chunks.
+ * 2. Chunk IDs carry no page information. They are sequential across the whole
+ *    document — c001, c002 — deliberately not "p12c3". If an ID encoded its
+ *    page, the model could synthesise a citation by pattern rather than by
+ *    reading, which is the exact failure the indirection exists to prevent.
+ */
+
+export type Page = { page: number; text: string };
+export type Chunk = { id: string; page: number; text: string };
+
+const SENTENCE_BREAK = /(?<=[.!?])\s+/;
+
+/** Pad so IDs sort lexically and stay a fixed width in the prompt. */
+function chunkId(n: number): string {
+  return `c${String(n).padStart(3, "0")}`;
+}
+
+/**
+ * Split each page into chunks of at most `maxChars`, breaking on sentence
+ * boundaries where possible and hard-splitting a sentence that is longer than
+ * a whole chunk on its own.
+ */
+export function chunkPages(pages: Page[], maxChars = 1200): Chunk[] {
+  const chunks: Chunk[] = [];
+  let n = 0;
+
+  for (const { page, text } of pages) {
+    const trimmed = (text ?? "").trim();
+    if (!trimmed) continue; // A blank page produces no chunks, not an empty one.
+
+    const pieces: string[] = [];
+    let current = "";
+
+    for (const sentence of trimmed.split(SENTENCE_BREAK)) {
+      if (sentence.length > maxChars) {
+        if (current) {
+          pieces.push(current);
+          current = "";
+        }
+        for (let i = 0; i < sentence.length; i += maxChars) {
+          pieces.push(sentence.slice(i, i + maxChars));
+        }
+        continue;
+      }
+
+      if (!current) {
+        current = sentence;
+      } else if (current.length + 1 + sentence.length <= maxChars) {
+        current = `${current} ${sentence}`;
+      } else {
+        pieces.push(current);
+        current = sentence;
+      }
+    }
+    if (current) pieces.push(current);
+
+    for (const piece of pieces) {
+      chunks.push({ id: chunkId(++n), page, text: piece });
+    }
+  }
+
+  return chunks;
+}
+
+/** The chunks as the model sees them. IDs are the only handle it is given. */
+export function renderChunks(chunks: Chunk[]): string {
+  return chunks.map((c) => `[${c.id}]\n${c.text}`).join("\n\n");
+}
+
+export type ModelSection = { heading?: unknown; body?: unknown; chunk_id?: unknown };
+export type Section = { heading: string; body: string; cite: { page: number } };
+export type Rejection = { index: number; chunk_id: unknown; reason: string };
+
+export type Resolved = {
+  accepted: Section[];
+  rejected: Rejection[];
+  /** rejected / returned, or 0 when the model returned nothing. */
+  rejectionRate: number;
+};
+
+/**
+ * Turn what the model returned into sections carrying real page numbers, and
+ * throw away anything that cites a chunk we never sent it.
+ *
+ * Every rejection reason is recorded rather than collapsed into a count, so a
+ * climbing rate can be diagnosed and not merely noticed.
+ */
+export function resolveCitations(
+  items: ModelSection[],
+  chunks: Chunk[],
+): Resolved {
+  const pageById = new Map(chunks.map((c) => [c.id, c.page]));
+  const accepted: Section[] = [];
+  const rejected: Rejection[] = [];
+
+  items.forEach((item, index) => {
+    const { heading, body, chunk_id } = item;
+
+    if (typeof chunk_id !== "string" || chunk_id.length === 0) {
+      rejected.push({ index, chunk_id, reason: "missing chunk_id" });
+      return;
+    }
+    if (!pageById.has(chunk_id)) {
+      rejected.push({ index, chunk_id, reason: "unknown chunk_id" });
+      return;
+    }
+    if (typeof heading !== "string" || !heading.trim()) {
+      rejected.push({ index, chunk_id, reason: "missing heading" });
+      return;
+    }
+    if (typeof body !== "string" || !body.trim()) {
+      rejected.push({ index, chunk_id, reason: "missing body" });
+      return;
+    }
+
+    accepted.push({
+      heading: heading.trim(),
+      body: body.trim(),
+      cite: { page: pageById.get(chunk_id)! },
+    });
+  });
+
+  const returned = items.length;
+  return {
+    accepted,
+    rejected,
+    rejectionRate: returned === 0 ? 0 : rejected.length / returned,
+  };
+}

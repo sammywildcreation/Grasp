@@ -1,0 +1,107 @@
+import { chunkPages, renderChunks, resolveCitations } from "./citations.ts";
+import assert from "node:assert/strict";
+
+let pass = 0, fail = 0;
+function t(name, fn) {
+  try { fn(); console.log("  ok  ", name); pass++; }
+  catch (e) { console.log("  FAIL", name, "\n        ", e.message); fail++; }
+}
+
+console.log("chunking");
+t("a chunk never spans a page", () => {
+  const pages = [
+    { page: 1, text: "Alpha one. Alpha two." },
+    { page: 2, text: "Beta one. Beta two." },
+  ];
+  const chunks = chunkPages(pages, 1200);
+  for (const c of chunks) {
+    const onPage = pages.find(p => p.page === c.page).text;
+    assert.ok(onPage.includes(c.text.split(" ")[0]), `chunk ${c.id} text not from page ${c.page}`);
+  }
+  assert.equal(new Set(chunks.map(c => c.page)).size, 2);
+});
+
+t("a long page yields several chunks, all same page", () => {
+  const long = Array.from({length: 40}, (_,i)=>`Sentence number ${i} about impact measurement.`).join(" ");
+  const chunks = chunkPages([{ page: 7, text: long }], 200);
+  assert.ok(chunks.length > 1, "expected multiple chunks");
+  assert.ok(chunks.every(c => c.page === 7));
+  assert.ok(chunks.every(c => c.text.length <= 200), "chunk over maxChars");
+});
+
+t("a single sentence longer than a chunk is hard split", () => {
+  const chunks = chunkPages([{ page: 3, text: "x".repeat(500) }], 200);
+  assert.equal(chunks.length, 3);
+  assert.ok(chunks.every(c => c.page === 3));
+});
+
+t("blank pages produce no chunks", () => {
+  const chunks = chunkPages([{ page: 1, text: "   " }, { page: 2, text: "Real text." }]);
+  assert.equal(chunks.length, 1);
+  assert.equal(chunks[0].page, 2);
+});
+
+t("ids are sequential and carry no page information", () => {
+  const chunks = chunkPages([{ page: 11, text: "A." }, { page: 99, text: "B." }]);
+  assert.deepEqual(chunks.map(c => c.id), ["c001", "c002"]);
+  for (const c of chunks) assert.ok(!c.id.includes(String(c.page)), `id ${c.id} leaks page ${c.page}`);
+});
+
+console.log("citation resolution");
+const chunks = chunkPages([
+  { page: 4, text: "Impact measurement is how you prove change." },
+  { page: 9, text: "An output is what you produce." },
+]);
+
+t("a valid chunk id maps to its real page", () => {
+  const r = resolveCitations([{ heading: "H", body: "B", chunk_id: "c002" }], chunks);
+  assert.equal(r.accepted.length, 1);
+  assert.deepEqual(r.accepted[0].cite, { page: 9 });
+  assert.equal(r.rejectionRate, 0);
+});
+
+t("an invented chunk id is rejected", () => {
+  const r = resolveCitations([{ heading: "H", body: "B", chunk_id: "c999" }], chunks);
+  assert.equal(r.accepted.length, 0);
+  assert.equal(r.rejected[0].reason, "unknown chunk_id");
+  assert.equal(r.rejectionRate, 1);
+});
+
+t("a model writing a page number instead of a chunk id is rejected", () => {
+  const r = resolveCitations([{ heading: "H", body: "B", chunk_id: "page 9" }], chunks);
+  assert.equal(r.accepted.length, 0);
+  assert.equal(r.rejected[0].reason, "unknown chunk_id");
+});
+
+t("a missing chunk id is rejected, not defaulted", () => {
+  for (const bad of [undefined, null, "", 4, {}]) {
+    const r = resolveCitations([{ heading: "H", body: "B", chunk_id: bad }], chunks);
+    assert.equal(r.accepted.length, 0, `accepted chunk_id=${JSON.stringify(bad)}`);
+  }
+});
+
+t("rejection rate is a real fraction", () => {
+  const r = resolveCitations([
+    { heading: "A", body: "B", chunk_id: "c001" },
+    { heading: "C", body: "D", chunk_id: "c404" },
+    { heading: "E", body: "F", chunk_id: "c002" },
+    { heading: "G", body: "H", chunk_id: "nope" },
+  ], chunks);
+  assert.equal(r.accepted.length, 2);
+  assert.equal(r.rejected.length, 2);
+  assert.equal(r.rejectionRate, 0.5);
+});
+
+t("empty model output is not a division by zero", () => {
+  const r = resolveCitations([], chunks);
+  assert.equal(r.rejectionRate, 0);
+});
+
+t("prompt shows ids and text only", () => {
+  const out = renderChunks(chunks);
+  assert.ok(out.includes("[c001]"));
+  assert.ok(!/page/i.test(out), "prompt leaks the word page");
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
