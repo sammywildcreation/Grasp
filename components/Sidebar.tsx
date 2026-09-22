@@ -1,5 +1,6 @@
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
 import { Logo } from "./Logo";
+import { SidebarNav, type NavItem } from "./SidebarNav";
 
 /**
  * Sidebar, measured off "Dashboard — library reworked" and
@@ -16,25 +17,29 @@ import { Logo } from "./Logo";
  * Measured: panel 264px on radius 24, nav items 42px tall on radius 8 with a
  * 6px gap, 14px side inset, labels at Onest Light 14/20.
  */
-export type SidebarItem = {
-  icon: IconName;
-  label: string;
-  active?: boolean;
-};
-
-export const sidebarItems: SidebarItem[] = [
-  { icon: "home", label: "Home" },
-  { icon: "archive", label: "Library", active: true },
+export const sidebarItems: NavItem[] = [
+  { icon: "home", label: "Home", href: "/home" },
+  // No href until Phase 4 builds the page.
+  { icon: "archive", label: "Library" },
 ];
 
 export function Sidebar({
   items = sidebarItems,
-  recent = ["Measuring Social Impact: A Practical Guide"],
+  recent = [],
   user = { name: "Samuel Balogun", email: "Sam@gmail.com" },
   onSignOut,
+  activeHref,
 }: {
-  items?: SidebarItem[];
-  recent?: string[];
+  items?: NavItem[];
+  /** Style-guide only; see SidebarNav. */
+  activeHref?: string;
+  /**
+   * The user's most recent sources. Empty is the normal state for a new
+   * account, so it defaults to empty rather than to a title from the frame —
+   * that placeholder shipped once and showed a stranger's document to someone
+   * with no sources at all.
+   */
+  recent?: { id: string; title: string }[];
   user?: { name: string; email: string };
   /**
    * The design has a proper account menu (5635:8258) that Phase 1 does not
@@ -61,42 +66,28 @@ export function Sidebar({
           </span>
         </div>
 
-        <div className="flex flex-col gap-1.5 px-3.5 pt-3.5">
-          {items.map((item) => (
-            <a
-              key={item.label}
-              href="#"
-              className={`flex h-10.5 items-center gap-2 rounded-10 px-3 py-2 text-ui-label font-light ${
-                item.active
-                  ? "bg-bg-active-50 text-text-strong-950"
-                  : "text-text-soft-400 hover:bg-hover-weak"
-              }`}
-            >
-              <Icon
-                name={item.icon}
-                className={item.active ? "size-5 text-orange-500" : "size-5"}
-              />
-              {item.label}
-            </a>
-          ))}
-        </div>
+        <SidebarNav items={items} activeHref={activeHref} />
 
-        <hr className="my-3.5 border-stroke-soft-200" />
+        {recent.length > 0 ? (
+          <>
+            <hr className="my-3.5 border-stroke-soft-200" />
 
-        <div className="flex flex-col gap-1 px-3.5">
-          <p className="px-3 py-2 text-caption font-light text-text-soft-400">
-            Recent
-          </p>
-          {recent.map((title) => (
-            <a
-              key={title}
-              href="#"
-              className="truncate rounded-10 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-weak"
-            >
-              {title}
-            </a>
-          ))}
-        </div>
+            <div className="flex flex-col gap-1 px-3.5">
+              <p className="px-3 py-2 text-caption font-light text-text-soft-400">
+                Recent
+              </p>
+              {recent.map((source) => (
+                <span
+                  key={source.id}
+                  title={source.title}
+                  className="truncate rounded-10 px-3 py-2 text-ui-label font-light text-text-sub-600"
+                >
+                  {source.title}
+                </span>
+              ))}
+            </div>
+          </>
+        ) : null}
       </div>
 
       <form action={onSignOut} className="p-3">

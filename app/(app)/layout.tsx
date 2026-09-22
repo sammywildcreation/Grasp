@@ -30,11 +30,21 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   const fullName = profile?.full_name ?? user.email ?? "";
 
+  // The sidebar's Recent list, newest first. RLS scopes this to the caller, so
+  // there is no user_id filter here — the policy is the filter. A new account
+  // has none, which is why the list is data and not a title from the frame.
+  const { data: recent } = await supabase
+    .from("sources")
+    .select("id, title")
+    .order("created_at", { ascending: false })
+    .limit(5);
+
   return (
     <div className="flex min-h-dvh gap-2 bg-bg-soft-200 p-2 py-3">
       <div className="hidden lg:block">
         <Sidebar
           user={{ name: fullName, email: user.email ?? "" }}
+          recent={recent ?? []}
           onSignOut={signOut}
         />
       </div>

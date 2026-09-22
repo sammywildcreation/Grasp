@@ -264,16 +264,39 @@ function Gallery() {
         </Card>
       </Block>
 
+      <Block title="Sidebar — no sources yet">
+        <div className="h-160 w-66">
+          <Sidebar activeHref="/home" />
+        </div>
+        <p className="text-small text-text-sub-600">
+          A new account has nothing in Recent, so the section is absent rather
+          than showing a title. The frames draw a document here even on first
+          run, which is what shipped once.
+        </p>
+      </Block>
+
       <Block title="Sidebar">
         <div className="h-160 w-66">
-          <Sidebar />
+          <Sidebar
+            activeHref="/home"
+            recent={[
+              { id: "demo", title: "Measuring Social Impact: A Practical Guide" },
+            ]}
+          />
         </div>
       </Block>
 
       <Block title="Three-panel layout">
         <div className="h-120 overflow-hidden rounded-18 border border-stroke-soft-200">
           <ThreePanelLayout
-            sidebar={<Sidebar />}
+            sidebar={
+              <Sidebar
+            activeHref="/home"
+            recent={[
+              { id: "demo", title: "Measuring Social Impact: A Practical Guide" },
+            ]}
+          />
+            }
             main={
               <div className="p-6">
                 <p className="text-page-title font-display text-text-strong-950">
