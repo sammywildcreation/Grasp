@@ -1,0 +1,387 @@
+import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
+import { Chip } from "@/components/Chip";
+import { EmptyState } from "@/components/EmptyState";
+import { Icon } from "@/components/Icon";
+import { Input } from "@/components/Input";
+import { Notice } from "@/components/Notice";
+import { ProcessingState } from "@/components/ProcessingState";
+import { Sidebar } from "@/components/Sidebar";
+import { SourceCard } from "@/components/SourceCard";
+import { ThreePanelLayout } from "@/components/ThreePanelLayout";
+import { Toast } from "@/components/Toast";
+
+export const metadata = { title: "Grasp — style guide" };
+
+const colourTokens = [
+  ["text/strong-950", "bg-text-strong-950"],
+  ["text/sub-600", "bg-text-sub-600"],
+  ["text/soft-400", "bg-text-soft-400"],
+  ["text/white-0", "bg-text-white-0"],
+  ["bg/white-0", "bg-bg-white-0"],
+  ["bg/weak-50", "bg-bg-weak-50"],
+  ["bg/soft-200", "bg-bg-soft-200"],
+  ["stroke/soft-200", "bg-stroke-soft-200"],
+  ["stroke/sub-300", "bg-stroke-sub-300"],
+  ["orange/500", "bg-orange-500"],
+  ["orange/50", "bg-orange-50"],
+  ["state/error/base", "bg-state-error-base"],
+  ["state/error/lighter", "bg-state-error-lighter"],
+  ["state/success/base", "bg-state-success-base"],
+  ["state/success/lighter", "bg-state-success-lighter"],
+  ["state/warning/base", "bg-state-warning-base"],
+  ["state/warning/lighter", "bg-state-warning-lighter"],
+  ["state/information/base", "bg-state-information-base"],
+  ["state/information/lighter", "bg-state-information-lighter"],
+] as const;
+
+const ramp = [
+  ["Display", "text-display font-display", "Hero lines, auth titles"],
+  ["Page title", "text-page-title font-display", "Document titles"],
+  ["Section", "text-section", "Panel and page sections"],
+  ["Card title", "text-card-title", "Cards, dialogs, list headers"],
+  ["Body large", "text-body-large", "Document body, descriptions"],
+  ["Body", "text-body", "Default running text"],
+  ["UI label", "text-ui-label", "Buttons, nav, tabs"],
+  ["Small", "text-small", "Helper text, hints"],
+  ["Caption", "text-caption", "Meta, timestamps, sizes"],
+  ["Micro label", "text-micro-label", "Uppercase section labels"],
+] as const;
+
+const radii = [
+  ["6px", "rounded-6", "Chips, tags"],
+  ["10px", "rounded-10", "Small buttons, menu items"],
+  ["12px", "rounded-12", "Buttons, inputs, OTP boxes"],
+  ["14px", "rounded-14", "Cards, toasts, inline notices"],
+  ["18px", "rounded-18", "Dialogs, panels, big cards"],
+  ["Full", "rounded-full", "Pills, avatars, status dots"],
+] as const;
+
+function Heading({ children }: { children: string }) {
+  return (
+    <h2 className="text-micro-label uppercase tracking-wide text-text-soft-400">
+      {children}
+    </h2>
+  );
+}
+
+function Block({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-4">
+      <Heading>{title}</Heading>
+      {children}
+    </section>
+  );
+}
+
+/** Everything in the library, rendered once. The page renders it twice. */
+function Gallery() {
+  return (
+    <div className="flex flex-col gap-12 bg-bg-soft-200 p-8">
+      <Block title="Colour">
+        <div className="flex flex-col gap-1">
+          {colourTokens.map(([name, swatch]) => (
+            <div key={name} className="flex items-center gap-3">
+              <span
+                className={`size-8 shrink-0 rounded-6 border border-stroke-soft-200 ${swatch}`}
+              />
+              <span className="text-small text-text-sub-600">{name}</span>
+            </div>
+          ))}
+        </div>
+      </Block>
+
+      <Block title="Type ramp">
+        <div className="flex flex-col gap-4">
+          {ramp.map(([name, cls, use]) => (
+            <div key={name} className="flex flex-col gap-1">
+              <span className="text-caption text-text-soft-400">
+                {name} · {use}
+              </span>
+              <span className={`${cls} text-text-strong-950`}>
+                Impact measurement is not reporting
+              </span>
+            </div>
+          ))}
+        </div>
+      </Block>
+
+      <Block title="Radius">
+        <div className="flex flex-wrap gap-6">
+          {radii.map(([name, cls, use]) => (
+            <div key={name} className="flex flex-col gap-2">
+              <span className={`block size-16 bg-bg-weak-50 ${cls}`} />
+              <span className="text-caption text-text-strong-950">{name}</span>
+              <span className="text-caption text-text-soft-400">{use}</span>
+            </div>
+          ))}
+        </div>
+      </Block>
+
+      <Block title="Buttons">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="primary">Primary action</Button>
+          <Button variant="secondary">Secondary</Button>
+          <Button variant="destructive">Delete everything</Button>
+          <Button variant="ghost">Ghost</Button>
+        </div>
+        <p className="text-small text-text-sub-600">
+          Tab to any control: the ring is 2px orange/500, 2px outside the shape,
+          and never replaces the border.
+        </p>
+      </Block>
+
+      <Block title="Input">
+        <div className="flex max-w-120 flex-col gap-3">
+          <Input placeholder="Enter email address" />
+          <Input defaultValue="sam@gmail.com" />
+          <Input defaultValue="sam@gmail.com" invalid />
+        </div>
+      </Block>
+
+      <Block title="Chips and tags">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip>Quiz</Chip>
+          <Chip>Flashcards</Chip>
+          <Chip tone="brand">ADD</Chip>
+          <Chip tone="brand">Beta</Chip>
+        </div>
+      </Block>
+
+      <Block title="Card">
+        <div className="flex flex-wrap gap-4">
+          <Card className="w-64 p-5">
+            <p className="text-card-title text-text-strong-950">Card</p>
+            <p className="mt-1 text-body text-text-sub-600">
+              Cards, toasts, inline notices — radius 14.
+            </p>
+          </Card>
+          <Card size="panel" className="w-64 p-5">
+            <p className="text-card-title text-text-strong-950">Panel</p>
+            <p className="mt-1 text-body text-text-sub-600">
+              Dialogs, panels, big cards — radius 18.
+            </p>
+          </Card>
+        </div>
+      </Block>
+
+      <Block title="Toast">
+        <Toast message="Your quiz is ready — 12 questions" action="View" />
+      </Block>
+
+      <Block title="Notice">
+        <Notice title="Tab order">
+          Dashboard: the three source boxes, then the link field, then Library,
+          then Recents — left to right, top to bottom, matching what you see.
+        </Notice>
+      </Block>
+
+      <Block title="Source cards">
+        <div className="grid grid-cols-2 gap-4">
+          <SourceCard
+            kind="document"
+            name="Measuring Social Impact: A Practical Guide.pdf"
+            size="5.1 MB"
+            date="4 hours ago"
+            activities={["Summary", "Quiz", "Flashcards"]}
+          />
+          <SourceCard
+            kind="audio-video"
+            name="Fieldwork walkthrough.mp4"
+            size="48.2 MB"
+            date="Monday"
+            activities={["Transcript", "Quiz"]}
+          />
+          <SourceCard
+            kind="recording"
+            name="Team standup — 14 Aug.m4a"
+            size="12.4 MB"
+            date="Today, 09:12"
+            activities={["Transcript"]}
+          />
+          <SourceCard
+            kind="link"
+            name="Impact measurement — session 2"
+            size="—"
+            date="2 hours ago"
+          />
+        </div>
+      </Block>
+
+      <Block title="Empty state">
+        <Card size="panel">
+          <EmptyState
+            title="Nothing in your library yet"
+            body="Every document, recording, video and link you bring into Grasp shows up here, newest first."
+            action={<Button variant="primary">Add your first source</Button>}
+          />
+        </Card>
+      </Block>
+
+      <Block title="Loading state">
+        <Card size="panel">
+          <ProcessingState title="Processing" status="Uploading..." />
+        </Card>
+      </Block>
+
+      <Block title="Sidebar">
+        <div className="h-160 w-66">
+          <Sidebar />
+        </div>
+      </Block>
+
+      <Block title="Three-panel layout">
+        <div className="h-120 overflow-hidden rounded-18 border border-stroke-soft-200">
+          <ThreePanelLayout
+            sidebar={<Sidebar />}
+            main={
+              <div className="p-6">
+                <p className="text-page-title font-display text-text-strong-950">
+                  Measuring Social Impact
+                </p>
+                <p className="mt-3 text-body text-text-sub-600">
+                  Impact measurement is how you prove the change you claim is
+                  real. It is not activity reporting.
+                </p>
+              </div>
+            }
+            panel={
+              <div className="p-6">
+                <p className="text-ui-label text-text-strong-950">
+                  History · Document
+                </p>
+                <p className="mt-2 text-small text-text-soft-400">
+                  Everything made from this document. Making a new one replaces
+                  the last.
+                </p>
+              </div>
+            }
+          />
+        </div>
+      </Block>
+
+      <Block title="Dark-mode traps">
+        <div className="flex flex-col gap-4">
+          <div className="rounded-14 bg-orange-50 p-4">
+            <p className="text-ui-label text-text-strong-950">
+              Trap 1 — orange/50 with text/strong-950 on it
+            </p>
+            <p className="mt-1 text-small text-text-sub-600">
+              orange/50 does not invert. In dark this is near-white text on a
+              near-white tint. Use the Notice above instead.
+            </p>
+          </div>
+
+          <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
+            <p className="text-ui-label text-text-strong-950">
+              Trap 2 — bg/white-0 as a surface
+            </p>
+            <p className="mt-1 text-small text-text-sub-600">
+              In dark this is pure #000000, not a dark grey. Against bg/weak-50
+              at #101010 the edge is nearly invisible.
+            </p>
+          </div>
+
+          <div className="rounded-14 bg-state-error-lighter p-4">
+            <p className="text-ui-label text-text-strong-950">
+              Trap 3 — state/error/lighter as a notice ground
+            </p>
+            <p className="mt-1 text-small text-text-sub-600">
+              A gentle tint in light becomes full-strength #fb3748 in dark. This
+              is what the &ldquo;Only 40 of 192 pages loaded&rdquo; panel sits
+              on.
+            </p>
+          </div>
+
+          <div className="rounded-14 bg-surface-inverse p-4">
+            <p className="text-ui-label text-surface-inverse-text">
+              Trap 4 — ink used as a surface
+            </p>
+            <p className="mt-1 text-small text-surface-inverse-text">
+              The toast ground is text/strong-950 in the file, which inverts to
+              white in dark. It is on --surface-inverse here, which is still
+              pending a dark value.
+            </p>
+          </div>
+        </div>
+      </Block>
+
+      <Block title="Icons">
+        <div className="flex flex-wrap gap-4 text-text-sub-600">
+          {(
+            [
+              "home",
+              "archive",
+              "arrow-down-double",
+              "more-01",
+              "file-02",
+              "calendar-03",
+              "play-list",
+              "cloud-upload",
+              "mic-02",
+              "link-05",
+            ] as const
+          ).map((name) => (
+            <div key={name} className="flex w-24 flex-col items-center gap-2">
+              <Icon name={name} className="size-6" />
+              <span className="text-caption text-text-soft-400">{name}</span>
+            </div>
+          ))}
+        </div>
+      </Block>
+    </div>
+  );
+}
+
+export default function StyleGuidePage() {
+  return (
+    <div className="min-h-full bg-bg-soft-200">
+      <header className="border-b border-stroke-sub-300 bg-bg-white-0 px-8 py-6">
+        <h1 className="text-page-title font-display text-text-strong-950">
+          Grasp — design system
+        </h1>
+        <p className="mt-2 text-body text-text-sub-600">
+          Phase 0. Every component, light on the left and dark on the right.
+        </p>
+
+        <div className="mt-4 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
+          <p className="text-ui-label text-text-strong-950">
+            Two tokens are pending a dark value
+          </p>
+          <ul className="mt-1 list-disc pl-5 text-small text-text-sub-600">
+            <li>
+              <code>--bg-active-50</code> — the sidebar active row. Light is
+              #fffbfa, measured. Dark is carrying the light value, so the active
+              row is wrong in the dark column on purpose.
+            </li>
+            <li>
+              <code>--surface-inverse</code> (and its raised variant) — the
+              toast ground and the source-card Open button. Same situation.
+            </li>
+          </ul>
+        </div>
+      </header>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2">
+        <div>
+          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
+            Light
+          </p>
+          <Gallery />
+        </div>
+        <div className="dark">
+          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
+            Dark
+          </p>
+          <Gallery />
+        </div>
+      </div>
+    </div>
+  );
+}
