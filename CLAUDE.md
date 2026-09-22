@@ -233,9 +233,9 @@ it needs no border to read against the page.
   `hover/weak`; dark grounds share `hover/strong`.
 - **`state/error/text`** is `#d02533` / `#fb3748`, for error copy only. Borders
   and icons stay on `state/error/base`.
-- Still quarantined: the radius set (8, 15, 16, 24, 30, 10.667), `purple/200`,
-  the required asterisk and the auth divider grey. Sam is de-drifting the radii
-  in Figma.
+- Colour quarantine is empty: the required asterisk is `state/error/base` and
+  the divider rule is `stroke/soft-200`. Still unratified and still measured,
+  not invented: the radius set (8, 15, 16, 24, 30, 10.667) and `purple/200`.
 
 ### Phase 1 decisions (22 Sep 2026)
 
@@ -248,10 +248,29 @@ it needs no border to read against the page.
 - **Auth inputs are not product inputs.** The frames draw them on `bg/white-0`
   with a border at radius 10 and a leading icon. `AuthField` is separate from
   `Input` on purpose.
-- **The full name from the Register frame lives in `user_metadata`**, because
-  the data model has no profiles table. It is not queryable alongside sources.
-- **Sign-out hangs off the account row** until the account menu (5635:8258) is
-  built. It is the only way out of the app, so the row is labelled for it.
+- **The full name lives in `profiles`.** `user_metadata` is only the transport
+  that carries it through `signUp` to the trigger that writes the row — never
+  read it as the store. The trigger is `security definer` with an empty
+  `search_path` because at signup there is no session to satisfy RLS with.
+- **Submits are disabled until the form is valid**, on Login, Register and the
+  OTP screen. That is a drawn state, not an embellishment.
+- **The OTP lockout promise is dropped permanently.** "2 attempts left before
+  we lock this for 15 minutes" is gone from the code and from the frame.
+  Nothing counts attempts and nothing locks.
+
+### Tracked divergences
+
+Things the code does differently from the frames, on purpose, with an owner.
+
+- **Sign-out hangs off the account row.** The account menu (5635:8258) arrives
+  in Phase 4 with the sidebar's real treatment. Until then the row is the only
+  way out of the app and is labelled for it.
+- **The Register full-name field uses the envelope icon** and **the OTP focused
+  box keeps a weak ground rather than the orange/50 tint**. Both are design
+  bugs Sam is fixing in Figma; the implementations stay as they are.
+- **The sidebar Search item is not built.** The copy pass renamed it from
+  "Search Chats" to "Search", which settles the vocabulary clash but not the
+  lock on Home and Library.
 - **Supabase config the design depends on**: the Confirm signup template must
   use `{{ .Token }}` (default is a magic link) and OTP expiry must be 600
   seconds (default is an hour) or the OTP screen's copy is untrue.
