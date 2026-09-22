@@ -11,8 +11,14 @@ alter publication supabase_realtime add table sources;
 alter publication supabase_realtime add table activities;
 alter publication supabase_realtime add table summaries;
 
--- Without this the payload for an UPDATE carries only the primary key for
--- unchanged columns, so a status flip would arrive without the error_code that
--- explains it.
+-- Replica identity full does NOT affect the `new` record — that always carries
+-- every column, so a status flip reaches the UI with its error_code either way.
+-- What it buys is the `old` record on UPDATE and DELETE, and DELETE events can
+-- only be filtered when it is set. Phase 4 needs that: deleting a source has to
+-- remove it from the UI live, and the cascade means the deletes arrive for rows
+-- the client is watching.
+--
+-- summaries is deliberately left at the default. The chapter-by-chapter reveal
+-- reads the new record, and nothing needs the previous value of a summary.
 alter table sources replica identity full;
 alter table activities replica identity full;

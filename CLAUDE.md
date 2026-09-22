@@ -291,6 +291,18 @@ returns code `otp_expired`, message "Token has expired or is invalid", HTTP
 invalid, which is true either way. Separating them needs our own send
 timestamp, not the API.
 
+### Realtime (22 Sep 2026)
+
+`sources`, `activities` and `summaries` are in the `supabase_realtime`
+publication. `sources` and `activities` are `replica identity full`;
+`summaries` is left at the default.
+
+**`replica identity full` does not do what it is often assumed to do.** The
+`new` record always carries every column, so a status change reaches the UI
+with its `error_code` regardless. What `full` buys is the `old` record on
+UPDATE and DELETE, and the ability to filter DELETE events at all — which
+Phase 4 needs for the delete cascade to clear rows from the UI live.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
