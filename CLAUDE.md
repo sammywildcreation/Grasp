@@ -218,6 +218,26 @@ Settled while building the design system in code.
 - **Pending tokens carry `color-mix` off their base token, never a guessed hex.**
   That way an unratified value is obviously derived and cannot quietly become
   part of the palette.
+
+### Phase 1 decisions (22 Sep 2026)
+
+- **Next 16 renamed `middleware.ts` to `proxy.ts`.** The build still accepted
+  the old name; the dev server did not, and every route 404'd. The exported
+  function is `proxy`.
+- **Routes**: `/login`, `/register`, `/verify` are the auth group; the app lives
+  at `/home` behind an `(app)` group that is `force-dynamic`. `/` is still the
+  Phase 0 stub and `/styleguide` still exists.
+- **Auth inputs are not product inputs.** The frames draw them on `bg/white-0`
+  with a border at radius 10 and a leading icon. `AuthField` is separate from
+  `Input` on purpose.
+- **The full name from the Register frame lives in `user_metadata`**, because
+  the data model has no profiles table. It is not queryable alongside sources.
+- **Sign-out hangs off the account row** until the account menu (5635:8258) is
+  built. It is the only way out of the app, so the row is labelled for it.
+- **Supabase config the design depends on**: the Confirm signup template must
+  use `{{ .Token }}` (default is a magic link) and OTP expiry must be 600
+  seconds (default is an hour) or the OTP screen's copy is untrue.
+
 - **Disabled is `bg/weak-50` with `text/soft-400` ink**, in every variant,
   following that token's own documented role.
 
