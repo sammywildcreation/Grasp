@@ -1,0 +1,51 @@
+# Supabase setup
+
+The migrations in `migrations/` are the schema. They have not been applied to
+anything yet — there is no project, and this machine has no Docker, Supabase
+CLI or psql to run them against.
+
+## What Sam needs to do
+
+1. **Create the project.** supabase.com → new project. This needs your account
+   and a database password, so it is yours to do, not something to hand over.
+
+2. **Put the keys in `.env.local`.** Copy `.env.local.example` to `.env.local`
+   and fill in the project URL and the anon key from Project Settings → API.
+   Both are public values.
+
+3. **Apply the migrations.**
+
+   ```bash
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push
+   ```
+
+   The CLI is deliberately not a dependency of this repo — `npx` fetches it on
+   demand rather than pinning another thing that breaks later.
+
+4. **Turn the confirmation email into a 6-digit code.** Authentication → Email
+   Templates → Confirm signup. By default Supabase sends a magic link. The
+   design sends a code, so the template body needs `{{ .Token }}` rather than
+   `{{ .ConfirmationURL }}`.
+
+5. **Set the code to expire in 10 minutes.** Authentication → Providers →
+   Email → OTP expiry, set to `600` seconds. The OTP screen says "It expires in
+   10 minutes" and "Codes last 10 minutes", and Supabase's default is an hour,
+   so without this the screen is lying.
+
+## What is still open
+
+- **Google and Apple sign-in** are drawn on the auth frames and rendered
+  disabled, because no OAuth provider is configured. Each needs credentials
+  from Google and Apple and a redirect URL, which is your account work again.
+
+- **The lockout copy.** "That code isn't right. 2 attempts left before we lock
+  this for 15 minutes" promises attempt counting and a timed lock. Supabase
+  rate-limits OTP requests but does not expose a per-code attempt count, and
+  BUILD-PLAN's data model has no table to keep one in. The wrong-code screen
+  currently shows the first sentence only.
+
+- **Where the full name lives.** The Register frame asks for one and the data
+  model has no profiles table, so it goes in `user_metadata`. That works, but
+  it is not queryable alongside sources, which matters the first time something
+  needs to list users.
