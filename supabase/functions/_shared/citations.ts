@@ -138,3 +138,19 @@ export function resolveCitations(
     rejectionRate: returned === 0 ? 0 : rejected.length / returned,
   };
 }
+
+/**
+ * One batch of chunks, for a single model call.
+ *
+ * Chunking is deterministic, so every invocation rebuilds the identical list
+ * and a cursor is enough to resume — there is no need to persist the chunks
+ * themselves, and no way for the ids to drift between invocations.
+ */
+export function batchAt(chunks: Chunk[], cursor: number, size: number): Chunk[] {
+  return chunks.slice(cursor, cursor + size);
+}
+
+/** Distinct pages a batch touches, for scaling how much to ask of it. */
+export function pagesCovered(chunks: Chunk[]): number {
+  return new Set(chunks.map((c) => c.page)).size;
+}

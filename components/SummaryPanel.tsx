@@ -19,6 +19,9 @@ export type SummaryState = {
   overview: string;
   sections: Section[];
   updatedAt: string | null;
+  /** Chunks summarised so far, and in total. Zero before the first batch. */
+  progressDone: number;
+  progressTotal: number;
 };
 
 /**
@@ -86,6 +89,35 @@ function Stalled({ stage }: { stage: "reading" | "writing" }) {
   );
 }
 
+/**
+ * Shown under the sections that have already arrived, while later batches are
+ * still being written.
+ *
+ * PLACEHOLDER COPY. Sam has not written this line, and the numbers need a
+ * label he chooses — see the note in the message accompanying this change. The
+ * bar and the fraction are real data: chunks summarised over chunks total.
+ */
+function StillWriting({ state }: { state: SummaryState }) {
+  const pct =
+    state.progressTotal > 0
+      ? Math.round((state.progressDone / state.progressTotal) * 100)
+      : 0;
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-stroke-soft-200 pt-4">
+      <div className="h-2 w-full overflow-hidden rounded-full bg-bg-weak-50">
+        <div
+          className="h-full rounded-full bg-orange-500 transition-[width]"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      <p className="text-small text-text-soft-400">
+        Still reading the document…
+      </p>
+    </div>
+  );
+}
+
 export function SummaryPanel({
   sourceId,
   sourceStatus,
@@ -112,9 +144,12 @@ export function SummaryPanel({
     error_code: string | null;
     error_message: string | null;
     updated_at: string | null;
+    progress_done: number | null;
+    progress_total: number | null;
   }>({
     table: "activities",
-    select: "id, kind, status, error_code, error_message, updated_at",
+    select:
+      "id, kind, status, error_code, error_message, updated_at, progress_done, progress_total",
     filter: `source_id=eq.${sourceId}`,
     enabled: true,
     isTerminal: (row) => row.status === "ready" || row.status === "failed",
@@ -126,8 +161,12 @@ export function SummaryPanel({
         errorCode: row.error_code,
         errorMessage: row.error_message,
         updatedAt: row.updated_at ?? prev.updatedAt,
+        progressDone: row.progress_done ?? prev.progressDone,
+        progressTotal: row.progress_total ?? prev.progressTotal,
       }));
-      if (row.status === "ready") void loadSummary(row.id);
+      // Load on every change, not only when ready: sections are written batch
+      // by batch, and that is the whole point of doing it this way.
+      void loadSummary(row.id);
     },
   });
 
@@ -154,6 +193,10 @@ export function SummaryPanel({
       status: "processing",
       errorCode: null,
       updatedAt: new Date().toISOString(),
+      overview: "",
+      sections: [],
+      progressDone: 0,
+      progressTotal: 0,
     }));
     const res = await startSummary(sourceId);
     setStarting(false);
@@ -183,17 +226,22 @@ export function SummaryPanel({
     return <ProcessingState title="Processing" status="Reading the pages..." />;
   }
 
-  if (state.status === "processing" || state.status === "pending" || starting) {
-    if (!starting && isStalled(state.status, state.updatedAt)) {
-      return (
-        <div className="flex flex-col gap-4">
-          <Stalled stage="writing" />
-          <Button variant="secondary" onClick={generate}>
-            Try again
-          </Button>
-        </div>
-      );
-    }
+  const working =
+    state.status === "processing" || state.status === "pending" || starting;
+
+  if (working && !starting && isStalled(state.status, state.updatedAt)) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Stalled stage="writing" />
+        <Button variant="secondary" onClick={generate}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
+  // Nothing has landed yet, so there is nothing to reveal.
+  if (working && state.sections.length === 0) {
     return <ProcessingState title="Processing" status="Writing the summary..." />;
   }
 
@@ -211,7 +259,7 @@ export function SummaryPanel({
     );
   }
 
-  if (state.status === "ready" && state.sections.length > 0) {
+  if (state.sections.length > 0) {
     return (
       <div className="flex flex-col gap-6">
         <h2 className="text-section font-sans text-text-strong-950">Summary</h2>
@@ -236,6 +284,8 @@ export function SummaryPanel({
             <p className="text-body text-text-sub-600">{section.body}</p>
           </div>
         ))}
+
+        {working ? <StillWriting state={state} /> : null}
       </div>
     );
   }

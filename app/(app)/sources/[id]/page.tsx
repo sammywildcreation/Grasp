@@ -38,7 +38,7 @@ export default async function SourcePage({
 
   const { data: activity } = await supabase
     .from("activities")
-    .select("id, status, error_code, error_message, updated_at")
+    .select("id, status, error_code, error_message, updated_at, progress_done, progress_total")
     .eq("source_id", id)
     .eq("kind", "summary")
     .maybeSingle();
@@ -91,6 +91,8 @@ export default async function SourcePage({
               errorCode: activity?.error_code ?? null,
               errorMessage: activity?.error_message ?? null,
               updatedAt: activity?.updated_at ?? null,
+              progressDone: activity?.progress_done ?? 0,
+              progressTotal: activity?.progress_total ?? 0,
               overview: summary?.overview ?? "",
               sections: ((summary?.sections ?? []) as Section[]) ?? [],
             }}

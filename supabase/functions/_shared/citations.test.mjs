@@ -1,4 +1,4 @@
-import { chunkPages, renderChunks, resolveCitations } from "./citations.ts";
+import { batchAt, chunkPages, pagesCovered, renderChunks, resolveCitations } from "./citations.ts";
 import assert from "node:assert/strict";
 
 let pass = 0, fail = 0;
@@ -101,6 +101,49 @@ t("prompt shows ids and text only", () => {
   const out = renderChunks(chunks);
   assert.ok(out.includes("[c001]"));
   assert.ok(!/page/i.test(out), "prompt leaks the word page");
+});
+
+
+console.log("batching");
+const many = chunkPages(
+  Array.from({ length: 12 }, (_, i) => ({ page: i + 1, text: `Page ${i + 1} sentence one. Page ${i + 1} sentence two.` })),
+);
+
+t("chunking is deterministic, so a cursor is enough to resume", () => {
+  const again = chunkPages(
+    Array.from({ length: 12 }, (_, i) => ({ page: i + 1, text: `Page ${i + 1} sentence one. Page ${i + 1} sentence two.` })),
+  );
+  assert.deepEqual(again.map(c => c.id + ":" + c.page), many.map(c => c.id + ":" + c.page));
+});
+
+t("batches tile the document with no gaps or overlaps", () => {
+  const size = 5;
+  const seen = [];
+  for (let cursor = 0; cursor < many.length; cursor += size) {
+    seen.push(...batchAt(many, cursor, size).map(c => c.id));
+  }
+  assert.deepEqual(seen, many.map(c => c.id));
+});
+
+t("a section resolves to a real page in a later batch", () => {
+  const batch = batchAt(many, 5, 5);
+  const target = batch[2];
+  const r = resolveCitations([{ heading: "H", body: "B", chunk_id: target.id }], batch);
+  assert.equal(r.accepted.length, 1);
+  assert.deepEqual(r.accepted[0].cite, { page: target.page });
+});
+
+t("citing a chunk from another batch is rejected, not silently resolved", () => {
+  const batch = batchAt(many, 5, 5);
+  const elsewhere = many[0]; // real chunk, but not in this batch
+  const r = resolveCitations([{ heading: "H", body: "B", chunk_id: elsewhere.id }], batch);
+  assert.equal(r.accepted.length, 0, "a chunk the model never saw must not resolve");
+  assert.equal(r.rejected[0].reason, "unknown chunk_id");
+});
+
+t("pagesCovered counts distinct pages, for scaling the ask", () => {
+  assert.equal(pagesCovered(batchAt(many, 0, 5)), 5);
+  assert.equal(pagesCovered([many[0], many[0]]), 1);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
