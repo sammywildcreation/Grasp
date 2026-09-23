@@ -33,7 +33,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${onest.variable} ${calSans.variable} h-full antialiased`}
     >
-      <body className="min-h-full">{children}</body>
+      {/*
+        suppressHydrationWarning covers this element's own attributes only, not
+        its children. Browser extensions write to <body> before React hydrates
+        — cz-shortcut-listen is ColorZilla — and the resulting mismatch is
+        noise we cannot fix from here. Suppressing it keeps real hydration
+        errors visible instead of buried.
+      */}
+      <body className="min-h-full" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }

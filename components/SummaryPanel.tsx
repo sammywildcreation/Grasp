@@ -220,7 +220,9 @@ export function SummaryPanel({
   // sourceStatus to "ready", which is how it caught the first attempt at this
   // logging comparing against values that could no longer occur.
   if (process.env.NODE_ENV === "development") {
-    console.debug("[SummaryPanel] render", {
+    // console.log, not console.debug: Chrome hides debug at "Default levels",
+    // which is exactly what happened to the first attempt at this.
+    console.log("[SummaryPanel] render", {
       sourceStatus,
       activityStatus: state.status,
       sections: state.sections.length,
