@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Positions the invisible spans pdfjs lays over each rendered page, which is
+   what makes the text selectable. Generated — see the file header. */
+@import "./pdf-text-layer.css";
+
 /* Dark mode switches by class, never by system preference alone.
    Put `class="dark"` on <html> (or any subtree) to flip it. */
 @custom-variant dark (&:where(.dark, .dark *));

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
-import { PdfPage } from "@/components/PdfPage";
+import { PdfDocument } from "@/components/PdfDocument";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
@@ -108,12 +108,10 @@ export default async function SourcePage({
       sidebar={null}
       main={
         <div className="flex flex-col gap-6 p-8">
-          {/* Piece one: one real page from the actual file, above the
-              extracted text so both can be compared side by side. The text
-              stays until the full document view replaces it. */}
-          {signed?.signedUrl ? (
-            <PdfPage url={signed.signedUrl} pageNumber={1} />
-          ) : null}
+          {/* Piece two: the whole document, virtualised. The extracted text
+              stays below it until the Document/Text toggle lands in piece
+              three. */}
+          {signed?.signedUrl ? <PdfDocument url={signed.signedUrl} /> : null}
 
           <div>
             <h1 className="text-page-title font-display text-text-strong-950">
