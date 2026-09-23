@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
+import { DocumentText } from "@/components/DocumentText";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,7 +24,7 @@ export default async function SourcePage({
   // RLS scopes all three of these to the owner.
   const { data: source } = await supabase
     .from("sources")
-    .select("id, title, status, page_count, error_message")
+    .select("id, title, status, page_count, error_message, updated_at")
     .eq("id", id)
     .single();
 
@@ -37,7 +38,7 @@ export default async function SourcePage({
 
   const { data: activity } = await supabase
     .from("activities")
-    .select("id, status, error_code, error_message")
+    .select("id, status, error_code, error_message, updated_at")
     .eq("source_id", id)
     .eq("kind", "summary")
     .maybeSingle();
@@ -71,9 +72,7 @@ export default async function SourcePage({
               <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
                 Page {p.page}
               </p>
-              <p className="whitespace-pre-wrap text-body text-text-sub-600">
-                {p.text}
-              </p>
+              <DocumentText text={p.text} />
             </div>
           ))}
         </div>
@@ -84,12 +83,14 @@ export default async function SourcePage({
             sourceId={source.id}
             sourceStatus={source.status}
             sourceError={source.error_message}
+            sourceUpdatedAt={source.updated_at}
             initial={{
               status: activity
                 ? (activity.status as "pending" | "processing" | "ready" | "failed")
                 : "none",
               errorCode: activity?.error_code ?? null,
               errorMessage: activity?.error_message ?? null,
+              updatedAt: activity?.updated_at ?? null,
               overview: summary?.overview ?? "",
               sections: ((summary?.sections ?? []) as Section[]) ?? [],
             }}

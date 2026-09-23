@@ -20,7 +20,21 @@ const PROMPT_VERSION = "summary-2026-09-22";
 /** Config, not a constant, so models can be compared on rejection rate. */
 const MODEL = Deno.env.get("GENERATION_MODEL") ?? "claude-sonnet-5";
 
-const SYSTEM = `You summarise study material for someone learning it alone.
+/**
+ * A summary is for orienting someone in twenty seconds, not for reading
+ * instead of the document. A two-page source was coming back nearly as long as
+ * itself, which makes the summary worthless — so the budget is explicit and
+ * scales with the document rather than being left to the model's judgement.
+ */
+function lengthBudget(pageCount: number) {
+  // Roughly one and a half sections per page, never fewer than three and never
+  // so many that the summary becomes an outline of everything.
+  const maxSections = Math.max(3, Math.min(12, Math.ceil(pageCount * 1.5)));
+  return { maxSections };
+}
+
+function systemPrompt(maxSections: number) {
+  return `You summarise study material for someone learning it alone.
 
 You will be given numbered chunks of a document. Each chunk starts with its id
 in square brackets, like [c007].
@@ -29,12 +43,23 @@ Return JSON only, matching exactly:
 
 {"overview": string, "sections": [{"heading": string, "body": string, "chunk_id": string}]}
 
-Rules:
+Length — this matters as much as accuracy:
+- "overview": 2 to 3 sentences, about 40 words. What the document is about and
+  what it is for. Not a list of its contents.
+- At most ${maxSections} sections. Fewer is better than padding.
+- Each "body": 2 to 3 sentences, about 35 words, and never more than 50.
+- The whole summary must be much shorter than the document. Someone should be
+  oriented in twenty seconds. If they wanted every detail they would read the
+  source — it is on the same screen.
+
+Citations:
 - Every section MUST carry the chunk_id of the chunk it was written from.
 - Use ONLY chunk ids that appear in the material given to you. Never invent one.
 - Never write a page number, a chunk number, or any reference of your own.
 - If you cannot attribute a section to a specific chunk, leave the section out.
-- Write plainly. The reader is tired and studying alone.`;
+
+Write plainly. The reader is tired and studying alone.`;
+}
 
 type ModelOutput = { overview?: unknown; sections?: unknown };
 
@@ -71,7 +96,11 @@ function classifyAnthropicError(status: number, body: string): GenerationError {
   return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
 }
 
-async function callClaude(apiKey: string, material: string): Promise<ModelOutput> {
+async function callClaude(
+  apiKey: string,
+  material: string,
+  maxSections: number,
+): Promise<ModelOutput> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -81,8 +110,10 @@ async function callClaude(apiKey: string, material: string): Promise<ModelOutput
     },
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 8000,
-      system: SYSTEM,
+      // Budgeted output needs far fewer tokens, which also shortens the call —
+      // and a shorter call is less likely to meet the worker's wall clock.
+      max_tokens: Math.min(4000, 400 + maxSections * 220),
+      system: systemPrompt(maxSections),
       messages: [{ role: "user", content: material }],
     }),
   });
@@ -143,7 +174,8 @@ async function generate(sourceId: string, userId: string, activityId: string) {
     const chunks = chunkPages(pages);
     if (chunks.length === 0) return fail("no_text", "Text produced no chunks");
 
-    const output = await callClaude(apiKey, renderChunks(chunks));
+    const { maxSections } = lengthBudget(pages.length);
+    const output = await callClaude(apiKey, renderChunks(chunks), maxSections);
     const sections = Array.isArray(output.sections) ? output.sections : [];
 
     const { accepted, rejected, rejectionRate } = resolveCitations(sections, chunks);

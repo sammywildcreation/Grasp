@@ -1,6 +1,7 @@
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Chip } from "@/components/Chip";
+import { DocumentText } from "@/components/DocumentText";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
@@ -237,6 +238,32 @@ function Gallery() {
           the upload screen; the rest are dimmed and labelled rather than left
           looking identical to the one that works and doing nothing when
           pressed.
+        </p>
+      </Block>
+
+      <Block title="Extracted document text">
+        <div className="max-w-160 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <DocumentText
+            text={`Outputs, outcomes and impact
+An output is what you produce \u2014 500 people trained. An outcome is what
+changes for them \u2014 340 still using the skill six months later.
+
+1.2 Evidence funders actually weigh
+State the counterfactual and how confident you are in it. The three most
+common mistakes are:
+\u2022 counting activity as though it were change
+\u2022 claiming an outcome with no comparison group
+\u2022 reporting only the cohort that finished
+
+Confusing the three is the most common error in funding applications.`}
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          A PDF text layer has no semantics &mdash; a heading and a sentence
+          arrive identical. Only what is recoverable is used: bullet markers, blank-line
+          breaks, and short unpunctuated lines whose next line does not continue
+          in lower case. The bias is towards paragraph, because promoting a
+          wrapped sentence to a heading is worse than missing one.
         </p>
       </Block>
 

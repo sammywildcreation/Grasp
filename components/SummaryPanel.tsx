@@ -7,6 +7,7 @@ import { PageChip } from "./PageChip";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
+import { isStalled } from "@/lib/stall";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -16,6 +17,7 @@ export type SummaryState = {
   errorMessage: string | null;
   overview: string;
   sections: Section[];
+  updatedAt: string | null;
 };
 
 /**
@@ -68,15 +70,32 @@ const GENERIC = {
   retry: true,
 };
 
+/**
+ * A job that outlived any worker that could still be running it. Saying so is
+ * the only honest option: the row will never change on its own, so a spinner
+ * here would run until the tab is closed.
+ */
+function Stalled({ stage }: { stage: "reading" | "writing" }) {
+  return (
+    <Notice title="This stopped part-way">
+      {stage === "reading"
+        ? "Reading this document took longer than the processing job is allowed to run, so it was cut off. Larger documents are the usual cause."
+        : "Writing the summary took longer than the generation job is allowed to run, so it was cut off. Larger documents are the usual cause."}
+    </Notice>
+  );
+}
+
 export function SummaryPanel({
   sourceId,
   sourceStatus,
   sourceError,
+  sourceUpdatedAt,
   initial,
 }: {
   sourceId: string;
   sourceStatus: string;
   sourceError: string | null;
+  sourceUpdatedAt: string | null;
   initial: SummaryState;
 }) {
   const [state, setState] = useState<SummaryState>(initial);
@@ -102,6 +121,7 @@ export function SummaryPanel({
             status: SummaryState["status"];
             error_code: string | null;
             error_message: string | null;
+            updated_at: string | null;
           };
           if (activity.kind !== "summary") return;
 
@@ -110,6 +130,7 @@ export function SummaryPanel({
             status: activity.status,
             errorCode: activity.error_code,
             errorMessage: activity.error_message,
+            updatedAt: activity.updated_at ?? prev.updatedAt,
           }));
 
           if (activity.status === "ready") {
@@ -137,7 +158,12 @@ export function SummaryPanel({
 
   async function generate() {
     setStarting(true);
-    setState((prev) => ({ ...prev, status: "processing", errorCode: null }));
+    setState((prev) => ({
+      ...prev,
+      status: "processing",
+      errorCode: null,
+      updatedAt: new Date().toISOString(),
+    }));
     const res = await startSummary(sourceId);
     setStarting(false);
     if (!res.ok) {
@@ -162,10 +188,21 @@ export function SummaryPanel({
   }
 
   if (sourceStatus !== "ready") {
+    if (isStalled(sourceStatus, sourceUpdatedAt)) return <Stalled stage="reading" />;
     return <ProcessingState title="Processing" status="Reading the pages..." />;
   }
 
   if (state.status === "processing" || state.status === "pending" || starting) {
+    if (!starting && isStalled(state.status, state.updatedAt)) {
+      return (
+        <div className="flex flex-col gap-4">
+          <Stalled stage="writing" />
+          <Button variant="secondary" onClick={generate}>
+            Try again
+          </Button>
+        </div>
+      );
+    }
     return <ProcessingState title="Processing" status="Writing the summary..." />;
   }
 
