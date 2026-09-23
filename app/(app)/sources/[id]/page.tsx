@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
+import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -21,35 +22,62 @@ export default async function SourcePage({
   const { id } = await params;
   const supabase = await createClient();
 
+  // Measuring before changing anything. Each query is timed separately, and
+  // the page text is weighed, because "the page is slow" is not a finding —
+  // which query and how many bytes is.
+  const { time, format } = createTimer();
+
   // RLS scopes all three of these to the owner.
-  const { data: source } = await supabase
-    .from("sources")
-    .select("id, title, status, page_count, error_message, updated_at")
-    .eq("id", id)
-    .single();
+  const { data: source } = await time(
+    "source",
+    supabase
+      .from("sources")
+      .select("id, title, status, page_count, error_message, updated_at")
+      .eq("id", id)
+      .single(),
+  );
 
   if (!source) notFound();
 
-  const { data: pages } = await supabase
-    .from("source_pages")
-    .select("page, text")
-    .eq("source_id", id)
-    .order("page");
+  const { data: pages } = await time(
+    "source_pages",
+    supabase
+      .from("source_pages")
+      .select("page, text")
+      .eq("source_id", id)
+      .order("page"),
+  );
 
-  const { data: activity } = await supabase
-    .from("activities")
-    .select("id, status, error_code, error_message, updated_at, progress_done, progress_total")
-    .eq("source_id", id)
-    .eq("kind", "summary")
-    .maybeSingle();
+  const { data: activity } = await time(
+    "activity",
+    supabase
+      .from("activities")
+      .select(
+        "id, status, error_code, error_message, updated_at, progress_done, progress_total",
+      )
+      .eq("source_id", id)
+      .eq("kind", "summary")
+      .maybeSingle(),
+  );
 
   const { data: summary } = activity
-    ? await supabase
-        .from("summaries")
-        .select("overview, sections")
-        .eq("activity_id", activity.id)
-        .maybeSingle()
+    ? await time(
+        "summary",
+        supabase
+          .from("summaries")
+          .select("overview, sections")
+          .eq("activity_id", activity.id)
+          .maybeSingle(),
+      )
     : { data: null };
+
+  if (process.env.NODE_ENV === "development") {
+    const chars = (pages ?? []).reduce((n, p) => n + (p.text?.length ?? 0), 0);
+    console.log(
+      `[page] /sources/${id} — ${format()} | ${pages?.length ?? 0} pages, ` +
+        `${(chars / 1024).toFixed(1)} KB of text`,
+    );
+  }
 
   return (
     <ThreePanelLayout

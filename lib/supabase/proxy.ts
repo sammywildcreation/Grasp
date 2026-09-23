@@ -1,6 +1,37 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabaseEnv } from "./env";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+/**
+ * auth-js keeps the key set in a module-level cache shared by every client in
+ * the process, which is why a warm check costs single-digit milliseconds. What
+ * it does not do is coalesce in-flight fetches: two requests arriving against a
+ * cold cache both go out for it, and the second is slower for the contention —
+ * measured at 2797ms and 5101ms for two concurrent loads of the same page.
+ *
+ * This lets the first caller do that work and makes the rest wait on it rather
+ * than racing. Once it resolves the key set is cached globally, so every later
+ * verification is local.
+ *
+ * It is not perfect: if the first caller has no session it returns before
+ * fetching any key, leaving the cache cold for whoever follows. That costs a
+ * duplicate fetch in an uncommon case rather than on every cold start.
+ */
+let coldStart: Promise<unknown> | null = null;
+
+async function verifyClaims(supabase: SupabaseClient) {
+  if (coldStart) {
+    // Someone is already warming the cache. Wait for them, then verify our own
+    // token against what is by then a local key set.
+    await coldStart.catch(() => {});
+    return supabase.auth.getClaims();
+  }
+
+  const inFlight = supabase.auth.getClaims();
+  coldStart = inFlight;
+  return inFlight;
+}
 
 /** Routes a signed-out visitor may see. Everything else needs a session. */
 const PUBLIC_PATHS = ["/", "/login", "/register", "/verify", "/styleguide"];
@@ -64,7 +95,7 @@ export async function updateSession(request: NextRequest) {
   // back to calling the server and this becomes as slow as it was — so the
   // signing key is load-bearing for performance, not just for security.
   const started = performance.now();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims } = await verifyClaims(supabase);
   const user = claims?.claims ?? null;
 
   if (process.env.NODE_ENV === "development") {
