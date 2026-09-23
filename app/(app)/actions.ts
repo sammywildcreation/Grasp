@@ -28,15 +28,19 @@ export async function createUpload(
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  // Local verification, same as the proxy and the app layout. Cryptographically
+  // equivalent to asking the Auth server, and RLS enforces ownership at the
+  // database regardless — so the round trip bought nothing but a second of
+  // latency on the slowest thing a user does.
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
   if (!user) return { ok: false, error: "Not signed in." };
 
   const { data: source, error: insertError } = await supabase
     .from("sources")
     .insert({
-      user_id: user.id,
+      user_id: String(user.sub),
       kind: "document",
       title: name.replace(/\.[^.]+$/, ""),
       original_name: name,
@@ -53,7 +57,7 @@ export async function createUpload(
 
   // sources/{user_id}/{source_id}/original.pdf — the owner is the first path
   // segment, which is what the storage policy checks.
-  const path = `${user.id}/${source.id}/original.pdf`;
+  const path = `${String(user.sub)}/${source.id}/original.pdf`;
   const { data: signed, error: signError } = await supabase.storage
     .from("sources")
     .createSignedUploadUrl(path);

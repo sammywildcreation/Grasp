@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
-import { RenderTrace } from "@/components/RenderTrace";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createClient } from "@/lib/supabase/server";
 
@@ -52,24 +51,11 @@ export default async function SourcePage({
         .maybeSingle()
     : { data: null };
 
-  // Development only, server side. Says how many times this page is rendered
-  // for one open, and with what. A second render with a different page count
-  // would explain a pane that empties and refills.
-  if (process.env.NODE_ENV === "development") {
-    console.log(
-      `[server] /sources/${id} rendered — status=${source.status} pages=${pages?.length ?? 0} activity=${activity?.status ?? "none"}`,
-    );
-  }
-
   return (
     <ThreePanelLayout
       sidebar={null}
       main={
         <div className="flex flex-col gap-6 p-8">
-          <RenderTrace
-            label="document-pane"
-            detail={`${pages?.length ?? 0} pages, source ${source.status}`}
-          />
           <div>
             <h1 className="text-page-title font-display text-text-strong-950">
               {source.title}

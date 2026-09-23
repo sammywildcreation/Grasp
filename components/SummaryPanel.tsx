@@ -213,24 +213,6 @@ export function SummaryPanel({
     }
   }
 
-  // Development only. The flicker on opening a document — content, then an
-  // empty state, then content — has no path through this component that I can
-  // find by reading, so this records every render and what drove it. Placed
-  // before the early returns: after them TypeScript has already narrowed
-  // sourceStatus to "ready", which is how it caught the first attempt at this
-  // logging comparing against values that could no longer occur.
-  if (process.env.NODE_ENV === "development") {
-    // console.log, not console.debug: Chrome hides debug at "Default levels",
-    // which is exactly what happened to the first attempt at this.
-    console.log("[SummaryPanel] render", {
-      sourceStatus,
-      activityStatus: state.status,
-      sections: state.sections.length,
-      starting,
-      progress: `${state.progressDone}/${state.progressTotal}`,
-    });
-  }
-
   // The source itself failed, so there is nothing to generate from. The
   // message comes from the row rather than from a lookup here, because the
   // function that failed knows more about why than this component does.

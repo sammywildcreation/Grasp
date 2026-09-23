@@ -51,10 +51,28 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // getClaims validates the token rather than trusting the cookie's contents.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims, not getUser. Both verify the token rather than trusting the
+  // cookie, but getUser asks the Auth server every single time — measured at
+  // 0.8 to 4.0 seconds from Lagos to eu-west-2, on every matched request,
+  // while the page itself renders in about 35ms.
+  //
+  // This project signs with an asymmetric ES256 key, so getClaims verifies the
+  // signature locally with WebCrypto. It fetches the JWKS once and caches it
+  // in-process; after that the check costs no network at all.
+  //
+  // If the project were ever switched to a symmetric secret, getClaims falls
+  // back to calling the server and this becomes as slow as it was — so the
+  // signing key is load-bearing for performance, not just for security.
+  const started = performance.now();
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
+
+  if (process.env.NODE_ENV === "development") {
+    const ms = Math.round(performance.now() - started);
+    if (ms > 50) {
+      console.log(`[proxy] auth check ${ms}ms for ${request.nextUrl.pathname}`);
+    }
+  }
 
   const { pathname } = request.nextUrl;
 

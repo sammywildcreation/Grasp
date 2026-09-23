@@ -14,9 +14,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+
+  // getClaims verifies the JWT locally against the project's asymmetric signing
+  // key; getUser would ask the Auth server, which is a second round trip to
+  // London on top of the one the proxy already made. See lib/supabase/proxy.ts.
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
 
   if (!user) redirect("/login");
 
@@ -25,10 +28,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const { data: profile } = await supabase
     .from("profiles")
     .select("full_name")
-    .eq("id", user.id)
+    .eq("id", user.sub)
     .single();
 
-  const fullName = profile?.full_name ?? user.email ?? "";
+  const fullName = profile?.full_name ?? String(user.email ?? "");
 
   // The sidebar's Recent list, newest first. RLS scopes this to the caller, so
   // there is no user_id filter here — the policy is the filter. A new account
@@ -50,7 +53,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     <div className="flex h-dvh gap-2 overflow-hidden bg-bg-soft-200 p-2 py-3">
       <div className="hidden lg:block">
         <Sidebar
-          user={{ name: fullName, email: user.email ?? "" }}
+          user={{ name: fullName, email: String(user.email ?? "") }}
           recent={recent ?? []}
           onSignOut={signOut}
         />
