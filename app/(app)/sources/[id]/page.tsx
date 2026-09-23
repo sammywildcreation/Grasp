@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
+import { PdfPage } from "@/components/PdfPage";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +41,9 @@ export default async function SourcePage({
         "source",
         supabase
           .from("sources")
-          .select("id, title, status, page_count, error_message, updated_at")
+          .select(
+            "id, title, status, page_count, error_message, updated_at, storage_path",
+          )
           .eq("id", id)
           .single(),
       ),
@@ -67,6 +70,19 @@ export default async function SourcePage({
 
   if (!source) notFound();
 
+  // Signed here, not fetched by the browser. The bucket is private, so the PDF
+  // needs a signed URL either way — and asking the server for one from the
+  // client would be a Lagos-to-London round trip to learn something the server
+  // already knew while rendering this page.
+  const { data: signed } = source.storage_path
+    ? await time(
+        "sign",
+        supabase.storage
+          .from("sources")
+          .createSignedUrl(source.storage_path, 60 * 60),
+      )
+    : { data: null };
+
   // This one does depend on the activity, so it cannot join the batch above.
   const { data: summary } = activity
     ? await time(
@@ -92,6 +108,13 @@ export default async function SourcePage({
       sidebar={null}
       main={
         <div className="flex flex-col gap-6 p-8">
+          {/* Piece one: one real page from the actual file, above the
+              extracted text so both can be compared side by side. The text
+              stays until the full document view replaces it. */}
+          {signed?.signedUrl ? (
+            <PdfPage url={signed.signedUrl} pageNumber={1} />
+          ) : null}
+
           <div>
             <h1 className="text-page-title font-display text-text-strong-950">
               {source.title}
