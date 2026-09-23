@@ -8,5 +8,9 @@ export const metadata = { title: "Add a document — Grasp" };
  * rather than rendered as tabs that go nowhere.
  */
 export default function UploadPage() {
-  return <DocumentUpload />;
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+      <DocumentUpload />
+    </div>
+  );
 }

@@ -17,7 +17,8 @@ export const metadata = { title: "Home — Grasp" };
  */
 export default function HomePage() {
   return (
-    <div className="flex flex-col items-center px-6 py-20">
+    <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+      <div className="flex flex-col items-center px-6 py-20">
       <h1 className="text-center text-display font-display text-text-strong-950">
         What do you want to learn?
       </h1>
@@ -63,10 +64,11 @@ export default function HomePage() {
         <Chip>Not available yet</Chip>
       </div>
 
-      <div className="mt-16 w-full max-w-[516px]">
-        <Notice title="First time here?">
-          Open a sample document and watch Grasp turn it into a quiz.
-        </Notice>
+        <div className="mt-16 w-full max-w-[516px]">
+          <Notice title="First time here?">
+            Open a sample document and watch Grasp turn it into a quiz.
+          </Notice>
+        </div>
       </div>
     </div>
   );

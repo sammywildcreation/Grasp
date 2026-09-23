@@ -374,32 +374,41 @@ State the counterfactual and how confident you are in it.`}
           <ThreePanelLayout
             sidebar={
               <Sidebar
-            activeHref="/home"
-            recent={[
-              { id: "demo", title: "Measuring Social Impact: A Practical Guide" },
-            ]}
-          />
+                activeHref="/home"
+                recent={[
+                  {
+                    id: "demo",
+                    title: "Measuring Social Impact: A Practical Guide",
+                  },
+                ]}
+              />
             }
             main={
-              <div className="p-6">
+              <div className="flex flex-col gap-4 p-6" data-pane="document">
                 <p className="text-page-title font-display text-text-strong-950">
                   Measuring Social Impact
                 </p>
-                <p className="mt-3 text-body text-text-sub-600">
-                  Impact measurement is how you prove the change you claim is
-                  real. It is not activity reporting.
-                </p>
+                {Array.from({ length: 18 }, (_, i) => (
+                  <p key={i} className="text-body text-text-sub-600">
+                    Page {i + 1}. Impact measurement is how you prove the change
+                    you claim is real. It is not activity reporting — counting
+                    the workshops you ran says nothing about whether anyone&rsquo;s
+                    situation improved.
+                  </p>
+                ))}
               </div>
             }
             panel={
-              <div className="p-6">
+              <div className="flex flex-col gap-4 p-6" data-pane="summary">
                 <p className="text-ui-label text-text-strong-950">
                   History · Document
                 </p>
-                <p className="mt-2 text-small text-text-soft-400">
-                  Everything made from this document. Making a new one replaces
-                  the last.
-                </p>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <p key={i} className="text-small text-text-sub-600">
+                    Section {i + 1}. Everything made from this document. Making a
+                    new one replaces the last.
+                  </p>
+                ))}
               </div>
             }
           />

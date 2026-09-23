@@ -40,7 +40,14 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     .limit(5);
 
   return (
-    <div className="flex min-h-dvh gap-2 bg-bg-soft-200 p-2 py-3">
+    // The shell is exactly one viewport tall and never scrolls, so the sidebar
+    // cannot be carried off the top by a long document. Each pane inside owns
+    // its own scrolling.
+    //
+    // The children slot deliberately carries no panel chrome: a page with two
+    // panes needs to draw both itself, and wrapping it in one here produced a
+    // panel inside a panel.
+    <div className="flex h-dvh gap-2 overflow-hidden bg-bg-soft-200 p-2 py-3">
       <div className="hidden lg:block">
         <Sidebar
           user={{ name: fullName, email: user.email ?? "" }}
@@ -48,9 +55,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           onSignOut={signOut}
         />
       </div>
-      <main className="min-w-0 flex-1 rounded-18 bg-bg-white-0">
-        {children}
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1 gap-2">{children}</div>
     </div>
   );
 }

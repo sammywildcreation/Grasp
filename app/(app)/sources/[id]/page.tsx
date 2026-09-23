@@ -55,7 +55,7 @@ export default async function SourcePage({
     <ThreePanelLayout
       sidebar={null}
       main={
-        <div className="flex h-full flex-col gap-6 overflow-y-auto p-8">
+        <div className="flex flex-col gap-6 p-8">
           <div>
             <h1 className="text-page-title font-display text-text-strong-950">
               {source.title}
@@ -78,7 +78,7 @@ export default async function SourcePage({
         </div>
       }
       panel={
-        <div className="h-full overflow-y-auto p-6">
+        <div className="p-6">
           <SummaryPanel
             sourceId={source.id}
             sourceStatus={source.status}

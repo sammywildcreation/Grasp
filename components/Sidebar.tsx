@@ -57,8 +57,10 @@ export function Sidebar({
     .toUpperCase();
 
   return (
-    <nav className="flex h-full w-66 shrink-0 flex-col justify-between rounded-18 bg-bg-white-0">
-      <div>
+    <nav className="flex h-full w-66 shrink-0 flex-col justify-between overflow-hidden rounded-18 bg-bg-white-0">
+      {/* Scrolls internally if Recent grows, so the account row below stays
+          pinned to the bottom rather than being pushed out of view. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex items-center gap-2.5 border-b border-stroke-soft-200 px-3.5 py-5">
           <Logo />
           <span className="text-body-large font-semibold leading-5 text-text-strong-950">
