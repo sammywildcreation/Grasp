@@ -326,6 +326,35 @@ therefore capped at 8 words and 60 characters, and rejected outright if they
 fill the page's wrap column. Single-word headings like "Introduction" are
 currently missed as a consequence; loosening for them would reopen this.
 
+### Latency: which round trips actually matter (23 Sep 2026)
+
+**Optimise browser-to-server round trips. Do not optimise server-to-database
+round trips.**
+
+In production the server sits beside the database — `vercel.json` pins
+functions to `lhr1`, which is the same London region as the Supabase project
+in `eu-west-2`. That link is a few milliseconds. The browser-to-server link is
+not: users are in Lagos on mobile data, and that stays slow no matter what is
+deployed where.
+
+This inverts how a dev-machine measurement reads. Locally the server is in
+Lagos and the database in London, so every query looks expensive and it is
+tempting to optimise queries. That is measuring the developer's commute, not
+the product. A page making four database queries is fine. A page making four
+sequential requests from the browser is not.
+
+Practical consequences:
+
+- Fetch on the server and send one response. Never make the browser fetch
+  something the server could have included.
+- Watch payload size, not query count. The document page ships 32.7KB of
+  extracted text for an 18-page PDF, and that crosses the slow link.
+- Queries that do not depend on each other still go in one `Promise.all` —
+  three trips is wrong at any latency, it is just cheap to be wrong in
+  production.
+- A local timing that looks alarming may be nothing. Ask which link it crosses
+  before optimising it.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.

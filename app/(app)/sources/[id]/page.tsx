@@ -28,38 +28,46 @@ export default async function SourcePage({
   const { time, format } = createTimer();
 
   // RLS scopes all three of these to the owner.
-  const { data: source } = await time(
-    "source",
-    supabase
-      .from("sources")
-      .select("id, title, status, page_count, error_message, updated_at")
-      .eq("id", id)
-      .single(),
-  );
+  // These three do not depend on each other, so they go together. Measured
+  // sequentially at 198ms, 673ms and 209ms — about 200ms of that is the round
+  // trip itself, paid three times for no reason.
+  //
+  // Region-pinning makes each round trip cheap, which is the larger fix, but
+  // three trips is wrong at any latency.
+  const [{ data: source }, { data: pages }, { data: activity }] =
+    await Promise.all([
+      time(
+        "source",
+        supabase
+          .from("sources")
+          .select("id, title, status, page_count, error_message, updated_at")
+          .eq("id", id)
+          .single(),
+      ),
+      time(
+        "source_pages",
+        supabase
+          .from("source_pages")
+          .select("page, text")
+          .eq("source_id", id)
+          .order("page"),
+      ),
+      time(
+        "activity",
+        supabase
+          .from("activities")
+          .select(
+            "id, status, error_code, error_message, updated_at, progress_done, progress_total",
+          )
+          .eq("source_id", id)
+          .eq("kind", "summary")
+          .maybeSingle(),
+      ),
+    ]);
 
   if (!source) notFound();
 
-  const { data: pages } = await time(
-    "source_pages",
-    supabase
-      .from("source_pages")
-      .select("page, text")
-      .eq("source_id", id)
-      .order("page"),
-  );
-
-  const { data: activity } = await time(
-    "activity",
-    supabase
-      .from("activities")
-      .select(
-        "id, status, error_code, error_message, updated_at, progress_done, progress_total",
-      )
-      .eq("source_id", id)
-      .eq("kind", "summary")
-      .maybeSingle(),
-  );
-
+  // This one does depend on the activity, so it cannot join the batch above.
   const { data: summary } = activity
     ? await time(
         "summary",

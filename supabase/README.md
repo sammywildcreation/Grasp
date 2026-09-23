@@ -54,3 +54,12 @@ If any of these three drift, something breaks quietly:
 - **Google and Apple sign-in** are drawn on the auth frames and rendered
   disabled, because no OAuth provider is configured. Each needs credentials
   from Google and Apple and a redirect URL, which is your account work again.
+
+## Region
+
+The Supabase project is in `eu-west-2` (London). `vercel.json` pins the app's
+functions to `lhr1`, the same city, so server-to-database calls stay in-region.
+
+Moving either one without the other reintroduces a cross-continent round trip
+on every query, which measured at roughly 200ms each from Lagos. If the
+project region ever changes, change the Vercel region with it.
