@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { PageChip } from "./PageChip";
@@ -8,6 +8,7 @@ import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
+import { useWatchedRow } from "@/lib/use-watched-row";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -101,60 +102,50 @@ export function SummaryPanel({
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
 
-  // Watch the activity row, and pull the summary in when it turns ready.
-  useEffect(() => {
+  // Same discipline as the upload screen: the channel is live before anything
+  // is triggered, the current row is fetched once it joins, and a slow poll
+  // sits underneath in case Realtime goes away entirely.
+  useWatchedRow<{
+    id: string;
+    kind: string;
+    status: SummaryState["status"];
+    error_code: string | null;
+    error_message: string | null;
+    updated_at: string | null;
+  }>({
+    table: "activities",
+    select: "id, kind, status, error_code, error_message, updated_at",
+    filter: `source_id=eq.${sourceId}`,
+    enabled: true,
+    isTerminal: (row) => row.status === "ready" || row.status === "failed",
+    onRow: (row) => {
+      if (row.kind !== "summary") return;
+      setState((prev) => ({
+        ...prev,
+        status: row.status,
+        errorCode: row.error_code,
+        errorMessage: row.error_message,
+        updatedAt: row.updated_at ?? prev.updatedAt,
+      }));
+      if (row.status === "ready") void loadSummary(row.id);
+    },
+  });
+
+  async function loadSummary(activityId: string) {
     const supabase = createClient();
-    const channel = supabase
-      .channel(`summary:${sourceId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "activities",
-          filter: `source_id=eq.${sourceId}`,
-        },
-        async ({ new: row }) => {
-          const activity = row as {
-            id: string;
-            kind: string;
-            status: SummaryState["status"];
-            error_code: string | null;
-            error_message: string | null;
-            updated_at: string | null;
-          };
-          if (activity.kind !== "summary") return;
-
-          setState((prev) => ({
-            ...prev,
-            status: activity.status,
-            errorCode: activity.error_code,
-            errorMessage: activity.error_message,
-            updatedAt: activity.updated_at ?? prev.updatedAt,
-          }));
-
-          if (activity.status === "ready") {
-            const { data } = await supabase
-              .from("summaries")
-              .select("overview, sections")
-              .eq("activity_id", activity.id)
-              .single();
-            if (data) {
-              setState((prev) => ({
-                ...prev,
-                overview: data.overview ?? "",
-                sections: (data.sections ?? []) as Section[],
-              }));
-            }
-          }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [sourceId]);
+    const { data } = await supabase
+      .from("summaries")
+      .select("overview, sections")
+      .eq("activity_id", activityId)
+      .maybeSingle();
+    if (data) {
+      setState((prev) => ({
+        ...prev,
+        overview: data.overview ?? "",
+        sections: (data.sections ?? []) as Section[],
+      }));
+    }
+  }
 
   async function generate() {
     setStarting(true);

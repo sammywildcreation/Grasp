@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
+import { useWatchedRow } from "@/lib/use-watched-row";
 import { createUpload, startExtraction } from "@/app/(app)/actions";
 import { MAX_UPLOAD_BYTES } from "@/lib/upload";
 
@@ -30,41 +31,35 @@ export function DocumentUpload() {
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
-  // Watch the row rather than poll it.
-  useEffect(() => {
-    if (!sourceId) return;
-    const supabase = createClient();
-
-    const channel = supabase
-      .channel(`source:${sourceId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "sources",
-          filter: `id=eq.${sourceId}`,
-        },
-        ({ new: row }) => {
-          const next = row as {
-            status: Status;
-            error_message: string | null;
-          };
-          setStatus(next.status);
-          if (next.status === "failed") {
-            setError(next.error_message ?? "Processing failed.");
-          }
-          // Extraction finished: the source page is where the pages and the
-          // summary live, so stop watching and go there.
-          if (next.status === "ready") router.push(`/sources/${sourceId}`);
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [sourceId, router]);
+  // Subscribe before the job starts, catch up after joining, and poll
+  // underneath. See lib/use-watched-row — the previous version triggered
+  // extraction before the channel existed, so a fast job finished before
+  // anyone was listening and the screen waited forever for an event that had
+  // already been emitted.
+  useWatchedRow<{ status: Status; error_message: string | null }>({
+    table: "sources",
+    select: "status, error_message",
+    filter: `id=eq.${sourceId ?? ""}`,
+    enabled: Boolean(sourceId),
+    isTerminal: (row) => row.status === "ready" || row.status === "failed",
+    onRow: (row) => {
+      setStatus(row.status);
+      if (row.status === "failed") {
+        setError(row.error_message ?? "Processing failed.");
+      }
+      if (row.status === "ready" && sourceId) {
+        router.push(`/sources/${sourceId}`);
+      }
+    },
+    start: async () => {
+      if (!sourceId) return;
+      const started = await startExtraction(sourceId);
+      if (!started.ok) {
+        setStatus("failed");
+        setError(started.error ?? "Could not start processing.");
+      }
+    },
+  });
 
   const handleFile = useCallback(async (file: File) => {
     setError(null);
@@ -99,14 +94,10 @@ export function DocumentUpload() {
         return;
       }
 
-      setSourceId(ticket.sourceId);
+      // Extraction is started by the watcher once its channel is live, not
+      // here. Starting it now would race the subscription.
       setStatus("processing");
-
-      const started = await startExtraction(ticket.sourceId);
-      if (!started.ok) {
-        setStatus("failed");
-        setError(started.error ?? "Could not start processing.");
-      }
+      setSourceId(ticket.sourceId);
     } catch (e) {
       setStatus("failed");
       setError(e instanceof Error ? e.message : String(e));
