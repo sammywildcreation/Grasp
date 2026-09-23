@@ -151,6 +151,9 @@ export function SummaryPanel({
     select:
       "id, kind, status, error_code, error_message, updated_at, progress_done, progress_total",
     filter: `source_id=eq.${sourceId}`,
+    // The realtime filter cannot express two conditions; the fetch can, and
+    // must, or it will see the quiz activity too once Phase 3 exists.
+    match: { kind: "summary" },
     enabled: true,
     isTerminal: (row) => row.status === "ready" || row.status === "failed",
     onRow: (row) => {
@@ -208,6 +211,22 @@ export function SummaryPanel({
         errorMessage: res.error ?? null,
       }));
     }
+  }
+
+  // Development only. The flicker on opening a document — content, then an
+  // empty state, then content — has no path through this component that I can
+  // find by reading, so this records every render and what drove it. Placed
+  // before the early returns: after them TypeScript has already narrowed
+  // sourceStatus to "ready", which is how it caught the first attempt at this
+  // logging comparing against values that could no longer occur.
+  if (process.env.NODE_ENV === "development") {
+    console.debug("[SummaryPanel] render", {
+      sourceStatus,
+      activityStatus: state.status,
+      sections: state.sections.length,
+      starting,
+      progress: `${state.progressDone}/${state.progressTotal}`,
+    });
   }
 
   // The source itself failed, so there is nothing to generate from. The

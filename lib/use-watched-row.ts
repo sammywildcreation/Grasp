@@ -31,12 +31,23 @@ export function useWatchedRow<T extends Record<string, unknown>>({
   isTerminal,
   onRow,
   start,
+  match,
   pollMs = 4000,
 }: {
   table: string;
   select: string;
   /** A postgres_changes filter, e.g. `id=eq.${id}`. */
   filter: string;
+  /**
+   * Extra equality conditions for the catch-up fetch only.
+   *
+   * A postgres_changes filter takes one condition, so the realtime side has to
+   * match broadly and discard in onRow. The fetch has no such limit, and needs
+   * the narrower match: selecting activities by source_id alone returns every
+   * kind, and maybeSingle errors on more than one row. That is latent today
+   * and breaks the moment a quiz exists beside a summary.
+   */
+  match?: Record<string, string>;
   enabled: boolean;
   isTerminal: (row: T) => boolean;
   onRow: (row: T) => void;
@@ -59,6 +70,9 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     startRef.current = start;
   });
 
+  // Serialised so the effect compares by value, not by object identity.
+  const matchJson = match ? JSON.stringify(match) : "";
+
   useEffect(() => {
     if (!enabled) return;
 
@@ -78,11 +92,11 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     };
 
     const fetchNow = async () => {
-      const { data } = await supabase
-        .from(table)
-        .select(select)
-        .eq(column, value)
-        .maybeSingle();
+      let query = supabase.from(table).select(select).eq(column, value);
+      for (const [key, val] of Object.entries(matchJson ? JSON.parse(matchJson) : {})) {
+        query = query.eq(key, val as string);
+      }
+      const { data } = await query.maybeSingle();
       settle(data as T | null);
     };
 
@@ -111,5 +125,5 @@ export function useWatchedRow<T extends Record<string, unknown>>({
       clearInterval(poll);
       supabase.removeChannel(channel);
     };
-  }, [table, select, filter, enabled, pollMs]);
+  }, [table, select, filter, enabled, pollMs, matchJson]);
 }
