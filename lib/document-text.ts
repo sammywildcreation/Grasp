@@ -50,35 +50,72 @@ const NUMBERED_HEADING = /^\d+(?:\.\d+)*\s+\S/;
  * "1.2 Outputs, outcomes and impact" counts; a short last line of a paragraph
  * does not, because it is not at the start of one.
  */
+/** Headings are short phrases. Eleven words is a sentence. */
+const MAX_HEADING_WORDS = 8;
+const MAX_HEADING_CHARS = 60;
+
+/**
+ * A line at or near the page's wrap column is wrapped prose, whatever it looks
+ * like. Below this fraction of the longest line, it is short on purpose.
+ */
+const WRAP_RATIO = 0.7;
+const MIN_LINES_TO_JUDGE_WRAP = 4;
+
+/**
+ * Below this, the longest line is not a wrap column — it is just a page of
+ * short lines, such as a list. Applying the ratio there rejected real headings
+ * for being almost as long as the bullets under them.
+ */
+const MIN_WRAP_COLUMN = 45;
+
 function looksLikeHeading(
   line: string,
   isBlockStart: boolean,
   nextLine: string | undefined,
+  wrapWidth: number | null,
 ): boolean {
   if (!isBlockStart) return false;
   const text = line.trim();
-  if (text.length === 0 || text.length > 70) return false;
+  if (text.length === 0 || text.length > MAX_HEADING_CHARS) return false;
   if (!/[A-Za-z]/.test(text)) return false;
   if (BULLET.test(text)) return false;
 
-  // The decisive signal. A PDF wraps long sentences mid-thought, and the first
-  // half looks exactly like a heading: short, no full stop. What gives it away
-  // is the next line continuing in lower case. Without this check every
-  // wrapped sentence in the document becomes a heading.
+  // A PDF wraps long sentences mid-thought and the first half looks exactly
+  // like a heading: short-ish, no full stop. Two things give it away.
+
+  // One: the next line continuing in lower case.
   const next = (nextLine ?? "").trim();
   if (next && /^[a-z]/.test(next)) return false;
 
+  // Two: length. This is what the lower-case rule cannot see, because a wrap
+  // can fall inside a proper noun — "...on Amazon Kindle Direct" / "Publishing
+  // (KDP)..." continues with a capital and reads as a heading by every other
+  // measure. A line filling the wrap column is not a heading, and a heading is
+  // not eleven words long.
+  const words = text.split(/\s+/).length;
+  if (words < 2 || words > MAX_HEADING_WORDS) return false;
+  const pageWraps = wrapWidth !== null && wrapWidth >= MIN_WRAP_COLUMN;
+  if (pageWraps && text.length > wrapWidth * WRAP_RATIO) return false;
+
   if (NUMBERED_HEADING.test(text)) return true;
   if (ENDS_SENTENCE.test(text)) return false;
+  return true;
+}
 
-  // More than one word, so stray page furniture like a folio number stays
-  // body text.
-  return text.split(/\s+/).length > 1;
+/**
+ * The column this page wraps at, approximated by its longest line. Null when
+ * there are too few lines to tell a wrap column from a short document.
+ */
+function wrapWidthOf(lines: string[]): number | null {
+  const lengths = lines.map((l) => l.trim().length).filter((n) => n > 0);
+  if (lengths.length < MIN_LINES_TO_JUDGE_WRAP) return null;
+  return Math.max(...lengths);
 }
 
 export function parsePageText(raw: string): Block[] {
   const blocks: Block[] = [];
   const lines = (raw ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const wrapWidth = wrapWidthOf(lines);
 
   let paragraph: string[] = [];
   let bullets: string[] = [];
@@ -130,7 +167,7 @@ export function parsePageText(raw: string): Block[] {
 
     flushBullets();
 
-    if (looksLikeHeading(line, atBlockStart, nextLine)) {
+    if (looksLikeHeading(line, atBlockStart, nextLine, wrapWidth)) {
       flushParagraph();
       blocks.push({ type: "heading", text: line });
       // Not a block start: two short lines in a row are far more often a

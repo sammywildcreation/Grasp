@@ -317,6 +317,15 @@ structure from, and guessing sentence boundaries would invent headings that are
 not there. Leave it alone. The fix, if one is ever wanted, is a better
 extractor — not cleverer heuristics over the same input.
 
+**The heading rule is deliberately tight, and should stay that way.** Missing a
+real heading costs a wall of text, which is honest. Inventing one puts words on
+screen that are not in the document, which is the same failure as a wrong page
+number. A wrap can fall inside a proper noun — "…on Amazon Kindle Direct" /
+"Publishing (KDP)…" — so a capitalised next line proves nothing. Headings are
+therefore capped at 8 words and 60 characters, and rejected outright if they
+fill the page's wrap column. Single-word headings like "Introduction" are
+currently missed as a consequence; loosening for them would reopen this.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
