@@ -355,6 +355,34 @@ Practical consequences:
 - A local timing that looks alarming may be nothing. Ask which link it crosses
   before optimising it.
 
+### Theme (23 Sep 2026)
+
+Light, Dark or System, chosen in the sidebar's account block and remembered in
+`localStorage` under `grasp-theme`. Default is System.
+
+- **The class is still the only thing the stylesheet sees.** "System" is a
+  stored *choice* that resolves to `dark` on `<html>`; it is not a third mode
+  and there is no `prefers-color-scheme` media query in `globals.css`. While
+  System is the choice a `matchMedia` listener keeps following the OS, so the
+  page changes when the OS does. An explicit Light or Dark never follows it.
+- **The choice is applied before first paint** by an inline script that is the
+  first node in `<body>`, built from `themeScript` in `lib/theme.ts` so it
+  cannot drift from the store beside it. In an effect this would be a visible
+  flash of the wrong theme on every load. That script writes to `<html>` before
+  React hydrates, which is why `<html>` carries `suppressHydrationWarning`.
+- **`.light` is an escape hatch for the style guide, and nowhere else.** The
+  page puts light and dark side by side, and once `<html>` carries `.dark` the
+  left column is a descendant of it. `.light` re-declares the raw token values,
+  and `@custom-variant dark` carries a `:not(:where(.light, .light *))` so
+  `dark:` utilities stay out of that subtree too. Do not reach for it in the
+  app.
+- **Theme state is a module store, not component state.** `useSyncExternalStore`
+  over `lib/theme.ts`, because the sidebar can be on screen more than once —
+  the style guide renders three — and six switches each holding their own copy
+  would disagree the moment one was clicked.
+- **No icons.** The icon set is exported from the frames and has no sun, moon
+  or monitor, and icons are never hand-drawn here. Three words.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
@@ -362,6 +390,12 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **Sign-out hangs off the account row.** The account menu (5635:8258) arrives
   in Phase 4 with the sidebar's real treatment. Until then the row is the only
   way out of the app and is labelled for it.
+
+- **The theme switch is not drawn.** Light / Dark / System sits above the
+  account row. It was built because the design system has two themes and the
+  app had no way to reach the second, which left half of it unverifiable and
+  every review so far done in light only. Phase 4's account menu will probably
+  absorb it.
 - **The Register full-name field uses the envelope icon** and **the OTP focused
   box keeps a weak ground rather than the orange/50 tint**. Both are design
   bugs Sam is fixing in Figma; the implementations stay as they are.

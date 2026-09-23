@@ -5,8 +5,16 @@
 @import "./pdf-text-layer.css";
 
 /* Dark mode switches by class, never by system preference alone.
-   Put `class="dark"` on <html> (or any subtree) to flip it. */
-@custom-variant dark (&:where(.dark, .dark *));
+   Put `class="dark"` on <html> (or any subtree) to flip it. "System" in the
+   theme switch is a stored choice that resolves to this class before paint —
+   the stylesheet still only ever sees the class.
+
+   `.light` is the escape hatch, and it exists for exactly one page: the style
+   guide puts light and dark side by side, and once <html> carries `.dark` the
+   left-hand column is a descendant of it. `.light` re-declares the raw values
+   below, and the :not() here keeps `dark:` utilities out of that subtree too.
+   Nothing else in the app should need it. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.light, .light *)));
 
 /* ---------------------------------------------------------------------------
    Raw token values.
@@ -20,7 +28,8 @@
    measured off a frame, except the handful marked as decided in conversation.
 --------------------------------------------------------------------------- */
 
-:root {
+:root,
+.light {
   /* TEXT */
   --text-strong-950: #0e121b; /* Headings, primary copy */
   --text-sub-600: #525866; /* Body and descriptions */

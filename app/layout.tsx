@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Onest } from "next/font/google";
 import localFont from "next/font/local";
+import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
 // 01 Typefaces — "Two, and only two."
@@ -32,6 +33,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${onest.variable} ${calSans.variable} h-full antialiased`}
+      /*
+        The inline script below writes `dark` onto this element before React
+        hydrates, so the class React rendered and the class in the DOM differ
+        by design. Without this the mismatch is reported as a hydration error
+        on every load in dark mode.
+      */
+      suppressHydrationWarning
     >
       {/*
         suppressHydrationWarning covers this element's own attributes only, not
@@ -41,6 +49,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         errors visible instead of buried.
       */}
       <body className="min-h-full" suppressHydrationWarning>
+        {/*
+          First node in the body and parser-blocking, so the remembered theme
+          is on <html> before anything is painted. In a <script src> or an
+          effect this would be a flash of the wrong theme on every load.
+        */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         {children}
       </body>
     </html>

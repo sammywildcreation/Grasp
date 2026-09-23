@@ -503,14 +503,17 @@ export default function StyleGuidePage() {
 
       </header>
 
+      {/* Each column pins its own theme: `light` is what keeps this one light
+          once the app theme puts `dark` on <html> above it. Both carry the
+          page ground so neither shows through to the other's. */}
       <div className="grid grid-cols-1 xl:grid-cols-2">
-        <div>
+        <div className="light bg-bg-soft-200">
           <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
             Light
           </p>
           <Gallery />
         </div>
-        <div className="dark">
+        <div className="dark bg-bg-soft-200">
           <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
             Dark
           </p>
