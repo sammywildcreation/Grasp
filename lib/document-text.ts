@@ -14,9 +14,34 @@
 export type Block =
   | { type: "heading"; text: string }
   | { type: "paragraph"; text: string }
-  | { type: "bullets"; items: string[] };
+  | { type: "bullets"; items: string[] }
+  | { type: "rule" };
 
 const BULLET = /^\s*(?:[•‣▪◦·–—*]|-(?!\w)|\d+[.)])\s+(.*)$/;
+
+/**
+ * Characters documents draw separators out of. A run of these was meant as a
+ * divider by whoever wrote the source, so it is rendered as one rather than
+ * printed literally — a line of forty equals signs is noise on screen and
+ * carries none of the meaning it had in a plain-text original.
+ */
+const DECORATIVE = /^[=\-–—_~*•·‣▪◦+#.:|/\\^<>]+$/;
+
+/**
+ * True for a line that is only repeated decoration.
+ *
+ * Deliberately strict, because the same characters appear inside real text. It
+ * needs at least three marks, no letters or digits at all, and at most two
+ * distinct characters — so "=====" and "-=-=-=-" are separators while "C++",
+ * "--" and a lone em dash are left alone.
+ */
+function isRule(line: string): boolean {
+  const compact = line.replace(/\s+/g, "");
+  if (compact.length < 3) return false;
+  if (/[\p{L}\p{N}]/u.test(compact)) return false;
+  if (!DECORATIVE.test(compact)) return false;
+  return new Set(compact).size <= 2;
+}
 const ENDS_SENTENCE = /[.!?,;:]$/;
 const NUMBERED_HEADING = /^\d+(?:\.\d+)*\s+\S/;
 
@@ -86,6 +111,15 @@ export function parsePageText(raw: string): Block[] {
       continue;
     }
 
+    // Checked before everything else: a separator is not a bullet, a heading
+    // or a sentence, and it must not be allowed to look like one.
+    if (isRule(line)) {
+      flushAll();
+      blocks.push({ type: "rule" });
+      atBlockStart = true;
+      continue;
+    }
+
     const bullet = line.match(BULLET);
     if (bullet) {
       flushParagraph();
@@ -110,5 +144,23 @@ export function parsePageText(raw: string): Block[] {
   }
 
   flushAll();
-  return blocks;
+  return tidyRules(blocks);
+}
+
+/**
+ * Collapse runs of separators into one, and drop the ones at either end.
+ *
+ * Documents fence their pages with them, so a page often opens and closes with
+ * a rule that divides nothing. Two in a row divide nothing either.
+ */
+function tidyRules(blocks: Block[]): Block[] {
+  const collapsed: Block[] = [];
+  for (const block of blocks) {
+    const previous = collapsed[collapsed.length - 1];
+    if (block.type === "rule" && previous?.type === "rule") continue;
+    collapsed.push(block);
+  }
+  while (collapsed[0]?.type === "rule") collapsed.shift();
+  while (collapsed[collapsed.length - 1]?.type === "rule") collapsed.pop();
+  return collapsed;
 }

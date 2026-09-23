@@ -255,7 +255,12 @@ common mistakes are:
 \u2022 claiming an outcome with no comparison group
 \u2022 reporting only the cohort that finished
 
-Confusing the three is the most common error in funding applications.`}
+Confusing the three is the most common error in funding applications.
+
+========================================
+
+A note on honesty
+State the counterfactual and how confident you are in it.`}
           />
         </div>
         <p className="text-small text-text-sub-600">
@@ -263,7 +268,9 @@ Confusing the three is the most common error in funding applications.`}
           arrive identical. Only what is recoverable is used: bullet markers, blank-line
           breaks, and short unpunctuated lines whose next line does not continue
           in lower case. The bias is towards paragraph, because promoting a
-          wrapped sentence to a heading is worse than missing one.
+          wrapped sentence to a heading is worse than missing one. A run of
+          decorative characters was a divider in the source, so it becomes one
+          here rather than forty equals signs on screen.
         </p>
       </Block>
 

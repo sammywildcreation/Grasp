@@ -303,6 +303,20 @@ with its `error_code` regardless. What `full` buys is the `old` record on
 UPDATE and DELETE, and the ability to filter DELETE events at all — which
 Phase 4 needs for the delete cascade to clear rows from the UI live.
 
+### What extraction can and cannot recover (23 Sep 2026)
+
+A PDF text layer carries no semantics. `lib/document-text.ts` recovers only
+what is genuinely present — bullet markers, blank-line paragraph breaks, short
+unpunctuated lines whose next line does not continue in lower case, and runs of
+decorative characters, which become a real divider rule.
+
+**Some PDFs have no line breaks in their text layer at all.** Those pages
+extract as one unbroken run and will render as a wall of text. That is a limit
+of the source, not a bug to fix: without line breaks there is nothing to infer
+structure from, and guessing sentence boundaries would invent headings that are
+not there. Leave it alone. The fix, if one is ever wanted, is a better
+extractor — not cleverer heuristics over the same input.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.

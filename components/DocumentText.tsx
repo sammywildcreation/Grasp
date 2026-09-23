@@ -27,6 +27,15 @@ export function DocumentText({ text }: { text: string }) {
           );
         }
 
+        if (block.type === "rule") {
+          // The source drew a separator here, so it gets a real one. Printing
+          // forty equals signs would be noise carrying none of the meaning it
+          // had in a plain-text original.
+          return (
+            <hr key={i} className="my-2 border-stroke-soft-200" />
+          );
+        }
+
         if (block.type === "bullets") {
           return (
             <ul key={i} className="flex flex-col gap-2 pl-1">
