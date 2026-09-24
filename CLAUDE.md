@@ -114,17 +114,151 @@ running, say so and wait for an answer.
 **Not decided, do not invent**
 
 - Pricing tiers and numbers.
-- Mobile app. Web first. Mobile has not been designed.
-- Breakpoints and responsive behaviour below desktop — deliberately deferred to
-  build time, so this is yours to decide, but decide it out loud.
+
+---
+
+## Mobile
+
+Decided screen by screen in Figma against real frames. Not open to
+reinterpretation, and it supersedes anything written while mobile was still
+deferred.
+
+### Where the designs are
+
+Figma file key `wPNvQdnmloIjURczoFkr4r`, page **📱 Mobile** (`5718:3730`). Same
+file as Light Theme and Dark Mode — there is no second file.
+
+| Frame | Node |
+|---|---|
+| Home — Mobile · 1 · Home | `5718:3731` |
+| Home — Mobile · 2 · Menu open | `5718:12169` |
+| Home — Mobile · 3 · 360 check | `5718:12525` |
+| Source — Mobile · 1 · Document (after upload) | `5727:3802` |
+| Source — Mobile · 2 · Summary (sheet over the document) | `5729:3817` |
+| Source — Mobile · 3 · Page check (sheet drops, document jumps) | `5729:12132` |
+| Source — Mobile · 4 · 360 check | `5729:12265` |
+| Source — Mobile · 5 · New source (full screen) | `5742:3912` |
+| Auth — Mobile · 1 · Login | `5740:7914` |
+| Auth — Mobile · 2 · Register | `5740:12133` |
+| Auth — Mobile · 3 · OTP | `5740:12300` |
+| Auth — Mobile · 4 · 360 check | `5740:12471` |
+
+### The frame
+
+- Mobile is **responsive web, not a native app**. Same codebase, same
+  components.
+- Designed at **390px**. **360px is the hard floor** — Android sits in the
+  360–412 range and nothing may clip at 360. Check there before calling a
+  screen finished.
+
+### Navigation
+
+- The fixed sidebar becomes a **slide-in drawer** (296px) over a dimmed scrim,
+  opened from a hamburger in the top bar. Same items, same order, profile
+  pinned to the bottom. **No bottom tab bar.**
+- **A sheet sits over a source you are already in. A full screen is its own
+  place.** The hamburger appears on full screens you can navigate to, never on
+  a sheet.
+- Top bar on Home: hamburger left, logo + wordmark centre, avatar right, 56px
+  tall. The logo tile is 32px and **its artwork scales with the tile** —
+  resizing only the outer frame leaves the mark oversized inside it.
+
+### Home
+
+- **File cards go full width, one per row**, same card shape as desktop, cover
+  art 120px instead of 135.
+- **Long file names truncate with an ellipsis.** One line, never wrapped, never
+  spilling past the card edge.
+- Source tiles stay in **one row of three**, compact — icon, title, file types.
+  Equal height; the tallest sets the row.
+
+### The source page
+
+- **The document is the only base screen.** Upload a file and you land on the
+  document itself, full screen. The activity pills — Quiz, Flashcards, Summary
+  — sit under the top bar. **None is selected on arrival**, and nothing is
+  generated until one is tapped.
+- **Activities open as a sheet over the document. Never a separate page.**
+  Tapping Summary raises a sheet over most of the screen, with the top bar, the
+  pills and a strip of the document still visible above it. Closing it — the ✕,
+  or dragging down — returns to the document exactly as it was. Quiz and
+  Flashcards use the same sheet.
+- **While an activity's sheet is open, its pill is selected**: `orange/500`
+  outline, `orange/500` icon and label, fill unchanged. Closing the sheet clears
+  it. **Never mark a pill selected by giving it a grey fill** — that reads as
+  disabled.
+- Inside the summary sheet, tapping a page chip **drops the sheet to about half
+  height and jumps the document behind it to that page**. The tapped chip stays
+  marked in `orange/500` with white text. Dragging the sheet back up resumes
+  reading. This is **one screen with a sheet at two heights**, not three
+  screens.
+- Page citations render as **chips under the paragraph they belong to**, one per
+  page, reading "Page 3". A chip is the control that opens the sheet.
+- The sheet: rounded 18px top corners, grab handle, upward shadow, and a **fixed
+  header bar** — activity name (`Cal Sans` 20) with its edit and copy actions
+  **grouped immediately beside it**, ✕ pushed to the far right, hairline under
+  the row. The header does not scroll with the content.
+- **A scrim dims the document while the sheet is raised**, starting below the
+  pill row so the top bar and pills stay bright and obviously live. The scrim is
+  gone once the sheet drops for a page check — at that point the document is
+  what the user is reading.
+- Reader toolbar: **[Document | Text] · Read Aloud · search · page number**. The
+  zoom control is dropped (pinch does that on a phone) and Index moves into the
+  ⋮ menu.
+
+### Starting a new source
+
+- **Starting a new source never requires going Home.** On the web this is the
+  **"+ New source"** button on the source page. On mobile it is a **`+` in the
+  source page top bar**, and it opens a **full screen, not a sheet** — same
+  three tabs (Document, Audio & video, Record), the Upload file / Paste text
+  toggle, and the paste-a-link field.
+- That screen is a **top-level destination**, so its top bar carries the
+  **hamburger** and opens the nav drawer, not a back arrow.
+- **There is no drag and drop on a phone.** The Document tab shows "Choose a
+  document", the size and format line, and a **Browse files** button that opens
+  the phone's own file picker. Do not ship "Drag and drop your document" on
+  mobile.
+
+### Auth
+
+- **Auth drops the orange marketing panel entirely on mobile.** It is a desktop
+  device; there is no room beside a form on a phone and no reason to stack it
+  above one. The form column becomes the screen — logo and language picker in
+  the header, form below.
+- **Auth forms are top-aligned, not vertically centred.** Register is taller
+  than a 390×844 viewport and centring makes it collide with the header. Forms
+  scroll from the top.
+- **The Google and Apple buttons stack, full width, one per row.** This is the
+  answer to the 360px overflow: side by side they clip — "Sign in with Apple"
+  loses its last letters. Do not shorten the labels and do not drop to icons;
+  stack them. The row goes vertical, each button fills the width, 10px between
+  them, 48px tall.
+
+### Naming — already applied in Figma, must match in code
+
+- **"New Chat" is retired everywhere.** The button on the source page is
+  **"+ New source"**. Grasp is not a chat. Renamed across all 158 instances in
+  both themes in Figma. If you find "New Chat" in the code, it is wrong. (As of
+  24 Sep 2026 there is none.)
+- The sidebar item is **Home** with a home icon. Unchanged.
+
+### On the token traps
+
+MOBILE.md restated the three design token traps. They are not repeated here
+because the list under "Design token traps" below is longer and more current —
+and because MOBILE.md's copy of it had gone stale on one: it said `bg/white-0`
+is pure `#000000` in dark. It is `#0b0b0c`, ratified 22 Sep 2026 and changed in
+both the code and the Figma variable. The traps still bite on mobile exactly as
+they do on desktop.
 
 ---
 
 ## Scope right now
 
-**Next: mobile, before Phase 3.** Phase 2 is finished and responsive
-behaviour below desktop has been deferred since Phase 0 — it is the next
-piece of work, and Phase 3 does not start until it lands.
+**Next: mobile, before Phase 3.** Phase 2 is finished. The existing screens
+come down to mobile against the frames in **Mobile** below, in the order auth,
+home, new source, source page. Phase 3 does not start until that lands.
 
 Build four things. Nothing else.
 
@@ -202,8 +336,9 @@ Settled while building the design system in code.
   "Search" rather than "Search Chats", which settles the vocabulary clash but
   not the lock on the sidebar, so it stays out until Sam says otherwise.
 - **Responsive**: desktop layout holds from 1024px. Below that the right panel
-  goes first, then the sidebar. Nothing below desktop is designed, so this is a
-  build-time choice and nothing more.
+  goes first, then the sidebar. That drop order still holds. What has changed
+  since it was written is that mobile is now designed — see **Mobile** above —
+  so below 1024px the frames decide, not the build.
 - **A variant owns its ground and its ink.** Do not re-colour a Button by
   passing `bg-*` or `text-*` alongside a variant — two utilities of the same
   kind resolve by stylesheet order, not by the order written, which produced an
