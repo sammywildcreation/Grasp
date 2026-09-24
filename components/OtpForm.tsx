@@ -15,6 +15,14 @@ const LENGTH = 6;
  * pairing is trap 1 — orange/50 does not invert, so the digit would go white
  * on near-white in dark. The focus is carried by the orange border instead and
  * the ground stays weak, the same call made for Notice and the error input.
+ *
+ * **The boxes are fluid, and that is a decision rather than a transcription.**
+ * The mobile frame (5740:12300) draws six 48x56 boxes 9px apart, which is
+ * 333px of row. At the 360px floor there are only 320px between the margins,
+ * so the row as drawn would clip — and there is no 360 frame for this screen
+ * to copy the answer from. Each box therefore flexes and caps at the drawn
+ * 48px: at 390 and above it is exactly the frame, and at 360 the six boxes
+ * share what there is instead of pushing the sixth off the edge.
  */
 export function OtpForm({ email }: { email: string }) {
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(""));
@@ -84,7 +92,7 @@ export function OtpForm({ email }: { email: string }) {
         <input type="hidden" name="email" value={email} />
         <input type="hidden" name="token" value={code} />
 
-        <div className="flex gap-3">
+        <div className="flex gap-[9px] sm:gap-3">
           {digits.map((d, i) => (
             <input
               key={i}
@@ -98,7 +106,7 @@ export function OtpForm({ email }: { email: string }) {
               autoComplete={i === 0 ? "one-time-code" : "off"}
               maxLength={LENGTH}
               aria-label={`Digit ${i + 1} of ${LENGTH}`}
-              className={`size-12 rounded-12 border-2 bg-bg-weak-50 text-center text-card-title text-text-strong-950 outline-none ${
+              className={`h-14 min-w-0 max-w-12 flex-1 rounded-12 border-2 bg-bg-weak-50 text-center text-card-title text-text-strong-950 outline-none sm:h-12 ${
                 invalid || expired
                   ? "border-state-error-base"
                   : "border-transparent focus:border-orange-500"

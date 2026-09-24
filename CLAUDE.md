@@ -222,6 +222,25 @@ file as Light Theme and Dark Mode — there is no second file.
 
 ### Auth
 
+**Built 24 Sep 2026.** One breakpoint carries the whole screen: below Tailwind's
+`sm` (640px) is the mobile frame, at 640 and up is exactly what was there
+before. 640 is a build-time choice — the frames are 390 with a 360 floor, but
+the thing that actually forces the breakpoint is the social button row, which
+needs about 390px of its own and clips on any viewport under roughly 460.
+One breakpoint for the screen beats three that each need remembering.
+
+Two deviations from the frame, both deliberate and both flagged to Sam:
+
+- **The header has no language picker.** The frame draws one (flag, "EN",
+  chevron) and MOBILE.md names it. There is no i18n in the product and nothing
+  for it to switch, so it is not built — pending an answer on whether it ships
+  inert like the social buttons, or waits.
+- **The OTP boxes are fluid, capped at the drawn size.** The frame's six 48x56
+  boxes 9px apart are 333px of row, and at the 360 floor there are 320px
+  between the margins. There is no 360 frame for the OTP screen, so the rule
+  decided it: nothing clips. Each box flexes and caps at 48, which is the frame
+  exactly at 390 and above, and 45.8px each at 360.
+
 - **Auth drops the orange marketing panel entirely on mobile.** It is a desktop
   device; there is no room beside a form on a phone and no reason to stack it
   above one. The form column becomes the screen — logo and language picker in

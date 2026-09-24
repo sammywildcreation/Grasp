@@ -3,7 +3,24 @@ import { Logo } from "./Logo";
 import { authCopy } from "@/lib/auth/messages";
 
 /**
- * The split auth layout: form on the left, orange panel on the right.
+ * The auth layout, two ways.
+ *
+ * From 640px up it is the split screen the desktop frames draw: form on the
+ * left, orange panel on the right from 1024px. Below 640px it is the mobile
+ * frame (Auth — Mobile · 1 · Login, 5740:7914) — the panel is gone entirely,
+ * the form column becomes the screen, and the header stays put while the body
+ * scrolls under it.
+ *
+ * **Below 640px the form is top-aligned, not vertically centred.** Register is
+ * taller than a 390x844 viewport, and a centred flex child that overflows its
+ * container loses its top edge to a scroll position you cannot reach.
+ *
+ * 640px is a build-time choice, not a drawn one. The frames are 390 with a
+ * hard floor of 360; the thing that actually decides the breakpoint is the
+ * social button row, which needs about 390px of its own and so clips on any
+ * viewport under roughly 460. Tailwind's sm is the nearest step that clears
+ * it with room to spare, and using one breakpoint for the whole screen beats
+ * three that each need remembering.
  *
  * The panel's illustration is exported artwork from the frame rather than
  * redrawn by hand. Its heading and body are real text on top of it, so they
@@ -12,16 +29,18 @@ import { authCopy } from "@/lib/auth/messages";
  */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh gap-3 bg-bg-white-0 p-3">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-2.5 p-5">
+    <div className="flex h-dvh bg-bg-white-0 sm:h-auto sm:min-h-dvh sm:gap-3 sm:p-3">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex shrink-0 items-center gap-2.5 px-5 pt-4 pb-2 sm:p-5">
           <Logo />
           <span className="text-body-large font-semibold leading-5 text-text-strong-950">
             Grasp
           </span>
         </div>
 
-        <div className="flex flex-1 items-center justify-center px-6 pb-16">
+        {/* Scrolls under the header below sm; at sm and up the page grows
+            and the whole thing scrolls as it always did. */}
+        <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-5 pt-7 pb-6 sm:justify-center sm:overflow-visible sm:px-6 sm:pt-0 sm:pb-16">
           {/* 411px is the form column measured off 380:10366. */}
           <div className="w-full max-w-[411px]">{children}</div>
         </div>
