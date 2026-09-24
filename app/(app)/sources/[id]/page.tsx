@@ -6,7 +6,11 @@ import { SourceBody } from "@/components/SourceBody";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
-import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
+import {
+  SOURCE_VIEW_COOKIE,
+  parseSourceView,
+  sourcePageId,
+} from "@/lib/source-view";
 
 export const dynamic = "force-dynamic";
 
@@ -125,7 +129,13 @@ export default async function SourcePage({
           pdfUrl={signed?.signedUrl ?? null}
           initialView={view}
           text={(pages ?? []).map((p) => (
-            <div key={p.page} className="flex flex-col gap-2">
+            <div
+              key={p.page}
+              // The Text view's half of what a page chip scrolls to.
+              id={sourcePageId("text", p.page)}
+              className="flex flex-col gap-2"
+              style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
+            >
               <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
                 Page {p.page}
               </p>

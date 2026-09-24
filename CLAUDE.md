@@ -122,6 +122,10 @@ running, say so and wait for an answer.
 
 ## Scope right now
 
+**Next: mobile, before Phase 3.** Phase 2 is finished and responsive
+behaviour below desktop has been deferred since Phase 0 — it is the next
+piece of work, and Phase 3 does not start until it lands.
+
 Build four things. Nothing else.
 
 1. **Bring in a source** — upload a document, upload audio or video, paste a link.
@@ -409,6 +413,42 @@ their own document without paying for it twice.
   forth would otherwise re-download it. Hiding reads to the page virtualiser
   as "scrolled far away", which is a path it already takes: canvases are freed
   and redrawn on return.
+
+### The PDF view (24 Sep 2026)
+
+Built in four pieces, each reviewed on its own: one page rendering, then all
+pages virtualised with selectable text, then the Document/Text toggle, then
+the page chip scrolling to its page.
+
+- **A PDF is a printed artifact and paper is white.** The page stays white in
+  both themes, dimmed to 85% in dark rather than inverted. The chrome around
+  it follows the theme normally.
+- **Only pages near the viewport are drawn**, but every page is measured up
+  front, so the scrollbar is honest from the first paint and never jumps.
+  Pages that scroll away have their canvas freed (`width = 0`) and their text
+  layer emptied; the container keeps its height either way.
+- **The invisible text layer over each canvas is load-bearing**, not a nicety.
+  It is what makes the text selectable, and read-aloud will depend on it.
+  Canvas renders at `devicePixelRatio` with a transform; the text layer uses
+  the CSS-pixel viewport. Mixing those up misaligns selection from the glyphs.
+- **The worker is resolved with `new URL(..., import.meta.url)`** so the
+  bundler and the library cannot disagree about the version.
+- **The page chip scrolls to its page, in whichever view is being read.** That
+  is the point of it: a page number you have to go and find yourself is a
+  weaker claim than one that puts the page in front of you. It is a button
+  now, and its accessible name is still just "Page 7" — the role says it can
+  be pressed and no new copy was invented for it.
+- **Pages carry one id per view** (`pdf-page-N`, `text-page-N`) because both
+  views can be in the DOM at once. The chip scrolls to whichever is visible,
+  tested with `offsetParent`, which is null inside the hidden one.
+- **The sticky header's height is measured, not guessed**, and published as
+  `--source-header-h` for the pages to use as `scroll-margin-top`. The header
+  has a second line only when the page count is known, so a constant would be
+  wrong half the time and the chip would scroll its page under the header.
+
+Known and open: the scale is fit-to-width from page one's dimensions, so a
+document mixing portrait and landscape will size the odd pages wrongly. A chip
+clicked in the second or two before the PDF has loaded does nothing.
 
 ### Tracked divergences
 

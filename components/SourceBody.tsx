@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
 import {
@@ -24,6 +30,12 @@ import {
  * rather than unmounted, so toggling back and forth does not re-download it.
  * Hiding it reads to the page virtualiser as "scrolled far away": the canvases
  * are freed and redrawn on return, which is the path it already takes.
+ *
+ * The header's height is measured and published as --source-header-h, which
+ * the pages in both views use as their scroll margin. Without it a page chip
+ * scrolls its page to the top of the pane and the sticky header sits on top of
+ * it. Measured rather than guessed because the header has a second line only
+ * when the page count is known.
  */
 export function SourceBody({
   title,
@@ -47,6 +59,20 @@ export function SourceBody({
   const [current, setCurrent] = useState<SourceView>(view);
   const [pdfMounted, setPdfMounted] = useState(view === "document");
 
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () =>
+      setHeaderHeight(header.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
   function choose(next: SourceView) {
     setCurrent(next);
     if (next === "document") setPdfMounted(true);
@@ -54,11 +80,21 @@ export function SourceBody({
   }
 
   return (
-    <div className="flex flex-col">
+    <div
+      className="flex flex-col"
+      style={
+        // A little air above the page as well, so it does not land flush
+        // against the header's bottom rule.
+        { "--source-header-h": `${headerHeight + 16}px` } as CSSProperties
+      }
+    >
       {/* Sticky so the toggle is still reachable forty pages down. The frames
           do not draw this header — the document screens have no toggle in them
           — so its treatment is a build-time decision. */}
-      <header className="sticky top-0 z-10 flex items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-10 flex items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6"
+      >
         <div className="min-w-0">
           <h1 className="truncate text-page-title font-display text-text-strong-950">
             {title}

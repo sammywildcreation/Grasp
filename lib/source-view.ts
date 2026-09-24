@@ -37,3 +37,45 @@ export function rememberSourceView(view: SourceView) {
     `${SOURCE_VIEW_COOKIE}=${view}; path=/; max-age=31536000; samesite=lax` +
     secure;
 }
+
+/**
+ * The id a page carries in each view.
+ *
+ * Two schemes rather than one, because both views can be in the DOM at the
+ * same time: once the PDF has loaded, SourceBody hides it rather than
+ * unmounting it so a toggle does not re-download it. One shared id would be a
+ * duplicate id, and `getElementById` would answer with whichever came first —
+ * possibly the hidden one.
+ */
+export function sourcePageId(view: SourceView, page: number) {
+  return view === "document" ? `pdf-page-${page}` : `text-page-${page}`;
+}
+
+/**
+ * Take the reader to a cited page, in whichever view they are reading.
+ *
+ * This is what makes the page chip an argument rather than a label: the claim
+ * says page 7, and one click puts page 7 in front of you to check it against.
+ *
+ * Returns false when the page is not on screen to scroll to — the commonest
+ * case being a chip clicked in the second or two before the PDF has finished
+ * loading, when no page elements exist yet.
+ */
+export function scrollToSourcePage(page: number) {
+  const candidates = [
+    document.getElementById(sourcePageId("document", page)),
+    document.getElementById(sourcePageId("text", page)),
+  ];
+
+  // offsetParent is null inside a display:none subtree, which is exactly how
+  // the inactive view is held, so this picks the one actually being read.
+  const target = candidates.find((el) => el && el.offsetParent !== null);
+  if (!target) return false;
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  target.scrollIntoView({
+    behavior: reduced ? "auto" : "smooth",
+    block: "start",
+  });
+  return true;
+}

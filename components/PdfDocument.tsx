@@ -110,11 +110,16 @@ function PdfPageView({
 
   return (
     <div
-      // Piece four will scroll to these.
+      // What a page chip scrolls to. The container exists for every page from
+      // the first paint, drawn or not, so a chip can reach page 40 of 40.
       id={`pdf-page-${pageNumber}`}
       data-page={pageNumber}
       className="relative flex flex-col items-center"
-      style={{ width: size.width, height: size.height }}
+      style={{
+        width: size.width,
+        height: size.height,
+        scrollMarginTop: "var(--source-header-h, 0px)",
+      }}
     >
       {/* White in both themes, dimmed in dark rather than inverted: a PDF is a
           printed artifact and paper is white. */}
