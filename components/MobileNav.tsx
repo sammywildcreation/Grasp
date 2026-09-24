@@ -24,7 +24,17 @@ import type { NavItem } from "./SidebarNav";
  * menu that would sit under it is Phase 4, so it renders as a presence and
  * does nothing rather than being a button that goes nowhere. Sign-out is on
  * the account row inside the drawer, where it already lives.
+ *
+ * Two top bars are drawn. Home (5718:3732) centres the logo on the page
+ * ground. A full-screen destination like New source (5742:3913) puts its name
+ * where the logo was, on bg/weak-50 under a hairline. Which one shows is keyed
+ * off the route here rather than passed down, because a layout cannot read a
+ * prop from the page inside it — a stopgap the source-page pass will likely
+ * replace with something that also carries that screen's + and pills.
  */
+const TITLES: Record<string, string> = {
+  "/upload": "New source",
+};
 export function MobileNav({
   user,
   recent,
@@ -56,6 +66,8 @@ export function MobileNav({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const title = TITLES[pathname];
+
   const initials = user.name
     .split(" ")
     .map((part) => part[0])
@@ -66,7 +78,13 @@ export function MobileNav({
 
   return (
     <>
-      <header className="flex h-14 shrink-0 items-center justify-between px-4 lg:hidden">
+      <header
+        className={`flex h-14 shrink-0 items-center gap-3 lg:hidden ${
+          title
+            ? "border-b border-stroke-soft-200 bg-bg-weak-50 px-4"
+            : "justify-between px-4"
+        }`}
+      >
         <button
           type="button"
           onClick={() => setOpenedAt(pathname)}
@@ -79,12 +97,20 @@ export function MobileNav({
           <span className="h-0.5 w-[13px] rounded-full bg-text-strong-950" />
         </button>
 
-        <div className="flex items-center gap-2">
-          <Logo className="size-8" />
-          <span className="text-body-large font-semibold leading-5 text-text-strong-950">
-            Grasp
-          </span>
-        </div>
+        {title ? (
+          /* 18/22 in the frame. card-title at 19/26 is the nearest real step —
+             see the ramp note in CLAUDE.md. */
+          <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+            {title}
+          </p>
+        ) : (
+          <div className="flex items-center gap-2">
+            <Logo className="size-8" />
+            <span className="text-body-large font-semibold leading-5 text-text-strong-950">
+              Grasp
+            </span>
+          </div>
+        )}
 
         <span
           aria-hidden="true"

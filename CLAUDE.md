@@ -181,11 +181,20 @@ file as Light Theme and Dark Mode — there is no second file.
   declared once and deliberately **not** overridden in `.dark`: a scrim darkens
   what is behind it in both themes, and any token that inverts would turn it
   into a white wash over a dark page.
-- **The mobile frames use three type steps the ramp does not have** — 28/32,
-  15/22 and 13/18. 15/22 and 13/18 are within half a pixel of `body` (14.5/22)
-  and `small` (13/19) and are mapped onto them. 28/32 has no near neighbour, so
-  the Home heading carries it as a measured value rather than quietly becoming
-  an eleventh step. Worth ratifying or collapsing.
+- **The ten-step ramp does not line up with the file's own text styles, and
+  that is a transcription problem rather than a set of gaps.** The steps here
+  were measured off frames and named by role; Figma names them by scale, and
+  the two disagree — `page-title` is 32/40 where Cal Sans/3XL is 32/36.
+  `--text-cal-2xl` (28/32) was added for the mobile Home heading, named for the
+  style rather than a role, and it should be the last one added that way.
+
+  After Sam's snap the Home tiles read 14/20 and 12/16 — `ui-label` and
+  `caption` exactly. Still unaccounted for, each bound to the nearest real step
+  and flagged in place: 16/26 (Home hero copy, bound to `body-large` 16/24),
+  18/24 (new-source heading) and 18/22 (new-source top bar title), both bound
+  to `card-title` 19/26. 18/26 was already quarantined for the same reason.
+  There is an 18px Cal Sans family and a /26 leading the ramp has never
+  carried. Worth one proper re-transcription rather than more one-offs.
 - **The hamburger is three rounded bars, not an icon.** 20x2, 20x2 and 13x2 on
   a 7px pitch, measured off 5718:3742. The exported icon set has no menu glyph
   and nothing was traced by hand.
@@ -236,6 +245,25 @@ file as Light Theme and Dark Mode — there is no second file.
   ⋮ menu.
 
 ### Starting a new source
+
+**Built 24 Sep 2026** (`/upload`).
+
+- **"Choose a document", not "Drag and drop your document".** There is no drag
+  and drop on a phone. The drop handlers stay in the code because they cost
+  nothing and never fire on touch, but the promise comes off the screen.
+- **A full-screen destination gets a titled top bar** — its name where Home
+  puts the logo, on `bg/weak-50` under a hairline. Which top bar shows is keyed
+  off the route inside `MobileNav`, because a layout cannot read a prop from
+  the page inside it. A stopgap the source-page pass will likely replace with
+  something that also carries that screen's `+` and pills.
+- **`ProcessingState`'s track was a flat 368px** and overflowed a 360 phone. It
+  is fluid now, capped at the drawn width. It renders here during an upload,
+  not only on the source page, which is why it was fixed in this pass.
+- Three things on the frame are still not built, all pre-existing and none of
+  them mobile: the Document / Audio & video / Record tabs (two go nowhere), the
+  link field (Phase 7), and Paste text (its own screen). The frame's format
+  line also reads "PDF, DOCX or TXT" where the build says "PDF, up to 50MB" —
+  the accept filter is `application/pdf`, so the frame is ahead of the code.
 
 - **Starting a new source never requires going Home.** On the web this is the
   **"+ New source"** button on the source page. On mobile it is a **`+` in the

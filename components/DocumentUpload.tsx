@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
@@ -22,6 +23,12 @@ type Status = "idle" | "uploading" | "processing" | "ready" | "failed";
  * Once uploaded, extraction is a background job and this stops driving the
  * flow — status comes back over Realtime, which is also what makes the
  * chapter-by-chapter reveal possible later instead of a spinner.
+ *
+ * Below 640px it is "Source — Mobile · 5 · New source" (5742:3912): a dashed
+ * picker on a weak ground with the cloud icon above it, and the heading reads
+ * **"Choose a document"** rather than "Drag and drop your document". There is
+ * no drag and drop on a phone, so promising it would be a lie — and the drop
+ * handlers stay because they cost nothing and never fire on touch.
  */
 export function DocumentUpload() {
   const [status, setStatus] = useState<Status>("idle");
@@ -136,7 +143,7 @@ export function DocumentUpload() {
   }
 
   return (
-    <div className="flex flex-col items-center gap-6 py-24">
+    <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
       <div className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
         <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
           Upload file
@@ -159,14 +166,24 @@ export function DocumentUpload() {
           const file = e.dataTransfer.files?.[0];
           if (file) void handleFile(file);
         }}
-        className={`flex flex-col items-center gap-3 rounded-18 px-16 py-10 ${
-          dragging ? "bg-bg-weak-50" : ""
+        className={`flex w-full flex-col items-center gap-1.5 rounded-14 border border-dashed border-stroke-soft-200 bg-bg-weak-50 px-4 py-6 sm:w-auto sm:gap-3 sm:rounded-18 sm:border-0 sm:bg-transparent sm:px-16 sm:py-10 ${
+          dragging ? "sm:bg-bg-weak-50" : ""
         }`}
       >
-        <h1 className="text-section font-display text-text-strong-950">
-          Drag and drop your document
+        {/* The frame's icon tile. Mobile only — the desktop screen does not
+            draw one, and this pass does not touch it. */}
+        <span className="flex size-9 items-center justify-center rounded-10 bg-bg-white-0 text-orange-500 sm:hidden">
+          <Icon name="cloud-upload" className="size-6" />
+        </span>
+
+        <h1 className="text-card-title font-display text-text-strong-950 sm:text-section">
+          <span className="sm:hidden">Choose a document</span>
+          <span className="hidden sm:inline">Drag and drop your document</span>
         </h1>
-        <p className="text-body-large text-text-soft-400">
+        {/* The frame reads "PDF, DOCX or TXT, up to 50MB." Kept at PDF only:
+            DOCX and TXT are not implemented and the accept filter is
+            application/pdf, so the frame's line is ahead of the build. */}
+        <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
           PDF, up to 50MB.
         </p>
 
@@ -182,7 +199,7 @@ export function DocumentUpload() {
         />
         <Button
           variant="primary"
-          className="mt-4"
+          className="mt-2 h-12 px-6 sm:mt-4 sm:h-10.5 sm:px-4"
           onClick={() => fileInput.current?.click()}
         >
           Browse files
