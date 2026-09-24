@@ -1,19 +1,22 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
-import { PdfDocument } from "@/components/PdfDocument";
+import { SourceBody } from "@/components/SourceBody";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
+import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 
 export const dynamic = "force-dynamic";
 
 /**
  * A source and what has been made from it.
  *
- * Centre is the document's extracted text — which is also the check on the
- * citations: the page chip beside a section names a page, and that page's text
- * is right there to compare it against. Right is the summary panel.
+ * Centre is the source itself, read either as the rendered PDF or as the
+ * extracted text. The text is also the check on the citations: the page chip
+ * beside a section names a page, and that page's text is right there to
+ * compare it against. Right is the summary panel.
  */
 export default async function SourcePage({
   params,
@@ -22,6 +25,12 @@ export default async function SourcePage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
+
+  // Read before anything is rendered, which is the whole reason this is a
+  // cookie: on Text, the PDF is never requested at all.
+  const view = parseSourceView(
+    (await cookies()).get(SOURCE_VIEW_COOKIE)?.value,
+  );
 
   // Measuring before changing anything. Each query is timed separately, and
   // the page text is weighed, because "the page is slow" is not a finding —
@@ -70,36 +79,39 @@ export default async function SourcePage({
 
   if (!source) notFound();
 
-  // Signed here, not fetched by the browser. The bucket is private, so the PDF
-  // needs a signed URL either way — and asking the server for one from the
-  // client would be a Lagos-to-London round trip to learn something the server
-  // already knew while rendering this page.
-  const { data: signed } = source.storage_path
-    ? await time(
-        "sign",
-        supabase.storage
-          .from("sources")
-          .createSignedUrl(source.storage_path, 60 * 60),
-      )
-    : { data: null };
-
-  // This one does depend on the activity, so it cannot join the batch above.
-  const { data: summary } = activity
-    ? await time(
-        "summary",
-        supabase
-          .from("summaries")
-          .select("overview, sections")
-          .eq("activity_id", activity.id)
-          .maybeSingle(),
-      )
-    : { data: null };
+  // Both of these depend on the batch above but not on each other, so they go
+  // together rather than one after the other.
+  //
+  // The URL is signed even when the opening view is Text. It is a string, not
+  // the file — signing costs one in-region call and nothing crosses the slow
+  // link — and having it here means switching to Document is instant instead
+  // of a Lagos-to-London round trip to learn something the server already knew.
+  const [{ data: signed }, { data: summary }] = await Promise.all([
+    source.storage_path
+      ? time(
+          "sign",
+          supabase.storage
+            .from("sources")
+            .createSignedUrl(source.storage_path, 60 * 60),
+        )
+      : Promise.resolve({ data: null }),
+    activity
+      ? time(
+          "summary",
+          supabase
+            .from("summaries")
+            .select("overview, sections")
+            .eq("activity_id", activity.id)
+            .maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
+  ]);
 
   if (process.env.NODE_ENV === "development") {
     const chars = (pages ?? []).reduce((n, p) => n + (p.text?.length ?? 0), 0);
     console.log(
       `[page] /sources/${id} — ${format()} | ${pages?.length ?? 0} pages, ` +
-        `${(chars / 1024).toFixed(1)} KB of text`,
+        `${(chars / 1024).toFixed(1)} KB of text | opening view: ${view}`,
     );
   }
 
@@ -107,24 +119,12 @@ export default async function SourcePage({
     <ThreePanelLayout
       sidebar={null}
       main={
-        <div className="flex flex-col gap-6 p-8">
-          {/* Piece two: the whole document, virtualised. The extracted text
-              stays below it until the Document/Text toggle lands in piece
-              three. */}
-          {signed?.signedUrl ? <PdfDocument url={signed.signedUrl} /> : null}
-
-          <div>
-            <h1 className="text-page-title font-display text-text-strong-950">
-              {source.title}
-            </h1>
-            {source.page_count ? (
-              <p className="mt-2 text-small text-text-soft-400">
-                {source.page_count} pages
-              </p>
-            ) : null}
-          </div>
-
-          {(pages ?? []).map((p) => (
+        <SourceBody
+          title={source.title}
+          pageCount={source.page_count}
+          pdfUrl={signed?.signedUrl ?? null}
+          initialView={view}
+          text={(pages ?? []).map((p) => (
             <div key={p.page} className="flex flex-col gap-2">
               <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
                 Page {p.page}
@@ -132,7 +132,7 @@ export default async function SourcePage({
               <DocumentText text={p.text} />
             </div>
           ))}
-        </div>
+        />
       }
       panel={
         <div className="p-6">

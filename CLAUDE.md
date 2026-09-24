@@ -383,6 +383,33 @@ Light, Dark or System, chosen in the sidebar's account block and remembered in
 - **No icons.** The icon set is exported from the frames and has no sun, moon
   or monitor, and icons are never hand-drawn here. Three words.
 
+### Document and Text are two views of one source (24 Sep 2026)
+
+Document is the rendered PDF, Text is what was extracted from it. Document is
+the default. Text is not a fallback: it is how someone on mobile data reads
+their own document without paying for it twice.
+
+- **The saving is the PDF download, not the text.** For an 18-page source that
+  is megabytes against 32.7KB. So when the remembered view is Text,
+  `PdfDocument` is never mounted — which means `pdfjs` is never imported and
+  not one byte of the file is requested. Withholding the *text* would save
+  almost nothing and cost a round trip on every toggle, so the text always
+  ships with the page in both views.
+- **The choice is a cookie, not localStorage**, and that is the whole design.
+  A choice the server cannot read until hydration is a choice made too late:
+  the first render would have to guess Document and start fetching a file the
+  reader did not ask for. The cookie is on the request, so the server knows
+  before it renders. It is written from the client on toggle, so toggling
+  itself costs nothing.
+- **The URL is signed even when the opening view is Text.** A signed URL is a
+  string, not the file — one in-region call, nothing across the slow link —
+  and having it already means switching to Document is instant rather than a
+  Lagos-to-London round trip for something the server knew.
+- **Once loaded, the PDF is hidden rather than unmounted.** Toggling back and
+  forth would otherwise re-download it. Hiding reads to the page virtualiser
+  as "scrolled far away", which is a path it already takes: canvases are freed
+  and redrawn on return.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
@@ -396,6 +423,12 @@ Things the code does differently from the frames, on purpose, with an owner.
   app had no way to reach the second, which left half of it unverifiable and
   every review so far done in light only. Phase 4's account menu will probably
   absorb it.
+- **The Document/Text toggle and the source header are not drawn.** The
+  document screens have no toggle in them, so the header that carries it —
+  title, page count, and the toggle, sticky so it is still reachable forty
+  pages down — is a build-time treatment. `SegmentedControl` is likewise a
+  build-time component, shared by this and the theme switch so two copies of
+  the same class strings cannot drift.
 - **The Register full-name field uses the envelope icon** and **the OTP focused
   box keeps a weak ground rather than the orange/50 tint**. Both are design
   bugs Sam is fixing in Figma; the implementations stay as they are.

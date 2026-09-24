@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import { SegmentedControl } from "./SegmentedControl";
 import {
   applyTheme,
   getServerTheme,
@@ -20,10 +21,6 @@ import {
  *
  * No icons: the icon set is exported from the frames and there is no sun,
  * moon or monitor in it, and icons are never hand-drawn here. Three words.
- *
- * The selected segment carries a border as well as a lighter ground. Ground
- * alone would not read — bg/white-0 on bg/weak-50 is a 4% move in light and
- * barely anything in dark.
  */
 export function ThemeSwitch() {
   const theme = useSyncExternalStore(
@@ -44,29 +41,12 @@ export function ThemeSwitch() {
   }, [theme]);
 
   return (
-    <div
-      role="group"
-      aria-label="Theme"
-      className="flex gap-0.5 rounded-12 bg-bg-weak-50 p-0.5"
-    >
-      {themeOptions.map(({ value, label }) => {
-        const selected = theme === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => setTheme(value)}
-            className={`flex-1 rounded-10 border py-1.5 text-caption transition-colors ${
-              selected
-                ? "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
-                : "border-transparent text-text-soft-400 hover:bg-hover-weak hover:text-text-sub-600"
-            }`}
-          >
-            {label}
-          </button>
-        );
-      })}
-    </div>
+    <SegmentedControl
+      label="Theme"
+      options={themeOptions}
+      value={theme}
+      onChange={setTheme}
+      fill
+    />
   );
 }
