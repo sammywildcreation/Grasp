@@ -16,8 +16,8 @@ export const metadata = { title: "Home — Grasp" };
  * labelled rather than left looking identical to the one that works.
  *
  * Below 640px this is "Home — Mobile · 1 · Home" (5718:3731): the heading
- * drops to 28/32, the copy runs as one paragraph rather than two lines, and
- * the three source tiles hold one row across the full width.
+ * drops to Cal Sans/2XL, the copy runs as one paragraph rather than two lines,
+ * and the three source tiles hold one row across the full width.
  *
  * The mobile frame also draws Library and Recent sections full of file cards.
  * Those are Phase 4 — the lists, the history pages and the delete cascade are
@@ -28,14 +28,13 @@ export default function HomePage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
       <div className="flex flex-col items-center px-4 py-5 sm:px-6 sm:py-20">
-      {/* 28/32 is not a step on the ten-step ramp — the nearest are page-title
-          at 32/40 and section at 24/32, and neither is this. Measured off
-          5718:11948 and left as a measured value rather than quietly becoming
-          an eleventh step. */}
-      <h1 className="text-center text-[28px] leading-8 font-display tracking-[-0.28px] text-text-strong-950 sm:text-display sm:tracking-normal">
+      <h1 className="text-center text-cal-2xl font-display tracking-[-0.28px] text-text-strong-950 sm:text-display sm:tracking-normal">
         What do you want to learn?
       </h1>
-      <p className="mt-2.5 text-center text-body text-text-soft-400 sm:mt-4 sm:text-body-large">
+      {/* The frame reads 16/26; body-large is 16/24, the nearest real step.
+          Flagged — 26 is not a leading the ramp has, and 18/26 is already
+          quarantined for the same reason. */}
+      <p className="mt-2.5 text-center text-body-large text-text-soft-400 sm:mt-4">
         Drop in a PDF, a recording or a link.{" "}
         {/* Two lines on desktop, one flowing paragraph on a phone. */}
         <br className="hidden sm:inline" />

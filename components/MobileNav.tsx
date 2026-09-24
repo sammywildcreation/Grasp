@@ -106,7 +106,7 @@ export function MobileNav({
           tabIndex={-1}
           aria-label="Close navigation"
           onClick={() => setOpenedAt(null)}
-          className={`absolute inset-0 bg-overlay transition-opacity duration-200 ${
+          className={`absolute inset-0 bg-bg-overlay transition-opacity duration-200 ${
             open ? "opacity-100" : "opacity-0"
           }`}
         />

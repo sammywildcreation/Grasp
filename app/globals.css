@@ -83,15 +83,14 @@
   --hover-strong: #363636;
   --hover-error: #e93544;
 
-  /* The scrim behind the mobile nav drawer. NOT RATIFIED — the foundations
-     board has no overlay token and the menu-open frame carries the dim as a
-     plain fill rather than a variable, so this is a measured stand-in waiting
-     on a real value.
+  /* The scrim behind the mobile nav drawer. Ratified 24 Sep 2026 as
+     bg/overlay in 02-Tokens: #000000 at 40%.
 
-     Deliberately declared once and not overridden in .dark: a scrim darkens
-     what is behind it in both themes. Every token that inverts would turn this
-     into a white wash over a dark page, which is trap 4 wearing a new hat. */
-  --overlay: rgb(0 0 0 / 0.45);
+     Declared once and deliberately NOT overridden in .dark, which is part of
+     the token's own description. A scrim darkens what is behind it in both
+     themes; any token that inverts would turn this into a white wash over a
+     dark page, which is trap 4 wearing a new hat. */
+  --bg-overlay: rgb(0 0 0 / 0.4);
 }
 
 .dark {
@@ -192,7 +191,7 @@
   --color-hover-weak: var(--hover-weak);
   --color-hover-strong: var(--hover-strong);
   --color-hover-error: var(--hover-error);
-  --color-overlay: var(--overlay);
+  --color-bg-overlay: var(--bg-overlay);
 
   /* --- Typefaces (01) ---------------------------------------------------- */
   /* Cal Sans: page titles and hero lines only. Never below 24px, never body
@@ -209,6 +208,16 @@
   --text-page-title: 32px;
   --text-page-title--line-height: 40px;
   --text-page-title--font-weight: 400;
+
+  /* Cal Sans/2XL, named for the Figma text style rather than a role, because
+     the role names below were measured off frames and do not line up with the
+     file's own Cal Sans scale — Cal Sans/3XL is 32/36 where page-title is
+     32/40. Added 24 Sep 2026 for the mobile Home heading. See the note on the
+     ramp in the Mobile section of CLAUDE.md: this needs a proper
+     re-transcription, not more one-off additions. */
+  --text-cal-2xl: 28px;
+  --text-cal-2xl--line-height: 32px;
+  --text-cal-2xl--font-weight: 400;
 
   --text-section: 24px;
   --text-section--line-height: 32px;

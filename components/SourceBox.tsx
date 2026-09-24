@@ -11,11 +11,16 @@ import { Icon, type IconName } from "./Icon";
  * nearest is Card title at 19/26. Left as drawn.
  *
  * Below 640px it is the compact tile from 5718:11951 — three in one row, each
- * taking a third of the width, 36px icon tile, title at 13/18 and formats at
- * 11/15. The mobile frame draws all three identically; ours keeps the dimmed
- * ink that says which two do not work yet, but drops the "Not available yet"
- * chip, which cannot sit in a 108px-wide tile without wrapping to three lines.
- * The dimming is the signal there; the chip was always the reinforcement.
+ * taking a third of the width, 36px icon tile, title at ui-label and formats
+ * at caption.
+ *
+ * **A disabled tile says so in words at every size.** The chip cannot sit in a
+ * 108px tile without wrapping to three lines, so on a phone the file-types
+ * line carries "Not available yet" instead: one line, the same space, and no
+ * relying on dimmed ink alone to carry the whole message. The formats it
+ * replaces belong to a tile that does not work yet, so nothing usable is lost.
+ * From 640px up there is room for both the formats and the chip, and the tile
+ * is unchanged.
  *
  * A box either goes somewhere or says it does not. Phase 1 built all three
  * inert, which left two of them looking identical to the one that works and
@@ -47,18 +52,26 @@ export function SourceBox({
       </span>
       <div className="flex flex-col gap-1">
         <p
-          className={`text-small font-medium sm:text-[18px] sm:leading-[26px] ${
+          className={`text-ui-label font-medium sm:text-[18px] sm:leading-[26px] ${
             unavailable ? "text-text-soft-400" : "text-text-strong-950"
           }`}
         >
           {title}
         </p>
         <p
-          className={`text-micro-label font-normal sm:text-ui-label ${
+          className={`text-caption font-normal sm:text-ui-label ${
             unavailable ? "text-text-soft-400" : "text-text-sub-600"
           }`}
         >
-          {formats}
+          {unavailable ? (
+            <>
+              {/* These words are mine, and they are now the design's too. */}
+              <span className="sm:hidden">Not available yet</span>
+              <span className="hidden sm:inline">{formats}</span>
+            </>
+          ) : (
+            formats
+          )}
         </p>
       </div>
     </>
@@ -73,7 +86,6 @@ export function SourceBox({
       <div aria-disabled="true" className={`${shell} cursor-not-allowed`}>
         {body}
         <div className="mt-auto hidden sm:block">
-          {/* These words are mine, not the design's. */}
           <Chip>Not available yet</Chip>
         </div>
       </div>
