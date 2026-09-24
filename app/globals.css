@@ -82,6 +82,16 @@
   --hover-weak: #e1e4ea;
   --hover-strong: #363636;
   --hover-error: #e93544;
+
+  /* The scrim behind the mobile nav drawer. NOT RATIFIED — the foundations
+     board has no overlay token and the menu-open frame carries the dim as a
+     plain fill rather than a variable, so this is a measured stand-in waiting
+     on a real value.
+
+     Deliberately declared once and not overridden in .dark: a scrim darkens
+     what is behind it in both themes. Every token that inverts would turn this
+     into a white wash over a dark page, which is trap 4 wearing a new hat. */
+  --overlay: rgb(0 0 0 / 0.45);
 }
 
 .dark {
@@ -182,6 +192,7 @@
   --color-hover-weak: var(--hover-weak);
   --color-hover-strong: var(--hover-strong);
   --color-hover-error: var(--hover-error);
+  --color-overlay: var(--overlay);
 
   /* --- Typefaces (01) ---------------------------------------------------- */
   /* Cal Sans: page titles and hero lines only. Never below 24px, never body

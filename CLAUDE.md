@@ -165,6 +165,35 @@ file as Light Theme and Dark Mode — there is no second file.
 
 ### Home
 
+**Built 24 Sep 2026**, same `sm` (640px) breakpoint as auth.
+
+- **The sidebar becomes a drawer, and that was the real gap.** Below 1024px it
+  was simply `hidden` — which took Library, Recent and the only route to
+  sign-out with it. `MobileNav` renders the top bar and a 296px drawer holding
+  the real `Sidebar` at `variant="drawer"`, not a second copy that could drift.
+- **The drawer's open state is the route it was opened on**, not a boolean
+  synced by an effect. Tapping Home from inside the drawer has to close it, and
+  deriving `open === (openedAt === pathname)` does that in one render with no
+  set-state-in-effect.
+- **`--overlay` is not ratified.** The foundations board has no overlay token
+  and the menu-open frame carries the dim as a plain fill, so the scrim is a
+  measured stand-in at `rgb(0 0 0 / 0.45)` waiting on a real value. It is
+  declared once and deliberately **not** overridden in `.dark`: a scrim darkens
+  what is behind it in both themes, and any token that inverts would turn it
+  into a white wash over a dark page.
+- **The mobile frames use three type steps the ramp does not have** — 28/32,
+  15/22 and 13/18. 15/22 and 13/18 are within half a pixel of `body` (14.5/22)
+  and `small` (13/19) and are mapped onto them. 28/32 has no near neighbour, so
+  the Home heading carries it as a measured value rather than quietly becoming
+  an eleventh step. Worth ratifying or collapsing.
+- **The hamburger is three rounded bars, not an icon.** 20x2, 20x2 and 13x2 on
+  a 7px pitch, measured off 5718:3742. The exported icon set has no menu glyph
+  and nothing was traced by hand.
+- **Library and Recent are not built.** The mobile frame draws both full of
+  file cards; those lists, the history pages and the delete cascade are Phase
+  4 and do not exist on any screen size. `/home` is still the first-run
+  dashboard, laid out for a phone.
+
 - **File cards go full width, one per row**, same card shape as desktop, cover
   art 120px instead of 135.
 - **Long file names truncate with an ellipsis.** One line, never wrapped, never
@@ -612,6 +641,16 @@ Things the code does differently from the frames, on purpose, with an owner.
   in Phase 4 with the sidebar's real treatment. Until then the row is the only
   way out of the app and is labelled for it.
 
+- **On mobile the source tiles drop the "Not available yet" chip.** A 108px
+  tile cannot hold those words without wrapping to three lines. The dimmed ink
+  still says which two do not work; the chip was always the reinforcement.
+- **The mobile top bar's avatar is not a control.** The frame puts one top
+  right and the account menu under it is Phase 4, so it renders as a presence
+  rather than a button that goes nowhere. Sign-out stays on the drawer's
+  account row.
+- **The mobile link field keeps the chip, not the frame's submit button.** The
+  field is inert until Phase 7 either way, and this is the same divergence the
+  desktop field already carries rather than a new one.
 - **The theme switch is not drawn.** Light / Dark / System sits above the
   account row. It was built because the design system has two themes and the
   app had no way to reach the second, which left half of it unverifiable and

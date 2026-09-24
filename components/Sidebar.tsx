@@ -30,8 +30,16 @@ export function Sidebar({
   user = { name: "Samuel Balogun", email: "Sam@gmail.com" },
   onSignOut,
   activeHref,
+  variant = "panel",
 }: {
   items?: NavItem[];
+  /**
+   * "panel" is the desktop column: 264px, inset, rounded. "drawer" is the same
+   * sidebar as the mobile slide-in — 296px, full height, square against the
+   * screen edge. Same items in the same order either way; only the box differs,
+   * which is why this is a variant rather than a second component.
+   */
+  variant?: "panel" | "drawer";
   /** Style-guide only; see SidebarNav. */
   activeHref?: string;
   /**
@@ -58,7 +66,11 @@ export function Sidebar({
     .toUpperCase();
 
   return (
-    <nav className="flex h-full w-66 shrink-0 flex-col justify-between overflow-hidden rounded-18 bg-bg-white-0">
+    <nav
+      className={`flex h-full shrink-0 flex-col justify-between overflow-hidden bg-bg-white-0 ${
+        variant === "drawer" ? "w-[296px]" : "w-66 rounded-18"
+      }`}
+    >
       {/* Scrolls internally if Recent grows, so the account row below stays
           pinned to the bottom rather than being pushed out of view. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
