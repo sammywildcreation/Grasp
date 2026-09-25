@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
 import { SidebarNav, type NavItem } from "./SidebarNav";
@@ -91,14 +92,21 @@ export function Sidebar({
               <p className="px-3 py-2 text-caption font-light text-text-soft-400">
                 Recent
               </p>
+              {/* These are the only route to a source in the app. Library is
+                  Phase 4 and the dashboard has no card list, so until one
+                  exists the only other way to a source page is being
+                  redirected to it straight after an upload — which is how the
+                  desktop source page went unreachable without anyone noticing
+                  it had. */}
               {recent.map((source) => (
-                <span
+                <Link
                   key={source.id}
+                  href={`/sources/${source.id}`}
                   title={source.title}
-                  className="truncate rounded-10 px-3 py-2 text-ui-label font-light text-text-sub-600"
+                  className="truncate rounded-10 px-3 py-2 text-ui-label font-light text-text-sub-600 hover:bg-hover-weak"
                 >
                   {source.title}
-                </span>
+                </Link>
               ))}
             </div>
           </>

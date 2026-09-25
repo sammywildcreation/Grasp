@@ -218,6 +218,7 @@
      than by nearest neighbour:
 
        card-title   19/26 -> onest-semibold-md   18/26   (-1px)
+       body-large   16/24 -> onest-regular-md    18/28   (+2px, +4 leading)
        body       14.5/22 -> onest-regular-sm    16/26   (+1.5px, +4 leading)
        small        13/19 -> onest-regular-xs    14/20   (+1px, +1 leading)
        caption      12/16 -> onest-regular-xs-1  12/16   (unchanged)
@@ -227,6 +228,10 @@
      separating the pairs that share one: small is Regular/XS where ui-label is
      Medium/XS, and caption is Regular/XS-1 where micro-label is Medium/XS-1.
      Nearest-neighbour had put two roles on 12 and left 16 empty.
+
+     body-large moved up to Regular/MD when body took 16/26, because the two
+     were otherwise the same step and body-large had no meaning left. One role
+     per step, the whole way up.
 
      body going UP is deliberate. Grasp is a reading product and the mobile
      frames set every reading passage at 16/26. micro-label staying at 12 is
@@ -251,9 +256,9 @@
   --text-card-title--line-height: var(--text-onest-semibold-md--line-height);
   --text-card-title--font-weight: var(--text-onest-semibold-md--font-weight);
 
-  --text-body-large: var(--text-onest-regular-sm);
-  --text-body-large--line-height: var(--text-onest-regular-sm--line-height);
-  --text-body-large--font-weight: var(--text-onest-regular-sm--font-weight);
+  --text-body-large: var(--text-onest-regular-md);
+  --text-body-large--line-height: var(--text-onest-regular-md--line-height);
+  --text-body-large--font-weight: var(--text-onest-regular-md--font-weight);
 
   --text-body: var(--text-onest-regular-sm);
   --text-body--line-height: var(--text-onest-regular-sm--line-height);

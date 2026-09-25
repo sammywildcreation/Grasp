@@ -748,6 +748,7 @@ Generating removes hand-transcription, which is what produced all of it.
   | alias | was | now | change |
   |---|---|---|---|
   | `card-title` | 19/26 | `onest-semibold-md` 18/26 | −1px |
+  | `body-large` | 16/24 | `onest-regular-md` 18/28 | +2px, +4 leading |
   | `body` | 14.5/22 | `onest-regular-sm` 16/26 | **+1.5px, +4 leading** |
   | `small` | 13/19 | `onest-regular-xs` 14/20 | +1px, +1 leading |
   | `caption` | 12/16 | `onest-regular-xs-1` 12/16 | unchanged |
@@ -765,11 +766,9 @@ Generating removes hand-transcription, which is what produced all of it.
   elements that do truncate are `text-ui-label` and `text-cal-md`, neither of
   which the change touched, and they truncated before it too.
 
-- **`body` and `body-large` are now the same step.** Both point at
-  `onest-regular-sm` 16/26, so 37 call sites that used to differ no longer do.
-  That is the collision the placement rule was meant to remove, one step higher
-  up than the two it fixed. Left as instructed rather than moved, but
-  `body-large` has no distinct meaning until it is given one.
+- **One role per step, the whole way up.** When `body` took 16/26 it collided
+  with `body-large`, so `body-large` moved to `onest-regular-md` 18/28 rather
+  than being left as a name with no meaning.
 - **`body`'s base rule was outside the ramp**: `body { font-size: 14.5px }` sat
   in `@layer base` where no ramp change could reach it. It follows `--text-body`
   now.
@@ -827,6 +826,17 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The sidebar's Recent section has no designed empty state.** When a user has
   no sources the section is absent. The frames draw a document there even on
   first run, which is the bug that shipped once.
+- **Recent rows are the only route to a source.** They were `<span>`s until 25
+  Sep 2026, and with Library unbuilt and the dashboard carrying no card list,
+  that left exactly one way to reach a source page: being redirected to it
+  straight after an upload. Open an existing source and there was no route at
+  all — which is how the desktop source page stayed unverified for a whole
+  restructure without anyone noticing it was unreachable rather than broken.
+  They are links now. When Phase 4 builds Library this stops being load-bearing.
+
+  Worth keeping in mind as a class of bug: a screen can be unreachable rather
+  than broken, and "it doesn't work" looks identical from the outside. The
+  first question is whether a route to it exists at all.
 - **Supabase config the design depends on**: the Confirm signup template must
   use `{{ .Token }}` (default is a magic link) and OTP expiry must be 600
   seconds (default is an hour) or the OTP screen's copy is untrue.
