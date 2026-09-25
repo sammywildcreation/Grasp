@@ -515,9 +515,10 @@ State the counterfactual and how confident you are in it.`}
               Trap 2 — fixed at the root
             </p>
             <p className="mt-1 text-small text-text-sub-600">
-              bg/white-0 used to resolve to pure #000000 in dark. It is now
-              #0b0b0c, so a card reads as a surface against bg/weak-50 at
-              #101010 instead of a hole.
+              bg/white-0 was pure #000000 in dark, which put the card below
+              its own page at #101010 — darker than what it sits on, so it read
+              as a hole. It is #18181b now, so the order runs page, card,
+              raised.
             </p>
           </div>
 

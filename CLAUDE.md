@@ -387,11 +387,12 @@ Two deviations from the frame, both deliberate and both flagged to Sam:
 ### On the token traps
 
 MOBILE.md restated the three design token traps. They are not repeated here
-because the list under "Design token traps" below is longer and more current —
-and because MOBILE.md's copy of it had gone stale on one: it said `bg/white-0`
-is pure `#000000` in dark. It is `#0b0b0c`, ratified 22 Sep 2026 and changed in
-both the code and the Figma variable. The traps still bite on mobile exactly as
-they do on desktop.
+because the list under "Design token traps" below is longer. On `bg/white-0`
+MOBILE.md was right and this file was wrong: it said the dark value was
+`#000000`, and the claim here that it was `#0b0b0c` "in both the code and the
+Figma variable" was never true — nobody had ratified it and the variable had
+not been changed. Settled 25 Sep 2026 at `#18181b`. The traps still bite on
+mobile exactly as they do on desktop.
 
 ---
 
@@ -746,6 +747,14 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The mobile link field keeps the chip, not the frame's submit button.** The
   field is inert until Phase 7 either way, and this is the same divergence the
   desktop field already carries rather than a new one.
+- **The summary sheet's two heights are tap-driven; the frames drag between
+  them.** The mobile frames move the sheet between full and half by dragging,
+  and dragging it down closes it. The build uses a grab handle that is a
+  button, a ✕ that closes, and a page chip that drops it to half. A drag
+  gesture is touch behaviour — momentum, velocity thresholds, what a
+  half-completed drag settles to — and none of the mobile work has been opened
+  on a handset, so it would have been written blind and unverifiable. Worth
+  building once a device is in the loop; not worth guessing at before then.
 - **The theme switch is not drawn.** Light / Dark / System sits above the
   account row. It was built because the design system has two themes and the
   app had no way to reach the second, which left half of it unverifiable and
@@ -811,10 +820,17 @@ light mode and break in dark.
 - **`orange/50` does not invert.** It stays a light tint (`#fff1eb`) in dark mode.
   Anything using it as a background with `text/strong-950` on top becomes white on
   near-white. Use `bg/weak-50` with a 3px orange left border for notices instead.
-- **`bg/white-0` was pure `#000000` in dark mode.** Fixed 22 Sep 2026: it is
-  `#0b0b0c` in both the code and the Figma variable. Cards read as surfaces
-  again instead of holes. Left here because anything built before that date
-  assumed the old value.
+- **`bg/white-0` was pure `#000000` in dark mode**, which put a card *below*
+  its own page — `bg/weak-50` is `#101010` — and a surface darker than what it
+  sits on reads as a hole, not a card. **Settled 25 Sep 2026 at `#18181b`** in
+  both the code and the Figma variable, which puts the order back the right way
+  up: page `#101010`, card `#18181b`, raised `#202427`.
+
+  It was changed to `#0b0b0c` on 22 Sep first, and that did not fix it —
+  `#0b0b0c` is still darker than `#101010`, so the inversion survived and only
+  the measurement moved. The contrast ratio was checked at the time and the
+  *direction* was not, which is how a fix that changed nothing was recorded as
+  a fix. Anything built before 25 Sep assumed one of the two older values.
 - **`state/*/lighter` tokens invert to full-strength colours** in dark mode. A
   gentle tint in light becomes a saturated block in dark.
 

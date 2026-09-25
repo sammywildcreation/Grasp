@@ -101,12 +101,17 @@
   --text-white-0: #0e121b;
 
   /* SURFACE
-     TRAP 2 IS FIXED AT THE ROOT. bg/white-0 used to resolve to pure #000000 in
-     dark, which made cards float oddly against #101010 and left anything dark
-     sitting on them with no edge. It is now #0b0b0c, the value the file's own
-     "Worth fixing" note proposed. Sam is updating the Figma variable to match,
-     so the design and this file agree. */
-  --bg-white-0: #0b0b0c;
+     TRAP 2 IS FIXED AT THE ROOT, properly, as of 25 Sep 2026. bg/white-0 was
+     pure #000000 in dark, which put the card BELOW its own page — bg/weak-50
+     is #101010 — and a surface darker than the thing it sits on reads as a
+     hole rather than a card.
+
+     It was changed to #0b0b0c on 22 Sep, which did not fix it: #0b0b0c is
+     still darker than #101010, so the inversion survived and only the
+     measurement of it moved. #18181b is the value Sam approved, and it puts
+     the order back the right way up: page #101010, card #18181b, raised
+     #202427. The Figma variable matches. */
+  --bg-white-0: #18181b;
   --bg-weak-50: #101010;
   --bg-soft-200: #202427;
 
