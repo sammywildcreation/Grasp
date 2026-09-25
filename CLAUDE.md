@@ -740,18 +740,36 @@ Generating removes hand-transcription, which is what produced all of it.
   numbers.** That is the whole failure mode being closed off: an alias with its
   own numbers is a place the code can drift from Figma unnoticed. 148 call
   sites keep working; prefer the canonical names in new work.
-- **Four aliases had no canonical home** and are snapped to the nearest real
-  step. These are visual changes across the app and nobody has reviewed them:
+- **Four aliases had no canonical home.** Sam placed them by role rather than
+  by nearest neighbour, which is the right basis: there are four size steps
+  below 18 and a role for each, with weight separating the pairs that share a
+  size. Nearest-neighbour had put two roles on 12 and left 16 empty.
 
   | alias | was | now | change |
   |---|---|---|---|
   | `card-title` | 19/26 | `onest-semibold-md` 18/26 | −1px |
-  | `body` | 14.5/22 | `onest-regular-xs` 14/20 | −0.5px, −2 leading |
-  | `small` | 13/19 | `onest-regular-xs-1` 12/16 | −1px, −3 leading |
-  | `micro-label` | 11/15 | `onest-medium-xs-2` 10/14 | −1px, −1 leading |
+  | `body` | 14.5/22 | `onest-regular-sm` 16/26 | **+1.5px, +4 leading** |
+  | `small` | 13/19 | `onest-regular-xs` 14/20 | +1px, +1 leading |
+  | `caption` | 12/16 | `onest-regular-xs-1` 12/16 | unchanged |
+  | `micro-label` | 11/15 | `onest-medium-xs-1` 12/16 | +1px, +1 leading |
 
-  `small` and `caption` now land on the same step, so that distinction is gone.
-  `micro-label` at 10px is small for uppercase. Both are worth a look.
+  **`body` going up is deliberate.** Grasp is a reading product and the mobile
+  frames set every reading passage at 16/26. **`micro-label` staying at 12 is
+  deliberate too**: 10px uppercase is unreadable on a phone in poor light.
+
+  Proved rather than assumed, because it is the largest visual change in the
+  mobile pass. `check:overflow` passes on all five routes at 360 and 390, and
+  an A/B on the live page — forcing `.text-body` back to 14.5/22 and diffing
+  the set of clipped elements — found **nothing that fit at 14.5 and clips at
+  16**, on the style guide, `/login` and `/register`, at both widths. The
+  elements that do truncate are `text-ui-label` and `text-cal-md`, neither of
+  which the change touched, and they truncated before it too.
+
+- **`body` and `body-large` are now the same step.** Both point at
+  `onest-regular-sm` 16/26, so 37 call sites that used to differ no longer do.
+  That is the collision the placement rule was meant to remove, one step higher
+  up than the two it fixed. Left as instructed rather than moved, but
+  `body-large` has no distinct meaning until it is given one.
 - **`body`'s base rule was outside the ramp**: `body { font-size: 14.5px }` sat
   in `@layer base` where no ramp change could reach it. It follows `--text-body`
   now.

@@ -214,17 +214,26 @@
      which is what let the old ramp drift from Figma unnoticed.
 
      Four of them had no canonical home, because the size they were measured
-     at is not a step in the file. Each is snapped to the nearest real one and
-     the change is recorded in CLAUDE.md:
+     at is not a step in the file. Sam placed them 25 Sep 2026, by role rather
+     than by nearest neighbour:
 
        card-title   19/26 -> onest-semibold-md   18/26   (-1px)
-       body       14.5/22 -> onest-regular-xs    14/20   (-0.5px, -2 leading)
-       small        13/19 -> onest-regular-xs-1  12/16   (-1px, -3 leading)
-       micro-label  11/15 -> onest-medium-xs-2   10/14   (-1px, -1 leading)
+       body       14.5/22 -> onest-regular-sm    16/26   (+1.5px, +4 leading)
+       small        13/19 -> onest-regular-xs    14/20   (+1px, +1 leading)
+       caption      12/16 -> onest-regular-xs-1  12/16   (unchanged)
+       micro-label  11/15 -> onest-medium-xs-1   12/16   (+1px, +1 leading)
 
-     small and caption both land on onest-regular-xs-1, so they are now the
-     same step. Prefer the canonical names in new work; these exist so 148
-     call sites did not have to be rewritten blind. */
+     There are four size steps below 18 and a role for each, with weight
+     separating the pairs that share one: small is Regular/XS where ui-label is
+     Medium/XS, and caption is Regular/XS-1 where micro-label is Medium/XS-1.
+     Nearest-neighbour had put two roles on 12 and left 16 empty.
+
+     body going UP is deliberate. Grasp is a reading product and the mobile
+     frames set every reading passage at 16/26. micro-label staying at 12 is
+     deliberate too: 10px uppercase is unreadable on a phone in poor light.
+
+     Prefer the canonical names in new work; these exist so 148 call sites did
+     not have to be rewritten blind. */
 
   --text-display: var(--text-cal-4xl);
   --text-display--line-height: var(--text-cal-4xl--line-height);
@@ -246,25 +255,25 @@
   --text-body-large--line-height: var(--text-onest-regular-sm--line-height);
   --text-body-large--font-weight: var(--text-onest-regular-sm--font-weight);
 
-  --text-body: var(--text-onest-regular-xs);
-  --text-body--line-height: var(--text-onest-regular-xs--line-height);
-  --text-body--font-weight: var(--text-onest-regular-xs--font-weight);
+  --text-body: var(--text-onest-regular-sm);
+  --text-body--line-height: var(--text-onest-regular-sm--line-height);
+  --text-body--font-weight: var(--text-onest-regular-sm--font-weight);
 
   --text-ui-label: var(--text-onest-medium-xs);
   --text-ui-label--line-height: var(--text-onest-medium-xs--line-height);
   --text-ui-label--font-weight: var(--text-onest-medium-xs--font-weight);
 
-  --text-small: var(--text-onest-regular-xs-1);
-  --text-small--line-height: var(--text-onest-regular-xs-1--line-height);
-  --text-small--font-weight: var(--text-onest-regular-xs-1--font-weight);
+  --text-small: var(--text-onest-regular-xs);
+  --text-small--line-height: var(--text-onest-regular-xs--line-height);
+  --text-small--font-weight: var(--text-onest-regular-xs--font-weight);
 
   --text-caption: var(--text-onest-regular-xs-1);
   --text-caption--line-height: var(--text-onest-regular-xs-1--line-height);
   --text-caption--font-weight: var(--text-onest-regular-xs-1--font-weight);
 
-  --text-micro-label: var(--text-onest-medium-xs-2);
-  --text-micro-label--line-height: var(--text-onest-medium-xs-2--line-height);
-  --text-micro-label--font-weight: var(--text-onest-medium-xs-2--font-weight);
+  --text-micro-label: var(--text-onest-medium-xs-1);
+  --text-micro-label--line-height: var(--text-onest-medium-xs-1--line-height);
+  --text-micro-label--font-weight: var(--text-onest-medium-xs-1--font-weight);
 
   /* --- Radius (04) ------------------------------------------------------- */
   /* Six values, by role. The bigger the surface, the softer the corner. */
