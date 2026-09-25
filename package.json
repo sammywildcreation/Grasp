@@ -12,7 +12,8 @@
     "check:actions": "node scripts/check-server-actions.mjs",
     "verify": "npm run check:actions && npm run test:citations && npm run test:text && npm run test:stall && npm run check:functions && tsc --noEmit && eslint . && next build",
     "test:text": "node lib/document-text.test.mjs",
-    "test:stall": "node lib/stall.test.mjs"
+    "test:stall": "node lib/stall.test.mjs",
+    "check:overflow": "node scripts/check-overflow.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -29,6 +30,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.5",
+    "playwright-core": "^1.63.0",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

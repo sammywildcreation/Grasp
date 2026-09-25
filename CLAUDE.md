@@ -143,6 +143,39 @@ file as Light Theme and Dark Mode — there is no second file.
 | Auth — Mobile · 3 · OTP | `5740:12300` |
 | Auth — Mobile · 4 · 360 check | `5740:12471` |
 
+### Unverified on a real device (25 Sep 2026)
+
+**None of the mobile work has been opened on a handset.** It was built against
+the frames and checked in a resized desktop browser, which catches layout and
+catches nothing about touch. A LAN address did not reach the phone and a
+Cloudflare tunnel did not either, and that hunt was stopped rather than
+continued.
+
+Specifically untested, in the order they matter:
+
+1. **Whether sign-out is reachable from the drawer on a phone.** This is the
+   risk. Below 1024px the drawer is the *only* route out of the app — there is
+   no other sign-out anywhere — so if the drawer does not open on a real
+   touchscreen, a signed-in person on a phone is stuck in the app.
+2. **Whether the drawer opens at all** from a tap on the hamburger.
+3. **Whether it closes on a tap outside it**, on the scrim.
+4. **Whether it closes on navigation** — tapping Home from inside the drawer.
+
+Everything there is derived state and a CSS transition, with no touch handlers
+of its own, so there is no specific reason to expect failure. That is an
+argument for it probably working, not evidence that it does.
+
+**What is covered mechanically:** `npm run check:overflow` drives the installed
+Chrome through `playwright-core` and asserts that nothing clips at 360 or 390
+across `/`, `/login`, `/register`, `/verify` and `/styleguide`. It exits 1 on a
+clip naming the element, and 2 when no server is answering — which is why it is
+**not** in `npm run verify`, since verify must run without one. It was proved
+against a planted 420px element before being trusted.
+
+It cannot see any route behind a session. `/home`, `/upload` and `/sources/[id]`
+are covered only through their components on the style guide, which is why the
+mobile navigation block is there.
+
 ### The frame
 
 - Mobile is **responsive web, not a native app**. Same codebase, same
@@ -175,12 +208,11 @@ file as Light Theme and Dark Mode — there is no second file.
   synced by an effect. Tapping Home from inside the drawer has to close it, and
   deriving `open === (openedAt === pathname)` does that in one render with no
   set-state-in-effect.
-- **`--overlay` is not ratified.** The foundations board has no overlay token
-  and the menu-open frame carries the dim as a plain fill, so the scrim is a
-  measured stand-in at `rgb(0 0 0 / 0.45)` waiting on a real value. It is
-  declared once and deliberately **not** overridden in `.dark`: a scrim darkens
-  what is behind it in both themes, and any token that inverts would turn it
-  into a white wash over a dark page.
+- **`bg/overlay` is ratified** (24 Sep 2026, 02-Tokens): `#000000` at 40%, as
+  `--bg-overlay`. Declared once and deliberately **not** overridden in `.dark`,
+  which is part of the token's own description — a scrim darkens what is behind
+  it in both themes, and any token that inverts would turn it into a white wash
+  over a dark page.
 - **The ten-step ramp does not line up with the file's own text styles, and
   that is a transcription problem rather than a set of gaps.** The steps here
   were measured off frames and named by role; Figma names them by scale, and
@@ -669,9 +701,11 @@ Things the code does differently from the frames, on purpose, with an owner.
   in Phase 4 with the sidebar's real treatment. Until then the row is the only
   way out of the app and is labelled for it.
 
-- **On mobile the source tiles drop the "Not available yet" chip.** A 108px
-  tile cannot hold those words without wrapping to three lines. The dimmed ink
-  still says which two do not work; the chip was always the reinforcement.
+- **On mobile a disabled source tile says so in its file-types line.** A 108px
+  tile cannot hold the chip without wrapping to three lines, so below 640px
+  "Not available yet" replaces the formats — one line, the same space. Dimmed
+  ink alone was rejected as too quiet. The formats it replaces belong to a tile
+  that does not work, so nothing usable is lost.
 - **The mobile top bar's avatar is not a control.** The frame puts one top
   right and the account menu under it is Phase 4, so it renders as a presence
   rather than a button that goes nowhere. Sign-out stays on the drawer's

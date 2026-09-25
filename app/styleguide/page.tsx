@@ -5,6 +5,7 @@ import { DocumentText } from "@/components/DocumentText";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
+import { MobileNav } from "@/components/MobileNav";
 import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
@@ -345,6 +346,32 @@ State the counterfactual and how confident you are in it.`}
         <Card size="panel">
           <ProcessingState title="Processing" status="Uploading..." />
         </Card>
+      </Block>
+
+      <Block title="Mobile navigation">
+        {/* translateZ makes this box the containing block for the drawer's
+            position:fixed, so it stays in the gallery instead of covering the
+            page. The component is lg:hidden, so this is empty above 1024px —
+            it is a mobile-only surface and the 360px overflow check is what
+            actually exercises it. */}
+        <div
+          style={{ transform: "translateZ(0)" }}
+          className="relative h-140 overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-soft-200 lg:hidden"
+        >
+          <MobileNav
+            user={{ name: "Samuel Balogun", email: "Sam@gmail.com" }}
+            recent={[
+              { id: "demo", title: "Measuring Social Impact: A Practical Guide" },
+            ]}
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          Below 1024px the sidebar has nowhere to stand, so it becomes a 296px
+          drawer opened from the hamburger. Tap it to open, tap outside to
+          close. This is the only route to Library, Recent and sign-out on a
+          phone, which is why it is here rather than only on a real screen.
+          Above 1024px this block is empty by design.
+        </p>
       </Block>
 
       <Block title="Sidebar — no sources yet">
