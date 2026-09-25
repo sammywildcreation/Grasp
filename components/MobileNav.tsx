@@ -35,6 +35,14 @@ import type { NavItem } from "./SidebarNav";
 const TITLES: Record<string, string> = {
   "/upload": "New source",
 };
+
+/**
+ * Routes whose page draws its own top bar and gets no drawer. A source is
+ * somewhere you arrived from somewhere else, so its frame carries a back arrow
+ * rather than a hamburger — and MOBILE.md is explicit that the hamburger
+ * belongs to full screens you navigate to, never to a sheet.
+ */
+const OWNS_ITS_CHROME = [/^\/sources\//];
 export function MobileNav({
   user,
   recent,
@@ -67,6 +75,7 @@ export function MobileNav({
   }, [open]);
 
   const title = TITLES[pathname];
+  if (OWNS_ITS_CHROME.some((r) => r.test(pathname))) return null;
 
   const initials = user.name
     .split(" ")

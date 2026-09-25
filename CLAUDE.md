@@ -244,6 +244,39 @@ mobile navigation block is there.
 
 ### The source page
 
+**Built 25 Sep 2026.** The breakpoint here is `xl` (1280px) rather than `sm`,
+because that is where the right panel already lived.
+
+- **Below 1280px the summary was unreachable.** It sat in the right panel,
+  which is `xl:block`, so on a phone there was no summary on the screen and no
+  route to one — the same shape of bug as the sidebar vanishing below `lg`. It
+  is now one `SummaryPanel` in one place, presented two ways: the right panel
+  at `xl` and up, a sheet over the document below. Rendered once on purpose —
+  two instances would be two Realtime subscriptions to the same row.
+- **A page chip tells the sheet to get out of the way** through a window event
+  (`SOURCE_PAGE_EVENT`) rather than a callback. The chip is inside the summary
+  and the sheet is its grandparent's sibling; threading a prop through
+  `SummaryPanel` to reach it would couple the two for one interaction.
+- **The sheet's two heights are tap-driven, not drag-driven.** The frame has it
+  dragging between them and MOBILE.md says dragging down closes it. Dragging is
+  a touch gesture, nothing here has been opened on a handset, and building a
+  gesture blind is inventing behaviour that cannot be checked. The grab handle
+  is a button, the ✕ closes, a page chip drops it to half.
+- **`MobileNav` stands down on `/sources/`.** The frame draws a back arrow
+  there, not a hamburger — a source is somewhere you arrived from somewhere
+  else. That also means the nav drawer is not reachable from a source on a
+  phone, which is what the design says and is worth knowing.
+- Not built, none of it mobile-specific: Quiz and Flashcards (Phase 3, rendered
+  disabled beside Summary because the row is drawn with three), Read Aloud,
+  search, the page-number readout, and the "Ask anything about this source"
+  composer the sheet is drawn with. The reader toolbar is the Document/Text
+  toggle alone rather than four dead controls.
+- **Unverified on a device**, like the rest of the mobile work, and the desktop
+  source page is unverified full stop — it needs a session and this has no
+  credentials. The layout was restructured out of `ThreePanelLayout`, so the
+  desktop view wants a look. What is covered mechanically is the style guide's
+  source block at 360 and 390.
+
 - **The document is the only base screen.** Upload a file and you land on the
   document itself, full screen. The activity pills — Quiz, Flashcards, Summary
   — sit under the top bar. **None is selected on arrival**, and nothing is

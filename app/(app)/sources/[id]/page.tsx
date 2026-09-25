@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { DocumentText } from "@/components/DocumentText";
 import { SourceBody } from "@/components/SourceBody";
 import { SummaryPanel, type Section } from "@/components/SummaryPanel";
@@ -120,51 +119,47 @@ export default async function SourcePage({
   }
 
   return (
-    <ThreePanelLayout
-      sidebar={null}
-      main={
-        <SourceBody
+    <SourceBody
           title={source.title}
           pageCount={source.page_count}
           pdfUrl={signed?.signedUrl ?? null}
           initialView={view}
-          text={(pages ?? []).map((p) => (
-            <div
-              key={p.page}
-              // The Text view's half of what a page chip scrolls to.
-              id={sourcePageId("text", p.page)}
-              className="flex flex-col gap-2"
-              style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
-            >
-              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
-                Page {p.page}
-              </p>
-              <DocumentText text={p.text} />
-            </div>
-          ))}
-        />
-      }
-      panel={
-        <div className="p-6">
-          <SummaryPanel
-            sourceId={source.id}
-            sourceStatus={source.status}
-            sourceError={source.error_message}
-            sourceUpdatedAt={source.updated_at}
-            initial={{
-              status: activity
-                ? (activity.status as "pending" | "processing" | "ready" | "failed")
-                : "none",
-              errorCode: activity?.error_code ?? null,
-              errorMessage: activity?.error_message ?? null,
-              updatedAt: activity?.updated_at ?? null,
-              progressDone: activity?.progress_done ?? 0,
-              progressTotal: activity?.progress_total ?? 0,
-              overview: summary?.overview ?? "",
-              sections: ((summary?.sections ?? []) as Section[]) ?? [],
-            }}
-          />
+      text={(pages ?? []).map((p) => (
+        <div
+          key={p.page}
+          // The Text view's half of what a page chip scrolls to.
+          id={sourcePageId("text", p.page)}
+          className="flex flex-col gap-2"
+          style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
+        >
+          <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
+            Page {p.page}
+          </p>
+          <DocumentText text={p.text} />
         </div>
+      ))}
+      /* Rendered once and placed by breakpoint — the right panel at xl and
+         up, a sheet over the document below. Two instances would be two
+         Realtime subscriptions to the same row. */
+      summary={
+        <SummaryPanel
+          sourceId={source.id}
+          sourceStatus={source.status}
+          sourceError={source.error_message}
+          sourceUpdatedAt={source.updated_at}
+          initial={{
+            status: activity
+              ? (activity.status as "pending" | "processing" | "ready" | "failed")
+              : "none",
+            errorCode: activity?.error_code ?? null,
+            errorMessage: activity?.error_message ?? null,
+            updatedAt: activity?.updated_at ?? null,
+            progressDone: activity?.progress_done ?? 0,
+            progressTotal: activity?.progress_total ?? 0,
+            overview: summary?.overview ?? "",
+            sections: ((summary?.sections ?? []) as Section[]) ?? [],
+          }}
+        />
       }
     />
   );

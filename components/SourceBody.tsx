@@ -1,15 +1,20 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
+import Link from "next/link";
+import { ActivityPills, type Activity } from "./ActivityPills";
+import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
 import {
+  SOURCE_PAGE_EVENT,
   rememberSourceView,
   sourceViewOptions,
   type SourceView,
@@ -17,7 +22,7 @@ import {
 
 /**
  * A source, read either way: Document is the rendered PDF, Text is what was
- * extracted from it.
+ * extracted from it — and on a phone, with the summary as a sheet over it.
  *
  * Text is not a fallback. It is how someone on mobile data reads their own
  * document without paying for it twice, so the saving has to be real: when the
@@ -31,17 +36,30 @@ import {
  * Hiding it reads to the page virtualiser as "scrolled far away": the canvases
  * are freed and redrawn on return, which is the path it already takes.
  *
- * The header's height is measured and published as --source-header-h, which
- * the pages in both views use as their scroll margin. Without it a page chip
- * scrolls its page to the top of the pane and the sticky header sits on top of
- * it. Measured rather than guessed because the header has a second line only
- * when the page count is known.
+ * BELOW 1280px THE SUMMARY WAS UNREACHABLE. It lived in the right panel, which
+ * is `xl:block`, so on a phone there was no summary on the screen at all and no
+ * way to get to one — the same shape of bug as the sidebar vanishing below lg.
+ * It is now one component in one place, presented two ways: the right panel at
+ * xl and up, a sheet over the document below that. Rendered once, because two
+ * instances would mean two Realtime subscriptions to the same row.
+ *
+ * The chrome's height is measured and published as --source-header-h, which the
+ * pages in both views use as their scroll margin — otherwise a page chip scrolls
+ * its page under the header. Measured rather than guessed, and measured from
+ * whichever chrome is actually on screen: the desktop header has a second line
+ * only when the page count is known, and the mobile chrome is a different height
+ * again.
  */
+
+/** Closed, full height, or dropped so the document behind can be read. */
+type SheetHeight = "closed" | "full" | "half";
+
 export function SourceBody({
   title,
   pageCount,
   pdfUrl,
   text,
+  summary,
   initialView,
 }: {
   title: string;
@@ -53,81 +71,239 @@ export function SourceBody({
    * PDF's size, and withholding it would cost a round trip on every toggle.
    */
   text: ReactNode;
+  /** The summary panel, rendered once and placed by breakpoint. */
+  summary: ReactNode;
   initialView: SourceView;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
   const [pdfMounted, setPdfMounted] = useState(view === "document");
+  const [sheet, setSheet] = useState<SheetHeight>("closed");
 
-  const headerRef = useRef<HTMLElement>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
+  const desktopChrome = useRef<HTMLElement>(null);
+  const mobileChrome = useRef<HTMLDivElement>(null);
+  const [chromeHeight, setChromeHeight] = useState(0);
 
+  // Whichever chrome is on screen is the one a page has to clear. A hidden
+  // element reports a height of 0 and an offsetParent of null, so taking the
+  // visible one keeps this correct across the breakpoint without duplicating
+  // the query in CSS.
   useEffect(() => {
-    const header = headerRef.current;
-    if (!header) return;
-    const measure = () =>
-      setHeaderHeight(header.getBoundingClientRect().height);
+    const measure = () => {
+      const visible = [desktopChrome.current, mobileChrome.current].filter(
+        (el): el is HTMLElement => Boolean(el) && el!.offsetParent !== null,
+      );
+      setChromeHeight(
+        visible.reduce((tallest, el) => {
+          return Math.max(tallest, el.getBoundingClientRect().height);
+        }, 0),
+      );
+    };
+
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
+    for (const el of [desktopChrome.current, mobileChrome.current]) {
+      if (el) observer.observe(el);
+    }
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, []);
 
-  function choose(next: SourceView) {
-    setCurrent(next);
-    if (next === "document") setPdfMounted(true);
-    rememberSourceView(next);
+  // A page chip has taken the reader somewhere, and on a phone the sheet is
+  // sitting over the place it took them. Drop it to half so the document
+  // behind is readable — the designed behaviour, one screen at two heights
+  // rather than a second screen.
+  useEffect(() => {
+    const onPage = () => setSheet((s) => (s === "full" ? "half" : s));
+    window.addEventListener(SOURCE_PAGE_EVENT, onPage);
+    return () => window.removeEventListener(SOURCE_PAGE_EVENT, onPage);
+  }, []);
+
+  useEffect(() => {
+    if (sheet === "closed") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSheet("closed");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  const choose = useCallback(
+    (next: SourceView) => {
+      setCurrent(next);
+      if (next === "document") setPdfMounted(true);
+      rememberSourceView(next);
+    },
+    [],
+  );
+
+  function selectActivity(activity: Activity) {
+    if (activity !== "summary") return;
+    setSheet((s) => (s === "closed" ? "full" : "closed"));
   }
+
+  const toggle = pdfUrl ? (
+    <SegmentedControl
+      label="View"
+      size="md"
+      options={sourceViewOptions}
+      value={current}
+      onChange={choose}
+    />
+  ) : null;
 
   return (
     <div
-      className="flex flex-col"
+      className="flex min-h-0 min-w-0 flex-1 gap-2"
       style={
         // A little air above the page as well, so it does not land flush
-        // against the header's bottom rule.
-        { "--source-header-h": `${headerHeight + 16}px` } as CSSProperties
+        // against the chrome's bottom rule.
+        { "--source-header-h": `${chromeHeight + 16}px` } as CSSProperties
       }
     >
-      {/* Sticky so the toggle is still reachable forty pages down. The frames
-          do not draw this header — the document screens have no toggle in them
-          — so its treatment is a build-time decision. */}
-      <header
-        ref={headerRef}
-        className="sticky top-0 z-10 flex items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6"
-      >
-        <div className="min-w-0">
-          <h1 className="truncate text-page-title font-display text-text-strong-950">
-            {title}
-          </h1>
-          {pageCount ? (
-            <p className="mt-2 text-small text-text-soft-400">
-              {pageCount} pages
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* The mobile chrome: its own top bar, because the frame draws a back
+            arrow here rather than the hamburger — a source is somewhere you
+            came from somewhere else, not a top-level destination. MobileNav
+            stands down on this route. */}
+        <div ref={mobileChrome} className="shrink-0 lg:hidden">
+          <header className="flex h-14 items-center gap-3 px-4">
+            <Link
+              href="/home"
+              aria-label="Back"
+              className="flex size-6 shrink-0 items-center justify-center text-text-strong-950"
+            >
+              <Icon name="arrow-left" className="size-6" />
+            </Link>
+            <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+              {title}
             </p>
-          ) : null}
+            <Link
+              href="/upload"
+              aria-label="New source"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-text-white-0"
+            >
+              <Icon name="cloud-upload" className="size-4" />
+            </Link>
+          </header>
+
+          <ActivityPills
+            selected={sheet === "closed" ? null : "summary"}
+            onSelect={selectActivity}
+          />
         </div>
 
-        {pdfUrl ? (
-          <SegmentedControl
-            label="View"
-            size="md"
-            options={sourceViewOptions}
-            value={current}
-            onChange={choose}
-          />
-        ) : null}
-      </header>
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+          {/* Sticky so the toggle is still reachable forty pages down. The
+              frames do not draw this header — the desktop document screens
+              have no toggle in them — so its treatment is a build-time
+              decision. On mobile the title is in the top bar and the toggle is
+              in the bottom bar, which is what the frame draws, so this whole
+              header stands down. */}
+          <header
+            ref={desktopChrome}
+            className="sticky top-0 z-10 hidden items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6 lg:flex"
+          >
+            <div className="min-w-0">
+              <h1 className="truncate text-page-title font-display text-text-strong-950">
+                {title}
+              </h1>
+              {pageCount ? (
+                <p className="mt-2 text-small text-text-soft-400">
+                  {pageCount} pages
+                </p>
+              ) : null}
+            </div>
+            {toggle}
+          </header>
 
-      <div className="p-8">
-        {pdfMounted && pdfUrl ? (
-          <div hidden={current !== "document"}>
-            <PdfDocument url={pdfUrl} />
+          <div className="px-4 py-5 sm:p-8">
+            {pdfMounted && pdfUrl ? (
+              <div hidden={current !== "document"}>
+                <PdfDocument url={pdfUrl} />
+              </div>
+            ) : null}
+
+            {current === "text" ? (
+              <div className="flex flex-col gap-6">{text}</div>
+            ) : null}
+          </div>
+        </main>
+
+        {/* The reader toolbar. The frame carries Read Aloud, a search and a
+            page number beside the toggle; none of those is built on any screen
+            size, so this is the toggle alone rather than three dead controls. */}
+        {toggle ? (
+          <div className="z-30 flex shrink-0 items-center justify-start border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
+            {toggle}
           </div>
         ) : null}
-
-        {current === "text" ? (
-          <div className="flex flex-col gap-6">{text}</div>
-        ) : null}
       </div>
+
+      {/* The summary. A right panel from 1280px, a sheet below it.
+          The scrim starts under the pill row so the top bar and the pills stay
+          bright and obviously live — tapping Summary again closes it. */}
+      {sheet !== "closed" ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Close summary"
+          onClick={() => setSheet("closed")}
+          className={`fixed inset-x-0 bottom-0 z-30 xl:hidden ${
+            sheet === "full" ? "bg-bg-overlay" : "bg-transparent"
+          }`}
+          style={{ top: `${chromeHeight}px` }}
+        />
+      ) : null}
+
+      <aside
+        aria-hidden={sheet === "closed" ? true : undefined}
+        className={`fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[transform,top] duration-200 xl:static xl:z-auto xl:w-110 xl:shrink-0 xl:translate-y-0 xl:rounded-18 xl:shadow-none ${
+          sheet === "closed" ? "translate-y-full xl:block" : "translate-y-0"
+        }`}
+        style={{
+          top:
+            sheet === "half"
+              ? "52%"
+              : `${Math.max(chromeHeight, 96)}px`,
+        }}
+      >
+        {/* Grab handle. The frame has the sheet draggable between its two
+            heights; this is a tap target instead. Dragging is a touch gesture
+            and nothing here has been tried on a handset, so building one blind
+            would be inventing behaviour I cannot check. */}
+        <div className="shrink-0 xl:hidden">
+          <button
+            type="button"
+            aria-label={sheet === "half" ? "Expand summary" : "Collapse summary"}
+            onClick={() => setSheet(sheet === "half" ? "full" : "half")}
+            className="flex w-full items-center justify-center py-2.5"
+          >
+            <span className="h-1 w-9 rounded-full bg-stroke-sub-300" />
+          </button>
+
+          <div className="flex items-center gap-2 border-b border-stroke-soft-200 px-4 pb-3">
+            <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+              Summary
+            </p>
+            <button
+              type="button"
+              aria-label="Close summary"
+              onClick={() => setSheet("closed")}
+              className="flex size-8 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
+            >
+              <Icon name="arrow-down-double" className="size-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 xl:p-6">
+          {summary}
+        </div>
+      </aside>
     </div>
   );
 }

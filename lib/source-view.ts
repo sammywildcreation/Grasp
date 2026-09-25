@@ -17,6 +17,9 @@ export type SourceView = "document" | "text";
 
 export const SOURCE_VIEW_COOKIE = "grasp-source-view";
 
+/** Fired when a page chip has taken the reader to a page. */
+export const SOURCE_PAGE_EVENT = "grasp:source-page";
+
 export const sourceViewOptions: { value: SourceView; label: string }[] = [
   { value: "document", label: "Document" },
   { value: "text", label: "Text" },
@@ -77,5 +80,15 @@ export function scrollToSourcePage(page: number) {
     behavior: reduced ? "auto" : "smooth",
     block: "start",
   });
+
+  // On a phone the summary is a sheet sitting over the document, so scrolling
+  // the page into view is useless while the sheet covers it. The sheet listens
+  // for this and drops to half height. An event rather than a prop because the
+  // chip is inside the summary and the sheet is its grandparent's sibling —
+  // threading a callback through SummaryPanel to reach it would couple the two
+  // for one interaction.
+  window.dispatchEvent(
+    new CustomEvent(SOURCE_PAGE_EVENT, { detail: { page } }),
+  );
   return true;
 }

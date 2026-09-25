@@ -10,6 +10,7 @@ import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
+import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
@@ -346,6 +347,61 @@ State the counterfactual and how confident you are in it.`}
         <Card size="panel">
           <ProcessingState title="Processing" status="Uploading..." />
         </Card>
+      </Block>
+
+      <Block title="Source — mobile chrome and the summary sheet">
+        {/* Same translateZ trick as the drawer: this box becomes the
+            containing block for the sheet's position:fixed so it stays in the
+            gallery. pdfUrl is set but the opening view is Text, so the toggle
+            renders and pdfjs is never asked for a file that is not there. */}
+        <div
+          style={{ transform: "translateZ(0)" }}
+          className="relative flex h-160 overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-soft-200"
+        >
+          <SourceBody
+            title="Measuring Social Impact: A Practical Guide"
+            pageCount={18}
+            pdfUrl="/not-fetched-in-the-gallery.pdf"
+            initialView="text"
+            text={
+              <div
+                id="text-page-1"
+                className="flex flex-col gap-2"
+                style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
+              >
+                <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
+                  Page 1
+                </p>
+                <DocumentText text={"Introduction\n\nImpact measurement is how a venture proves that the change it claims to create is actually happening."} />
+              </div>
+            }
+            summary={
+              <div className="flex flex-col gap-2">
+                <h3 className="text-card-title text-text-strong-950">
+                  Document Overview
+                </h3>
+                <p className="text-body text-text-sub-600">
+                  A practical guide to proving social impact: outputs versus
+                  outcomes, the counterfactual, and the evidence funders weigh.
+                </p>
+                <div>
+                  <PageChip page={1} />
+                </div>
+              </div>
+            }
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          Below 1280px the summary was unreachable — it lived in the right
+          panel, which is xl:block, so a phone had no summary on screen and no
+          way to one. It is the same component either way: a panel at xl and
+          up, a sheet over the document below. Tap Summary to raise it, the
+          handle to drop it to half, a page chip to drop it and jump the
+          document behind. The gallery renders every block twice, so the two
+          columns share the page id this fixture needs — a chip in the dark
+          column scrolls the light one. That is an artefact of showing it here,
+          not of the component.
+        </p>
       </Block>
 
       <Block title="Mobile navigation">
