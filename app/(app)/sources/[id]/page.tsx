@@ -2,7 +2,11 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { DocumentText } from "@/components/DocumentText";
 import { SourceBody } from "@/components/SourceBody";
-import { SummaryPanel, type Section } from "@/components/SummaryPanel";
+import {
+  SummaryPanel,
+  type Section,
+  type SummaryState,
+} from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -147,9 +151,10 @@ export default async function SourcePage({
           sourceStatus={source.status}
           sourceError={source.error_message}
           sourceUpdatedAt={source.updated_at}
+          pageCount={source.page_count}
           initial={{
             status: activity
-              ? (activity.status as "pending" | "processing" | "ready" | "failed")
+              ? (activity.status as SummaryState["status"])
               : "none",
             errorCode: activity?.error_code ?? null,
             errorMessage: activity?.error_message ?? null,

@@ -9,11 +9,12 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
+import { formatPagesCovered } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
 export type SummaryState = {
-  status: "none" | "pending" | "processing" | "ready" | "failed";
+  status: "none" | "pending" | "processing" | "ready" | "partial" | "failed";
   errorCode: string | null;
   errorMessage: string | null;
   overview: string;
@@ -118,17 +119,63 @@ function StillWriting({ state }: { state: SummaryState }) {
   );
 }
 
+/**
+ * Said above the summary, which renders normally underneath: the content is
+ * real and worth reading, so this is not an error block.
+ *
+ * bg/weak-50 with a 3px orange/500 left border, the same treatment as Notice
+ * and for the same reason — orange/50 does not invert and the state/*\/lighter
+ * tokens go full-strength in dark. Both are in the token traps.
+ *
+ * The page numbers come from the sections actually on screen. Nothing else is
+ * trustworthy: coverage can be non-contiguous when a middle batch fails, and
+ * printing a range wider than what was measured is the same failure as a wrong
+ * page number.
+ */
+function PartialNotice({
+  pages,
+  total,
+  onRetry,
+}: {
+  pages: number[];
+  total: number | null;
+  onRetry: () => void;
+}) {
+  const covered = formatPagesCovered(pages);
+  if (!covered) return null;
+
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
+      <div className="flex flex-col gap-1">
+        <p className="text-ui-label text-text-strong-950">
+          This summary covers {covered}
+          {total ? ` of ${total}` : ""}.
+        </p>
+        <p className="text-small text-text-sub-600">
+          The rest couldn&rsquo;t be generated. You can try again.
+        </p>
+      </div>
+      <Button variant="secondary" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 export function SummaryPanel({
   sourceId,
   sourceStatus,
   sourceError,
   sourceUpdatedAt,
+  pageCount,
   initial,
 }: {
   sourceId: string;
   sourceStatus: string;
   sourceError: string | null;
   sourceUpdatedAt: string | null;
+  /** The document's length, for the partial notice. Null when unknown. */
+  pageCount: number | null;
   initial: SummaryState;
 }) {
   const [state, setState] = useState<SummaryState>(initial);
@@ -155,7 +202,10 @@ export function SummaryPanel({
     // must, or it will see the quiz activity too once Phase 3 exists.
     match: { kind: "summary" },
     enabled: true,
-    isTerminal: (row) => row.status === "ready" || row.status === "failed",
+    isTerminal: (row) =>
+      row.status === "ready" ||
+      row.status === "partial" ||
+      row.status === "failed",
     onRow: (row) => {
       if (row.kind !== "summary") return;
       setState((prev) => ({
@@ -266,6 +316,10 @@ export function SummaryPanel({
     return (
       <div className="flex flex-col gap-6">
         <h2 className="text-section font-sans text-text-strong-950">Summary</h2>
+
+        {state.status === "partial" ? (
+          <PartialNotice pages={state.sections.map((s) => s.cite.page)} total={pageCount} onRetry={generate} />
+        ) : null}
 
         {state.overview ? (
           <div className="flex flex-col gap-2">

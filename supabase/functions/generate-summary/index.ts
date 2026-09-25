@@ -65,12 +65,18 @@ function classifyAnthropicError(status: number, body: string): GenerationError {
   return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
 }
 
+/**
+ * A max_tokens cut comes back as HTTP 200 with a truncated body, so `res.ok`
+ * says nothing about whether the model finished. stop_reason is the model
+ * telling us it was cut off, and ignoring it is how a half-written answer
+ * gets treated as a whole one.
+ */
 async function callClaude(
   apiKey: string,
   system: string,
   user: string,
   maxTokens: number,
-): Promise<string> {
+): Promise<{ text: string; truncated: boolean }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -91,10 +97,11 @@ async function callClaude(
   }
 
   const payload = await res.json();
-  return (payload.content ?? [])
+  const text = (payload.content ?? [])
     .filter((b: { type: string }) => b.type === "text")
     .map((b: { text: string }) => b.text)
     .join("");
+  return { text, truncated: payload.stop_reason === "max_tokens" };
 }
 
 function parseJsonObject(text: string): Record<string, unknown> {
@@ -145,15 +152,29 @@ type Job = {
   cursor: number;
 };
 
+/**
+ * Hands the rest of the document to a fresh worker. The response is checked:
+ * a refused continuation used to resolve quietly, leaving the activity in
+ * `processing` with nobody coming to finish it.
+ */
 async function selfInvoke(job: Job) {
-  await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/generate-summary`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      "Content-Type": "application/json",
+  const res = await fetch(
+    `${Deno.env.get("SUPABASE_URL")}/functions/v1/generate-summary`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ...job, internal: true }),
     },
-    body: JSON.stringify({ ...job, internal: true }),
-  });
+  );
+  if (!res.ok) {
+    throw new GenerationError(
+      "generation_handover_failed",
+      `Continuation refused: ${res.status} ${(await res.text()).slice(0, 200)}`,
+    );
+  }
 }
 
 async function run(job: Job) {
@@ -194,6 +215,8 @@ async function run(job: Job) {
     if (chunks.length === 0) return fail("no_text", "Text produced no chunks");
 
     let cursor = job.cursor;
+    let batchesRun = 0;
+    let batchesEmpty = 0;
 
     while (cursor < chunks.length) {
       // Checked before starting a batch, never in the middle of one.
@@ -209,12 +232,18 @@ async function run(job: Job) {
       const batch = batchAt(chunks, cursor, BATCH_SIZE);
       const maxSections = Math.max(1, Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)));
 
-      const text = await callClaude(
+      const { text, truncated } = await callClaude(
         apiKey,
         sectionsPrompt(maxSections),
         renderChunks(batch),
         Math.min(3000, 300 + maxSections * 220),
       );
+      if (truncated) {
+        throw new GenerationError(
+          "generation_truncated",
+          `Model hit max_tokens on the batch at chunk ${cursor}`,
+        );
+      }
       const output = parseJsonObject(text);
       const returned = Array.isArray(output.sections) ? output.sections : [];
 
@@ -222,9 +251,13 @@ async function run(job: Job) {
       // must not resolve just because it exists elsewhere in the document.
       const { accepted, rejected } = resolveCitations(returned, batch);
 
-      if (rejected.length > 0) {
+      batchesRun += 1;
+      if (accepted.length === 0) batchesEmpty += 1;
+
+      if (rejected.length > 0 || accepted.length === 0) {
         console.warn(
-          `generate-summary batch at ${cursor}: rejected ${rejected.length}/${returned.length} — ` +
+          `generate-summary batch at ${cursor}: accepted ${accepted.length}, ` +
+            `rejected ${rejected.length}/${returned.length} — ` +
             JSON.stringify(rejected),
         );
       }
@@ -261,7 +294,7 @@ async function run(job: Job) {
       if (job.runId) {
         const { data: current } = await db
           .from("generation_runs")
-          .select("items_returned, items_rejected")
+          .select("items_returned, items_rejected, batches_run, batches_empty")
           .eq("id", job.runId)
           .maybeSingle();
         await db
@@ -269,6 +302,9 @@ async function run(job: Job) {
           .update({
             items_returned: (current?.items_returned ?? 0) + returned.length,
             items_rejected: (current?.items_rejected ?? 0) + rejected.length,
+            batches_run: (current?.batches_run ?? 0) + 1,
+            batches_empty:
+              (current?.batches_empty ?? 0) + (accepted.length === 0 ? 1 : 0),
             duration_ms: Date.now() - started,
           })
           .eq("id", job.runId);
@@ -292,19 +328,47 @@ async function run(job: Job) {
       );
     }
 
+    /* ---------------------------------------------------------------------
+       Completeness is measured, not assumed.
+
+       The cursor reaching the end only says every chunk was SENT. It says
+       nothing about whether anything came back, and the old test here was
+       `sections.length === 0` — one surviving section anywhere in the
+       document passed as complete. An eleven-page source covered to page two
+       was indistinguishable from one covered end to end.
+
+       Coverage is measured against the pages that produced chunks, not every
+       page in the file: a blank page can never be covered and must not hold a
+       whole document at "partial" forever.
+    --------------------------------------------------------------------- */
+    const expected = new Set(chunks.map((c) => c.page));
+    const covered = new Set(sections.map((s) => s.cite.page));
+    const missing = [...expected].filter((p) => !covered.has(p)).sort((a, b) => a - b);
+
+    // Resume where the reader actually lost something, so a retry does not
+    // re-spend on pages that already worked.
+    const resumeAt = missing.length
+      ? chunks.findIndex((c) => c.page === missing[0])
+      : -1;
+
     let overview = "";
+    let overviewTruncated = false;
     try {
-      const text = await callClaude(
+      const result = await callClaude(
         apiKey,
         OVERVIEW_PROMPT,
         sections.map((s) => `${s.heading}\n${s.body}`).join("\n\n"),
         400,
       );
-      const parsed = parseJsonObject(text);
+      overviewTruncated = result.truncated;
+      const parsed = parseJsonObject(result.text);
       overview = typeof parsed.overview === "string" ? parsed.overview.trim() : "";
+      // A cut-off overview is half a sentence, which is worse than none.
+      if (overviewTruncated) overview = "";
     } catch (e) {
       // The sections are the substance. Losing the overview is not worth
-      // failing a summary that is otherwise complete and cited.
+      // failing a summary that is otherwise complete and cited. It is still
+      // recorded rather than swallowed.
       console.warn(`generate-summary overview failed: ${String(e)}`);
     }
 
@@ -313,9 +377,25 @@ async function run(job: Job) {
       .update({ overview })
       .eq("activity_id", job.activityId);
 
+    if (missing.length > 0) {
+      console.warn(
+        `generate-summary partial: covered ${covered.size}/${expected.size} pages, ` +
+          `missing ${JSON.stringify(missing)}, ` +
+          `${batchesEmpty}/${batchesRun} batches produced nothing`,
+      );
+    }
+
     await db
       .from("activities")
-      .update({ status: "ready", resume_cursor: null })
+      .update({
+        status: missing.length > 0 ? "partial" : "ready",
+        error_code: missing.length > 0 ? "incomplete_coverage" : null,
+        error_message:
+          missing.length > 0
+            ? `Pages not covered: ${missing.join(", ")}`
+            : null,
+        resume_cursor: resumeAt >= 0 ? resumeAt : null,
+      })
       .eq("id", job.activityId);
   } catch (e) {
     if (e instanceof GenerationError) return fail(e.code, e.message);
@@ -368,6 +448,22 @@ Deno.serve(async (req) => {
 
   const db = serviceClient();
 
+  /* A retry on a partial summary resumes; it does not start again.
+     The pages already covered cost real money and real time, and the reader
+     can see them on screen — wiping them to re-derive the same text would be
+     charging twice for work that succeeded. Anything else is a regenerate. */
+  const { data: prior } = await db
+    .from("activities")
+    .select("id, status, resume_cursor, progress_total")
+    .eq("source_id", sourceId)
+    .eq("kind", "summary")
+    .maybeSingle();
+
+  const resuming =
+    prior?.status === "partial" &&
+    typeof prior.resume_cursor === "number" &&
+    prior.resume_cursor >= 0;
+
   const { data: runRow } = await db
     .from("generation_runs")
     .insert({
@@ -393,9 +489,9 @@ Deno.serve(async (req) => {
         prompt_version: PROMPT_VERSION,
         error_code: null,
         error_message: null,
-        progress_done: 0,
-        progress_total: 0,
-        resume_cursor: 0,
+        progress_done: resuming ? (prior!.resume_cursor as number) : 0,
+        progress_total: resuming ? (prior!.progress_total ?? 0) : 0,
+        resume_cursor: resuming ? (prior!.resume_cursor as number) : 0,
         run_id: runRow?.id ?? null,
       },
       { onConflict: "source_id,kind" },
@@ -408,7 +504,10 @@ Deno.serve(async (req) => {
   }
 
   // A regenerate starts from an empty summary, not on top of the last one.
-  await db.from("summaries").delete().eq("activity_id", activity.id);
+  // A resume keeps what is already written and appends to it.
+  if (!resuming) {
+    await db.from("summaries").delete().eq("activity_id", activity.id);
+  }
   if (runRow?.id) {
     await db.from("generation_runs").update({ activity_id: activity.id }).eq("id", runRow.id);
   }
@@ -419,7 +518,7 @@ Deno.serve(async (req) => {
       userId: source.user_id,
       activityId: activity.id,
       runId: runRow?.id ?? null,
-      cursor: 0,
+      cursor: resuming ? (prior!.resume_cursor as number) : 0,
     }),
   );
 
