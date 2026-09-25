@@ -132,17 +132,43 @@ function StillWriting({ state }: { state: SummaryState }) {
  * printing a range wider than what was measured is the same failure as a wrong
  * page number.
  */
+const PARTIAL_REASONS: Record<string, string> = {
+  no_credit:
+    "Grasp ran out of credit with the service that writes summaries. That is ours to fix, not a problem with your document.",
+  generation_auth_failed:
+    "Grasp could not sign in to the service that writes summaries. That is a problem on our side, not with your document.",
+  generation_rate_limited:
+    "The service that writes summaries was busy. Your document is fine \u2014 you can try again.",
+  generation_overloaded:
+    "The service that writes summaries was overloaded. Your document is fine \u2014 you can try again.",
+  generation_truncated:
+    "The service cut off part of its answer. Your document is fine \u2014 you can try again.",
+  generation_handover_failed:
+    "Generation stopped before it reached the end. Your document is fine \u2014 you can try again.",
+};
+
+/** Sam's words. Used when the model was reached and had nothing usable to say. */
+const PARTIAL_DEFAULT = "The rest couldn\u2019t be generated. You can try again.";
+
 function PartialNotice({
   pages,
   total,
+  errorCode,
   onRetry,
 }: {
   pages: number[];
   total: number | null;
+  errorCode: string | null;
   onRetry: () => void;
 }) {
   const covered = formatPagesCovered(pages);
   if (!covered) return null;
+
+  // "We could not reach the model" is not "the model had nothing to say about
+  // this page". One of those is Grasp's fault and the wording has to own it
+  // rather than leaving the reader thinking their document was the problem.
+  const reason =
+    (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
 
   return (
     <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
@@ -151,9 +177,7 @@ function PartialNotice({
           This summary covers {covered}
           {total ? ` of ${total}` : ""}.
         </p>
-        <p className="text-small text-text-sub-600">
-          The rest couldn&rsquo;t be generated. You can try again.
-        </p>
+        <p className="text-small text-text-sub-600">{reason}</p>
       </div>
       <Button variant="secondary" onClick={onRetry}>
         Try again
@@ -318,7 +342,12 @@ export function SummaryPanel({
         <h2 className="text-section font-sans text-text-strong-950">Summary</h2>
 
         {state.status === "partial" ? (
-          <PartialNotice pages={state.sections.map((s) => s.cite.page)} total={pageCount} onRetry={generate} />
+          <PartialNotice
+            pages={state.sections.map((s) => s.cite.page)}
+            total={pageCount}
+            errorCode={state.errorCode}
+            onRetry={generate}
+          />
         ) : null}
 
         {state.overview ? (

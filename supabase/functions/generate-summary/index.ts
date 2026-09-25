@@ -150,6 +150,14 @@ type Job = {
   activityId: string;
   runId: string | null;
   cursor: number;
+  /**
+   * Set only by a user-initiated resume, never by a continuation. A resume
+   * re-runs from the first page that did not work, and any section already
+   * stored for that page or later would otherwise be appended to a second
+   * time. A continuation is resuming work nobody has done yet, so it prunes
+   * nothing.
+   */
+  prune?: boolean;
 };
 
 /**
@@ -214,9 +222,27 @@ async function run(job: Job) {
     const chunks = chunkPages(pages);
     if (chunks.length === 0) return fail("no_text", "Text produced no chunks");
 
+    if (job.prune && job.cursor > 0 && job.cursor < chunks.length) {
+      const fromPage = chunks[job.cursor].page;
+      const { data: before } = await db
+        .from("summaries")
+        .select("sections")
+        .eq("activity_id", job.activityId)
+        .maybeSingle();
+      const kept = ((before?.sections ?? []) as Section[]).filter(
+        (s) => s.cite.page < fromPage,
+      );
+      await db
+        .from("summaries")
+        .update({ sections: kept })
+        .eq("activity_id", job.activityId);
+    }
+
     let cursor = job.cursor;
     let batchesRun = 0;
     let batchesEmpty = 0;
+    /** Why the loop stopped early, if it did. Null means it ran to the end. */
+    let stopped: GenerationError | null = null;
 
     while (cursor < chunks.length) {
       // Checked before starting a batch, never in the middle of one.
@@ -225,25 +251,53 @@ async function run(job: Job) {
           .from("activities")
           .update({ resume_cursor: cursor })
           .eq("id", job.activityId);
-        await selfInvoke({ ...job, cursor });
+        try {
+          await selfInvoke({ ...job, cursor });
+        } catch (e) {
+          if (e instanceof GenerationError) {
+            stopped = e;
+            break;
+          }
+          throw e;
+        }
         return;
       }
 
       const batch = batchAt(chunks, cursor, BATCH_SIZE);
       const maxSections = Math.max(1, Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)));
 
-      const { text, truncated } = await callClaude(
-        apiKey,
-        sectionsPrompt(maxSections),
-        renderChunks(batch),
-        Math.min(3000, 300 + maxSections * 220),
-      );
+      /* A batch that cannot reach the model is not a batch with nothing to
+         say, and it must not throw away the batches that already worked.
+         Those pages cost real money and are already on the reader's screen.
+         The run stops here, keeps them, and carries the reason out so the
+         notice can say whose problem this is. */
+      let text: string;
+      let truncated: boolean;
+      try {
+        const result = await callClaude(
+          apiKey,
+          sectionsPrompt(maxSections),
+          renderChunks(batch),
+          Math.min(3000, 300 + maxSections * 220),
+        );
+        text = result.text;
+        truncated = result.truncated;
+      } catch (e) {
+        if (e instanceof GenerationError) {
+          stopped = e;
+          break;
+        }
+        throw e;
+      }
+
       if (truncated) {
-        throw new GenerationError(
+        stopped = new GenerationError(
           "generation_truncated",
           `Model hit max_tokens on the batch at chunk ${cursor}`,
         );
+        break;
       }
+
       const output = parseJsonObject(text);
       const returned = Array.isArray(output.sections) ? output.sections : [];
 
@@ -321,10 +375,12 @@ async function run(job: Job) {
 
     const sections = (final?.sections ?? []) as Section[];
 
+    // Nothing survived at all, so there is no summary to keep. If the run was
+    // stopped by the API, that is the honest reason — not a citation problem.
     if (sections.length === 0) {
       return fail(
-        "all_citations_rejected",
-        "No section cited a chunk that was actually sent",
+        stopped?.code ?? "all_citations_rejected",
+        stopped?.message ?? "No section cited a chunk that was actually sent",
       );
     }
 
@@ -385,16 +441,35 @@ async function run(job: Job) {
       );
     }
 
+    const incomplete = missing.length > 0 || stopped !== null;
+
+    if (stopped) {
+      console.error(
+        `generate-summary stopped at chunk ${cursor}/${chunks.length}: ` +
+          `${stopped.code} — ${stopped.message}`,
+      );
+      if (job.runId) {
+        await db
+          .from("generation_runs")
+          .update({ error_code: stopped.code })
+          .eq("id", job.runId);
+      }
+    }
+
     await db
       .from("activities")
       .update({
-        status: missing.length > 0 ? "partial" : "ready",
-        error_code: missing.length > 0 ? "incomplete_coverage" : null,
-        error_message:
-          missing.length > 0
-            ? `Pages not covered: ${missing.join(", ")}`
-            : null,
-        resume_cursor: resumeAt >= 0 ? resumeAt : null,
+        status: incomplete ? "partial" : "ready",
+        // The reason the reader is missing pages. A failure to reach the model
+        // is Grasp's problem and says so; incomplete_coverage means the model
+        // was reached and had nothing usable to say.
+        error_code: incomplete ? (stopped?.code ?? "incomplete_coverage") : null,
+        error_message: incomplete
+          ? stopped
+            ? stopped.message.slice(0, 500)
+            : `Pages not covered: ${missing.join(", ")}`
+          : null,
+        resume_cursor: resumeAt >= 0 ? resumeAt : stopped ? cursor : null,
       })
       .eq("id", job.activityId);
   } catch (e) {
@@ -519,6 +594,7 @@ Deno.serve(async (req) => {
       activityId: activity.id,
       runId: runRow?.id ?? null,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
+      prune: resuming,
     }),
   );
 

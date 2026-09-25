@@ -776,6 +776,41 @@ Generating removes hand-transcription, which is what produced all of it.
   gave Cal Sans glyphs Onest metrics; those call sites are on `text-cal-md` and
   `text-cal-lg` now.
 
+### Generation must say which kind of failure it hit (25 Sep 2026)
+
+"We could not reach the model" and "the model had nothing to say about this
+page" are different facts, and only one of them is the reader's document. The
+second is a limit of the material; the first is Grasp's problem and the copy
+has to own it.
+
+- **A batch that cannot reach the model stops the run and keeps what is
+  written.** It used to throw out of the loop into the outer catch, which
+  marked the whole activity `failed` — and `SummaryPanel` returns the failure
+  notice before it ever reaches the sections branch, so pages that had been
+  generated and paid for vanished off the screen. With an almost-empty API
+  account that is the common case, not the rare one.
+- **The reason is carried, not flattened.** `error_code` on a `partial`
+  activity is the classified API code (`no_credit`, `generation_auth_failed`,
+  `generation_rate_limited`, `generation_overloaded`, `generation_truncated`,
+  `generation_handover_failed`) when the run was stopped, and
+  `incomplete_coverage` only when the model was reached and had nothing usable
+  to say. The notice picks its second line from that.
+- **`generation_runs.error_code` records it** so the next occurrence does not
+  need a person to guess, alongside `batches_empty`. An empty batch and a
+  fully-rejected batch are told apart by `items_returned`: zero means the model
+  returned nothing, non-zero with `batches_empty` means it cited chunks it was
+  never shown.
+- **A resume prunes before it appends.** Re-running from the first uncovered
+  page would otherwise append a second set of sections for every page after it
+  that had already worked. Only a user-initiated retry prunes; a continuation
+  is doing work nobody has done yet.
+
+**An API failure cannot produce a scattered gap.** `callClaude` throws on any
+non-OK response and the loop had no catch of its own, so a billing or
+rate-limit failure always killed the entire run rather than skipping a batch.
+Gaps at scattered pages are empty or fully-rejected batches, not billing. Worth
+remembering before reaching for the prompt: check `items_returned` first.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
