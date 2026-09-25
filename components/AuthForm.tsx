@@ -47,7 +47,7 @@ export function AuthForm({
           <p className="text-[20px] leading-[30px] text-text-strong-950">
             {authCopy.greeting} 👋
           </p>
-          <h1 className="text-page-title font-display leading-9 tracking-[-0.32px] text-text-strong-950">
+          <h1 className="text-page-title font-display tracking-[-0.32px] text-text-strong-950">
             {authCopy.headline}
           </h1>
         </div>

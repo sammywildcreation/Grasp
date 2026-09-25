@@ -40,17 +40,23 @@ const colourTokens = [
   ["state/information/lighter", "bg-state-information-lighter"],
 ] as const;
 
+/**
+ * The roles the components are written against, each naming the canonical step
+ * it now points at. The steps are generated from the Figma file's own text
+ * styles — see TYPE-RAMP.md and scripts/generate-type-ramp.mjs — so an alias
+ * can no longer carry a number the file does not have.
+ */
 const ramp = [
-  ["Display", "text-display font-display", "Hero lines, auth titles"],
-  ["Page title", "text-page-title font-display", "Document titles"],
-  ["Section", "text-section", "Panel and page sections"],
-  ["Card title", "text-card-title", "Cards, dialogs, list headers"],
-  ["Body large", "text-body-large", "Document body, descriptions"],
-  ["Body", "text-body", "Default running text"],
-  ["UI label", "text-ui-label", "Buttons, nav, tabs"],
-  ["Small", "text-small", "Helper text, hints"],
-  ["Caption", "text-caption", "Meta, timestamps, sizes"],
-  ["Micro label", "text-micro-label", "Uppercase section labels"],
+  ["Display", "text-display font-display", "Cal Sans/4XL · 40/44"],
+  ["Page title", "text-page-title font-display", "Cal Sans/3XL · 32/36"],
+  ["Section", "text-section", "Onest Semi Bold/XL · 24/32"],
+  ["Card title", "text-card-title", "Onest Semi Bold/MD · 18/26"],
+  ["Body large", "text-body-large", "Onest Regular/SM · 16/26"],
+  ["Body", "text-body", "Onest Regular/XS · 14/20"],
+  ["UI label", "text-ui-label", "Onest Medium/XS · 14/20"],
+  ["Small", "text-small", "Onest Regular/XS-1 · 12/16"],
+  ["Caption", "text-caption", "Onest Regular/XS-1 · 12/16"],
+  ["Micro label", "text-micro-label", "Onest Medium/XS-2 · 10/14"],
 ] as const;
 
 const radii = [
@@ -107,7 +113,7 @@ function Gallery() {
           {ramp.map(([name, cls, use]) => (
             <div key={name} className="flex flex-col gap-1">
               <span className="text-caption text-text-soft-400">
-                {name} · {use}
+                {name} → {use}
               </span>
               <span className={`${cls} text-text-strong-950`}>
                 Impact measurement is not reporting

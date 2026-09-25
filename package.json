@@ -13,7 +13,8 @@
     "verify": "npm run check:actions && npm run test:citations && npm run test:text && npm run test:stall && npm run check:functions && tsc --noEmit && eslint . && next build",
     "test:text": "node lib/document-text.test.mjs",
     "test:stall": "node lib/stall.test.mjs",
-    "check:overflow": "node scripts/check-overflow.mjs"
+    "check:overflow": "node scripts/check-overflow.mjs",
+    "gen:type-ramp": "node scripts/generate-type-ramp.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

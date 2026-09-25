@@ -178,7 +178,7 @@ export function SourceBody({
             >
               <Icon name="arrow-left" className="size-6" />
             </Link>
-            <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+            <p className="min-w-0 flex-1 truncate text-cal-md font-display text-text-strong-950">
               {title}
             </p>
             <Link
@@ -286,7 +286,8 @@ export function SourceBody({
           </button>
 
           <div className="flex items-center gap-2 border-b border-stroke-soft-200 px-4 pb-3">
-            <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+            {/* Cal Sans 20 in the frame — Cal Sans/LG. */}
+            <p className="min-w-0 flex-1 truncate text-cal-lg font-display text-text-strong-950">
               Summary
             </p>
             <button

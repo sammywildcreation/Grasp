@@ -4,6 +4,9 @@
    what makes the text selectable. Generated — see the file header. */
 @import "./pdf-text-layer.css";
 
+/* The type ramp, generated from TYPE-RAMP.md. See scripts/generate-type-ramp.mjs. */
+@import "./type-ramp.css";
+
 /* Dark mode switches by class, never by system preference alone.
    Put `class="dark"` on <html> (or any subtree) to flip it. "System" in the
    theme switch is a stored choice that resolves to this class before paint —
@@ -204,57 +207,64 @@
   --font-display: var(--font-cal-sans), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-onest), ui-sans-serif, system-ui, sans-serif;
 
-  /* --- Type ramp (02) ---------------------------------------------------- */
-  /* Ten steps. Line heights are explicit pixel values, never Auto. */
-  --text-display: 40px;
-  --text-display--line-height: 48px;
-  --text-display--font-weight: 400;
+  /* --- Type ramp: role aliases ------------------------------------------
+     The canonical steps live in type-ramp.css, generated from the file's own
+     text styles. These are the roles the components were written against, and
+     each one now POINTS AT a step rather than carrying numbers of its own —
+     which is what let the old ramp drift from Figma unnoticed.
 
-  --text-page-title: 32px;
-  --text-page-title--line-height: 40px;
-  --text-page-title--font-weight: 400;
+     Four of them had no canonical home, because the size they were measured
+     at is not a step in the file. Each is snapped to the nearest real one and
+     the change is recorded in CLAUDE.md:
 
-  /* Cal Sans/2XL, named for the Figma text style rather than a role, because
-     the role names below were measured off frames and do not line up with the
-     file's own Cal Sans scale — Cal Sans/3XL is 32/36 where page-title is
-     32/40. Added 24 Sep 2026 for the mobile Home heading. See the note on the
-     ramp in the Mobile section of CLAUDE.md: this needs a proper
-     re-transcription, not more one-off additions. */
-  --text-cal-2xl: 28px;
-  --text-cal-2xl--line-height: 32px;
-  --text-cal-2xl--font-weight: 400;
+       card-title   19/26 -> onest-semibold-md   18/26   (-1px)
+       body       14.5/22 -> onest-regular-xs    14/20   (-0.5px, -2 leading)
+       small        13/19 -> onest-regular-xs-1  12/16   (-1px, -3 leading)
+       micro-label  11/15 -> onest-medium-xs-2   10/14   (-1px, -1 leading)
 
-  --text-section: 24px;
-  --text-section--line-height: 32px;
-  --text-section--font-weight: 600;
+     small and caption both land on onest-regular-xs-1, so they are now the
+     same step. Prefer the canonical names in new work; these exist so 148
+     call sites did not have to be rewritten blind. */
 
-  --text-card-title: 19px;
-  --text-card-title--line-height: 26px;
-  --text-card-title--font-weight: 600;
+  --text-display: var(--text-cal-4xl);
+  --text-display--line-height: var(--text-cal-4xl--line-height);
+  --text-display--font-weight: var(--text-cal-4xl--font-weight);
 
-  --text-body-large: 16px;
-  --text-body-large--line-height: 24px;
-  --text-body-large--font-weight: 400;
+  --text-page-title: var(--text-cal-3xl);
+  --text-page-title--line-height: var(--text-cal-3xl--line-height);
+  --text-page-title--font-weight: var(--text-cal-3xl--font-weight);
 
-  --text-body: 14.5px;
-  --text-body--line-height: 22px;
-  --text-body--font-weight: 400;
+  --text-section: var(--text-onest-semibold-xl);
+  --text-section--line-height: var(--text-onest-semibold-xl--line-height);
+  --text-section--font-weight: var(--text-onest-semibold-xl--font-weight);
 
-  --text-ui-label: 14px;
-  --text-ui-label--line-height: 20px;
-  --text-ui-label--font-weight: 500;
+  --text-card-title: var(--text-onest-semibold-md);
+  --text-card-title--line-height: var(--text-onest-semibold-md--line-height);
+  --text-card-title--font-weight: var(--text-onest-semibold-md--font-weight);
 
-  --text-small: 13px;
-  --text-small--line-height: 19px;
-  --text-small--font-weight: 400;
+  --text-body-large: var(--text-onest-regular-sm);
+  --text-body-large--line-height: var(--text-onest-regular-sm--line-height);
+  --text-body-large--font-weight: var(--text-onest-regular-sm--font-weight);
 
-  --text-caption: 12px;
-  --text-caption--line-height: 16px;
-  --text-caption--font-weight: 400;
+  --text-body: var(--text-onest-regular-xs);
+  --text-body--line-height: var(--text-onest-regular-xs--line-height);
+  --text-body--font-weight: var(--text-onest-regular-xs--font-weight);
 
-  --text-micro-label: 11px;
-  --text-micro-label--line-height: 15px;
-  --text-micro-label--font-weight: 500;
+  --text-ui-label: var(--text-onest-medium-xs);
+  --text-ui-label--line-height: var(--text-onest-medium-xs--line-height);
+  --text-ui-label--font-weight: var(--text-onest-medium-xs--font-weight);
+
+  --text-small: var(--text-onest-regular-xs-1);
+  --text-small--line-height: var(--text-onest-regular-xs-1--line-height);
+  --text-small--font-weight: var(--text-onest-regular-xs-1--font-weight);
+
+  --text-caption: var(--text-onest-regular-xs-1);
+  --text-caption--line-height: var(--text-onest-regular-xs-1--line-height);
+  --text-caption--font-weight: var(--text-onest-regular-xs-1--font-weight);
+
+  --text-micro-label: var(--text-onest-medium-xs-2);
+  --text-micro-label--line-height: var(--text-onest-medium-xs-2--line-height);
+  --text-micro-label--font-weight: var(--text-onest-medium-xs-2--font-weight);
 
   /* --- Radius (04) ------------------------------------------------------- */
   /* Six values, by role. The bigger the surface, the softer the corner. */
@@ -294,8 +304,10 @@
     background-color: var(--bg-soft-200);
     color: var(--text-strong-950);
     font-family: var(--font-sans);
-    font-size: 14.5px;
-    line-height: 22px;
+    /* Was a hardcoded 14.5/22 — a size the file does not have, sitting outside
+       the ramp where nothing could correct it. It follows Body now. */
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
   }
 
   /* Focus states, 05 Components + "Focus states and keyboard order":

@@ -1,0 +1,263 @@
+/* ---------------------------------------------------------------------------
+   GENERATED FILE — DO NOT EDIT BY HAND.
+
+   Source: TYPE-RAMP.md (the Figma file's own text styles).
+   Regenerate: npm run gen:type-ramp
+
+   79 steps. Cal Sans is one column; Onest is five weights, and the
+   weight is part of the token because leading varies by weight at the same
+   size — onest-regular-sm is 16/26 where onest-medium-sm is 16/24. Applying a
+   font-weight utility on top of one of these steps gives a leading that
+   belongs to a different one.
+--------------------------------------------------------------------------- */
+
+@theme {
+  /* Cal Sans */
+  --text-cal-8xl: 72px;
+  --text-cal-8xl--line-height: 76px;
+  --text-cal-8xl--font-weight: 400;
+  --text-cal-7xl: 64px;
+  --text-cal-7xl--line-height: 68px;
+  --text-cal-7xl--font-weight: 400;
+  --text-cal-5xl: 48px;
+  --text-cal-5xl--line-height: 52px;
+  --text-cal-5xl--font-weight: 400;
+  --text-cal-4xl: 40px;
+  --text-cal-4xl--line-height: 44px;
+  --text-cal-4xl--font-weight: 400;
+  --text-cal-3xl: 32px;
+  --text-cal-3xl--line-height: 36px;
+  --text-cal-3xl--font-weight: 400;
+  --text-cal-2xl: 28px;
+  --text-cal-2xl--line-height: 32px;
+  --text-cal-2xl--font-weight: 400;
+  --text-cal-xl: 24px;
+  --text-cal-xl--line-height: 28px;
+  --text-cal-xl--font-weight: 400;
+  --text-cal-lg: 20px;
+  --text-cal-lg--line-height: 24px;
+  --text-cal-lg--font-weight: 400;
+  --text-cal-md: 18px;
+  --text-cal-md--line-height: 22px;
+  --text-cal-md--font-weight: 400;
+  --text-cal-sm: 16px;
+  --text-cal-sm--line-height: 20px;
+  --text-cal-sm--font-weight: 400;
+  --text-cal-xs: 14px;
+  --text-cal-xs--line-height: 18px;
+  --text-cal-xs--font-weight: 400;
+  --text-cal-xs-1: 12px;
+  --text-cal-xs-1--line-height: 16px;
+  --text-cal-xs-1--font-weight: 400;
+  --text-cal-xs-2: 10px;
+  --text-cal-xs-2--line-height: 14px;
+  --text-cal-xs-2--font-weight: 400;
+
+  /* Onest/Bold */
+  --text-onest-bold-8xl: 72px;
+  --text-onest-bold-8xl--line-height: 78px;
+  --text-onest-bold-8xl--font-weight: 700;
+  --text-onest-bold-7xl: 64px;
+  --text-onest-bold-7xl--line-height: 70px;
+  --text-onest-bold-7xl--font-weight: 700;
+  --text-onest-bold-5xl: 48px;
+  --text-onest-bold-5xl--line-height: 54px;
+  --text-onest-bold-5xl--font-weight: 700;
+  --text-onest-bold-4xl: 40px;
+  --text-onest-bold-4xl--line-height: 46px;
+  --text-onest-bold-4xl--font-weight: 700;
+  --text-onest-bold-3xl: 32px;
+  --text-onest-bold-3xl--line-height: 38px;
+  --text-onest-bold-3xl--font-weight: 700;
+  --text-onest-bold-2xl: 28px;
+  --text-onest-bold-2xl--line-height: 34px;
+  --text-onest-bold-2xl--font-weight: 700;
+  --text-onest-bold-xl: 24px;
+  --text-onest-bold-xl--line-height: 32px;
+  --text-onest-bold-xl--font-weight: 700;
+  --text-onest-bold-lg: 20px;
+  --text-onest-bold-lg--line-height: 28px;
+  --text-onest-bold-lg--font-weight: 700;
+  --text-onest-bold-md: 18px;
+  --text-onest-bold-md--line-height: 26px;
+  --text-onest-bold-md--font-weight: 700;
+  --text-onest-bold-sm: 16px;
+  --text-onest-bold-sm--line-height: 24px;
+  --text-onest-bold-sm--font-weight: 700;
+  --text-onest-bold-xs: 14px;
+  --text-onest-bold-xs--line-height: 20px;
+  --text-onest-bold-xs--font-weight: 700;
+  --text-onest-bold-xs-1: 12px;
+  --text-onest-bold-xs-1--line-height: 16px;
+  --text-onest-bold-xs-1--font-weight: 700;
+  --text-onest-bold-xs-2: 10px;
+  --text-onest-bold-xs-2--line-height: 14px;
+  --text-onest-bold-xs-2--font-weight: 700;
+
+  /* Onest/Semi Bold */
+  --text-onest-semibold-8xl: 72px;
+  --text-onest-semibold-8xl--line-height: 78px;
+  --text-onest-semibold-8xl--font-weight: 600;
+  --text-onest-semibold-7xl: 64px;
+  --text-onest-semibold-7xl--line-height: 70px;
+  --text-onest-semibold-7xl--font-weight: 600;
+  --text-onest-semibold-5xl: 48px;
+  --text-onest-semibold-5xl--line-height: 54px;
+  --text-onest-semibold-5xl--font-weight: 600;
+  --text-onest-semibold-4xl: 40px;
+  --text-onest-semibold-4xl--line-height: 46px;
+  --text-onest-semibold-4xl--font-weight: 600;
+  --text-onest-semibold-3xl: 32px;
+  --text-onest-semibold-3xl--line-height: 38px;
+  --text-onest-semibold-3xl--font-weight: 600;
+  --text-onest-semibold-2xl: 28px;
+  --text-onest-semibold-2xl--line-height: 34px;
+  --text-onest-semibold-2xl--font-weight: 600;
+  --text-onest-semibold-xl: 24px;
+  --text-onest-semibold-xl--line-height: 32px;
+  --text-onest-semibold-xl--font-weight: 600;
+  --text-onest-semibold-lg: 20px;
+  --text-onest-semibold-lg--line-height: 28px;
+  --text-onest-semibold-lg--font-weight: 600;
+  --text-onest-semibold-md: 18px;
+  --text-onest-semibold-md--line-height: 26px;
+  --text-onest-semibold-md--font-weight: 600;
+  --text-onest-semibold-sm: 16px;
+  --text-onest-semibold-sm--line-height: 24px;
+  --text-onest-semibold-sm--font-weight: 600;
+  --text-onest-semibold-xs: 14px;
+  --text-onest-semibold-xs--line-height: 20px;
+  --text-onest-semibold-xs--font-weight: 600;
+  --text-onest-semibold-xs-1: 12px;
+  --text-onest-semibold-xs-1--line-height: 16px;
+  --text-onest-semibold-xs-1--font-weight: 600;
+  --text-onest-semibold-xs-2: 10px;
+  --text-onest-semibold-xs-2--line-height: 14px;
+  --text-onest-semibold-xs-2--font-weight: 600;
+
+  /* Onest/Medium */
+  --text-onest-medium-8xl: 72px;
+  --text-onest-medium-8xl--line-height: 78px;
+  --text-onest-medium-8xl--font-weight: 500;
+  --text-onest-medium-7xl: 64px;
+  --text-onest-medium-7xl--line-height: 70px;
+  --text-onest-medium-7xl--font-weight: 500;
+  --text-onest-medium-5xl: 48px;
+  --text-onest-medium-5xl--line-height: 54px;
+  --text-onest-medium-5xl--font-weight: 500;
+  --text-onest-medium-4xl: 40px;
+  --text-onest-medium-4xl--line-height: 46px;
+  --text-onest-medium-4xl--font-weight: 500;
+  --text-onest-medium-3xl: 32px;
+  --text-onest-medium-3xl--line-height: 38px;
+  --text-onest-medium-3xl--font-weight: 500;
+  --text-onest-medium-2xl: 28px;
+  --text-onest-medium-2xl--line-height: 34px;
+  --text-onest-medium-2xl--font-weight: 500;
+  --text-onest-medium-xl: 24px;
+  --text-onest-medium-xl--line-height: 32px;
+  --text-onest-medium-xl--font-weight: 500;
+  --text-onest-medium-lg: 20px;
+  --text-onest-medium-lg--line-height: 28px;
+  --text-onest-medium-lg--font-weight: 500;
+  --text-onest-medium-md: 18px;
+  --text-onest-medium-md--line-height: 26px;
+  --text-onest-medium-md--font-weight: 500;
+  --text-onest-medium-sm: 16px;
+  --text-onest-medium-sm--line-height: 24px;
+  --text-onest-medium-sm--font-weight: 500;
+  --text-onest-medium-xs: 14px;
+  --text-onest-medium-xs--line-height: 20px;
+  --text-onest-medium-xs--font-weight: 500;
+  --text-onest-medium-xs-1: 12px;
+  --text-onest-medium-xs-1--line-height: 16px;
+  --text-onest-medium-xs-1--font-weight: 500;
+  --text-onest-medium-xs-2: 10px;
+  --text-onest-medium-xs-2--line-height: 14px;
+  --text-onest-medium-xs-2--font-weight: 500;
+
+  /* Onest/Regular */
+  --text-onest-regular-8xl: 72px;
+  --text-onest-regular-8xl--line-height: 78px;
+  --text-onest-regular-8xl--font-weight: 400;
+  --text-onest-regular-7xl: 64px;
+  --text-onest-regular-7xl--line-height: 70px;
+  --text-onest-regular-7xl--font-weight: 400;
+  --text-onest-regular-5xl: 48px;
+  --text-onest-regular-5xl--line-height: 54px;
+  --text-onest-regular-5xl--font-weight: 400;
+  --text-onest-regular-4xl: 40px;
+  --text-onest-regular-4xl--line-height: 46px;
+  --text-onest-regular-4xl--font-weight: 400;
+  --text-onest-regular-3xl: 32px;
+  --text-onest-regular-3xl--line-height: 38px;
+  --text-onest-regular-3xl--font-weight: 400;
+  --text-onest-regular-2xl: 28px;
+  --text-onest-regular-2xl--line-height: 34px;
+  --text-onest-regular-2xl--font-weight: 400;
+  --text-onest-regular-xl: 24px;
+  --text-onest-regular-xl--line-height: 32px;
+  --text-onest-regular-xl--font-weight: 400;
+  --text-onest-regular-lg: 20px;
+  --text-onest-regular-lg--line-height: 30px;
+  --text-onest-regular-lg--font-weight: 400;
+  --text-onest-regular-md: 18px;
+  --text-onest-regular-md--line-height: 28px;
+  --text-onest-regular-md--font-weight: 400;
+  --text-onest-regular-sm: 16px;
+  --text-onest-regular-sm--line-height: 26px;
+  --text-onest-regular-sm--font-weight: 400;
+  --text-onest-regular-xs: 14px;
+  --text-onest-regular-xs--line-height: 20px;
+  --text-onest-regular-xs--font-weight: 400;
+  --text-onest-regular-xs-1: 12px;
+  --text-onest-regular-xs-1--line-height: 16px;
+  --text-onest-regular-xs-1--font-weight: 400;
+  --text-onest-regular-xs-2: 10px;
+  --text-onest-regular-xs-2--line-height: 15px;
+  --text-onest-regular-xs-2--font-weight: 400;
+
+  /* Onest/Light */
+  --text-onest-light-8xl: 72px;
+  --text-onest-light-8xl--line-height: 78px;
+  --text-onest-light-8xl--font-weight: 300;
+  --text-onest-light-7xl: 64px;
+  --text-onest-light-7xl--line-height: 70px;
+  --text-onest-light-7xl--font-weight: 300;
+  --text-onest-light-6xl: 56px;
+  --text-onest-light-6xl--line-height: 62px;
+  --text-onest-light-6xl--font-weight: 300;
+  --text-onest-light-5xl: 48px;
+  --text-onest-light-5xl--line-height: 54px;
+  --text-onest-light-5xl--font-weight: 300;
+  --text-onest-light-4xl: 40px;
+  --text-onest-light-4xl--line-height: 46px;
+  --text-onest-light-4xl--font-weight: 300;
+  --text-onest-light-3xl: 32px;
+  --text-onest-light-3xl--line-height: 38px;
+  --text-onest-light-3xl--font-weight: 300;
+  --text-onest-light-2xl: 28px;
+  --text-onest-light-2xl--line-height: 34px;
+  --text-onest-light-2xl--font-weight: 300;
+  --text-onest-light-xl: 24px;
+  --text-onest-light-xl--line-height: 32px;
+  --text-onest-light-xl--font-weight: 300;
+  --text-onest-light-lg: 20px;
+  --text-onest-light-lg--line-height: 30px;
+  --text-onest-light-lg--font-weight: 300;
+  --text-onest-light-md: 18px;
+  --text-onest-light-md--line-height: 28px;
+  --text-onest-light-md--font-weight: 300;
+  --text-onest-light-sm: 16px;
+  --text-onest-light-sm--line-height: 26px;
+  --text-onest-light-sm--font-weight: 300;
+  --text-onest-light-xs: 14px;
+  --text-onest-light-xs--line-height: 20px;
+  --text-onest-light-xs--font-weight: 300;
+  --text-onest-light-xs-1: 12px;
+  --text-onest-light-xs-1--line-height: 16px;
+  --text-onest-light-xs-1--font-weight: 300;
+  --text-onest-light-xs-2: 10px;
+  --text-onest-light-xs-2--line-height: 15px;
+  --text-onest-light-xs-2--font-weight: 300;
+}

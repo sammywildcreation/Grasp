@@ -213,20 +213,9 @@ mobile navigation block is there.
   which is part of the token's own description — a scrim darkens what is behind
   it in both themes, and any token that inverts would turn it into a white wash
   over a dark page.
-- **The ten-step ramp does not line up with the file's own text styles, and
-  that is a transcription problem rather than a set of gaps.** The steps here
-  were measured off frames and named by role; Figma names them by scale, and
-  the two disagree — `page-title` is 32/40 where Cal Sans/3XL is 32/36.
-  `--text-cal-2xl` (28/32) was added for the mobile Home heading, named for the
-  style rather than a role, and it should be the last one added that way.
-
-  After Sam's snap the Home tiles read 14/20 and 12/16 — `ui-label` and
-  `caption` exactly. Still unaccounted for, each bound to the nearest real step
-  and flagged in place: 16/26 (Home hero copy, bound to `body-large` 16/24),
-  18/24 (new-source heading) and 18/22 (new-source top bar title), both bound
-  to `card-title` 19/26. 18/26 was already quarantined for the same reason.
-  There is an 18px Cal Sans family and a /26 leading the ramp has never
-  carried. Worth one proper re-transcription rather than more one-offs.
+- **The ramp was re-transcribed on 25 Sep 2026.** Every type question this
+  mobile pass raised came from the same root cause, and it is fixed at the
+  root now — see **The type ramp** below.
 - **The hamburger is three rounded bars, not an icon.** 20x2, 20x2 and 13x2 on
   a 7px pitch, measured off 5718:3742. The exported icon set has no menu glyph
   and nothing was traced by hand.
@@ -456,7 +445,8 @@ Settled while building the design system in code.
 
 - **The foundations board is the source of truth for colour**, not the 19,406px
   swatch dump on the same page. The board is named "Grasp — design foundations
-  (current)"; the dump is legacy. 19 colour tokens, six radii, ten type steps.
+  (current)"; the dump is legacy. 19 colour tokens and six radii. The ten
+  type steps read off that board were wrong — see **The type ramp** below.
 - **Spacing was measured off the Light Theme frames.** The file sits on
   Tailwind's own 4px grid — 8, 12, 14, 20, 24, 40 all land on it — so the base
   scale is kept and only one recurring off-grid value is named
@@ -727,6 +717,48 @@ Known and open: the scale is fit-to-width from page one's dimensions, so a
 document mixing portrait and landscape will size the odd pages wrongly. A chip
 clicked in the second or two before the PDF has loaded does nothing.
 
+### The type ramp (25 Sep 2026)
+
+**`app/type-ramp.css` is generated. Do not edit it.** It comes from the table
+in `TYPE-RAMP.md`, which is the Figma file's own text styles emitted from
+`getLocalTextStylesAsync` — 79 steps. Regenerate with `npm run gen:type-ramp`.
+
+The old ramp was ten steps measured off frames and named by role. It was wrong
+in four separate ways, and every type question the mobile work raised traced
+back to one of them: sizes that are not steps in the file (19, 14.5, 13, 11), a
+leading family the board never listed (`/26`), an entire Cal Sans scale folded
+into role names, and `page-title` at 32/40 where `Cal Sans/3XL` is 32/36.
+Generating removes hand-transcription, which is what produced all of it.
+
+- **Weight is part of the token, not a separate axis.** Leading varies by
+  weight at the same size — `onest-regular-sm` is 16/26 where
+  `onest-medium-sm` is 16/24 — so putting a `font-*` utility on top of a step
+  gives a leading that belongs to a different one.
+- **Leading is never computed.** Cal Sans runs size + 4 until 20 and then
+  drifts. Every value is read from the table.
+- **Role aliases survive, but they point at a step rather than carrying
+  numbers.** That is the whole failure mode being closed off: an alias with its
+  own numbers is a place the code can drift from Figma unnoticed. 148 call
+  sites keep working; prefer the canonical names in new work.
+- **Four aliases had no canonical home** and are snapped to the nearest real
+  step. These are visual changes across the app and nobody has reviewed them:
+
+  | alias | was | now | change |
+  |---|---|---|---|
+  | `card-title` | 19/26 | `onest-semibold-md` 18/26 | −1px |
+  | `body` | 14.5/22 | `onest-regular-xs` 14/20 | −0.5px, −2 leading |
+  | `small` | 13/19 | `onest-regular-xs-1` 12/16 | −1px, −3 leading |
+  | `micro-label` | 11/15 | `onest-medium-xs-2` 10/14 | −1px, −1 leading |
+
+  `small` and `caption` now land on the same step, so that distinction is gone.
+  `micro-label` at 10px is small for uppercase. Both are worth a look.
+- **`body`'s base rule was outside the ramp**: `body { font-size: 14.5px }` sat
+  in `@layer base` where no ramp change could reach it. It follows `--text-body`
+  now.
+- **A Cal Sans element takes a Cal Sans step.** `text-card-title font-display`
+  gave Cal Sans glyphs Onest metrics; those call sites are on `text-cal-md` and
+  `text-cal-lg` now.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
@@ -792,10 +824,10 @@ The three traps above are not the whole set.
   which inverts to `#ffffff` in dark — a black toast becomes a white one. Any
   ink token used as a surface has this problem.
 - **The foundations board is a summary, not the full system.** The screens use
-  radii (8, 15, 16, 24, 30), a type step (18/26), a font weight (Onest Light
-  300) and a colour (`purple/200`) that the board does not list. These are
-  quarantined at the bottom of the `@theme` block in `globals.css` until they
-  are ratified.
+  radii (8, 15, 16, 24, 30), a font weight (Onest Light 300) and a colour
+  (`purple/200`) that the board does not list. The quarantined type step
+  (18/26) turned out to be real — it is `Onest/*/MD`, and the board was the
+  incomplete thing. See **The type ramp** below.
 
 ---
 

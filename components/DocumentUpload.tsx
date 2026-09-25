@@ -176,7 +176,7 @@ export function DocumentUpload() {
           <Icon name="cloud-upload" className="size-6" />
         </span>
 
-        <h1 className="text-card-title font-display text-text-strong-950 sm:text-section">
+        <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-xl">
           <span className="sm:hidden">Choose a document</span>
           <span className="hidden sm:inline">Drag and drop your document</span>
         </h1>

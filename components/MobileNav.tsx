@@ -107,9 +107,8 @@ export function MobileNav({
         </button>
 
         {title ? (
-          /* 18/22 in the frame. card-title at 19/26 is the nearest real step —
-             see the ramp note in CLAUDE.md. */
-          <p className="min-w-0 flex-1 truncate text-card-title font-display text-text-strong-950">
+          /* Cal Sans/MD, 18/22, which is what the frame uses. */
+          <p className="min-w-0 flex-1 truncate text-cal-md font-display text-text-strong-950">
             {title}
           </p>
         ) : (
