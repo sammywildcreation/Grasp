@@ -15,8 +15,8 @@ alter table activities add constraint activities_status_check
 -- Why a batch produced nothing is the question the code alone cannot answer:
 -- a batch that returned sections citing chunks it was never shown and a batch
 -- that returned an empty array both left the same trace, which was none.
-alter table generation_runs add column batches_run integer not null default 0;
-alter table generation_runs add column batches_empty integer not null default 0;
+alter table generation_runs add column if not exists batches_run integer not null default 0;
+alter table generation_runs add column if not exists batches_empty integer not null default 0;
 
 comment on column generation_runs.batches_empty is
   'Batches that produced no accepted section. Non-zero with items_returned > 0 '
