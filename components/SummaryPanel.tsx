@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { formatPagesCovered } from "@/lib/page-range";
+import { formatPageRange } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -132,25 +132,76 @@ function StillWriting({ state }: { state: SummaryState }) {
  * printing a range wider than what was measured is the same failure as a wrong
  * page number.
  */
-const PARTIAL_REASONS: Record<string, string> = {
-  no_credit:
-    "Grasp ran out of credit with the service that writes summaries. That is ours to fix, not a problem with your document.",
-  generation_auth_failed:
-    "Grasp could not sign in to the service that writes summaries. That is a problem on our side, not with your document.",
-  generation_rate_limited:
-    "The service that writes summaries was busy. Your document is fine \u2014 you can try again.",
-  generation_overloaded:
-    "The service that writes summaries was overloaded. Your document is fine \u2014 you can try again.",
-  generation_truncated:
-    "The service cut off part of its answer. Your document is fine \u2014 you can try again.",
-  generation_handover_failed:
-    "Generation stopped before it reached the end. Your document is fine \u2014 you can try again.",
+/**
+ * Why pages are missing, and whether retrying can do anything about it.
+ *
+ * Line two names whose problem it is without making the reader learn our
+ * billing. "retry: false" is not a detail: a button that cannot succeed is its
+ * own small lie, and nothing the reader presses will put credit on an account.
+ */
+const PARTIAL_REASONS: Record<string, { reason: string; retry: boolean }> = {
+  no_credit: {
+    reason:
+      "Grasp can\u2019t generate summaries right now. This is on our side, not your document. What\u2019s here is saved.",
+    retry: false,
+  },
+  generation_auth_failed: {
+    reason:
+      "Grasp can\u2019t generate summaries right now. This is on our side, not your document. What\u2019s here is saved.",
+    retry: false,
+  },
+  generation_rate_limited: {
+    reason:
+      "Grasp is busy right now. Try again in a minute. What\u2019s here is saved.",
+    retry: true,
+  },
+  generation_overloaded: {
+    reason:
+      "Grasp is busy right now. Try again in a minute. What\u2019s here is saved.",
+    retry: true,
+  },
+  // Mine, not Sam's, and flagged as such: these two are our side but they do
+  // clear on a retry, so they say so without naming the mechanism.
+  generation_truncated: {
+    reason:
+      "Grasp stopped before finishing this. Try again. What\u2019s here is saved.",
+    retry: true,
+  },
+  generation_handover_failed: {
+    reason:
+      "Grasp stopped before finishing this. Try again. What\u2019s here is saved.",
+    retry: true,
+  },
 };
 
-/** Sam's words. Used when the model was reached and had nothing usable to say. */
-const PARTIAL_DEFAULT = "The rest couldn\u2019t be generated. You can try again.";
+/** The model was reached and had nothing usable to say. Sam's words. */
+const PARTIAL_DEFAULT = {
+  reason: "The rest couldn\u2019t be generated. You can try again.",
+  retry: true,
+};
 
-function PartialNotice({
+/**
+ * Sits above the summary, which renders normally underneath: the content is
+ * real and worth reading, so this is not an error block.
+ *
+ * bg/weak-50 with a 3px orange/500 left border, the same treatment as Notice
+ * and for the same reason \u2014 orange/50 does not invert and the
+ * state/*\/lighter tokens go full-strength in dark. Both are in the token traps.
+ *
+ * The count leads and the missing pages follow, because the four pages a reader
+ * has to go and read themselves are the useful fact, not the sixteen they do
+ * not. Both come from the sections actually on screen: coverage can be
+ * non-contiguous when a middle batch fails, and printing a range wider than
+ * what was measured is the same failure as a wrong page number.
+ *
+ * The button is `primary`. Secondary's ground IS bg/weak-50 — this notice's
+ * ground — so it rendered as bare text with no edge, which is what Sam saw.
+ * Ghost was not enough either: measured on the running page it sat 1.09:1
+ * against the notice and its border 1.03:1, invisible in light. Every variant
+ * that reads on a weak ground in BOTH themes is a filled one, and of those the
+ * brand fill is the honest choice: this is the one action the notice offers.
+ */
+export function PartialNotice({
   pages,
   total,
   errorCode,
@@ -159,29 +210,45 @@ function PartialNotice({
   pages: number[];
   total: number | null;
   errorCode: string | null;
-  onRetry: () => void;
+  /** Omitted by the style guide, which is a Server Component and cannot pass
+      a function across the boundary. The button is then inert, which is what
+      a gallery wants. */
+  onRetry?: () => void;
 }) {
-  const covered = formatPagesCovered(pages);
-  if (!covered) return null;
+  const covered = new Set(pages.filter(Number.isFinite));
+  if (covered.size === 0) return null;
 
-  // "We could not reach the model" is not "the model had nothing to say about
-  // this page". One of those is Grasp's fault and the wording has to own it
-  // rather than leaving the reader thinking their document was the problem.
-  const reason =
+  const { reason, retry } =
     (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
+
+  const missing =
+    total && total >= covered.size
+      ? Array.from({ length: total }, (_, i) => i + 1).filter(
+          (page) => !covered.has(page),
+        )
+      : [];
 
   return (
     <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
       <div className="flex flex-col gap-1">
         <p className="text-ui-label text-text-strong-950">
-          This summary covers {covered}
-          {total ? ` of ${total}` : ""}.
+          {total
+            ? `This summary covers ${covered.size} of ${total} pages.`
+            : `This summary covers ${covered.size} ${covered.size === 1 ? "page" : "pages"}.`}
         </p>
+        {missing.length > 0 ? (
+          <p className="text-ui-label text-text-strong-950">
+            Missing: {formatPageRange(missing)}.
+          </p>
+        ) : null}
         <p className="text-small text-text-sub-600">{reason}</p>
       </div>
-      <Button variant="secondary" onClick={onRetry}>
-        Try again
-      </Button>
+
+      {retry ? (
+        <Button variant="primary" onClick={onRetry}>
+          Try again
+        </Button>
+      ) : null}
     </div>
   );
 }

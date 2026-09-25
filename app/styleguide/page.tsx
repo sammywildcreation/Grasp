@@ -10,6 +10,7 @@ import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
+import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
@@ -353,6 +354,35 @@ State the counterfactual and how confident you are in it.`}
         <Card size="panel">
           <ProcessingState title="Processing" status="Uploading..." />
         </Card>
+      </Block>
+
+      <Block title="Partial summary notice">
+        <div className="flex flex-col gap-4">
+          <PartialNotice
+            pages={[1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14, 17, 18, 19, 20]}
+            total={20}
+            errorCode="incomplete_coverage"
+          />
+          <PartialNotice
+            pages={[1, 2, 3]}
+            total={20}
+            errorCode="no_credit"
+          />
+          <PartialNotice
+            pages={[1, 2, 3, 4, 5]}
+            total={20}
+            errorCode="generation_rate_limited"
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          Sits above the summary, which renders normally underneath — the
+          content is real, so this is not an error block. The count leads and
+          the missing pages follow, because the pages a reader has to go and
+          read themselves are the useful fact. Page numbers come only from the
+          sections on screen, so a gap is never bridged. The middle one offers
+          no Try again: nothing the reader presses can put credit on an
+          account, and a button that cannot succeed is its own small lie.
+        </p>
       </Block>
 
       <Block title="Source — mobile chrome and the summary sheet">

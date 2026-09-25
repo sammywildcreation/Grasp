@@ -19,15 +19,8 @@ export function formatPageRange(pages: number[]): string {
   }
 
   // En dash for a span, because it is a range and not a subtraction.
-  const parts = runs.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`));
-  if (parts.length === 1) return parts[0];
-  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  // Comma-separated rather than "a, b and c": this is read after a
+  // "Missing:" label, where it is a list to scan and not a sentence.
+  return runs.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
 }
 
-/** "page 3" or "pages 1–2", matching the count actually covered. */
-export function formatPagesCovered(pages: number[]): string {
-  const unique = new Set(pages.filter(Number.isFinite));
-  if (unique.size === 0) return "";
-  return `${unique.size === 1 ? "page" : "pages"} ${formatPageRange(pages)}`;
-}
