@@ -24,6 +24,7 @@ import {
   pagesCovered,
   renderChunks,
   resolveCitations,
+  sectionsForBatch,
   type Chunk,
   type Section,
 } from "../_shared/citations.ts";
@@ -341,10 +342,7 @@ async function run(job: Job) {
         // How many sections to ask for. This scales the request, not the
         // reply's ceiling — those were tied together until the ceiling went
         // flat, which is what let one wrong assumption set both.
-        const maxSections = Math.max(
-          1,
-          Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)),
-        );
+        const maxSections = sectionsForBatch(pagesCovered(batch));
 
         let result: { text: string; truncated: boolean };
         try {

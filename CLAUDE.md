@@ -870,14 +870,33 @@ with `items_rejected: 0`, `progress_done 20/20`, no truncation and 17.8s. Every
 chunk was sent and every batch returned sections. The model simply did not
 write about those pages. That is judgement, not a fault.
 
-- **The sections cap made two of the three structural.** Chunks never span a
-  page, and this document is one chunk per page, so `BATCH_SIZE = 8` means a
-  batch spans 8 pages. `maxSections` is `min(6, ceil(pagesCovered * 1.5))`: the
-  formula wants 12 and the cap allows 6, so **two pages per batch cannot be
-  represented**. Pages 13 and 14 are in batch two. Page 20 is in the last
-  batch, which spans 4 pages against a cap of 6 — that one is genuine
-  consolidation. The cap is unchanged pending a decision; it is arithmetic, and
-  it is worth knowing it binds at one chunk per page.
+- **The sections cap made two of the three structural, and it is fixed.**
+  Chunks never span a page, and a sparse document is one chunk per page, so
+  `BATCH_SIZE = 8` means a batch spans 8 pages. The old rule was
+  `min(6, ceil(pages * 1.5))`: it wanted 12 and allowed 6, so **two pages per
+  batch could not be represented** no matter what the model did. Pages 13 and
+  14 were in batch two. Page 20 was in the last batch — 4 pages against a cap
+  of 6 — and that one is genuine consolidation.
+
+  `sectionsForBatch` in `_shared/citations.ts` now reads
+  `max(1, pages, min(6, ceil(pages * 1.5)))`. **One section per page is a
+  floor the ratio cannot drop below**; the 1.5x ratio still governs dense
+  documents, where several chunks share a page and a page can carry more than
+  one idea. It is a named function with tests rather than an expression inline,
+  because breaking this invariant is silent: the model consolidates, a page
+  goes unrepresented, and nothing errors.
+
+  **The sweep is the right net for judgement and the wrong fix for
+  arithmetic.** A defect that guarantees gaps on every sparse document — which
+  is most of what gets uploaded — would have been hidden by paying for extra
+  sweep calls forever.
+- **Watch for truncation at 8 sections.** A sparse batch now asks for 8 where
+  it asked for 6, against the flat 4000-token ceiling: 500 tokens per section
+  before it truncates, about 10x the specified body length and ~1.9x what the
+  model was measured actually writing. Halving is the backstop and it still
+  shrinks the ask monotonically — 8 chunks ask 8, then 4 chunks ask 6, 2 ask 3,
+  1 asks 2, which is covered by a test. **If truncation does start appearing on
+  sparse documents, the batch size is wrong for them, not the cap.**
 - **Coverage is swept, not hoped for.** We already measure exactly which pages
   are uncovered, so each gets its own small call about that page alone — the
   opposite of the question that lost it, since the batch prompt invites

@@ -1,4 +1,4 @@
-import { batchAt, chunkPages, pagesCovered, renderChunks, resolveCitations } from "./citations.ts";
+import { batchAt, chunkPages, pagesCovered, renderChunks, resolveCitations, sectionsForBatch } from "./citations.ts";
 import assert from "node:assert/strict";
 
 let pass = 0, fail = 0;
@@ -144,6 +144,51 @@ t("citing a chunk from another batch is rejected, not silently resolved", () => 
 t("pagesCovered counts distinct pages, for scaling the ask", () => {
   assert.equal(pagesCovered(batchAt(many, 0, 5)), 5);
   assert.equal(pagesCovered([many[0], many[0]]), 1);
+});
+
+console.log("sections per batch");
+t("never fewer sections than pages — the invariant that broke", () => {
+  for (let pages = 1; pages <= 20; pages++) {
+    assert.ok(
+      sectionsForBatch(pages) >= pages,
+      `${pages} pages allowed only ${sectionsForBatch(pages)} sections`,
+    );
+  }
+});
+
+t("a sparse eight-page batch can represent all eight", () => {
+  // One chunk per page, BATCH_SIZE 8. The old rule allowed 6.
+  assert.equal(sectionsForBatch(8), 8);
+});
+
+t("the 1.5x ratio still governs dense batches", () => {
+  assert.equal(sectionsForBatch(2), 3);
+  assert.equal(sectionsForBatch(3), 5);
+  assert.equal(sectionsForBatch(4), 6);
+});
+
+t("the ratio is capped at six, the floor is not", () => {
+  assert.equal(sectionsForBatch(5), 6);
+  assert.equal(sectionsForBatch(6), 6);
+  assert.equal(sectionsForBatch(7), 7);
+});
+
+t("halving a batch always asks for less", () => {
+  // The truncation backstop must actually shrink the request each time.
+  let size = 8;
+  let previous = Infinity;
+  for (;;) {
+    const asked = sectionsForBatch(size);
+    assert.ok(asked < previous, `${size} pages asked for ${asked}, not less than ${previous}`);
+    previous = asked;
+    if (size <= 1) break;
+    size = Math.max(1, Math.floor(size / 2));
+  }
+});
+
+t("a single page still gets at least one section", () => {
+  assert.equal(sectionsForBatch(1), 2);
+  assert.ok(sectionsForBatch(0) >= 1);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

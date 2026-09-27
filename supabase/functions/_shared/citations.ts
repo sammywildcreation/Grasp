@@ -154,3 +154,25 @@ export function batchAt(chunks: Chunk[], cursor: number, size: number): Chunk[] 
 export function pagesCovered(chunks: Chunk[]): number {
   return new Set(chunks.map((c) => c.page)).size;
 }
+
+/**
+ * How many sections to ask for, given the pages a batch spans.
+ *
+ * **A batch may never be allowed fewer sections than it has pages.** That is
+ * the invariant, and it is here rather than inline because breaking it is
+ * silent: the model consolidates, a page goes unrepresented, and nothing
+ * errors. It cost a 20-page document pages 13 and 14 before anyone noticed.
+ *
+ * Chunks never span a page, so a sparse document — one chunk per page, which
+ * is most of what gets uploaded — puts eight pages in an eight-chunk batch.
+ * The old rule was `min(6, ceil(pages * 1.5))`, which wanted twelve and
+ * allowed six: two pages per batch could not be represented no matter what
+ * the model did.
+ *
+ * The 1.5x ratio still governs dense documents, where several chunks share a
+ * page and a page can carry more than one idea. One-per-page is only a floor.
+ */
+export function sectionsForBatch(pages: number): number {
+  const wanted = Math.min(6, Math.ceil(pages * 1.5));
+  return Math.max(1, pages, wanted);
+}
