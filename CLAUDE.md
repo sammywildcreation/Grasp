@@ -40,6 +40,20 @@ running, say so and wait for an answer.
   There are no collections, no "New collection", no "N sources" cards.
 - The dashboard shows a **snippet of recent files** — file cards with type, size
   and date — and a **Show More** link that opens the full Library page.
+- **There is one Library block on the dashboard, and no Recent block beside
+  it** (27 Sep 2026). The frames used to draw both; the Recent block was
+  removed from all 16 dashboard frames across both themes. They were the same
+  list under two names — Library is history, history is ordered by recency, so
+  "Recent" was Library's top few shown a second time.
+
+  **The split that does remain is by job and by place, not by data.** The
+  sidebar keeps **Recent**: a quick jump to the last few, visible from
+  anywhere. The dashboard has **Library** with Show More into the full page,
+  and it carries the same word as the nav item it takes you to.
+
+  This is written down because an older frame still exists in someone's memory
+  and in every screenshot taken before today. **If you find a Recent block on a
+  dashboard frame, it is stale — do not restore it.**
 - Clicking any file in Library (document, audio and video, recording, or link)
   opens **that file's history page**: every activity ever made from it, summary
   included.
@@ -1028,13 +1042,15 @@ Things the code does differently from the frames, on purpose, with an owner.
   Absent on a first run rather than showing an empty frame, which is the call
   the sidebar's Recent section already makes.
 
-  Two things left for later pieces, both deliberate: **"Show More..." is inert**
-  until the Library page exists, on the same reasoning as the sidebar's Library
-  row — a link that 404s is worse than one that waits. And **the frame's second
-  section, "Recent" with "View All", is not built.** The dashboard already
-  shows the newest three; a second list from the same data would be the same
-  three cards under a different heading. A genuine Recent needs last-*opened*
-  times, which nothing records. That is a question, not an omission.
+  **"Show More..." is inert** until the Library page exists, on the same
+  reasoning as the sidebar's Library row — a link that 404s is worse than one
+  that waits.
+
+  The dashboard's second section, "Recent" with "View All", was left unbuilt
+  because it would have been the same three cards under a different heading.
+  Sam has since removed it from the frames for that reason, so the build and
+  the design agree: one Library block, no Recent beside it. See the locked
+  decision above.
 
   `lib/source-format.ts` holds the size and date formatting, both pure and both
   taking the reference time as an argument so they can be tested. Sizes count
