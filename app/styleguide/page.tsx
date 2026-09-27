@@ -373,6 +373,13 @@ State the counterfactual and how confident you are in it.`}
             total={20}
             errorCode="generation_rate_limited"
           />
+          <PartialNotice
+            pages={[
+              1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19,
+            ]}
+            total={20}
+            errorCode="pages_without_content"
+          />
         </div>
         <p className="text-small text-text-sub-600">
           Sits above the summary, which renders normally underneath — the
@@ -381,7 +388,10 @@ State the counterfactual and how confident you are in it.`}
           read themselves are the useful fact. Page numbers come only from the
           sections on screen, so a gap is never bridged. The middle one offers
           no Try again: nothing the reader presses can put credit on an
-          account, and a button that cannot succeed is its own small lie.
+          account, and a button that cannot succeed is its own small lie. Nor
+          does the last one, for the same reason \u2014 those pages were asked
+          about directly and the answer was that there is nothing on them,
+          which is not a failure to retry.
         </p>
       </Block>
 

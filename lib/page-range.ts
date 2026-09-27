@@ -24,3 +24,23 @@ export function formatPageRange(pages: number[]): string {
   return runs.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
 }
 
+
+/**
+ * The same runs, joined for a sentence rather than a label.
+ *
+ * "Pages 13, 14 and 20 had nothing to summarise" is prose, so it takes an
+ * "and"; "Missing: 13, 14, 20" is a list to scan, so it does not. Same ranges
+ * either way — neither ever bridges a gap it did not measure.
+ */
+export function formatPageSentence(pages: number[]): string {
+  const sorted = [...new Set(pages)].filter(Number.isFinite).sort((a, b) => a - b);
+  if (sorted.length === 0) return "";
+
+  const parts = formatPageRange(sorted).split(", ");
+  const list =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+
+  return `${sorted.length === 1 ? "Page" : "Pages"} ${list}`;
+}

@@ -164,6 +164,37 @@ Citations:
 Write plainly. The reader is tired and studying alone.`;
 }
 
+/**
+ * The sweep asks about one page that the main pass left unrepresented.
+ *
+ * It is a different question from the batch prompt, which asks what is worth
+ * saying about a stretch of document and lets the model consolidate. Here
+ * consolidation is the thing that went wrong, so the question is narrowed to
+ * a single page and the model is told it may answer that nothing is there.
+ * That last permission matters: without it the only way to comply is to
+ * invent something, which is the failure the citation rule exists to prevent.
+ */
+function sweepPrompt(page: number) {
+  return `You are given the chunks that make up page ${page} of a document.
+Each chunk starts with its id in square brackets, like [c007].
+
+An earlier pass summarised the document but wrote nothing about this page.
+
+Return JSON only, matching exactly:
+
+{"sections": [{"heading": string, "body": string, "chunk_id": string}]}
+
+- Write AT MOST ONE section, about what is on this page specifically.
+- "body": 2 to 3 sentences, about 35 words, never more than 50.
+- Every section MUST carry the chunk_id of the chunk it was written from, and
+  only an id that appears in the material given to you. Never invent one.
+
+If this page carries no distinct content worth summarising — a cover page, a
+contents list, a page of references, a page that only continues a sentence
+from the page before — return {"sections": []}. That is a correct answer and
+is more useful than a section padded out to fill the space.`;
+}
+
 const OVERVIEW_PROMPT = `You are given the section headings and bodies of a
 summary already written from a document.
 
@@ -489,11 +520,116 @@ async function run(job: Job) {
     const covered = new Set(sections.map((s) => s.cite.page));
     const missing = [...expected].filter((p) => !covered.has(p)).sort((a, b) => a - b);
 
+    /* ---------------------------------------------------------------------
+       The coverage sweep.
+
+       We already know exactly which pages are unrepresented, so ask about
+       them rather than hope. Each missing page gets its own small call about
+       that page alone, which is the opposite of the question that lost it:
+       the batch prompt invites consolidation across a stretch of document,
+       and consolidation is what dropped the page.
+
+       Only the gaps are redone, so this costs one small call per missing
+       page and converges instead of re-running work that succeeded.
+
+       A page that comes back empty from its own dedicated attempt is not a
+       failure — it is an answer. "Nothing to summarise" is a real property of
+       a cover page or a contents list, and the sweep prompt says so
+       explicitly, because a model with no way to say "nothing" can only
+       comply by inventing something.
+    --------------------------------------------------------------------- */
+    const swept = new Set<number>();
+    if (!stopped && missing.length > 0) {
+      for (const page of missing) {
+        if (Date.now() - started > BUDGET_MS) break;
+
+        const pageChunks = chunks.filter((c) => c.page === page);
+        if (pageChunks.length === 0) continue;
+
+        let sweepText: string;
+        try {
+          const result = await callClaude(
+            apiKey,
+            sweepPrompt(page),
+            renderChunks(pageChunks),
+            MAX_OUTPUT_TOKENS,
+          );
+          if (result.truncated) {
+            console.warn(`generate-summary sweep: page ${page} truncated`);
+            continue;
+          }
+          sweepText = result.text;
+        } catch (e) {
+          // A sweep failure is not worth losing the whole summary over. The
+          // page stays uncovered and is reported as uncovered.
+          console.warn(`generate-summary sweep: page ${page} failed — ${String(e)}`);
+          continue;
+        }
+
+        swept.add(page);
+
+        let accepted: Section[] = [];
+        try {
+          const parsed = parseJsonObject(sweepText);
+          const returned = Array.isArray(parsed.sections) ? parsed.sections : [];
+          // Resolved against this page's chunks only, exactly as a batch is.
+          accepted = resolveCitations(returned, pageChunks).accepted;
+        } catch (e) {
+          console.warn(`generate-summary sweep: page ${page} unparseable — ${String(e)}`);
+          continue;
+        }
+
+        if (accepted.length === 0) {
+          console.log(`generate-summary sweep: page ${page} has nothing to summarise`);
+          continue;
+        }
+
+        const { data: before } = await db
+          .from("summaries")
+          .select("sections")
+          .eq("activity_id", job.activityId)
+          .maybeSingle();
+
+        // Sections are kept in page order so a swept page lands where the
+        // reader expects it, not appended after the end.
+        const merged = [...((before?.sections ?? []) as Section[]), ...accepted].sort(
+          (a, b) => a.cite.page - b.cite.page,
+        );
+
+        await db
+          .from("summaries")
+          .update({ sections: merged })
+          .eq("activity_id", job.activityId);
+
+        for (const section of accepted) covered.add(section.cite.page);
+      }
+    }
+
+    const stillMissing = [...expected]
+      .filter((p) => !covered.has(p))
+      .sort((a, b) => a - b);
+
+    // A page that was asked about directly and still had nothing is a
+    // different outcome from one nobody got to. Retrying cannot help the
+    // first and can help the second.
+    const everyGapWasAsked =
+      stillMissing.length > 0 && stillMissing.every((p) => swept.has(p));
+
     // Resume where the reader actually lost something, so a retry does not
     // re-spend on pages that already worked.
-    const resumeAt = missing.length
-      ? chunks.findIndex((c) => c.page === missing[0])
-      : -1;
+    const resumeAt =
+      stillMissing.length && !everyGapWasAsked
+        ? chunks.findIndex((c) => c.page === stillMissing[0])
+        : -1;
+
+    // Re-read: the sweep may have added sections, and the overview describes
+    // what the reader will actually see.
+    const { data: swept_final } = await db
+      .from("summaries")
+      .select("sections")
+      .eq("activity_id", job.activityId)
+      .maybeSingle();
+    const finalSections = ((swept_final?.sections ?? sections) as Section[]);
 
     let overview = "";
     let overviewTruncated = false;
@@ -501,7 +637,7 @@ async function run(job: Job) {
       const result = await callClaude(
         apiKey,
         OVERVIEW_PROMPT,
-        sections.map((s) => `${s.heading}\n${s.body}`).join("\n\n"),
+        finalSections.map((s) => `${s.heading}\n${s.body}`).join("\n\n"),
         MAX_OVERVIEW_TOKENS,
       );
       overviewTruncated = result.truncated;
@@ -535,15 +671,16 @@ async function run(job: Job) {
       }
     }
 
-    if (missing.length > 0) {
+    if (stillMissing.length > 0) {
       console.warn(
-        `generate-summary partial: covered ${covered.size}/${expected.size} pages, ` +
-          `missing ${JSON.stringify(missing)}, ` +
+        `generate-summary incomplete: covered ${covered.size}/${expected.size} pages, ` +
+          `still missing ${JSON.stringify(stillMissing)} after sweeping ` +
+          `${JSON.stringify([...swept])}, ` +
           `${batchesEmpty}/${batchesRun} batches produced nothing`,
       );
     }
 
-    const incomplete = missing.length > 0 || stopped !== null;
+    const incomplete = stillMissing.length > 0 || stopped !== null;
 
     if (stopped) {
       console.error(
@@ -565,11 +702,18 @@ async function run(job: Job) {
         // The reason the reader is missing pages. A failure to reach the model
         // is Grasp's problem and says so; incomplete_coverage means the model
         // was reached and had nothing usable to say.
-        error_code: incomplete ? (stopped?.code ?? "incomplete_coverage") : null,
+        /* Three different facts, and they are not interchangeable:
+           the model could not be reached; the pages were never asked about;
+           the pages were asked about directly and had nothing in them. Only
+           the middle one is worth a retry. */
+        error_code: incomplete
+          ? (stopped?.code ??
+            (everyGapWasAsked ? "pages_without_content" : "incomplete_coverage"))
+          : null,
         error_message: incomplete
           ? stopped
             ? stopped.message.slice(0, 500)
-            : `Pages not covered: ${missing.join(", ")}`
+            : `Pages not covered: ${stillMissing.join(", ")}`
           : null,
         resume_cursor: resumeAt >= 0 ? resumeAt : stopped ? cursor : null,
       })

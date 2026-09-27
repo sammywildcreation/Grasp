@@ -863,6 +863,39 @@ wrong one, so this is recorded rather than corrected, and the prompt stays
 untouched. It matters if section length ever needs to be relied on: it cannot
 be, today.
 
+### The coverage sweep, and pages with nothing on them (27 Sep 2026)
+
+Two runs of the same 20-page document missed different pages — 13, 14 and 20 —
+with `items_rejected: 0`, `progress_done 20/20`, no truncation and 17.8s. Every
+chunk was sent and every batch returned sections. The model simply did not
+write about those pages. That is judgement, not a fault.
+
+- **The sections cap made two of the three structural.** Chunks never span a
+  page, and this document is one chunk per page, so `BATCH_SIZE = 8` means a
+  batch spans 8 pages. `maxSections` is `min(6, ceil(pagesCovered * 1.5))`: the
+  formula wants 12 and the cap allows 6, so **two pages per batch cannot be
+  represented**. Pages 13 and 14 are in batch two. Page 20 is in the last
+  batch, which spans 4 pages against a cap of 6 — that one is genuine
+  consolidation. The cap is unchanged pending a decision; it is arithmetic, and
+  it is worth knowing it binds at one chunk per page.
+- **Coverage is swept, not hoped for.** We already measure exactly which pages
+  are uncovered, so each gets its own small call about that page alone — the
+  opposite of the question that lost it, since the batch prompt invites
+  consolidation across a stretch of document. Only the gaps are redone, so it
+  costs one small call per missing page and converges.
+- **The sweep prompt may answer "nothing".** It says so explicitly, because a
+  model with no way to say "there is nothing on this page" can only comply by
+  inventing something — the failure the citation rule exists to prevent.
+- **Three outcomes, not one.** The model could not be reached; the pages were
+  never asked about; the pages were asked about directly and had nothing in
+  them. Only the middle one is worth a retry. `pages_without_content` is the
+  third, and it offers no Try again, because retrying cannot change it.
+- **"Couldn't be generated" and "had nothing in it" are different sentences.**
+  The notice reads "Pages 13–14 and 20 had nothing to summarise." and drops the
+  "Missing:" line, which would otherwise say the same numbers twice.
+  `formatPageSentence` joins for prose where `formatPageRange` joins for a
+  label; neither ever bridges a gap it did not measure.
+
 **An API failure cannot produce a scattered gap.** `callClaude` throws on any
 non-OK response and the loop had no catch of its own, so a billing or
 rate-limit failure always killed the entire run rather than skipping a batch.

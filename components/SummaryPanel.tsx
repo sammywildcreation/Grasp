@@ -9,7 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { formatPageRange } from "@/lib/page-range";
+import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -181,6 +181,21 @@ const PARTIAL_DEFAULT = {
 };
 
 /**
+ * A page that was asked about directly and had nothing in it.
+ *
+ * "Couldn't be generated" and "had nothing in it" are different sentences and
+ * the reader deserves the right one. This is not a failure to report: the
+ * sweep asked about that page specifically and the answer was that there is
+ * nothing there — a cover page, a contents list, a page of references. So
+ * there is no Try again, because retrying cannot change it, and offering one
+ * would be a small lie.
+ *
+ * It carries the page numbers itself, so the "Missing:" line is suppressed
+ * rather than saying them twice.
+ */
+const PAGES_WITHOUT_CONTENT = "pages_without_content";
+
+/**
  * Sits above the summary, which renders normally underneath: the content is
  * real and worth reading, so this is not an error block.
  *
@@ -218,15 +233,21 @@ export function PartialNotice({
   const covered = new Set(pages.filter(Number.isFinite));
   if (covered.size === 0) return null;
 
-  const { reason, retry } =
-    (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
-
   const missing =
     total && total >= covered.size
       ? Array.from({ length: total }, (_, i) => i + 1).filter(
           (page) => !covered.has(page),
         )
       : [];
+
+  const emptyPages = errorCode === PAGES_WITHOUT_CONTENT && missing.length > 0;
+
+  const { reason, retry } = emptyPages
+    ? {
+        reason: `${formatPageSentence(missing)} had nothing to summarise.`,
+        retry: false,
+      }
+    : (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
 
   return (
     <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
@@ -236,7 +257,7 @@ export function PartialNotice({
             ? `This summary covers ${covered.size} of ${total} pages.`
             : `This summary covers ${covered.size} ${covered.size === 1 ? "page" : "pages"}.`}
         </p>
-        {missing.length > 0 ? (
+        {missing.length > 0 && !emptyPages ? (
           <p className="text-ui-label text-text-strong-950">
             Missing: {formatPageRange(missing)}.
           </p>
