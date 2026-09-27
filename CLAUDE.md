@@ -1086,6 +1086,21 @@ Things the code does differently from the frames, on purpose, with an owner.
   - The row's `more-01` menu is out of piece two only. It returns in piece four
     carrying Delete, which is its one entry.
 
+- **The Library row keeps its chips on a phone, and pays for them in height**
+  (28 Sep 2026). Below `md` the row is two lines: the file name on the first,
+  the chips and the date on the second. Taller rows and lower density,
+  deliberately.
+
+  "What have I already made from this?" is the question Library answers.
+  Hiding the chips on a phone would send the reader into each source to find
+  out, which is the slow path the list exists to replace — so the chips are the
+  thing that stays and **file size is the thing that goes**: browsing your own
+  library, it is the least useful item on the row. The kind is carried by the
+  icon, so there is no type label either; that lives on the card, not the row.
+
+  Written down because **piece three reuses this row**, and the density
+  trade-off should read as a decision rather than as something to tidy up.
+
 - **Search and filtering run in the browser**, over a list the server already
   sent, capped at 500 rows. A round trip per keystroke is the wrong shape for a
   reader on mobile data and a library is tens of rows. The cap is where that
