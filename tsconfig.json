@@ -13,6 +13,10 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
+    // A lib module importing another lib module needs the extension for
+    // `node --test` to resolve it; tsc allows that only with this flag,
+    // and only alongside noEmit, which is already set.
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
