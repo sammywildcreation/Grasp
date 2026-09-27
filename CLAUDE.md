@@ -805,6 +805,39 @@ has to own it.
   that had already worked. Only a user-initiated retry prunes; a continuation
   is doing work nobody has done yet.
 
+### A truncated batch splits rather than fails (27 Sep 2026)
+
+The 20-page document that stopped at page 12 was `generation_truncated`, with
+`items_rejected: 0`, no blank pages, 11s of wall clock and credit never
+involved. The batch reply hit the output ceiling. Citations, timeouts, billing
+and the prompt were all ruled out by the run record before anything changed.
+
+- **`stop_reason: "max_tokens"` means "too much to ask for in one reply", not
+  "this document cannot be summarised".** A batch that truncates now halves and
+  retries — 8, 4, 2, 1 — and only a single chunk that still truncates ends the
+  run, at which point it goes `partial` with the pages it did get.
+- **Raising the ceiling instead would move the cliff, not remove it.** The
+  ceiling is per-reply and cannot know how much a particular batch needs, so a
+  denser page finds it again. Halving asks a smaller question until the answer
+  fits, needs no number guessed in advance, and tunes itself per document.
+- **The smaller size sticks**, including across a handover — it rides on the
+  job. A document dense enough to truncate once is usually dense throughout,
+  and resetting would pay for the same discovery at every batch.
+- **Only the truncated batch is redone**, so the cost is one wasted call per
+  halving: at most three from a batch of eight.
+
+**The ceiling is `min(3000, 300 + maxSections * 220)` with `maxSections` capped
+at 6, so the real range is 520–1620 tokens and the 3000 is never reached.**
+`claude-sonnet-5` allows 128,000 output tokens and the SDK's own guidance is
+~16,000 for a non-streaming request. Left alone for now, deliberately: with
+halving in place the ceiling stops being a cliff, and raising it makes each
+truncated call waste more. Worth revisiting together, not unilaterally.
+
+One observation recorded rather than acted on: 1620 tokens should hold six
+sections of the length the prompt asks for (~600 tokens), so a truncation means
+the model produced substantially more than it was asked to. The prompt was not
+touched — the evidence says it was never the problem.
+
 **An API failure cannot produce a scattered gap.** `callClaude` throws on any
 non-OK response and the loop had no catch of its own, so a billing or
 rate-limit failure always killed the entire run rather than skipping a batch.

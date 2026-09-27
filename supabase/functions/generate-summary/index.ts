@@ -151,6 +151,13 @@ type Job = {
   runId: string | null;
   cursor: number;
   /**
+   * The batch size this run has settled on. A batch that truncates halves and
+   * retries, and the smaller size is carried forward rather than being
+   * rediscovered — including across a handover, which is why it is on the job
+   * and not a local.
+   */
+  batchSize?: number;
+  /**
    * Set only by a user-initiated resume, never by a continuation. A resume
    * re-runs from the first page that did not work, and any section already
    * stored for that page or later would otherwise be appended to a second
@@ -241,8 +248,76 @@ async function run(job: Job) {
     let cursor = job.cursor;
     let batchesRun = 0;
     let batchesEmpty = 0;
+    let workingSize = job.batchSize ?? BATCH_SIZE;
     /** Why the loop stopped early, if it did. Null means it ran to the end. */
     let stopped: GenerationError | null = null;
+
+    /**
+     * One batch, halving until the reply fits.
+     *
+     * `stop_reason: "max_tokens"` means "that was too much to ask for in one
+     * reply". It does not mean the document cannot be summarised, and failing
+     * on it gave up on the rest of a document over one dense page.
+     *
+     * Raising the ceiling instead would only move the cliff — a denser page
+     * finds it again — and the ceiling is per-reply, so it cannot know how
+     * much this particular batch needs. Halving asks a smaller question until
+     * the answer fits, which needs no number guessed in advance and tunes
+     * itself per document. Only the truncated batch is redone, so the cost is
+     * one wasted call per halving.
+     *
+     * A single chunk that still truncates is the end of the line: there is
+     * nothing left to split, and only then does the run go partial.
+     */
+    const askForBatch = async (
+      at: number,
+      startSize: number,
+    ): Promise<
+      | { ok: true; batch: Chunk[]; text: string; size: number }
+      | { ok: false; error: GenerationError }
+    > => {
+      let size = startSize;
+      for (;;) {
+        const batch = batchAt(chunks, at, size);
+        const maxSections = Math.max(
+          1,
+          Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)),
+        );
+
+        let result: { text: string; truncated: boolean };
+        try {
+          result = await callClaude(
+            apiKey,
+            sectionsPrompt(maxSections),
+            renderChunks(batch),
+            Math.min(3000, 300 + maxSections * 220),
+          );
+        } catch (e) {
+          if (e instanceof GenerationError) return { ok: false, error: e };
+          throw e;
+        }
+
+        if (!result.truncated) {
+          return { ok: true, batch, text: result.text, size };
+        }
+
+        if (batch.length <= 1) {
+          return {
+            ok: false,
+            error: new GenerationError(
+              "generation_truncated",
+              `A single chunk at ${at} could not be answered in one reply`,
+            ),
+          };
+        }
+
+        size = Math.max(1, Math.floor(batch.length / 2));
+        console.warn(
+          `generate-summary: batch at ${at} truncated at ${batch.length} ` +
+            `chunks, retrying at ${size}`,
+        );
+      }
+    };
 
     while (cursor < chunks.length) {
       // Checked before starting a batch, never in the middle of one.
@@ -252,7 +327,7 @@ async function run(job: Job) {
           .update({ resume_cursor: cursor })
           .eq("id", job.activityId);
         try {
-          await selfInvoke({ ...job, cursor });
+          await selfInvoke({ ...job, cursor, batchSize: workingSize });
         } catch (e) {
           if (e instanceof GenerationError) {
             stopped = e;
@@ -263,40 +338,22 @@ async function run(job: Job) {
         return;
       }
 
-      const batch = batchAt(chunks, cursor, BATCH_SIZE);
-      const maxSections = Math.max(1, Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)));
-
-      /* A batch that cannot reach the model is not a batch with nothing to
-         say, and it must not throw away the batches that already worked.
-         Those pages cost real money and are already on the reader's screen.
-         The run stops here, keeps them, and carries the reason out so the
-         notice can say whose problem this is. */
-      let text: string;
-      let truncated: boolean;
-      try {
-        const result = await callClaude(
-          apiKey,
-          sectionsPrompt(maxSections),
-          renderChunks(batch),
-          Math.min(3000, 300 + maxSections * 220),
-        );
-        text = result.text;
-        truncated = result.truncated;
-      } catch (e) {
-        if (e instanceof GenerationError) {
-          stopped = e;
-          break;
-        }
-        throw e;
-      }
-
-      if (truncated) {
-        stopped = new GenerationError(
-          "generation_truncated",
-          `Model hit max_tokens on the batch at chunk ${cursor}`,
-        );
+      const attempt = await askForBatch(cursor, workingSize);
+      if (!attempt.ok) {
+        /* Either the model could not be reached, or a single chunk could not
+           be answered in one reply. Neither throws away the batches that
+           already worked: those pages cost real money and are already on the
+           reader's screen. The run stops here, keeps them, and carries the
+           reason out so the notice can say whose problem this is. */
+        stopped = attempt.error;
         break;
       }
+
+      const { batch, text } = attempt;
+      // The smaller size sticks. A document dense enough to truncate once is
+      // usually dense throughout, and resetting would pay for the same
+      // discovery at every batch.
+      workingSize = attempt.size;
 
       const output = parseJsonObject(text);
       const returned = Array.isArray(output.sections) ? output.sections : [];
