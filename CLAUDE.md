@@ -841,6 +841,20 @@ trade is not headroom against waste per truncation — it is that truncation
 becomes rare. 4000 is about 3% of the 128,000 `claude-sonnet-5` allows, which
 leaves halving as the backstop rather than the mechanism.
 
+**The overview has its own ceiling, `MAX_OVERVIEW_TOKENS = 1000`.** It is not
+4000, because the overview genuinely should be two or three sentences and a
+real backstop against a runaway reply is worth keeping. It is not 400 either —
+that was derived from the specified length, which is the assumption the batch
+truncation disproved. 1000 is about fifteen times the ~60 tokens asked for.
+
+**A dropped overview is recorded.** A cut-off overview is replaced with nothing
+rather than shown half-written, which is right for the reader and a dead end
+for whoever later asks why a summary has no overview.
+`generation_runs.overview_truncated` says so. It is a column and not an
+`error_code` because the run did not fail, and having to decide whether an
+`error_code` on a complete run meant failure is the guessing this removes. It
+is in the diagnostic query; it is deliberately not in the UI.
+
 **Known behaviour, benign: the model writes longer sections than the prompt
 asks for.** The prompt says 2–3 sentences, about 35 words, never more than 50.
 Six of those is roughly 600 tokens, and the old 1620 ceiling still truncated —

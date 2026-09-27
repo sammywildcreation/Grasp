@@ -54,6 +54,18 @@ const BATCH_SIZE = 8;
 const MAX_OUTPUT_TOKENS = 4000;
 
 /**
+ * The overview's own ceiling, and deliberately not 4000.
+ *
+ * The overview genuinely should be short — two or three sentences — so this
+ * stays a real backstop against a runaway reply. What it is not is a number
+ * derived from the specified length: that assumption is exactly the one the
+ * batch truncation disproved. 1000 is roughly fifteen times the ~60 tokens the
+ * prompt asks for, which leaves room for the model writing longer than it is
+ * told without leaving room for a page of prose.
+ */
+const MAX_OVERVIEW_TOKENS = 1000;
+
+/**
  * Start no new batch after this. A worker is killed at 150s; the check happens
  * before a batch begins, so the worst case is this plus one batch, which
  * leaves comfortable room.
@@ -490,7 +502,7 @@ async function run(job: Job) {
         apiKey,
         OVERVIEW_PROMPT,
         sections.map((s) => `${s.heading}\n${s.body}`).join("\n\n"),
-        400,
+        MAX_OVERVIEW_TOKENS,
       );
       overviewTruncated = result.truncated;
       const parsed = parseJsonObject(result.text);
@@ -508,6 +520,20 @@ async function run(job: Job) {
       .from("summaries")
       .update({ overview })
       .eq("activity_id", job.activityId);
+
+    if (overviewTruncated) {
+      // Recorded, not just logged. Dropping the overview is the right call for
+      // the reader and a dead end for whoever asks later why it is missing.
+      console.warn(
+        `generate-summary: overview hit max_tokens at ${MAX_OVERVIEW_TOKENS}, dropped`,
+      );
+      if (job.runId) {
+        await db
+          .from("generation_runs")
+          .update({ overview_truncated: true })
+          .eq("id", job.runId);
+      }
+    }
 
     if (missing.length > 0) {
       console.warn(

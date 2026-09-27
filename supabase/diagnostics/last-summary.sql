@@ -3,9 +3,9 @@
 -- Paste this whole file into the Supabase SQL Editor and run it. It finds the
 -- most recent summary activity on its own — no source id needed.
 --
--- Written to run BEFORE the partial-generation migration is applied, so it
--- does not reference batches_run or batches_empty. Those columns exist to
--- answer this question automatically next time.
+-- Needs the partial-generation and overview-truncated migrations applied.
+-- batches_run and batches_empty are deliberately still left out: they are
+-- for the next occurrence, not for reading a run that predates them.
 --
 -- Reading the result:
 --   pages_covered  <  pages_with_text   the run stopped short
@@ -20,6 +20,8 @@
 --                                       the later batches
 --   duration_ms    near 90000+          it was handing over on the budget, so
 --                                       look at whether a continuation ran
+--   overview_truncated = true           the summary is fine; its overview was
+--                                       dropped half-written and is absent
 
 select
   s.title,
@@ -37,6 +39,7 @@ select
   r.items_rejected,
   r.duration_ms,
   r.error_code                         as run_error_code,
+  r.overview_truncated,
   (select count(*) from source_pages p
      where p.source_id = a.source_id)  as pages_with_text,
   jsonb_array_length(coalesce(m.sections, '[]'::jsonb)) as sections_stored,
