@@ -14,6 +14,7 @@ import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
 import {
+  SOURCE_ACTIVITY_EVENT,
   SOURCE_PAGE_EVENT,
   rememberSourceView,
   sourceViewOptions,
@@ -142,7 +143,13 @@ export function SourceBody({
 
   function selectActivity(activity: Activity) {
     if (activity !== "summary") return;
-    setSheet((s) => (s === "closed" ? "full" : "closed"));
+    setSheet((s) => {
+      if (s !== "closed") return "closed";
+      // The sheet is opening onto an activity, not onto History — the pills
+      // are what the mobile frames use in place of the History list.
+      window.dispatchEvent(new CustomEvent(SOURCE_ACTIVITY_EVENT));
+      return "full";
+    });
   }
 
   const toggle = pdfUrl ? (

@@ -58,7 +58,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, title, status, page_count, error_message, updated_at, storage_path",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path",
           )
           .eq("id", id)
           .single(),
@@ -152,6 +152,7 @@ export default async function SourcePage({
           sourceError={source.error_message}
           sourceUpdatedAt={source.updated_at}
           pageCount={source.page_count}
+          sourceKind={source.kind}
           initial={{
             status: activity
               ? (activity.status as SummaryState["status"])

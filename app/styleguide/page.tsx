@@ -11,6 +11,7 @@ import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
+import { SourceHistory } from "@/components/SourceHistory";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
@@ -427,6 +428,50 @@ State the counterfactual and how confident you are in it.`}
         <p className="text-small text-text-sub-600">
           The tabs and the search are absent here, not disabled: a filter over
           nothing is a control that cannot do anything.
+        </p>
+      </Block>
+
+      <Block title="File history — the panel's default view">
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+            <SourceHistory
+              pageCount={192}
+              state={{
+                status: "ready",
+                errorCode: null,
+                errorMessage: null,
+                overview: "",
+                sections: [],
+                updatedAt: new Date(LIBRARY_FIXTURE_NOW - 4 * 3600_000).toISOString(),
+                progressDone: 0,
+                progressTotal: 0,
+              }}
+            />
+          </div>
+          <div className="flex rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+            <SourceHistory
+              pageCount={192}
+              state={{
+                status: "none",
+                errorCode: null,
+                errorMessage: null,
+                overview: "",
+                sections: [],
+                updatedAt: null,
+                progressDone: 0,
+                progressTotal: 0,
+              }}
+            />
+          </div>
+        </div>
+        <p className="text-small text-text-sub-600">
+          Everything ever made from a source, which today means the summary.
+          The subtitle says a new one replaces the last, because that is the
+          locked rule and discovering it by losing something is worse. Quiz and
+          flashcards are Phase 3 and render disabled: the row of three is what
+          tells the reader what this source could become. Opening an activity
+          puts a History button in the panel header \u2014 there is always a way
+          back, which is why the header owns it rather than each activity.
         </p>
       </Block>
 

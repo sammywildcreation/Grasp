@@ -987,6 +987,37 @@ count fell. Sections can shrink in the database, but only on a user-initiated
 retry: a regenerate deletes them and a resume prunes from the gap. Neither
 happens while someone is reading.
 
+### Per-file history is the panel's default view (28 Sep 2026)
+
+Piece three of Phase 4, from "File history — panel" (5631:7524), "nothing yet"
+(5631:7813) and "viewing a quiz" (5631:8102). It is **not a route** — it is
+what the source page's right panel shows before you open anything.
+
+- **History is the default; an activity is something you open from it.** The
+  panel used to render the summary directly, which left no place to say what
+  else had been made from the source or that making a new one replaces the old.
+- **The way back lives in the header, not in each activity.** "From a viewed
+  activity there is always a back button to the default history view" is a
+  locked decision, so it is structural: opening an activity puts a `History`
+  button in the panel header. An activity cannot forget to provide one.
+- **The mobile pills stand in for the History list.** The desktop panel opens
+  on History; the mobile frames put the pills in the top bar and tapping
+  Summary raises the sheet with the summary already in it. One `SummaryPanel`
+  serves both, so its view cannot be chosen by breakpoint — the pill announces
+  what it wants through `SOURCE_ACTIVITY_EVENT`, the same shape as a page chip
+  telling the sheet to drop.
+- **Quiz and flashcards render disabled rather than hidden.** They are Phase 3.
+  The row of three is what tells a reader what this source could become, and a
+  disabled control that says why beats one that silently does nothing.
+- Two lines of copy in the history row are mine and flagged in the file:
+  "Being written now" and "Did not finish". The frame only draws the finished
+  case, and a row that cannot say what state it is in is the silence this
+  project keeps removing.
+- Not built from these frames, none of it history: the panel's minimise
+  control (no frame for the collapsed state), **Share** (share sheets wait),
+  the main pane's **+ New source** button, and the quiz and flashcard views
+  themselves.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.

@@ -20,6 +20,17 @@ export const SOURCE_VIEW_COOKIE = "grasp-source-view";
 /** Fired when a page chip has taken the reader to a page. */
 export const SOURCE_PAGE_EVENT = "grasp:source-page";
 
+/**
+ * Fired when an activity pill opens an activity.
+ *
+ * The desktop panel opens on History and you choose from it; the mobile
+ * frames put the pills in the top bar and tapping Summary raises the sheet
+ * with the summary already in it. One SummaryPanel serves both, so its view
+ * cannot be decided by breakpoint — the pill says which view it wants, the
+ * same way a page chip says the sheet should drop.
+ */
+export const SOURCE_ACTIVITY_EVENT = "grasp:source-activity";
+
 export const sourceViewOptions: { value: SourceView; label: string }[] = [
   { value: "document", label: "Document" },
   { value: "text", label: "Text" },

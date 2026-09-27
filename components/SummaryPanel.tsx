@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import { Notice } from "./Notice";
 import { PageChip } from "./PageChip";
 import { ProcessingState } from "./ProcessingState";
@@ -9,6 +10,8 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
+import { SourceHistory, sourceKindLabel } from "./SourceHistory";
+import { SOURCE_ACTIVITY_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
@@ -292,6 +295,7 @@ export function SummaryPanel({
   sourceError,
   sourceUpdatedAt,
   pageCount,
+  sourceKind,
   initial,
 }: {
   sourceId: string;
@@ -300,10 +304,28 @@ export function SummaryPanel({
   sourceUpdatedAt: string | null;
   /** The document's length, for the partial notice. Null when unknown. */
   pageCount: number | null;
+  /** For the panel header: "History \u00b7 Document". */
+  sourceKind: string;
   initial: SummaryState;
 }) {
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
+
+  /**
+   * History is the default, per "File history — panel". An activity is opened
+   * from it and there is always a way back — that is a locked decision, not a
+   * nicety, which is why the back control is part of the header rather than
+   * something each activity has to remember to render.
+   */
+  const [view, setView] = useState<"history" | "activity">("history");
+
+  // A mobile pill opens the activity directly; the pills stand in for the
+  // History list on a phone. See SOURCE_ACTIVITY_EVENT.
+  useEffect(() => {
+    const open = () => setView("activity");
+    window.addEventListener(SOURCE_ACTIVITY_EVENT, open);
+    return () => window.removeEventListener(SOURCE_ACTIVITY_EVENT, open);
+  }, []);
 
   // Same discipline as the upload screen: the channel is live before anything
   // is triggered, the current row is fetched once it joins, and a slow poll
@@ -365,6 +387,8 @@ export function SummaryPanel({
 
   async function generate() {
     setStarting(true);
+    // Starting a summary means watching it happen, not returning to a list.
+    setView("activity");
     setState((prev) => ({
       ...prev,
       status: "processing",
@@ -406,84 +430,115 @@ export function SummaryPanel({
   const working =
     state.status === "processing" || state.status === "pending" || starting;
 
-  if (working && !starting && isStalled(state.status, state.updatedAt)) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Stalled stage="writing" />
-        <Button variant="secondary" onClick={generate}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
-  // Nothing has landed yet, so there is nothing to reveal.
-  if (working && state.sections.length === 0) {
-    return <ProcessingState title="Processing" status="Writing the summary..." />;
-  }
-
-  if (state.status === "failed") {
-    const failure = (state.errorCode && FAILURES[state.errorCode]) || GENERIC;
-    return (
-      <div className="flex flex-col gap-4">
-        <Notice title={failure.title}>{failure.body}</Notice>
-        {failure.retry ? (
+  /** The summary itself, in whichever state it is currently in. */
+  function activity() {
+    if (working && !starting && isStalled(state.status, state.updatedAt)) {
+      return (
+        <div className="flex flex-col gap-4">
+          <Stalled stage="writing" />
           <Button variant="secondary" onClick={generate}>
             Try again
           </Button>
-        ) : null}
-      </div>
-    );
-  }
+        </div>
+      );
+    }
 
-  if (state.sections.length > 0) {
-    return (
-      <div className="flex flex-col gap-6">
-        <h2 className="text-section font-sans text-text-strong-950">Summary</h2>
+    // Nothing has landed yet, so there is nothing to reveal.
+    if (working && state.sections.length === 0) {
+      return <ProcessingState title="Processing" status="Writing the summary..." />;
+    }
 
-        {state.status === "partial" ? (
-          <PartialNotice
-            pages={state.sections.map((s) => s.cite.page)}
-            total={pageCount}
-            errorCode={state.errorCode}
-            onRetry={generate}
-          />
-        ) : null}
+    if (state.status === "failed") {
+      const failure = (state.errorCode && FAILURES[state.errorCode]) || GENERIC;
+      return (
+        <div className="flex flex-col gap-4">
+          <Notice title={failure.title}>{failure.body}</Notice>
+          {failure.retry ? (
+            <Button variant="secondary" onClick={generate}>
+              Try again
+            </Button>
+          ) : null}
+        </div>
+      );
+    }
 
-        {state.overview ? (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-card-title text-text-strong-950">
-              Document Overview
-            </h3>
-            <p className="text-body text-text-sub-600">{state.overview}</p>
-          </div>
-        ) : null}
+    if (state.sections.length > 0) {
+      return (
+        <div className="flex flex-col gap-6">
+          {state.status === "partial" ? (
+            <PartialNotice
+              pages={state.sections.map((s) => s.cite.page)}
+              total={pageCount}
+              errorCode={state.errorCode}
+              onRetry={generate}
+            />
+          ) : null}
 
-        {state.sections.map((section, i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <div className="flex items-start justify-between gap-3">
+          {state.overview ? (
+            <div className="flex flex-col gap-2">
               <h3 className="text-card-title text-text-strong-950">
-                {section.heading}
+                Document Overview
               </h3>
-              <PageChip page={section.cite.page} />
+              <p className="text-body text-text-sub-600">{state.overview}</p>
             </div>
-            <p className="text-body text-text-sub-600">{section.body}</p>
-          </div>
-        ))}
+          ) : null}
 
-        {working ? <StillWriting state={state} /> : null}
-      </div>
-    );
+          {state.sections.map((section, i) => (
+            <div key={i} className="flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <h3 className="text-card-title text-text-strong-950">
+                  {section.heading}
+                </h3>
+                <PageChip page={section.cite.page} />
+              </div>
+              <p className="text-body text-text-sub-600">{section.body}</p>
+            </div>
+          ))}
+
+          {working ? <StillWriting state={state} /> : null}
+        </div>
+      );
+    }
+
+    // Nothing has been made and nothing is being made. History is the only
+    // sensible place to be.
+    return null;
   }
+
+  const showing = view === "activity" && state.status !== "none" ? activity() : null;
+  const kind = sourceKindLabel(sourceKind);
 
   return (
-    <div className="flex flex-col items-start gap-4">
-      <p className="text-body text-text-sub-600">
-        Ask about this source, or pick a tool to generate from it.
-      </p>
-      <Button variant="primary" onClick={generate}>
-        Summary
-      </Button>
+    <div className="flex min-h-0 flex-1 flex-col gap-5">
+      {/* The header carries the way back, so no activity has to remember to
+          render one. "From a viewed activity there is always a back button to
+          the default history view" is a locked decision. */}
+      <div className="flex shrink-0 items-center gap-3">
+        {showing ? (
+          <button
+            type="button"
+            onClick={() => setView("history")}
+            className="flex shrink-0 items-center gap-1.5 rounded-10 border border-stroke-soft-200 px-2.5 py-1 text-caption text-text-sub-600 transition-colors hover:bg-hover-weak"
+          >
+            <Icon name="arrow-left" className="size-4" />
+            History
+          </button>
+        ) : null}
+        <p className="min-w-0 flex-1 truncate text-ui-label text-text-sub-600">
+          {showing ? "Summary" : "History"} &middot; {kind}
+        </p>
+      </div>
+
+      <div className="min-h-0 flex-1">
+        {showing ?? (
+          <SourceHistory
+            state={state}
+            pageCount={pageCount}
+            onOpenSummary={() => setView("activity")}
+            onNewSummary={generate}
+          />
+        )}
+      </div>
     </div>
   );
 }
