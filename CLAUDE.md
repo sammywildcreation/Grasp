@@ -826,17 +826,28 @@ and the prompt were all ruled out by the run record before anything changed.
 - **Only the truncated batch is redone**, so the cost is one wasted call per
   halving: at most three from a batch of eight.
 
-**The ceiling is `min(3000, 300 + maxSections * 220)` with `maxSections` capped
-at 6, so the real range is 520–1620 tokens and the 3000 is never reached.**
-`claude-sonnet-5` allows 128,000 output tokens and the SDK's own guidance is
-~16,000 for a non-streaming request. Left alone for now, deliberately: with
-halving in place the ceiling stops being a cliff, and raising it makes each
-truncated call waste more. Worth revisiting together, not unilaterally.
+**The ceiling is a flat `MAX_OUTPUT_TOKENS = 4000`.** It was
+`min(3000, 300 + maxSections * 220)` — 520–1620 in practice, with the 3000
+unreachable. That formula encoded an assumption about how long a section would
+be, and the truncation proved the assumption wrong; scaling it up would have
+kept the cause and moved the symptom, so it is deleted rather than adjusted.
+`maxSections` still scales how many sections the prompt *asks* for. What it no
+longer does is set the reply's ceiling — those were tied together, which is how
+one wrong assumption set both.
 
-One observation recorded rather than acted on: 1620 tokens should hold six
-sections of the length the prompt asks for (~600 tokens), so a truncation means
-the model produced substantially more than it was asked to. The prompt was not
-touched — the evidence says it was never the problem.
+**`max_tokens` is a ceiling, not an allocation.** Billing is on tokens
+generated, not tokens permitted, so headroom is free until it is used. The
+trade is not headroom against waste per truncation — it is that truncation
+becomes rare. 4000 is about 3% of the 128,000 `claude-sonnet-5` allows, which
+leaves halving as the backstop rather than the mechanism.
+
+**Known behaviour, benign: the model writes longer sections than the prompt
+asks for.** The prompt says 2–3 sentences, about 35 words, never more than 50.
+Six of those is roughly 600 tokens, and the old 1620 ceiling still truncated —
+so the output is several times longer than specified. A fuller summary is not a
+wrong one, so this is recorded rather than corrected, and the prompt stays
+untouched. It matters if section length ever needs to be relied on: it cannot
+be, today.
 
 **An API failure cannot produce a scattered gap.** `callClaude` throws on any
 non-OK response and the loop had no catch of its own, so a billing or

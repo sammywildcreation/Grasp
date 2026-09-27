@@ -38,6 +38,22 @@ const MODEL = Deno.env.get("GENERATION_MODEL") ?? "claude-sonnet-5";
 const BATCH_SIZE = 8;
 
 /**
+ * The per-reply ceiling, flat.
+ *
+ * This was `min(3000, 300 + maxSections * 220)` — a formula encoding an
+ * assumption about how long a section would be. The truncation at chunk 12
+ * proved that assumption wrong, and scaling the same formula up would have
+ * kept its cause and moved only its symptom.
+ *
+ * `max_tokens` is a ceiling, not an allocation: billing is on tokens
+ * generated, not tokens permitted, so headroom is free until it is used. The
+ * trade is not headroom against waste — it is that truncation becomes rare.
+ * 4000 is about 3% of the 128,000 claude-sonnet-5 allows, which leaves
+ * halving as the backstop rather than the mechanism.
+ */
+const MAX_OUTPUT_TOKENS = 4000;
+
+/**
  * Start no new batch after this. A worker is killed at 150s; the check happens
  * before a batch begins, so the worst case is this plus one batch, which
  * leaves comfortable room.
@@ -279,6 +295,9 @@ async function run(job: Job) {
       let size = startSize;
       for (;;) {
         const batch = batchAt(chunks, at, size);
+        // How many sections to ask for. This scales the request, not the
+        // reply's ceiling — those were tied together until the ceiling went
+        // flat, which is what let one wrong assumption set both.
         const maxSections = Math.max(
           1,
           Math.min(6, Math.ceil(pagesCovered(batch) * 1.5)),
@@ -290,7 +309,7 @@ async function run(job: Job) {
             apiKey,
             sectionsPrompt(maxSections),
             renderChunks(batch),
-            Math.min(3000, 300 + maxSections * 220),
+            MAX_OUTPUT_TOKENS,
           );
         } catch (e) {
           if (e instanceof GenerationError) return { ok: false, error: e };
