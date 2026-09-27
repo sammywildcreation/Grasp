@@ -311,6 +311,7 @@ State the counterfactual and how confident you are in it.`}
       <Block title="Source cards">
         <div className="grid grid-cols-2 gap-4">
           <SourceCard
+            href="/sources/demo"
             kind="document"
             name="Measuring Social Impact: A Practical Guide.pdf"
             size="5.1 MB"

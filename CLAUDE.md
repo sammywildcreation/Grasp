@@ -1023,6 +1023,26 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The sidebar's Recent section has no designed empty state.** When a user has
   no sources the section is absent. The frames draw a document there even on
   first run, which is the bug that shipped once.
+- **The dashboard's Library snippet is the route to a source** (piece one of
+  Phase 4, 27 Sep 2026). Three cards, newest first, each opening its source.
+  Absent on a first run rather than showing an empty frame, which is the call
+  the sidebar's Recent section already makes.
+
+  Two things left for later pieces, both deliberate: **"Show More..." is inert**
+  until the Library page exists, on the same reasoning as the sidebar's Library
+  row — a link that 404s is worse than one that waits. And **the frame's second
+  section, "Recent" with "View All", is not built.** The dashboard already
+  shows the newest three; a second list from the same data would be the same
+  three cards under a different heading. A genuine Recent needs last-*opened*
+  times, which nothing records. That is a question, not an omission.
+
+  `lib/source-format.ts` holds the size and date formatting, both pure and both
+  taking the reference time as an argument so they can be tested. Sizes count
+  in 1024s because `MAX_UPLOAD_BYTES` does: counting in thousands would show a
+  file the uploader rejected at 50MB as "52.4 MB" and the two screens would
+  disagree about one file. The weekday band stops at six days, because at seven
+  "Monday" could mean either of two Mondays.
+
 - **Recent rows are the only route to a source.** They were `<span>`s until 25
   Sep 2026, and with Library unbuilt and the dashboard carrying no card list,
   that left exactly one way to reach a source page: being redirected to it

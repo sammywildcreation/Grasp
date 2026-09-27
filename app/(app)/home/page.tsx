@@ -2,8 +2,22 @@ import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { Notice } from "@/components/Notice";
 import { SourceBox } from "@/components/SourceBox";
+import { SourceCard, type Activity } from "@/components/SourceCard";
+import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
+import { createClient } from "@/lib/supabase/server";
 
 export const metadata = { title: "Home — Grasp" };
+
+/** The dashboard shows a snippet, not the whole Library. Three is the row. */
+const SNIPPET_SIZE = 3;
+
+/** activities.kind is lower case in the database; the chips are the design's. */
+const ACTIVITY_LABELS: Record<string, Activity> = {
+  summary: "Summary",
+  quiz: "Quiz",
+  flashcards: "Flashcards",
+  transcript: "Transcript",
+};
 
 /**
  * The first-run dashboard, from "First run — dashboard" (5629:8817).
@@ -15,6 +29,12 @@ export const metadata = { title: "Home — Grasp" };
  * field have nothing behind them until later phases, so they are dimmed and
  * labelled rather than left looking identical to the one that works.
  *
+ * The Library snippet below them is what stops a document disappearing. Until
+ * it existed the only route to an existing source was the sidebar's five most
+ * recent, so a sixth upload took the first one out of reach of the whole app.
+ * It is absent on a first run rather than showing an empty frame, which is the
+ * same call the sidebar's Recent section makes.
+ *
  * Below 640px this is "Home — Mobile · 1 · Home" (5718:3731): the heading
  * drops to Cal Sans/2XL, the copy runs as one paragraph rather than two lines,
  * and the three source tiles hold one row across the full width.
@@ -24,7 +44,19 @@ export const metadata = { title: "Home — Grasp" };
  * not built on any screen size — so what is here is still the first-run
  * dashboard, laid out for a phone.
  */
-export default function HomePage() {
+export default async function HomePage() {
+  const supabase = await createClient();
+
+  // One round trip, not two: PostgREST embeds the activities through the
+  // foreign key, so the chips arrive with the cards. RLS scopes both.
+  const { data: recent } = await supabase
+    .from("sources")
+    .select("id, kind, title, size_bytes, created_at, activities(kind)")
+    .order("created_at", { ascending: false })
+    .limit(SNIPPET_SIZE);
+
+  const sources = recent ?? [];
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
       <div className="flex flex-col items-center px-4 py-5 sm:px-6 sm:py-20">
@@ -79,11 +111,43 @@ export default function HomePage() {
         <Chip>Not available yet</Chip>
       </div>
 
-        <div className="mt-10 w-full max-w-[516px] sm:mt-16">
-          <Notice title="First time here?">
-            Open a sample document and watch Grasp turn it into a quiz.
-          </Notice>
-        </div>
+        {sources.length > 0 ? (
+          <section className="mt-10 w-full max-w-[1080px] sm:mt-16">
+            <div className="flex items-center gap-5">
+              <h2 className="flex-1 text-onest-medium-lg text-text-strong-950">
+                Library
+              </h2>
+              {/* Inert until the Library page exists in piece two. A link that
+                  404s is worse than one that waits — the same call the sidebar's
+                  Library row already makes. */}
+              <span className="text-body text-text-soft-400">Show More...</span>
+            </div>
+
+            {/* Three across on desktop, one per row on a phone, per the Mobile
+                section of CLAUDE.md. */}
+            <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {sources.map((source) => (
+                <SourceCard
+                  key={source.id}
+                  href={`/sources/${source.id}`}
+                  kind={cardKind(source.kind)}
+                  name={source.title}
+                  size={formatBytes(source.size_bytes)}
+                  date={formatSourceDate(source.created_at)}
+                  activities={(source.activities ?? [])
+                    .map((a: { kind: string }) => ACTIVITY_LABELS[a.kind])
+                    .filter(Boolean)}
+                />
+              ))}
+            </div>
+          </section>
+        ) : (
+          <div className="mt-10 w-full max-w-[516px] sm:mt-16">
+            <Notice title="First time here?">
+              Open a sample document and watch Grasp turn it into a quiz.
+            </Notice>
+          </div>
+        )}
       </div>
     </div>
   );

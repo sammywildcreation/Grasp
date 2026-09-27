@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { Chip } from "./Chip";
@@ -14,6 +15,14 @@ import { Icon, type IconName } from "./Icon";
  *
  * Activity chips show what has been made from the source. Only the latest
  * activity of each kind is ever kept, so a source carries at most one of each.
+ *
+ * Open is a link, not a button. It is the route to a source, and a card that
+ * cannot be opened is how a document disappears: before Phase 4 the only way
+ * to reach an existing source was the sidebar's five most recent, so anything
+ * older had no route from anywhere in the app.
+ *
+ * Cover art is 135px on desktop and 120px on mobile, per the Mobile section of
+ * CLAUDE.md.
  */
 export type SourceKind = "document" | "audio-video" | "recording" | "link";
 
@@ -32,18 +41,21 @@ export function SourceCard({
   size,
   date,
   activities = [],
+  href,
 }: {
   kind: SourceKind;
   name: string;
   size: string;
   date: string;
   activities?: Activity[];
+  /** Omit only in the gallery, where there is nothing to open. */
+  href?: string;
 }) {
   const { icon, label } = kinds[kind];
 
   return (
     <Card className="flex w-full flex-col gap-3 p-4">
-      <div className="flex h-32 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400">
+      <div className="flex h-30 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400 sm:h-[135px]">
         <Icon name={icon} className="size-10" />
       </div>
 
@@ -69,9 +81,18 @@ export function SourceCard({
         </span>
       </div>
 
-      <Button variant="inverse" className="w-full">
-        Open
-      </Button>
+      {href ? (
+        <Link
+          href={href}
+          className="flex h-9 w-full items-center justify-center rounded-10 bg-surface-inverse text-ui-label text-surface-inverse-text transition-colors hover:bg-hover-strong"
+        >
+          Open
+        </Link>
+      ) : (
+        <Button variant="inverse" className="w-full" disabled>
+          Open
+        </Button>
+      )}
     </Card>
   );
 }
