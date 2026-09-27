@@ -34,24 +34,30 @@ export function sourceKindLabel(kind: string): string {
 /**
  * What the summary row says under its name.
  *
- * "Made … from all N pages" is the frame's. The other two are mine, flagged:
- * a row that exists but cannot say what state it is in is the silence this
- * project keeps removing.
+ * Four states, not two. A row that shows a partial summary as finished — or as
+ * failed — is the same silence this project has spent weeks removing: the
+ * reader cannot tell from the list that four pages are missing, so they open
+ * it expecting the whole document.
+ *
+ * "Stopped before finishing" is deliberately the same wording family as the
+ * truncated-generation copy, so the app speaks with one voice about the same
+ * kind of event.
  */
 function summaryMeta(state: SummaryState, pageCount: number | null): string {
   if (state.status === "processing" || state.status === "pending") {
-    return "Being written now";
+    return "Writing now";
   }
-  if (state.status === "failed") return "Did not finish";
+  if (state.status === "failed") return "Stopped before finishing";
 
-  const when = formatSourceDate(state.updatedAt);
-  const made = when ? `Made ${when.toLowerCase()}` : "Made";
   if (state.status === "partial") {
     const covered = new Set(state.sections.map((s) => s.cite.page)).size;
     return pageCount
-      ? `${made} from ${covered} of ${pageCount} pages`
-      : `${made} from part of this source`;
+      ? `Covers ${covered} of ${pageCount} pages`
+      : `Covers ${covered} ${covered === 1 ? "page" : "pages"}`;
   }
+
+  const when = formatSourceDate(state.updatedAt);
+  const made = when ? `Made ${when.toLowerCase()}` : "Made";
   return pageCount ? `${made} from all ${pageCount} pages` : made;
 }
 

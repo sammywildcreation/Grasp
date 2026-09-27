@@ -31,6 +31,20 @@ export const SOURCE_PAGE_EVENT = "grasp:source-page";
  */
 export const SOURCE_ACTIVITY_EVENT = "grasp:source-activity";
 
+/**
+ * Fired when the set of activities that exist for this source changes.
+ *
+ * The pills tell a phone reader what they can open. They also have to tell
+ * them what is already there: three identical pills cannot say whether a
+ * summary is waiting or whether tapping would start one, which is the question
+ * the Library row's chips answer on every other screen.
+ *
+ * The server knows the answer on arrival and the panel knows it after that, so
+ * the panel announces changes rather than the pills re-querying. Detail is
+ * `{ made: string[] }`.
+ */
+export const SOURCE_MADE_EVENT = "grasp:source-made";
+
 export const sourceViewOptions: { value: SourceView; label: string }[] = [
   { value: "document", label: "Document" },
   { value: "text", label: "Text" },

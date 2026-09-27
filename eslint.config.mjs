@@ -9,6 +9,11 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // NEXT_DIST_DIR lets a build run beside the dev server without the two
+    // fighting over .next. Every output dir it produces is a build dir, so
+    // ignore the family rather than the one name in use today — eslint was
+    // linting 11,215 problems in generated .next-prod types.
+    ".next-*/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

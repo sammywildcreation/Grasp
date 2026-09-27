@@ -15,6 +15,7 @@ import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
 import {
   SOURCE_ACTIVITY_EVENT,
+  SOURCE_MADE_EVENT,
   SOURCE_PAGE_EVENT,
   rememberSourceView,
   sourceViewOptions,
@@ -61,6 +62,7 @@ export function SourceBody({
   pdfUrl,
   text,
   summary,
+  initialMade,
   initialView,
 }: {
   title: string;
@@ -74,12 +76,21 @@ export function SourceBody({
   text: ReactNode;
   /** The summary panel, rendered once and placed by breakpoint. */
   summary: ReactNode;
+  /**
+   * Activities that already exist, as the server saw them. Only the opening
+   * value: the panel owns it from there — see SOURCE_MADE_EVENT. A summary
+   * generated in this session would otherwise leave its pill unmarked until a
+   * reload, which is the same staleness the Library rows avoid by being
+   * re-rendered on navigation.
+   */
+  initialMade: Activity[];
   initialView: SourceView;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
   const [pdfMounted, setPdfMounted] = useState(view === "document");
   const [sheet, setSheet] = useState<SheetHeight>("closed");
+  const [made, setMade] = useState<Activity[]>(initialMade);
 
   const desktopChrome = useRef<HTMLElement>(null);
   const mobileChrome = useRef<HTMLDivElement>(null);
@@ -121,6 +132,16 @@ export function SourceBody({
     const onPage = () => setSheet((s) => (s === "full" ? "half" : s));
     window.addEventListener(SOURCE_PAGE_EVENT, onPage);
     return () => window.removeEventListener(SOURCE_PAGE_EVENT, onPage);
+  }, []);
+
+  // What exists, kept current by the panel rather than re-queried here.
+  useEffect(() => {
+    const onMade = (e: Event) => {
+      const detail = (e as CustomEvent<{ made?: Activity[] }>).detail;
+      if (detail?.made) setMade(detail.made);
+    };
+    window.addEventListener(SOURCE_MADE_EVENT, onMade);
+    return () => window.removeEventListener(SOURCE_MADE_EVENT, onMade);
   }, []);
 
   useEffect(() => {
@@ -199,6 +220,7 @@ export function SourceBody({
 
           <ActivityPills
             selected={sheet === "closed" ? null : "summary"}
+            made={made}
             onSelect={selectActivity}
           />
         </div>

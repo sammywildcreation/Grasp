@@ -11,7 +11,7 @@ import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
-import { SOURCE_ACTIVITY_EVENT } from "@/lib/source-view";
+import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
@@ -326,6 +326,17 @@ export function SummaryPanel({
     window.addEventListener(SOURCE_ACTIVITY_EVENT, open);
     return () => window.removeEventListener(SOURCE_ACTIVITY_EVENT, open);
   }, []);
+
+  // Tell the pills what exists. The server is right on arrival and this keeps
+  // it right afterwards, so a summary generated in this session marks its pill
+  // without waiting for a reload.
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent(SOURCE_MADE_EVENT, {
+        detail: { made: state.status === "none" ? [] : ["summary"] },
+      }),
+    );
+  }, [state.status]);
 
   // Same discipline as the upload screen: the channel is live before anything
   // is triggered, the current row is fetched once it joins, and a slow poll

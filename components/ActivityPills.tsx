@@ -16,15 +16,26 @@ import { Icon } from "./Icon";
  * Quiz and Flashcards are Phase 3. They are rendered because the row is drawn
  * with three, and disabled because pressing one would do nothing: the same
  * call as the two source boxes on Home and the social buttons on auth.
+ *
+ * **A pill for something already made carries a dot.** Three identical pills
+ * cannot tell a phone reader whether a summary is waiting or whether tapping
+ * would start one — which is the question the Library row's chips answer
+ * everywhere else. A dot rather than a fill: the locked rule is that a filled
+ * pill reads as disabled, and that applies to "already made" for the same
+ * reason it applies to "selected".
  */
 export type Activity = "quiz" | "flashcards" | "summary";
 
 export function ActivityPills({
   selected,
+  made = [],
   onSelect,
 }: {
   selected: Activity | null;
-  onSelect: (activity: Activity) => void;
+  /** Activities that already exist for this source. */
+  made?: Activity[];
+  /** Optional so the style guide can render the row: it is a Server Component. */
+  onSelect?: (activity: Activity) => void;
 }) {
   const base =
     "flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-ui-label transition-colors";
@@ -41,13 +52,14 @@ export function ActivityPills({
         >
           <Icon name={kind === "quiz" ? "file-02" : "copy-link"} className="size-4" />
           {kind === "quiz" ? "Quiz" : "Flashcards"}
+          {made.includes(kind) ? <Dot /> : null}
         </button>
       ))}
 
       <button
         type="button"
         aria-pressed={selected === "summary"}
-        onClick={() => onSelect("summary")}
+        onClick={() => onSelect?.("summary")}
         className={`${base} ${
           selected === "summary"
             ? "border-orange-500 bg-bg-white-0 text-orange-500"
@@ -56,7 +68,28 @@ export function ActivityPills({
       >
         <Icon name="play-list" className="size-4" />
         Summary
+        {made.includes("summary") ? <Dot /> : null}
       </button>
     </div>
+  );
+}
+
+/**
+ * "There is one of these already."
+ *
+ * Two parts, because a dot on its own is only visible. `aria-label` on a bare
+ * span does nothing — a generic role cannot take a name — so the fact is said
+ * in text that joins the button's own accessible name, and the dot itself is
+ * hidden from the a11y tree so it is not announced twice.
+ */
+function Dot() {
+  return (
+    <>
+      <span className="sr-only"> (already made)</span>
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-orange-500"
+      />
+    </>
   );
 }

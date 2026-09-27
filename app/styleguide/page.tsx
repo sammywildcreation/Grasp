@@ -9,6 +9,7 @@ import { MobileNav } from "@/components/MobileNav";
 import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
+import { ActivityPills } from "@/components/ActivityPills";
 import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
@@ -525,6 +526,24 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
+      <Block title="Activity pills — made, not made, open">
+        <div className="flex flex-col gap-2 rounded-14 border border-stroke-soft-200 bg-bg-white-0 py-1">
+          <ActivityPills selected={null} made={[]} />
+          <ActivityPills selected={null} made={["summary"]} />
+          <ActivityPills selected="summary" made={["summary"]} />
+        </div>
+        <p className="text-small text-text-sub-600">
+          Three rows: nothing made yet, a summary that exists, and that summary
+          open. On a phone the pills are the whole route to an activity, so they
+          also have to answer the question History answers everywhere else —
+          whether tapping opens something or starts something. Three identical
+          pills cannot. The dot is the Library row&rsquo;s chip in the space a
+          pill has: a fill would have read as disabled, which is the trap the
+          selected state already avoids. Quiz and Flashcards can carry it too
+          and never will until Phase 3 makes one.
+        </p>
+      </Block>
+
       <Block title="Source — mobile chrome and the summary sheet">
         {/* Same translateZ trick as the drawer: this box becomes the
             containing block for the sheet's position:fixed so it stays in the
@@ -538,6 +557,7 @@ State the counterfactual and how confident you are in it.`}
             title="Measuring Social Impact: A Practical Guide"
             pageCount={18}
             pdfUrl="/not-fetched-in-the-gallery.pdf"
+            initialMade={["summary"]}
             initialView="text"
             text={
               <div

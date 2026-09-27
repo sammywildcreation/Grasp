@@ -127,6 +127,7 @@ export default async function SourcePage({
           title={source.title}
           pageCount={source.page_count}
           pdfUrl={signed?.signedUrl ?? null}
+          initialMade={activity ? ["summary"] : []}
           initialView={view}
       text={(pages ?? []).map((p) => (
         <div
