@@ -10,6 +10,7 @@ import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { Sidebar } from "@/components/Sidebar";
+import { LibraryList } from "@/components/LibraryList";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
@@ -47,6 +48,20 @@ const colourTokens = [
  * styles — see TYPE-RAMP.md and scripts/generate-type-ramp.mjs — so an alias
  * can no longer carry a number the file does not have.
  */
+/**
+ * The Library fixture's dates, resolved once outside render.
+ *
+ * Calling Date.now() in a render body is impure and the lint rule says so.
+ * These are relative rather than fixed because the point of the block is the
+ * grouping bands — a fixture pinned to 2026 would show three month headings
+ * and demonstrate nothing.
+ */
+const LIBRARY_FIXTURE_NOW = Date.now();
+const hoursAgo = (n: number) =>
+  new Date(LIBRARY_FIXTURE_NOW - n * 3600_000).toISOString();
+const daysAgo = (n: number) =>
+  new Date(LIBRARY_FIXTURE_NOW - n * 86400_000).toISOString();
+
 const ramp = [
   ["Display", "text-display font-display", "Cal Sans/4XL · 40/44"],
   ["Page title", "text-page-title font-display", "Cal Sans/3XL · 32/36"],
@@ -355,6 +370,64 @@ State the counterfactual and how confident you are in it.`}
         <Card size="panel">
           <ProcessingState title="Processing" status="Uploading..." />
         </Card>
+      </Block>
+
+      <Block title="Library — history list">
+        <div className="flex h-140 flex-col overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
+          <LibraryList
+            sources={[
+              {
+                id: "a",
+                kind: "audio",
+                title: "Impact measurement \u2014 session 2.mp3",
+                size_bytes: 18.7 * 1024 * 1024,
+                created_at: hoursAgo(1),
+                activities: [{ kind: "transcript" }, { kind: "summary" }, { kind: "quiz" }],
+              },
+              {
+                id: "b",
+                kind: "document",
+                title: "Measuring Social Impact: A Practical Guide.pdf",
+                size_bytes: 5.1 * 1024 * 1024,
+                created_at: hoursAgo(4),
+                activities: [{ kind: "summary" }, { kind: "quiz" }, { kind: "flashcards" }],
+              },
+              {
+                id: "c",
+                kind: "video",
+                title: "Fieldwork walkthrough.mp4",
+                size_bytes: 48.2 * 1024 * 1024,
+                created_at: daysAgo(3),
+                activities: [{ kind: "transcript" }, { kind: "quiz" }],
+              },
+              {
+                id: "d",
+                kind: "document",
+                title: "Grant report template.docx",
+                size_bytes: 5.1 * 1024 * 1024,
+                created_at: daysAgo(80),
+                activities: [{ kind: "summary" }],
+              },
+            ]}
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          History, not folders. Rows rather than cards: a snippet is a glance
+          and a library is a search, so the full page earns the density \u2014
+          about two and a half times as many sources per screen. Type something
+          absent into the search to see the no-results state; the tabs filter
+          by kind and audio and video share one.
+        </p>
+      </Block>
+
+      <Block title="Library \u2014 nothing in it yet">
+        <div className="flex h-100 flex-col overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
+          <LibraryList sources={[]} />
+        </div>
+        <p className="text-small text-text-sub-600">
+          The tabs and the search are absent here, not disabled: a filter over
+          nothing is a control that cannot do anything.
+        </p>
       </Block>
 
       <Block title="Partial summary notice">

@@ -1032,8 +1032,9 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The sidebar Search item is not built.** The copy pass renamed it from
   "Search Chats" to "Search", which settles the vocabulary clash but not the
   lock on Home and Library.
-- **Library has no href** until Phase 4 builds the page. It renders as an inert
-  row rather than a link that 404s, and can never be the active row.
+- **Library is a real route** as of 28 Sep 2026 (`/library`). It was an inert
+  row until then rather than a link that 404s. Home's "Show More..." points at
+  it too.
 - **The sidebar's Recent section has no designed empty state.** When a user has
   no sources the section is absent. The frames draw a document there even on
   first run, which is the bug that shipped once.
@@ -1058,6 +1059,37 @@ Things the code does differently from the frames, on purpose, with an owner.
   file the uploader rejected at 50MB as "52.4 MB" and the two screens would
   disagree about one file. The weekday band stops at six days, because at seven
   "Monday" could mean either of two Mondays.
+
+- **Library is a list, not a grid** (piece two of Phase 4, 28 Sep 2026). Both
+  variants are drawn — grid `409:6868`, list `5631:7118` — and the list is
+  built. It is the frame whose own subtitle reads "Everything you have worked
+  on, newest first"; it shows roughly two and a half times as many sources per
+  screen, which is what a screen for *finding* one file among forty needs; and
+  the activity chips read inline, answering "what have I already made from
+  this" without opening anything.
+
+  **The dashboard uses cards and the Library uses rows, and that difference is
+  deliberate.** A snippet is a glance; a library is a search. Different jobs
+  earn different density, so Show More changing the visual language is the
+  point rather than an inconsistency. The grid variant stays unbuilt.
+
+- **Three things the Library frame draws are permanently out:**
+  - **The storage meter** ("Storage Used: 425.8 MB of 5 GB", 70%). There is no
+    storage quota in the product and pricing is in the do-not-invent list.
+    Rendering "of 5 GB" would assert a limit that does not exist — the same
+    class of false claim as telling a reader page 15 was empty. **Do not
+    restore it from the frame.** If a quota is ever real, this comes back with
+    it and not before.
+  - **The Filter button.** No frame exists for what its menu contains.
+  - **The grid/list toggle.** Only one variant is built, so it would switch to
+    nothing.
+  - The row's `more-01` menu is out of piece two only. It returns in piece four
+    carrying Delete, which is its one entry.
+
+- **Search and filtering run in the browser**, over a list the server already
+  sent, capped at 500 rows. A round trip per keystroke is the wrong shape for a
+  reader on mobile data and a library is tens of rows. The cap is where that
+  reasoning stops holding and it becomes a server query.
 
 - **Recent rows are the only route to a source.** They were `<span>`s until 25
   Sep 2026, and with Library unbuilt and the dashboard carrying no card list,

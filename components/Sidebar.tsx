@@ -21,8 +21,7 @@ import { ThemeSwitch } from "./ThemeSwitch";
  */
 export const sidebarItems: NavItem[] = [
   { icon: "home", label: "Home", href: "/home" },
-  // No href until Phase 4 builds the page.
-  { icon: "archive", label: "Library" },
+  { icon: "archive", label: "Library", href: "/library" },
 ];
 
 export function Sidebar({

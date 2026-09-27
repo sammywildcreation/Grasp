@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
 import { Notice } from "@/components/Notice";
@@ -117,10 +118,12 @@ export default async function HomePage() {
               <h2 className="flex-1 text-onest-medium-lg text-text-strong-950">
                 Library
               </h2>
-              {/* Inert until the Library page exists in piece two. A link that
-                  404s is worse than one that waits — the same call the sidebar's
-                  Library row already makes. */}
-              <span className="text-body text-text-soft-400">Show More...</span>
+              <Link
+                href="/library"
+                className="text-body text-text-sub-600 transition-colors hover:text-text-strong-950"
+              >
+                Show More...
+              </Link>
             </div>
 
             {/* Three across on desktop, one per row on a phone, per the Mobile
