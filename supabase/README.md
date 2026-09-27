@@ -49,6 +49,41 @@ If any of these three drift, something breaks quietly:
 | OTP expiry | `600` | the screen's copy becomes untrue |
 | Email OTP Length | `6` | code cannot be typed into six boxes |
 
+## Secrets the Edge Functions read
+
+`ANTHROPIC_API_KEY` is read by `generate-summary` through `Deno.env.get`, and
+**that is the only place in the project that reads it**. It is not in
+`.env.local`, nothing in the Next.js app touches it, and putting it there does
+nothing — the function runs on Supabase and reads Supabase's own secret store.
+
+Set it with either of these; both go over HTTPS to `api.supabase.com`, so
+neither needs the Postgres port that `db push` needs:
+
+```bash
+supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
+```
+
+Or Dashboard → **Project Settings → Edge Functions → Secrets** → Add new
+secret. (On some dashboard versions this sits under **Edge Functions → Secrets**
+in the left nav instead.)
+
+A function picks up a changed secret on its next cold start. Redeploy after
+changing it rather than waiting to find out:
+
+```bash
+supabase functions deploy generate-summary
+```
+
+Check what is set without printing values:
+
+```bash
+supabase secrets list
+```
+
+**If the key is ever rotated, this is the only place that needs changing.** It
+has never been in the repo — `.env.local` is gitignored and `git log -S sk-ant`
+across all branches returns nothing — so a rotation needs no history rewrite.
+
 ## What is still open
 
 - **Google and Apple sign-in** are drawn on the auth frames and rendered
