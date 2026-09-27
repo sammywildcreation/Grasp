@@ -921,6 +921,58 @@ rate-limit failure always killed the entire run rather than skipping a batch.
 Gaps at scattered pages are empty or fully-rejected batches, not billing. Worth
 remembering before reaching for the prompt: check `items_returned` first.
 
+### Never assert a page is empty without evidence (27 Sep 2026)
+
+Page 15 was reported as "had nothing to summarise" and it has real content.
+That is the app asserting something false about the reader's document, which is
+the whole class of bug this run of work existed to remove.
+
+- **The model's word is not evidence for that claim.** The sweep prompt offers
+  "return nothing" as a valid answer, and the model takes that exit readily.
+  Tightening the prompt alone would have made it rarer, not wrong less often.
+- **The page's own extracted text is the cross-check.** "Had nothing to
+  summarise" is only said when the page carries at most
+  `EMPTY_PAGE_MAX_CHARS` (200) of text — enough for a cover or title page and
+  not much else. Deliberately conservative: under-claiming costs a weaker
+  sentence, over-claiming tells someone their page is empty when they can see
+  that it is not.
+- **Three claims, in descending order of what we can support.** Nobody asked
+  about the page → `incomplete_coverage`. Asked, and the page's own text is
+  short → `pages_without_content`, no retry. Asked, and the page plainly has
+  content → `pages_not_summarised`, which says "Page 15 couldn't be
+  summarised" and offers a retry. The last one is a claim about us rather than
+  about the document, which is why it needs no evidence.
+- **The sweep logs what it sent**, before the call so it survives a failure:
+  page number, chunk ids, character count and the first 200 characters. If the
+  chunk lookup ever hands a page the wrong text, the model is answering a
+  different question and that is where it shows.
+
+### Two layout bugs in one element (27 Sep 2026)
+
+The summary panel did not scroll. Below the fold was unreachable — roughly
+three sections of however many there were.
+
+- **Never give the summary aside a `display` breakpoint override.** Its closed
+  state carried `xl:block`, which beat `flex` at `xl`, which killed
+  `flex-col`, which made `flex-1` and `min-h-0` on the scroller inside it mean
+  nothing. The scroller grew to its content (measured at 3194px) inside an
+  `overflow-hidden` box of 638px. CLAUDE.md already recorded `min-h-0` as the
+  prerequisite for pane scrolling; this is the other way to break the same
+  thing, by removing the flex context those properties need.
+- **`aria-hidden` was keyed off `sheet === "closed"`**, which is the normal
+  desktop state — so the entire summary panel was hidden from screen readers
+  on every desktop load. Visibility is `invisible` / `xl:visible` now:
+  `visibility: hidden` takes it out of the accessibility tree below `xl`,
+  leaves it in at `xl`, and still transitions, so the slide survives.
+
+**The 5→3 section count was the clipping, not content being replaced.** Within
+a run sections only ever grow — batches append, the sweep appends and re-sorts
+by page. The overview is written *last* and renders *above* the sections, so
+when it arrived it pushed the list down inside a clipped box and the visible
+count fell. Sections can shrink in the database, but only on a user-initiated
+retry: a regenerate deletes them and a resume prunes from the gap. Neither
+happens while someone is reading.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.

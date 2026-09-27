@@ -259,10 +259,24 @@ export function SourceBody({
         />
       ) : null}
 
+      {/* NEVER give this `display` a breakpoint override. It was `xl:block` in
+          the closed state, which beat `flex` at xl, which killed `flex-col`,
+          which made `flex-1` and `min-h-0` on the scroller below mean nothing.
+          The scroller then grew to its content inside an overflow-hidden box
+          and everything past the fold became unreachable — the summary was
+          three sections long no matter how long it actually was.
+
+          Visibility is `invisible`/`xl:visible` rather than aria-hidden.
+          aria-hidden was keyed off `sheet === "closed"`, which is the normal
+          desktop state, so the whole summary panel was hidden from screen
+          readers on every desktop load. visibility:hidden takes it out of the
+          a11y tree below xl, leaves it in the a11y tree at xl, and still
+          transitions — so the slide survives. */}
       <aside
-        aria-hidden={sheet === "closed" ? true : undefined}
-        className={`fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[transform,top] duration-200 xl:static xl:z-auto xl:w-110 xl:shrink-0 xl:translate-y-0 xl:rounded-18 xl:shadow-none ${
-          sheet === "closed" ? "translate-y-full xl:block" : "translate-y-0"
+        className={`fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[transform,top] duration-200 xl:static xl:z-auto xl:w-110 xl:shrink-0 xl:visible xl:translate-y-0 xl:rounded-18 xl:shadow-none ${
+          sheet === "closed"
+            ? "invisible translate-y-full"
+            : "visible translate-y-0"
         }`}
         style={{
           top:

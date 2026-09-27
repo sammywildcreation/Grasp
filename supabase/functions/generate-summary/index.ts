@@ -191,9 +191,13 @@ Return JSON only, matching exactly:
   only an id that appears in the material given to you. Never invent one.
 
 If this page carries no distinct content worth summarising — a cover page, a
-contents list, a page of references, a page that only continues a sentence
-from the page before — return {"sections": []}. That is a correct answer and
-is more useful than a section padded out to fill the space.`;
+title page, a page of references — return {"sections": []}.
+
+Use that answer only when the page really has nothing. If there is substantive
+text on it, summarise it, even if it continues a sentence or an argument from
+the page before. A page is not empty because it is hard to summarise on its
+own, and "nothing here" about a page that has something is worse than a plain
+summary of it.`;
 }
 
 const OVERVIEW_PROMPT = `You are given the section headings and bodies of a
@@ -536,13 +540,42 @@ async function run(job: Job) {
        explicitly, because a model with no way to say "nothing" can only
        comply by inventing something.
     --------------------------------------------------------------------- */
+    /**
+     * A page whose own extracted text is this short can credibly have nothing
+     * on it — a cover page, a title page. Above it, "nothing to summarise" is
+     * a claim about the reader's document that we have no evidence for, and
+     * the model saying so is not evidence: the sweep prompt offers that exit
+     * and the model takes it too readily.
+     *
+     * Deliberately conservative. Under-claiming costs a weaker sentence;
+     * over-claiming tells someone their page is empty when they can see that
+     * it is not.
+     */
+    const EMPTY_PAGE_MAX_CHARS = 200;
+
     const swept = new Set<number>();
+    /** Pages the model found nothing on AND whose own text agrees. */
+    const evidencedEmpty = new Set<number>();
     if (!stopped && missing.length > 0) {
       for (const page of missing) {
         if (Date.now() - started > BUDGET_MS) break;
 
         const pageChunks = chunks.filter((c) => c.page === page);
         if (pageChunks.length === 0) continue;
+
+        const pageText = (
+          pages.find((pg) => pg.page === page)?.text ?? ""
+        ).trim();
+
+        // Logged before the call, so the evidence survives a failure. If the
+        // chunk lookup ever hands a page the wrong text, the model is
+        // answering a different question and this is where that shows.
+        console.log(
+          `generate-summary sweep: page ${page} <- ${pageChunks.length} chunk(s) ` +
+            `[${pageChunks.map((c) => c.id).join(", ")}], ` +
+            `${pageText.length} chars of page text — ` +
+            JSON.stringify(pageText.slice(0, 200)),
+        );
 
         let sweepText: string;
         try {
@@ -578,7 +611,20 @@ async function run(job: Job) {
         }
 
         if (accepted.length === 0) {
-          console.log(`generate-summary sweep: page ${page} has nothing to summarise`);
+          if (pageText.length <= EMPTY_PAGE_MAX_CHARS) {
+            evidencedEmpty.add(page);
+            console.log(
+              `generate-summary sweep: page ${page} returned nothing, and ` +
+                `${pageText.length} chars of page text agrees`,
+            );
+          } else {
+            // The model declined; the page plainly has content. Say the true
+            // thing — we could not summarise it — not the false one.
+            console.warn(
+              `generate-summary sweep: page ${page} returned nothing, but the ` +
+                `page carries ${pageText.length} chars. Not claiming it is empty.`,
+            );
+          }
           continue;
         }
 
@@ -607,11 +653,16 @@ async function run(job: Job) {
       .filter((p) => !covered.has(p))
       .sort((a, b) => a - b);
 
-    // A page that was asked about directly and still had nothing is a
-    // different outcome from one nobody got to. Retrying cannot help the
-    // first and can help the second.
+    // Three different claims, in descending order of what we can support:
+    //   nobody asked about these pages           -> incomplete_coverage
+    //   asked, and the page's own text is empty  -> pages_without_content
+    //   asked, and the page plainly has content  -> pages_not_summarised
+    // The last is the honest fallback: it says which side failed without
+    // asserting anything about the document we cannot evidence.
     const everyGapWasAsked =
       stillMissing.length > 0 && stillMissing.every((p) => swept.has(p));
+    const everyGapEvidencedEmpty =
+      everyGapWasAsked && stillMissing.every((p) => evidencedEmpty.has(p));
 
     // Resume where the reader actually lost something, so a retry does not
     // re-spend on pages that already worked.
@@ -706,7 +757,11 @@ async function run(job: Job) {
            the middle one is worth a retry. */
         error_code: incomplete
           ? (stopped?.code ??
-            (everyGapWasAsked ? "pages_without_content" : "incomplete_coverage"))
+            (everyGapEvidencedEmpty
+              ? "pages_without_content"
+              : everyGapWasAsked
+                ? "pages_not_summarised"
+                : "incomplete_coverage"))
           : null,
         error_message: incomplete
           ? stopped

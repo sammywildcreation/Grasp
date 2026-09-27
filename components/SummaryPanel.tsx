@@ -181,19 +181,33 @@ const PARTIAL_DEFAULT = {
 };
 
 /**
- * A page that was asked about directly and had nothing in it.
+ * Reasons that name the pages themselves, so the "Missing:" line is suppressed
+ * rather than saying the same numbers twice.
  *
- * "Couldn't be generated" and "had nothing in it" are different sentences and
- * the reader deserves the right one. This is not a failure to report: the
- * sweep asked about that page specifically and the answer was that there is
- * nothing there — a cover page, a contents list, a page of references. So
- * there is no Try again, because retrying cannot change it, and offering one
- * would be a small lie.
+ * The two are not interchangeable, and the difference is what we can evidence.
+ * "Had nothing to summarise" is a claim about the reader's document, and it is
+ * only made when the page's own extracted text is short enough to support it.
+ * "Couldn't be summarised" is a claim about us, and it is what gets said when
+ * the model declined a page that plainly has content — which is the honest
+ * sentence, and the one that does not tell someone their page is empty when
+ * they can see that it is not.
  *
- * It carries the page numbers itself, so the "Missing:" line is suppressed
- * rather than saying them twice.
+ * Retry follows from that: nothing can be summarised out of an empty page, but
+ * a page we failed on is worth another attempt.
  */
-const PAGES_WITHOUT_CONTENT = "pages_without_content";
+const SELF_NAMING: Record<
+  string,
+  (pages: string) => { reason: string; retry: boolean }
+> = {
+  pages_without_content: (pages) => ({
+    reason: `${pages} had nothing to summarise.`,
+    retry: false,
+  }),
+  pages_not_summarised: (pages) => ({
+    reason: `${pages} couldn\u2019t be summarised. You can try again.`,
+    retry: true,
+  }),
+};
 
 /**
  * Sits above the summary, which renders normally underneath: the content is
@@ -240,13 +254,11 @@ export function PartialNotice({
         )
       : [];
 
-  const emptyPages = errorCode === PAGES_WITHOUT_CONTENT && missing.length > 0;
+  const selfNaming = errorCode ? SELF_NAMING[errorCode] : undefined;
+  const namesPages = Boolean(selfNaming) && missing.length > 0;
 
-  const { reason, retry } = emptyPages
-    ? {
-        reason: `${formatPageSentence(missing)} had nothing to summarise.`,
-        retry: false,
-      }
+  const { reason, retry } = namesPages
+    ? selfNaming!(formatPageSentence(missing))
     : (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
 
   return (
@@ -257,7 +269,7 @@ export function PartialNotice({
             ? `This summary covers ${covered.size} of ${total} pages.`
             : `This summary covers ${covered.size} ${covered.size === 1 ? "page" : "pages"}.`}
         </p>
-        {missing.length > 0 && !emptyPages ? (
+        {missing.length > 0 && !namesPages ? (
           <p className="text-ui-label text-text-strong-950">
             Missing: {formatPageRange(missing)}.
           </p>
