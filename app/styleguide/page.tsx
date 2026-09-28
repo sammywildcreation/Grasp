@@ -771,7 +771,7 @@ State the counterfactual and how confident you are in it.`}
               "home",
               "archive",
               "arrow-down-double",
-              "more-01",
+              "more-vertical",
               "file-02",
               "calendar-03",
               "play-list",

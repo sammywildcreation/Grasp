@@ -1100,6 +1100,78 @@ destructive thing in the product.
   The script proves nothing about Storage, which no foreign key reaches, or
   about RLS, which the SQL Editor's role is not subject to.
 
+### The `⋮` was a drag handle nobody recognised (28 Sep 2026)
+
+Sam could not find the delete on `/library`. The control was there, rendered,
+visible and correctly wired — it just did not read as a menu.
+
+- **The glyph was `more-01`, a 3x3 dot grid.** A dot grid is a drag handle
+  everywhere else on the web, so the control promised a reorder. **There has
+  never been any drag wiring on that element** — no `draggable`, no `onDrag`,
+  no dnd — and there never should be: Library is sorted newest first and
+  grouped by date, so reordering it is meaningless. The frames now use
+  `more-vertical`, the vertical three-dot, which is the glyph that reads as a
+  menu. `more-01.svg` is deleted; nothing else referenced it.
+- **It also sat at the *start* of the row**, left of the file icon, which is
+  where a drag handle lives. It is now at the **end, after the date** — 24px in
+  a `gap-3` (12px) row, flush to the right edge, per the corrected
+  `Library — history list` (light `5631:7118`, dark `5644:14866`, 48 rows
+  across both themes).
+- **The menu is positioned `fixed`, from the trigger's rect.** The rows live in
+  an `overflow-y-auto` container and an absolutely-positioned menu inside one is
+  clipped the moment it opens near the bottom — which is where a long library
+  puts most of its rows. Fixed escapes that; the price is going stale on scroll,
+  so it closes on scroll rather than chasing the trigger. It right-aligns to the
+  trigger and flips above when a menu's height will not fit below, measured
+  against **the scroller**, falling back to the window when the list does not
+  overflow — running out of list happens long before running out of screen.
+- **It still overlays the row below, and that is accepted.** A 42px menu under a
+  42px row cannot not. Right-aligning under the `⋮` is what makes it
+  unambiguous which row it belongs to; the old below-left placement from a
+  left-hand trigger is what made it look like it belonged to the next one.
+- **`focus({ preventScroll: true })` is load-bearing, not tidiness.**
+  `autoFocus` on a fixed element that is still a DOM *descendant* of the
+  scroller makes the browser scroll the list to reveal it, which fires the
+  close-on-scroll listener, which shuts the menu it just opened. It only bit
+  rows near the bottom — exactly where the flip matters — so it read as "the
+  flip is broken".
+- **The trigger is 44x44 below `md` and the drawn 24x24 above it.** 24px is far
+  under a finger. The box grows rather than the hit area being faked with a
+  pseudo-element: an invisible 44px target would overlap the row link and
+  swallow taps meant for the row. The frame is desktop-only, so there is
+  nothing to contradict this.
+- The accessible name is **"More options for &lt;title&gt;"**. Note `sources.title`
+  has its extension stripped at upload, so it reads "…session 2" where the
+  frame's row label shows "…session 2.mp3" — it matches the name actually
+  rendered in the row, which is the one that matters.
+
+**The lesson worth keeping: a control can be present, visible, wired and still
+invisible.** Every automated and manual check said the trigger was there. None
+of them could say it looked like something else.
+
+### A component that ships is a component under test (28 Sep 2026)
+
+`components/LibraryRow.test.mjs` renders the row the way `/library` renders it —
+through `LibraryList`, which is a Client Component and therefore always supplies
+`onDelete`, with no `fixture` flag — and asserts the trigger is in the output
+with its accessible name. Proved by removing the control: 5 of its 7 assertions
+go red, and green again when it is restored.
+
+- **It exists because the row had no coverage at all.** The style guide passes
+  props the route does not, and `check:overflow` loads that gallery but only
+  measures clipping — it would pass with the control missing entirely. Every
+  check on this row until now was somebody driving a browser by hand.
+- **`scripts/tsx-loader.mjs`** lets `node --test` import `.tsx`: Node strips
+  types but does not transform JSX and knows nothing about `@/*`. It transpiles
+  through the `typescript` already in devDependencies — **no new dependency** —
+  and stubs `next/link` with a plain anchor, because what a component test
+  checks is that component's own markup, not Next's router.
+- **It is deliberately not a behaviour test.** Opening, placing and closing the
+  menu need a DOM and a layout engine. This needs to fail when the control
+  disappears from the route, which is the bug that shipped.
+- If a test ever needs more than that loader gives it, treat it as a signal to
+  ask whether the thing under test should be a pure function instead.
+
 ### The style guide must not be able to destroy anything (28 Sep 2026)
 
 `LibraryList` takes a `fixture` flag and the gallery passes it. Without it the
@@ -1218,8 +1290,9 @@ Things the code does differently from the frames, on purpose, with an owner.
   - **The Filter button.** No frame exists for what its menu contains.
   - **The grid/list toggle.** Only one variant is built, so it would switch to
     nothing.
-  - The row's `more-01` menu arrived in piece four carrying Delete, its one
-    entry. Escape and a click outside both close it.
+  - The row's `⋮` menu arrived in piece four carrying Delete, its one entry.
+    Escape, a click outside and a scroll all close it. See the note on the
+    glyph below — it was `more-01` and nobody found it.
 
 - **The Library row keeps its chips on a phone, and pays for them in height**
   (28 Sep 2026). Below `md` the row is two lines: the file name on the first,
