@@ -48,19 +48,32 @@ export function AuthShell({ children }: { children: ReactNode }) {
 
       <aside
         aria-hidden="true"
-        className="relative hidden w-[702px] shrink-0 overflow-hidden rounded-18 bg-orange-500 lg:block"
+        className="relative hidden w-[702px] shrink-0 flex-col overflow-hidden rounded-18 bg-orange-500 lg:flex"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/auth-panel.png"
-          alt=""
-          className="pointer-events-none absolute inset-x-0 top-0 w-full select-none"
-        />
-        <div className="absolute inset-x-0 bottom-0 px-20 pb-24 text-center">
+        {/* The artwork takes whatever height the copy leaves, and is clipped
+            rather than overlapping it. Both used to be absolutely positioned,
+            which held only while the copy stayed two short lines — taking it
+            to 24px for contrast ran it straight through the illustration. A
+            column cannot collide at any copy length. */}
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/brand/auth-panel.png"
+            alt=""
+            className="pointer-events-none absolute inset-x-0 top-0 w-full select-none"
+          />
+        </div>
+        <div className="shrink-0 px-20 pb-14 text-center">
           <p className="text-section font-sans font-semibold text-text-white-0">
             {authCopy.panel.headline}
           </p>
-          <p className="mt-3 text-body font-sans text-text-white-0/90">
+          {/* 24px at full opacity, not 16px at 90%. White on orange/500 is
+              3.16:1 — under AA for normal text, but AA Large starts at 24px
+              and 3:1, so the size is what makes the copy legible rather than
+              the panel changing colour. At 16px/90% it composited to 2.82:1,
+              which failed even AA Large. The panel is a brand surface and
+              stays orange/500. */}
+          <p className="mt-3 text-onest-regular-xl font-sans text-text-white-0">
             {authCopy.panel.body}
           </p>
           <div className="mt-8 flex items-center justify-center gap-2">

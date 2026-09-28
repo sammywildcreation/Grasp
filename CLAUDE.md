@@ -1124,11 +1124,21 @@ destructive thing in the product.
   no text; the brand hue is the point there. Four call sites outside `Button`
   did carry 14px white and moved: `AuthSubmit`, the Library empty-state CTA,
   the landing CTA, and the source page's `+` FAB.
-- **Still open:** the auth marketing panel puts 16px `text/white-0` at 90%
-  opacity on `orange/500`, which composites to **2.82:1** — the worst number in
-  the app, and below even AA-large. Its 24px heading is fine. Darkening a 702px
-  brand panel is a design decision, not an accessibility patch, so it is
-  flagged rather than changed.
+- **The auth panel's copy is 24px at full opacity** (28 Sep 2026), not 16px at
+  90%. White on `orange/500` is 3.16:1 — under AA for normal text, but AA Large
+  starts at 24px and 3:1, so **the size is what makes it legible and the panel
+  keeps its colour.** At 16px/90% it composited to 2.82:1 and failed even AA
+  Large.
+
+  **The size change broke the panel's layout, which is worth knowing.** The
+  artwork and the copy were both absolutely positioned, which held only while
+  the copy was two short lines; at 24px it ran straight through the
+  illustration, and because the artwork is `absolute` it painted *over* the
+  static copy — the text vanished entirely rather than looking wrong. The panel
+  is a flex column now: the artwork takes what the copy leaves and is clipped
+  to its own box. It cannot collide at any copy length. The cost is that the
+  illustration crops a little earlier; the bottom padding gave most of that
+  back.
 
 ### The Library row's ground, and the border that was not there (28 Sep 2026)
 
