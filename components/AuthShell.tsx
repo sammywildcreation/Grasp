@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Logo } from "./Logo";
-import { authCopy } from "@/lib/auth/messages";
+import { AuthCarousel } from "./AuthCarousel";
 
 /**
  * The auth layout, two ways.
@@ -46,42 +46,34 @@ export function AuthShell({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <aside
-        aria-hidden="true"
-        className="relative hidden w-[702px] shrink-0 flex-col overflow-hidden rounded-18 bg-orange-500 lg:flex"
-      >
+      {/* aria-hidden is gone, deliberately. It was right while this was a
+          static picture with a caption; it is wrong now that the panel holds
+          real controls, because a focusable button inside an aria-hidden
+          subtree is a keyboard trap for a screen reader user. The cost is two
+          tab stops of marketing before the form — the price of the dots being
+          the pause mechanism WCAG 2.2.2 asks for. */}
+      <aside className="relative hidden w-[702px] shrink-0 flex-col overflow-hidden rounded-18 bg-orange-500 lg:flex">
         {/* The artwork takes whatever height the copy leaves, and is clipped
             rather than overlapping it. Both used to be absolutely positioned,
-            which held only while the copy stayed two short lines — taking it
-            to 24px for contrast ran it straight through the illustration. A
-            column cannot collide at any copy length. */}
+            which held only while the copy stayed short — and because the image
+            is absolute it painted OVER the static copy, so the text did not
+            look wrong, it disappeared. A column cannot collide at any copy
+            length, which is what the carousel needs. */}
         <div className="relative min-h-0 flex-1 overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/brand/auth-panel.png"
             alt=""
-            className="pointer-events-none absolute inset-x-0 top-0 w-full select-none"
+            /* Anchored to the BOTTOM of its box, not the top. The column
+               reserves room for the copy, so the illustration gets less height
+               than the panel and something has to fall outside it. Anchored
+               top, that was the Quiz card; anchored bottom it is the empty
+               patterned sky above the artwork, which costs nothing. */
+            className="pointer-events-none absolute inset-x-0 bottom-0 w-full select-none"
           />
         </div>
-        <div className="shrink-0 px-20 pb-14 text-center">
-          <p className="text-section font-sans font-semibold text-text-white-0">
-            {authCopy.panel.headline}
-          </p>
-          {/* 24px at full opacity, not 16px at 90%. White on orange/500 is
-              3.16:1 — under AA for normal text, but AA Large starts at 24px
-              and 3:1, so the size is what makes the copy legible rather than
-              the panel changing colour. At 16px/90% it composited to 2.82:1,
-              which failed even AA Large. The panel is a brand surface and
-              stays orange/500. */}
-          <p className="mt-3 text-onest-regular-xl font-sans text-text-white-0">
-            {authCopy.panel.body}
-          </p>
-          <div className="mt-8 flex items-center justify-center gap-2">
-            <span className="h-2.5 w-6 rounded-full bg-text-white-0" />
-            <span className="size-2.5 rounded-full bg-text-white-0/40" />
-            <span className="size-2.5 rounded-full bg-text-white-0/40" />
-            <span className="size-2.5 rounded-full bg-text-white-0/40" />
-          </div>
+        <div className="shrink-0 px-20 pb-24 text-center">
+          <AuthCarousel />
         </div>
       </aside>
     </div>

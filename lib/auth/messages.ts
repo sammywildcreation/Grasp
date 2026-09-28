@@ -66,7 +66,23 @@ export const authCopy = {
   },
 
   panel: {
-    headline: "Understand Anything With Ease.",
-    body: "Gain quick clarity on any document you upload. Summaries, flashcards, quizzes and key insights.",
+    /**
+     * Three slides, in the order the product happens: bring something in,
+     * get something back you can check, then test yourself on it.
+     */
+    slides: [
+      {
+        headline: "Bring anything you need to read.",
+        body: "PDFs, recordings, videos, links.",
+      },
+      {
+        headline: "Get a summary you can check.",
+        body: "Every line shows the page it came from.",
+      },
+      {
+        headline: "Then test yourself on it.",
+        body: "Quizzes and flashcards, made from your own material.",
+      },
+    ],
   },
 } as const;

@@ -1124,23 +1124,53 @@ destructive thing in the product.
   no text; the brand hue is the point there. Four call sites outside `Button`
   did carry 14px white and moved: `AuthSubmit`, the Library empty-state CTA,
   the landing CTA, and the source page's `+` FAB.
-- **The auth panel's copy is 24px at full opacity** (28 Sep 2026), not 16px at
-  90%. White on `orange/500` is 3.16:1 — under AA for normal text, but AA Large
-  starts at 24px and 3:1, so **the size is what makes it legible and the panel
-  keeps its colour.** At 16px/90% it composited to 2.82:1 and failed even AA
-  Large.
+- **The auth panel's copy is 16px at full opacity, and its contrast is a
+  recorded exception** (28 Sep 2026). White on `orange/500` is **3.16:1**,
+  under AA's 4.5 — accepted deliberately on marketing copy, which is the one
+  place in the product where nothing is lost by not reading it. It was
+  white at 90%, which composited to **2.82:1** and was needlessly softer than
+  the exception requires. The 24px headline clears AA Large at 3:1 on its own.
 
-  **The size change broke the panel's layout, which is worth knowing.** The
-  artwork and the copy were both absolutely positioned, which held only while
-  the copy was two short lines; at 24px it ran straight through the
-  illustration, and because the artwork is `absolute` it painted *over* the
-  static copy — the text vanished entirely rather than looking wrong. The panel
-  is a flex column now: the artwork takes what the copy leaves and is clipped
-  to its own box. It cannot collide at any copy length. The cost is that the
-  illustration crops a little earlier; the bottom padding gave most of that
-  back.
+  It went to 24px for a day to pass AA Large. Sam preferred the original size,
+  so the size reverted and the exception was written down instead. **The layout
+  change from that day stays**, because it fixed a real bug: the artwork and the
+  copy were both absolutely positioned, and since the artwork is `absolute` it
+  painted *over* the static copy — at a larger size the text did not look
+  wrong, it disappeared entirely. The panel is a flex column now and cannot
+  collide at any copy length.
 
-### The Library row's ground, and the border that was not there (28 Sep 2026)
+### The auth panel is a carousel (28 Sep 2026)
+
+Three slides on a six-second cross-fade, illustration static above them.
+
+- **Auto-advancing content is a WCAG 2.2.2 obligation, not polish.** Anything
+  moving for more than five seconds must be pausable. It stops on hover, stops
+  on keyboard focus, and under `prefers-reduced-motion` **never starts** — the
+  dots still work there, so the content is all still reachable.
+- **The dots are the keyboard's pause mechanism**, which is why they are real
+  buttons with the slide's headline as their accessible name.
+- **`aria-hidden` came off the aside, and had to.** It was right while this was
+  a picture with a caption; a focusable button inside an `aria-hidden` subtree
+  is a trap. The cost is two tab stops of marketing before the form.
+- **The slides share one grid cell** (`col-start-1 row-start-1`), so the cell
+  takes the tallest and the panel cannot jump mid-cycle. Proved by making one
+  slide taller at runtime and cycling: the cell tracked the tallest and stayed
+  constant. Cross-fade by opacity, never a transform — sliding is motion nobody
+  asked for and would cost the grid that does the reserving.
+- **Nothing moves focus or the page on a slide change.** No `focus()`, no
+  `scrollIntoView`, no layout change. A carousel that steals the caret out of a
+  password field is worse than no carousel.
+- **The artwork is anchored to the bottom of its box.** The column reserves
+  room for the copy, so the illustration gets less height than the panel and
+  122px has to fall outside it. Anchored top that was the Quiz card; anchored
+  bottom it is the empty patterned sky above the artwork.
+- **Three dots, not the frame's four.** There are three slides; a fourth dot
+  would point at one that does not exist.
+- **There is no carousel below `lg`.** Auth drops the orange panel entirely on
+  mobile — a locked decision — so the panel, the slides and the dots are all
+  absent at 390. Nothing to pause, nothing to reach.
+
+### The Library row's ground, and the border that was not there### The Library row's ground, and the border that was not there (28 Sep 2026)
 
 The corrected frame gives the row `bg/soft-200` and a `stroke/soft-200` border
 at radius 10. The ground is built; **the border is not**.
