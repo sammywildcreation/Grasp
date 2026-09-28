@@ -145,41 +145,41 @@ function StillWriting({ state }: { state: SummaryState }) {
 const PARTIAL_REASONS: Record<string, { reason: string; retry: boolean }> = {
   no_credit: {
     reason:
-      "Grasp can\u2019t generate summaries right now. This is on our side, not your document. What\u2019s here is saved.",
+      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
     retry: false,
   },
   generation_auth_failed: {
     reason:
-      "Grasp can\u2019t generate summaries right now. This is on our side, not your document. What\u2019s here is saved.",
+      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
     retry: false,
   },
   generation_rate_limited: {
     reason:
-      "Grasp is busy right now. Try again in a minute. What\u2019s here is saved.",
+      "Grasp is busy right now. Try again in a minute. What’s here is saved.",
     retry: true,
   },
   generation_overloaded: {
     reason:
-      "Grasp is busy right now. Try again in a minute. What\u2019s here is saved.",
+      "Grasp is busy right now. Try again in a minute. What’s here is saved.",
     retry: true,
   },
   // Mine, not Sam's, and flagged as such: these two are our side but they do
   // clear on a retry, so they say so without naming the mechanism.
   generation_truncated: {
     reason:
-      "Grasp stopped before finishing this. Try again. What\u2019s here is saved.",
+      "Grasp stopped before finishing this. Try again. What’s here is saved.",
     retry: true,
   },
   generation_handover_failed: {
     reason:
-      "Grasp stopped before finishing this. Try again. What\u2019s here is saved.",
+      "Grasp stopped before finishing this. Try again. What’s here is saved.",
     retry: true,
   },
 };
 
 /** The model was reached and had nothing usable to say. Sam's words. */
 const PARTIAL_DEFAULT = {
-  reason: "The rest couldn\u2019t be generated. You can try again.",
+  reason: "The rest couldn’t be generated. You can try again.",
   retry: true,
 };
 
@@ -207,7 +207,7 @@ const SELF_NAMING: Record<
     retry: false,
   }),
   pages_not_summarised: (pages) => ({
-    reason: `${pages} couldn\u2019t be summarised. You can try again.`,
+    reason: `${pages} couldn’t be summarised. You can try again.`,
     retry: true,
   }),
 };
@@ -217,7 +217,7 @@ const SELF_NAMING: Record<
  * real and worth reading, so this is not an error block.
  *
  * bg/weak-50 with a 3px orange/500 left border, the same treatment as Notice
- * and for the same reason \u2014 orange/50 does not invert and the
+ * and for the same reason — orange/50 does not invert and the
  * state/*\/lighter tokens go full-strength in dark. Both are in the token traps.
  *
  * The count leads and the missing pages follow, because the four pages a reader

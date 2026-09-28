@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { ACCEPTED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload";
 
@@ -96,4 +97,72 @@ export async function startSummary(
     body: { sourceId },
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * Deletes a source and everything made from it.
+ *
+ * **The row goes first, then the object.** Weighed by what the reader sees
+ * when half of it fails. Row gone and storage failing leaves an invisible
+ * orphan: it costs a little storage, nobody notices, a sweep collects it.
+ * Storage gone and the row failing leaves a source still in their Library that
+ * opens to nothing — visible, and it reads as data loss even though deleting
+ * was what they asked for. So the visible failure is the one designed out.
+ *
+ * **The Postgres cascade does the rest, and it is real.** Every child FK is
+ * `on delete cascade` from the Phase 1 migrations, so `source_pages`,
+ * `activities` and — through activities — `summaries`, `quiz_questions` and
+ * `flashcards` all go with the row. Nothing here deletes them one by one.
+ *
+ * The deliberate exception is `generation_runs`, which is `on delete set null`
+ * and survives. Those rows hold counts, durations and error codes about our
+ * own process, not the reader's work.
+ *
+ * **A delete that RLS refuses succeeds with zero rows**, which is why this
+ * counts them instead of trusting the absence of an error. Returning ok on a
+ * delete that did not happen is the one outcome worse than failing.
+ */
+export async function deleteSource(
+  sourceId: string,
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+
+  // Read the path before the row is gone: it is the only pointer to the file,
+  // and after the delete there is no way to find it again.
+  const { data: source } = await supabase
+    .from("sources")
+    .select("storage_path")
+    .eq("id", sourceId)
+    .maybeSingle();
+
+  const { error, count } = await supabase
+    .from("sources")
+    .delete({ count: "exact" })
+    .eq("id", sourceId);
+
+  if (error) return { ok: false, error: error.message };
+  if (!count) return { ok: false, error: "That source is not yours to delete." };
+
+  if (source?.storage_path) {
+    const { error: storageError } = await supabase.storage
+      .from("sources")
+      .remove([source.storage_path]);
+
+    // Recorded and moved past, on purpose. The reader asked for the source to
+    // be gone and it is gone; an orphaned object is our problem, not theirs,
+    // and failing here would report a delete that did happen as one that did
+    // not.
+    if (storageError) {
+      console.error(
+        `[delete] orphaned object ${source.storage_path}: ${storageError.message}`,
+      );
+    }
+  }
+
+  revalidatePath("/library");
+  revalidatePath("/home");
+  return { ok: true };
 }

@@ -1018,6 +1018,110 @@ what the source page's right panel shows before you open anything.
   the main pane's **+ New source** button, and the quiz and flashcard views
   themselves.
 
+### Deleting a source (28 Sep 2026)
+
+Piece four of Phase 4, from "Confirm — delete a source" (5636:7376). The only
+destructive thing in the product.
+
+- **The confirm's list is composed, not quoted.** The frame writes the sentence
+  out in full — "The quiz, the flashcards and the summary made from this file
+  are deleted with it" — which is true of a source with all three and untrue of
+  every source in the database today, because quiz and flashcards are Phase 3.
+  Naming activities that were never made is the same class of false claim as
+  telling a reader page 15 was empty, and a destructive confirm is the worst
+  place to keep one. It is also the wrong way round practically: **a confirm
+  that always says the same three things stops being read, and one that varies
+  gets read. The specificity is the mechanism, not decoration.**
+
+  The sentence shape is the frame's and only the list moves —
+  `lib/source-delete.ts`, with tests. "The flashcards … are deleted" stays
+  plural even alone: one activity, plural name.
+
+- **When nothing has been made, both sentences change**, to "Nothing has been
+  made from this file yet. It cannot be recovered afterwards." Two sentences
+  opening with "Nothing" read badly, and "It" then points at the file, which is
+  the only thing at stake in that case.
+
+- **A transcript is not an activity.** `activities.kind` allows only summary,
+  quiz and flashcards; `transcripts` is keyed to the source. So reading
+  `activities` alone would have deleted a recording's transcript **without ever
+  naming it** — the same untrue copy, by omission. The Library query carries a
+  presence check (`transcripts(source_id)`, one embedded resource, no extra
+  round trip) and `deletableKinds` takes it as an argument. Nothing writes
+  transcripts yet, so this is latent; it is closed now because the day
+  transcription ships is the day it would have started silently under-reporting
+  what a delete destroys.
+
+  **The Library row and the confirm share `deletableKinds`** so the two cannot
+  disagree about what exists. A row with no Transcript chip beside a confirm
+  promising to delete the transcript is two screens disagreeing about the
+  reader's own data.
+
+- **The row goes first, then the storage object**, and that order is a choice
+  weighed by what the reader sees when half of it fails. Row gone and storage
+  failing leaves an invisible orphan: a little storage, nobody notices, a sweep
+  collects it. Storage gone and the row failing leaves a source still in the
+  Library that opens to nothing — visible, and it reads as data loss even
+  though deleting is what they asked for. A failed object delete is logged and
+  moved past; reporting a delete that did happen as one that did not is worse.
+
+- **`generation_runs` is the deliberate exception** to "deleting a source
+  deletes everything made from it". Both its foreign keys are
+  `on delete set null`, so the row survives the cascade. It holds counts,
+  durations and error codes about *our* process, not the reader's work.
+
+- **A delete that RLS refuses succeeds with zero rows.** `deleteSource` counts
+  affected rows rather than trusting the absence of an error — returning ok on
+  a delete that did not happen is the one outcome worse than failing.
+
+- **The confirm is a native `<dialog>` opened with `showModal()`.** The focus
+  trap, Escape, the inert background and the top layer come from the platform,
+  which is what a hand-rolled modal gets subtly wrong — and this is the screen
+  where subtly wrong means someone loses a document. **Focus opens on "Keep
+  it"**: the key already under a reader's finger must land on the safe half.
+
+- **The alert badge's disc is rebuilt from tokens.** Figma draws it on
+  `state/error/lighter`, which inverts to full strength in dark and puts the
+  `state/error/base` mark at **1.14:1 against its own background**. Trap three,
+  exactly. It is `bg/weak-50` under the same mark — 3.35:1 light, 4.58:1 dark —
+  which is the rule Notice and the Input error state already follow. The
+  exported `alert-01.svg` keeps the two glyph shapes at their exact
+  coordinates; only the viewBox is tightened.
+
+- **What was proved, and what was not.** `supabase/diagnostics/prove-delete-cascade.sql`
+  makes a test source with one of every child, deletes it, counts what
+  survived, and rolls back. It was run against the ten migration files on a
+  real Postgres and both halves pass — nine foreign keys with the right rules,
+  and every child gone. **That proves the migrations, not the live database.**
+  Run the file in the SQL Editor to prove the live one; there is no
+  service-role key on the dev machine and the Postgres port is blocked on this
+  network, so it could not be run from here.
+
+  The script proves nothing about Storage, which no foreign key reaches, or
+  about RLS, which the SQL Editor's role is not subject to.
+
+### The style guide must not be able to destroy anything (28 Sep 2026)
+
+`LibraryList` takes a `fixture` flag and the gallery passes it. Without it the
+gallery's made-up rows wired their Delete to the real server action, harmless
+only because RLS would have refused an id that does not exist. A gallery should
+not be able to reach a destructive action at all.
+
+The same pass found two fixtures claiming `activities: [{ kind: "transcript" }]`,
+which the schema forbids — a fixture that lies about the shape of the data is
+a fixture that hides a bug rather than showing one.
+
+### Tests run because they are found, not because they are listed (28 Sep 2026)
+
+`npm test` is one `node --test` over a glob. It was three named files, and
+`library`, `page-range` and `source-format` had been written with 40 tests
+between them and never run once by `verify`. Naming files is how that happens;
+a glob picks up the next one by existing.
+
+`eslint .` was separately linting 11,215 problems inside `.next-prod` — a build
+directory `NEXT_DIST_DIR` produces so a build can run beside the dev server,
+where only `.next/**` was ignored. It ignores the family now.
+
 ### Tracked divergences
 
 Things the code does differently from the frames, on purpose, with an owner.
@@ -1114,8 +1218,8 @@ Things the code does differently from the frames, on purpose, with an owner.
   - **The Filter button.** No frame exists for what its menu contains.
   - **The grid/list toggle.** Only one variant is built, so it would switch to
     nothing.
-  - The row's `more-01` menu is out of piece two only. It returns in piece four
-    carrying Delete, which is its one entry.
+  - The row's `more-01` menu arrived in piece four carrying Delete, its one
+    entry. Escape and a click outside both close it.
 
 - **The Library row keeps its chips on a phone, and pays for them in height**
   (28 Sep 2026). Below `md` the row is two lines: the file name on the first,

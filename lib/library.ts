@@ -15,6 +15,15 @@ export type LibrarySource = {
   size_bytes: number | null;
   created_at: string;
   activities?: { kind: string }[] | null;
+  /**
+   * Derived, not a column. A transcript hangs off the source directly rather
+   * than being an activity — `activities.kind` only allows summary, quiz and
+   * flashcards — so nothing else here would ever know one existed. The delete
+   * confirm has to name it: deleting a recording without saying the transcript
+   * goes too is the same untrue copy as naming a quiz that was never made,
+   * only by omission.
+   */
+  has_transcript?: boolean;
 };
 
 /** The tabs, in the order the frame draws them. */

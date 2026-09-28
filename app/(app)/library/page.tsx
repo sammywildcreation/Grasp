@@ -24,14 +24,27 @@ export default async function LibraryPage() {
   const supabase = await createClient();
 
   // One round trip: the activity chips come back embedded through the foreign
-  // key. RLS scopes both tables to the owner, so there is no user filter here.
+  // key. RLS scopes all three tables to the owner, so there is no user filter
+  // here. `transcripts` is a presence check, not data — it is keyed to the
+  // source rather than to an activity, so without it the delete confirm could
+  // not name a transcript it was about to destroy.
   const { data } = await supabase
     .from("sources")
-    .select("id, kind, title, size_bytes, created_at, activities(kind)")
+    .select(
+      "id, kind, title, size_bytes, created_at, activities(kind), transcripts(source_id)",
+    )
     .order("created_at", { ascending: false })
     .limit(MAX_ROWS);
 
-  const sources = (data ?? []) as LibrarySource[];
+  // PostgREST returns an object for a to-one embed and an array for to-many,
+  // and which one a 1:1 gives back has moved between versions. Both are
+  // handled rather than guessed at.
+  const sources: LibrarySource[] = (data ?? []).map(({ transcripts, ...row }) => ({
+    ...row,
+    has_transcript: Array.isArray(transcripts)
+      ? transcripts.length > 0
+      : Boolean(transcripts),
+  }));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-18 bg-bg-white-0">

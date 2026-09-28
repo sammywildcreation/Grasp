@@ -1,6 +1,7 @@
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Chip } from "@/components/Chip";
+import { DeleteSourceDialogPreview } from "@/components/DeleteSourceDialogPreview";
 import { DocumentText } from "@/components/DocumentText";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
@@ -271,8 +272,8 @@ function Gallery() {
         <div className="max-w-160 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
           <DocumentText
             text={`Outputs, outcomes and impact
-An output is what you produce \u2014 500 people trained. An outcome is what
-changes for them \u2014 340 still using the skill six months later.
+An output is what you produce — 500 people trained. An outcome is what
+changes for them — 340 still using the skill six months later.
 
 1.2 Evidence funders actually weigh
 State the counterfactual and how confident you are in it. The three most
@@ -377,14 +378,16 @@ State the counterfactual and how confident you are in it.`}
       <Block title="Library — history list">
         <div className="flex h-140 flex-col overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
           <LibraryList
+            fixture
             sources={[
               {
                 id: "a",
                 kind: "audio",
-                title: "Impact measurement \u2014 session 2.mp3",
+                title: "Impact measurement — session 2.mp3",
                 size_bytes: 18.7 * 1024 * 1024,
                 created_at: hoursAgo(1),
-                activities: [{ kind: "transcript" }, { kind: "summary" }, { kind: "quiz" }],
+                has_transcript: true,
+                activities: [{ kind: "summary" }, { kind: "quiz" }],
               },
               {
                 id: "b",
@@ -400,7 +403,8 @@ State the counterfactual and how confident you are in it.`}
                 title: "Fieldwork walkthrough.mp4",
                 size_bytes: 48.2 * 1024 * 1024,
                 created_at: daysAgo(3),
-                activities: [{ kind: "transcript" }, { kind: "quiz" }],
+                has_transcript: true,
+                activities: [{ kind: "quiz" }],
               },
               {
                 id: "d",
@@ -415,16 +419,16 @@ State the counterfactual and how confident you are in it.`}
         </div>
         <p className="text-small text-text-sub-600">
           History, not folders. Rows rather than cards: a snippet is a glance
-          and a library is a search, so the full page earns the density \u2014
+          and a library is a search, so the full page earns the density —
           about two and a half times as many sources per screen. Type something
           absent into the search to see the no-results state; the tabs filter
           by kind and audio and video share one.
         </p>
       </Block>
 
-      <Block title="Library \u2014 nothing in it yet">
+      <Block title="Library — nothing in it yet">
         <div className="flex h-100 flex-col overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
-          <LibraryList sources={[]} />
+          <LibraryList fixture sources={[]} />
         </div>
         <p className="text-small text-text-sub-600">
           The tabs and the search are absent here, not disabled: a filter over
@@ -471,7 +475,7 @@ State the counterfactual and how confident you are in it.`}
           locked rule and discovering it by losing something is worse. Quiz and
           flashcards are Phase 3 and render disabled: the row of three is what
           tells the reader what this source could become. Opening an activity
-          puts a History button in the panel header \u2014 there is always a way
+          puts a History button in the panel header — there is always a way
           back, which is why the header owns it rather than each activity.
         </p>
       </Block>
@@ -516,13 +520,30 @@ State the counterfactual and how confident you are in it.`}
           sections on screen, so a gap is never bridged. The middle one offers
           no Try again: nothing the reader presses can put credit on an
           account, and a button that cannot succeed is its own small lie. Nor
-          does the last one, for the same reason \u2014 those pages were asked
+          does the last one, for the same reason — those pages were asked
           about directly and the answer was that there is nothing on them,
           which is not a failure to retry. The last one is what gets said
-          instead when the page plainly has text: \u201chad nothing to
-          summarise\u201d is a claim about the document and needs evidence,
-          \u201ccouldn\u2019t be summarised\u201d is a claim about us and
+          instead when the page plainly has text: “had nothing to
+          summarise” is a claim about the document and needs evidence,
+          “couldn’t be summarised” is a claim about us and
           needs none.
+        </p>
+      </Block>
+
+      <Block title="Delete a source — the confirm">
+        <DeleteSourceDialogPreview />
+        <p className="text-small text-text-sub-600">
+          The one destructive thing in Grasp, so the copy is the feature. The
+          frame writes out all three activities; most sources have one or none,
+          and naming a quiz that was never made is the same false claim as
+          telling a reader page 15 was empty. The sentence shape is the
+          frame&rsquo;s and only the list moves — and the empty case changes both
+          sentences, because two openings of &ldquo;Nothing&rdquo; read badly.
+          Focus opens on <em>Keep it</em>: the action cannot be undone, so the
+          key already under a reader&rsquo;s finger must land on the safe half.
+          The badge&rsquo;s disc is <code>bg/weak-50</code>, not the drawn
+          <code> state/error/lighter</code> — that token inverts, which puts the
+          mark at 1.14:1 against its own background in dark.
         </p>
       </Block>
 

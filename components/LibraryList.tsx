@@ -1,11 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
+import { DeleteSourceDialog } from "./DeleteSourceDialog";
 import { LibraryRow } from "./LibraryRow";
 import { SegmentedControl } from "./SegmentedControl";
+import { deleteSource } from "@/app/(app)/actions";
 import {
   LIBRARY_TABS,
   filterSources,
@@ -28,9 +31,25 @@ import {
  * decision in CLAUDE.md: the storage meter, the Filter button, and the
  * grid/list toggle.
  */
-export function LibraryList({ sources }: { sources: LibrarySource[] }) {
+export function LibraryList({
+  sources,
+  fixture = false,
+}: {
+  sources: LibrarySource[];
+  /**
+   * The style guide renders this list with made-up rows. Without this, its
+   * Delete would call the real server action with an id that does not exist —
+   * harmless today only because RLS refuses it. A gallery must not be able to
+   * reach a destructive action at all.
+   */
+  fixture?: boolean;
+}) {
   const [tab, setTab] = useState<LibraryTab>("all");
   const [query, setQuery] = useState("");
+  // One dialog for the whole list rather than one per row: forty <dialog>
+  // elements to show at most one of them is forty too many.
+  const [pending, setPending] = useState<LibrarySource | null>(null);
+  const router = useRouter();
 
   const groups = useMemo(
     () => groupSourcesByDate(filterSources(sources, tab, query)),
@@ -105,13 +124,34 @@ export function LibraryList({ sources }: { sources: LibrarySource[] }) {
               <h2 className="text-caption text-text-soft-400">{group.label}</h2>
               <div className="flex flex-col gap-1">
                 {group.sources.map((source) => (
-                  <LibraryRow key={source.id} source={source} />
+                  <LibraryRow
+                    key={source.id}
+                    source={source}
+                    onDelete={setPending}
+                  />
                 ))}
               </div>
             </section>
           ))}
         </div>
       )}
+
+      <DeleteSourceDialog
+        source={pending}
+        onCancel={() => setPending(null)}
+        onConfirm={async (source) => {
+          if (fixture) {
+            return { ok: false, error: "Nothing is wired up here — this is the style guide." };
+          }
+          const result = await deleteSource(source.id);
+          if (!result.ok) return result;
+          // The list is filtered in the browser over what the server sent, so
+          // the row only goes once the server has been asked again.
+          setPending(null);
+          router.refresh();
+          return result;
+        }}
+      />
     </div>
   );
 }

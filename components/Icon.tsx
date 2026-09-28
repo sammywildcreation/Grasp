@@ -23,7 +23,8 @@ export type IconName =
   | "eye"
   | "arrow-left"
   | "copy-link"
-  | "search-01";
+  | "search-01"
+  | "alert-01";
 
 export function Icon({
   name,

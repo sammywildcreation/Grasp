@@ -56,7 +56,7 @@ export const authCopy = {
     // this for 15 minutes." The second sentence is dropped permanently —
     // nothing counts attempts or locks anything — and Sam is removing it from
     // the frame too.
-    wrong: "That code isn\u2019t right.",
+    wrong: "That code isn’t right.",
 
     expiredTitle: "That code has expired",
     expiredBody:
