@@ -160,9 +160,9 @@ export function SourceSearch({
           onOpenChange?.(true);
           requestAnimationFrame(() => input.current?.focus());
         }}
-        className="flex size-11 shrink-0 items-center justify-center rounded-10 text-text-sub-600 transition-colors hover:bg-hover-weak md:size-8"
+        className="flex size-11 shrink-0 items-center justify-center rounded-10 text-text-sub-600 transition-colors hover:bg-hover-weak hover:text-text-strong-950 lg:size-6"
       >
-        <Icon name="search-01" className="size-5" />
+        <Icon name="search-01" className="size-5 lg:size-6" />
       </button>
     );
   }

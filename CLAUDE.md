@@ -1287,6 +1287,88 @@ panel, leaving a 126px pane — narrower than the view toggle alone. The open
 search field clips there. Every other width is clean, and the real source page
 is not two columns.
 
+### The reader chrome, rebuilt from the frame (28 Sep 2026)
+
+The first pass at the reader's chrome was built from a written description
+instead of `380:15215`, and got the shape of the screen wrong: page navigation
+and search in a top toolbar, the wrong icon for the index, and a crowded title.
+This is the rebuild, measured off the frame.
+
+**Every value below was checked against the frame, not against a description of
+it — including the description that commissioned the rebuild.** Six of its
+values were wrong or missing when checked, which is the same failure one level
+up.
+
+- **The header is the title, New source and Share. Nothing else.** Title is
+  `Cal Sans/SM` 16/20 and **does** truncate with an ellipsis; the reason it is
+  not crowded is that the controls left, not that it is untruncatable.
+- **Two floating pills over the document**, `justify-between` — *not* a fixed
+  gap. The 38px between them at 680 is what space-between leaves, so they pin
+  to the edges of the pane rather than sitting a constant distance apart.
+  Left 429x46 radius 12, padding 8/12, inner gap 14, drop shadow `0 0 15` at
+  black 16%. Right 213x44, padding 6/12, inner gap 12, shadow `0 4 20` spread
+  9 at black 10%. Dividers 22px.
+- **The index icon is `menu-02`** — three lines of decreasing length — and the
+  panel **opens upward**, because the bar floats near the bottom of the reading
+  pane and a downward panel would open off the screen. The first build used the
+  library glyph and dropped downward; that was the specific thing to fix.
+- **The page control is a select, not a text field.** `1 ▾ of 192`; the word
+  "Page" was removed from the frame and is not to be restored. The free-text
+  jump and `parsePageInput` went with it rather than staying as dead code. It
+  hugs rather than sitting at the drawn 52px — 52 fits one digit and a
+  192-page document needs three.
+- **Mobile keeps its own bar** (5727:3802): view toggle, Read Aloud *with* its
+  label, search, and a plain `1 / 192` readout. No index, no zoom, no grid. The
+  two-pill chrome does not come down.
+- **Drawn and disabled, each its own piece:** zoom, the grid-of-pages view,
+  Read Aloud (icon-only on desktop, so it carries a tooltip and an accessible
+  name) and Share. A control that silently does nothing is worse than one that
+  says why.
+
+**Radius 8 joined the scale** — the View Toggle's segments and the page select
+are two designed controls that sit on it, so the scale was missing a value
+rather than the frame being off it. It is **not** retrofitted to the two older
+places the frames draw 8: `PageChip` renders at 6 and the sidebar's nav items
+at 10, both mapped by role when the scale was ratified. Moving those is a
+visual change across the app and a separate decision.
+
+**Two places the frame lost to something already ratified:**
+
+- **New source uses `fill/primary`, not the frame's `orange/500`.** The frame
+  puts 14px `text/white-0` on `#fa5d19`, which measures 3.16:1 and fails AA —
+  exactly the case the contrast fix exists for. On `fill/primary` it is 5.04:1.
+  The frame's white-16%-to-transparent gradient overlay is not built either; it
+  only lightens the top edge, which is the wrong direction.
+- **`add-circle` ships as the plus alone.** It is drawn two-tone — an
+  `orange/500` disc with a white plus — and the disc is the same orange as the
+  button, so on screen it is a white plus and nothing else. A CSS mask cannot
+  carry two tones anyway, and keeping the disc would have made it appear the
+  moment the ground moved off `orange/500`, which the contrast fix already did.
+
+### SegmentedControl: the border never worked (28 Sep 2026)
+
+Its shape now comes from the reader's View Toggle: `bg/weak-50` track at radius
+10 with 3px padding, segments at radius 8, active on `bg/white-0`.
+
+- **The border is gone and its stated reason did not survive measurement.** It
+  was added because "ground alone would not read" — true, `bg/white-0` on
+  `bg/weak-50` is 1.09:1 light and 1.07:1 dark. But `stroke/soft-200` on
+  `bg/weak-50` is **1.03:1** in light. The border was not reading either. It
+  solved nothing it was added for.
+- **What separates the states is the label colour**, which is what the frame
+  uses. That also fixed a real failure: inactive segments were `text/soft-400`,
+  **2.41:1** on the track in light, failing AA for 12px text. `text/sub-600` is
+  6.54:1. This affected the theme switch and the Library tabs too.
+
+### `::highlight()` warns at build time and is fine (28 Sep 2026)
+
+Turbopack's CSS parser does not recognise the CSS Custom Highlight API's
+pseudo-element and emits "Parsing CSS source code failed" for each rule.
+**The rules reach the production bundle intact** — checked in
+`.next-prod/static`, where they appear with a `color-mix` fallback pair. It is
+a parser that predates the selector, not a broken feature. Do not chase it, and
+do not delete the rules to silence it.
+
 ### Reader piece three: the index, and which kind it is (28 Sep 2026)
 
 Three sources, in descending order of how much they are the *document's* own

@@ -317,15 +317,25 @@
   /* --- Radius (04) ------------------------------------------------------- */
   /* Six values, by role. The bigger the surface, the softer the corner. */
   --radius-6: 6px; /* Chips, tags */
+  /* Added 28 Sep 2026. Two designed controls sit on 8 — the reader's View
+     Toggle segments (inside a 10 container) and its page select — so the scale
+     was missing a value rather than the frames being off it.
+
+     It is NOT retrofitted to the two older places the frames draw 8: PageChip
+     renders at 6 and the sidebar's nav items at 10, both mapped by role when
+     the scale was ratified. Moving them is a visual change across the app and
+     a separate decision. */
+  --radius-8: 8px; /* Segmented-control segments, small selects */
   --radius-10: 10px; /* Small buttons, menu items */
   --radius-12: 12px; /* Buttons, inputs, OTP boxes */
   --radius-14: 14px; /* Cards, toasts, inline notices */
   --radius-18: 18px; /* Dialogs, panels, big cards */
   /* "Full" (pills, avatars, status dots) is Tailwind's built-in rounded-full.
 
-     Six values and no more. The screens were drawn before the scale settled
-     and used 8, 15, 16, 24 and 30 as well; those are mapped onto these by role
-     rather than kept. The 03-Border Radius variable collection in Figma is
+     Seven values. The screens were drawn before the scale settled and used
+     15, 16, 24 and 30 as well; those are mapped onto these by role rather than
+     kept. 8 was in that list until 28 Sep 2026, when two designed controls
+     turned out to need it — see the note above it. The 03-Border Radius variable collection in Figma is
      stale and does not match this — the Radii board is what counts. */
 
   /* --- Spacing ----------------------------------------------------------- */

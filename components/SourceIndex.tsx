@@ -100,12 +100,21 @@ export function SourceIndex({
 }
 
 /**
- * The index behind a trigger: a labelled button at `lg` and up, and an entry
- * in the reader's `⋮` menu below that, which is where CLAUDE.md puts it.
+ * The index behind its trigger, from 380:15215: `menu-02` + "Index" +
+ * `arrow-down-double`, in the reader's left pill.
  *
- * Both open the same panel. Escape and a click outside close it, for the same
- * reason the Library row's menu does: a menu that only closes by choosing
- * something gets chosen from by accident.
+ * **It opens upward.** The trigger hangs off a bar floating near the bottom of
+ * the reading pane, so a panel dropping downward would open off the bottom of
+ * the screen. The `arrow-down-double` is the affordance for that, which is
+ * also why the trigger's icon is `menu-02` and not the library glyph the first
+ * build used — that was the specific thing this rework exists to fix.
+ *
+ * **Desktop only.** The mobile bar (5727:3802) has no index; it carries the
+ * view toggle, Read Aloud, search and a page readout, and nothing else.
+ *
+ * Escape and a click outside close it, for the same reason the Library row's
+ * menu does: a menu that only closes by choosing something gets chosen from by
+ * accident.
  */
 export function SourceIndexMenu(props: {
   outline: unknown;
@@ -137,18 +146,18 @@ export function SourceIndexMenu(props: {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label="Index"
         onClick={() => setOpen((v) => !v)}
-        className="flex size-11 items-center justify-center rounded-10 text-text-sub-600 transition-colors hover:bg-hover-weak lg:size-8"
+        className="flex shrink-0 items-center gap-2 rounded-8 text-ui-label text-text-strong-950 transition-colors hover:text-text-sub-600"
       >
-        <Icon name="more-vertical" className="size-5 lg:hidden" />
-        <Icon name="archive" className="hidden size-5 lg:block" />
+        <Icon name="menu-02" className="size-5 text-text-sub-600" />
+        Index
+        <Icon name="arrow-down-double" className="size-3.5 text-text-sub-600" />
       </button>
 
       {open ? (
-        // Above on mobile, where the toolbar is at the bottom of the screen;
-        // below on desktop, where it is at the top.
-        <div className="absolute end-0 bottom-full z-40 mb-2 lg:top-full lg:bottom-auto lg:mt-2 lg:mb-0">
+        // Upward, always: the bar it hangs off floats near the bottom of the
+        // reading pane, so downward opens off the screen.
+        <div className="absolute start-0 bottom-full z-40 mb-2">
           <SourceIndex {...props} onNavigate={() => setOpen(false)} />
         </div>
       ) : null}

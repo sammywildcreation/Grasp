@@ -11,7 +11,8 @@ import {
 import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
 import { DocumentText } from "./DocumentText";
-import { PageJump } from "./PageJump";
+import { PageReadout, PageSelect } from "./PageSelect";
+import { PageDensity, ReaderToolbar, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
@@ -271,26 +272,35 @@ export function SourceBody({
   const toggle = pdfUrl ? (
     <SegmentedControl
       label="View"
-      size="md"
+      size="sm"
       options={sourceViewOptions}
       value={current}
       onChange={choose}
     />
   ) : null;
 
-  // The frames put the page number in the reader toolbar. It belongs wherever
-  // the toggle is, which is two places: the sticky header at lg and up, the
-  // bottom bar below it.
-  const pageJump = (
-    <PageJump currentPage={currentPage} pageCount={pageCount} />
-  );
-
   const search = (
     <SourceSearch pages={pages} view={current} onOpenChange={setSearching} />
   );
 
-  const index = (
-    <SourceIndexMenu outline={outline} pages={pages} currentPage={currentPage} />
+  /**
+   * Read Aloud is piece four. It is drawn in both bars because the frame draws
+   * it, and disabled because pressing it would do nothing — the same call as
+   * Quiz and Flashcards on the pills. Icon-only on desktop, with its label on
+   * mobile, which is what the two frames show; the tooltip and the accessible
+   * name carry the desktop one.
+   */
+  const readAloud = (
+    <button
+      type="button"
+      disabled
+      aria-label="Read aloud"
+      title="Read aloud is not available yet"
+      className="flex shrink-0 cursor-not-allowed items-center gap-2 text-text-soft-400"
+    >
+      <Icon name="volume-high" className="size-6" />
+      <span className="text-ui-label lg:hidden">Read Aloud</span>
+    </button>
   );
 
   return (
@@ -303,7 +313,9 @@ export function SourceBody({
         { "--source-header-h": `${readingTop}px` } as CSSProperties
       }
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* relative: the reader toolbar floats over the document rather than
+          taking a row from it. */}
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The mobile chrome: its own top bar, because the frame draws a back
             arrow here rather than the hamburger — a source is somewhere you
             came from somewhere else, not a top-level destination. MobileNav
@@ -346,36 +358,36 @@ export function SourceBody({
               decision. On mobile the title is in the top bar and the toggle is
               in the bottom bar, which is what the frame draws, so this whole
               header stands down. */}
+          {/* Title, New source, Share — and nothing else. The frame gives
+              the title the row; page controls, search, the index and the view
+              toggle all live in the floating bars over the document. The first
+              build put them up here, which is what crowded the title. */}
           <header
             ref={desktopChrome}
-            className="sticky top-0 z-10 hidden items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6 lg:flex"
+            className="sticky top-0 z-10 hidden items-center justify-between gap-4 border-b border-stroke-soft-200 bg-bg-white-0 px-4 py-[15px] lg:flex"
           >
-            {searching ? null : (
-              <div className="min-w-0">
-                <h1 className="truncate text-page-title font-display text-text-strong-950">
-                  {title}
-                </h1>
-                {pageCount ? (
-                  <p className="mt-2 text-small text-text-soft-400">
-                    {pageCount} pages
-                  </p>
-                ) : null}
-              </div>
-            )}
-            {/* min-w-0, not shrink-0: with search, the page jump and the
-                toggle in here, a fixed group overflowed its own pane the
-                moment the summary panel took its width. The field shrinks to
-                a floor, then the group wraps to a second line — the header's
-                height is measured, so readingTop follows it on its own. */}
-            <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-              {search}
-              {searching ? null : (
-                <div className="flex shrink-0 items-center gap-3">
-                  {index}
-                  {pageJump}
-                  {toggle}
-                </div>
-              )}
+            <p className="min-w-0 flex-1 truncate text-cal-sm font-display text-text-strong-950">
+              {title}
+            </p>
+            <div className="flex shrink-0 items-center gap-3">
+              <Link
+                href="/upload"
+                className="flex h-10 items-center gap-2 rounded-12 bg-fill-primary px-3 py-2 text-onest-regular-xs text-text-white-0 transition-colors hover:bg-hover-primary"
+              >
+                <Icon name="add-circle" className="size-5" />
+                New source
+              </Link>
+              {/* Share is Phase 4's share sheet. Drawn, disabled, and saying
+                  so rather than doing nothing. */}
+              <button
+                type="button"
+                disabled
+                title="Sharing is not available yet"
+                className="flex h-10 cursor-not-allowed items-center gap-2 rounded-12 border border-stroke-soft-200 bg-bg-soft-200 px-3 py-2.5 text-onest-regular-xs text-text-soft-400 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+              >
+                <Icon name="share-08" className="size-5" />
+                Share
+              </button>
             </div>
           </header>
 
@@ -411,15 +423,33 @@ export function SourceBody({
           </div>
         </main>
 
-        {/* The reader toolbar. The frame carries Read Aloud, a search and a
-            page number beside the toggle; none of those is built on any screen
-            size, so this is the toggle alone rather than three dead controls. */}
+        <ReaderToolbar
+          viewToggle={toggle}
+          index={
+            <SourceIndexMenu
+              outline={outline}
+              pages={pages}
+              currentPage={currentPage}
+            />
+          }
+          zoom={<ZoomControl percent={100} />}
+          readAloud={readAloud}
+          search={search}
+          pageNav={<PageDensity />}
+          pageSelect={<PageSelect currentPage={currentPage} pageCount={pageCount} />}
+        />
+
+        {/* The mobile bar, per 5727:3802: view toggle, Read Aloud with its
+            label, search, and a plain page readout. No index, no zoom, no
+            grid — the two-pill desktop chrome does not come down. */}
         <div className="z-30 flex shrink-0 items-center justify-between gap-2 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
           {searching ? null : toggle}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             {search}
-            {searching ? null : pageJump}
-            {searching ? null : index}
+            {searching ? null : readAloud}
+            {searching ? null : (
+              <PageReadout currentPage={currentPage} pageCount={pageCount} />
+            )}
           </div>
         </div>
       </div>

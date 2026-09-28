@@ -2,13 +2,15 @@
  * The reader's spine: which page is being read, and how to ask for another.
  *
  * `scrollToSourcePage` in source-view.ts is already the shared "go to page N"
- * — page chips use it, and search and the index will too. What was missing is
- * the other direction: knowing which page the reader is actually on, so the
- * toolbar can say so and so a jump has something to jump from.
+ * — page chips, search and the index all use it. What was missing is the other
+ * direction: knowing which page the reader is actually on, so the toolbar can
+ * say so and the page select has something to show.
  *
- * The DOM glue lives in SourceBody, which owns the scroller. These are the
- * decisions inside it, kept pure so they can be tested: both have edge cases
- * that are easy to get wrong and invisible when they are.
+ * `parsePageInput` lived here too, for a free-text jump box. The reader frame
+ * (380:15215) replaced that with a select, so the parser went with it rather
+ * than staying as something nothing calls.
+ *
+ * The DOM glue lives in SourceBody, which owns the scroller.
  */
 
 /**
@@ -57,26 +59,4 @@ export function pickCurrentPage(
   if (current !== null) return current;
 
   return pages.reduce((lowest, p) => (p.page < lowest.page ? p : lowest)).page;
-}
-
-/**
- * What a reader typed into the jump box, as a page number or nothing.
- *
- * Deliberately strict about what it accepts and forgiving about what it does
- * with it: "12abc" is a typo, not page 12, and guessing at it would send
- * someone somewhere they did not ask for. But a real number outside the
- * document is a reader overshooting, and clamping to the nearest real page is
- * what they meant.
- */
-export function parsePageInput(
-  raw: string,
-  pageCount: number | null,
-): number | null {
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) return null;
-
-  const page = Number(trimmed);
-  if (page < 1) return null;
-  if (pageCount === null) return page;
-  return Math.min(page, pageCount);
 }

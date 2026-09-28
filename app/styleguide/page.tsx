@@ -18,6 +18,7 @@ import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
+import { ReaderToolbarPreview } from "@/components/ReaderToolbarPreview";
 import { SourceIndex } from "@/components/SourceIndex";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { Toast } from "@/components/Toast";
@@ -572,6 +573,23 @@ State the counterfactual and how confident you are in it.`}
           pill has: a fill would have read as disabled, which is the trap the
           selected state already avoids. Quiz and Flashcards can carry it too
           and never will until Phase 3 makes one.
+        </p>
+      </Block>
+
+      <Block title="Reader toolbar — the two floating bars">
+        <ReaderToolbarPreview />
+        <p className="text-small text-text-sub-600">
+          From &ldquo;Document&rdquo; (380:15215), at the frame&rsquo;s own 680px
+          container width &mdash; the source block below renders in one of two
+          gallery columns, which leaves a reading pane far narrower than any
+          real screen. <code>justify-between</code>, not a fixed gap: the pills
+          pin to the edges of the pane. Left pill 429&times;46, right 213&times;44,
+          inner gaps 14 and 12. The index icon is <code>menu-02</code> and the
+          panel opens <em>upward</em>, because the bar floats near the bottom of
+          the page. Zoom, the grid-of-pages view, Read Aloud and Share are drawn
+          and disabled: each is its own piece, and a control that silently does
+          nothing is worse than one that says why. Below <code>lg</code> none of
+          this renders &mdash; mobile keeps its own bar, per 5727:3802.
         </p>
       </Block>
 

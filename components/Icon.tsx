@@ -24,7 +24,13 @@ export type IconName =
   | "arrow-left"
   | "copy-link"
   | "search-01"
-  | "alert-01";
+  | "alert-01"
+  | "menu-02"
+  | "add-circle"
+  | "share-08"
+  | "volume-high"
+  | "grid-view"
+  | "chevron-down-small";
 
 export function Icon({
   name,
