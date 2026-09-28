@@ -1100,6 +1100,87 @@ destructive thing in the product.
   The script proves nothing about Storage, which no foreign key reaches, or
   about RLS, which the SQL Editor's role is not subject to.
 
+### Filled controls carry their own contrast (28 Sep 2026)
+
+`orange/500` and `state/error/base` cannot hold 14px `text/white-0` in light —
+**3.16:1 and 3.66:1**, both under AA's 4.5. Dark was never the problem:
+`text/white-0` inverts to `#0e121b` there, so the same fills measure 7.71:1 and
+4.51:1.
+
+- **`fill/primary` and `fill/error` are semantic, not ramp steps**, and that is
+  the argument for the naming. The value has to differ by theme according to
+  the *job*: darker in light, and back to the ramp in dark, where darkening
+  would break what it fixed. A token called `orange/600` that equalled
+  `orange/500` in dark would be lying about the ramp. Same reasoning that
+  earned `state/error/text` its own name.
+- **Both light hovers moved too, and had to.** The obvious darker hexes were
+  already in the file: `#c83f04` *is* `--hover-primary` and `#d02533` *is*
+  `--state-error-text`. Using them as grounds would have made primary's hover
+  invisible and error's hover lighter than its resting state — and light
+  destructive hover was **4.15:1**, failing AA in its own right before any of
+  this. The new light hovers are `color-mix` off the fill, which is the
+  documented way to carry a value Sam has not ratified. 6.17:1 and 6.43:1.
+- **Decorative orange is untouched.** Progress fills and the activity dot carry
+  no text; the brand hue is the point there. Four call sites outside `Button`
+  did carry 14px white and moved: `AuthSubmit`, the Library empty-state CTA,
+  the landing CTA, and the source page's `+` FAB.
+- **Still open:** the auth marketing panel puts 16px `text/white-0` at 90%
+  opacity on `orange/500`, which composites to **2.82:1** — the worst number in
+  the app, and below even AA-large. Its 24px heading is fine. Darkening a 702px
+  brand panel is a design decision, not an accessibility patch, so it is
+  flagged rather than changed.
+
+### The Library row's ground, and the border that was not there (28 Sep 2026)
+
+The corrected frame gives the row `bg/soft-200` and a `stroke/soft-200` border
+at radius 10. The ground is built; **the border is not**.
+
+It measures **1.04:1 against that ground in light and 1.18:1 in dark**, against
+3:1 for a visible edge. That is not a subtle border, it is no border, rendered —
+dead weight and one more thing to keep in step. The ground alone separates the
+row from the page. The frame being wrong is not a reason to ship it.
+
+### The reader spine (28 Sep 2026)
+
+Piece one of the reader: which page is being read, and how to ask for another.
+`scrollToSourcePage` was already the shared "go to page N" — chips use it, and
+search and the index will. What was missing was the other direction.
+
+- **The current page is the last one whose top has crossed the reading line**,
+  not "whatever is visible". The line is where a page lands when something
+  scrolls to it: the bottom of the sticky chrome plus the same 16px of air the
+  pages use as `scroll-margin-top`. **One value, `readingTop`, feeds both** —
+  they were 16px apart for one commit, which was enough to make a jump to page
+  3 report page 2, because the previous page still had 16px inside the band.
+- **It was an IntersectionObserver band first, and the band was the wrong
+  shape.** A band from the chrome's bottom down a fixed percentage of the pane
+  inverts to a negative height whenever the chrome is taller than that
+  percentage — and then nothing intersects it, ever. The readout stayed blank
+  until a scroll dragged a page through. Geometry with a silent failure mode,
+  where a comparison would do.
+- **Two ends the line alone gets wrong**, both now tested: at the very top
+  nothing has crossed, and the answer is page 1 rather than nothing; at the
+  very bottom the last page's top can never reach the line, because there is no
+  content below it left to scroll. **Without that second case the final page of
+  every document is unreachable** — the readout reports the second-to-last and
+  stays there.
+- **The readout is an input, not a label with a popover behind it.** The
+  readout has to exist anyway, and a number you can type over is the whole
+  control with no second surface to place and dismiss. It follows the scroll
+  **only while it is not focused** — syncing a field someone is typing in is
+  how a jump box eats the number being entered. The value is *derived*, not
+  mirrored into state by an effect, so a chip or a search hit moving the reader
+  shows up for free.
+- **A typo is refused, an overshoot is clamped.** "12abc" is not page 12 and
+  guessing would send someone where they did not ask; "99" in a 40-page
+  document is a reader overshooting, and the last page is what they meant.
+- **`useId`, because the style guide renders this twice.** A fixed id would be
+  a duplicate, which silently breaks the label association.
+- The gallery's source fixture claims three pages and renders three. It claimed
+  18 and rendered one, which cannot demonstrate a page readout tracking a
+  scroll — **a fixture that lies about its own data hides the bug it exists to
+  catch.**
+
 ### The `⋮` was a drag handle nobody recognised (28 Sep 2026)
 
 Sam could not find the delete on `/library`. The control was there, rendered,

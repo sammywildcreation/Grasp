@@ -132,8 +132,11 @@ export default async function SourcePage({
       text={(pages ?? []).map((p) => (
         <div
           key={p.page}
-          // The Text view's half of what a page chip scrolls to.
+          // The Text view's half of what a page chip scrolls to. `data-page`
+          // is what the current-page observer in SourceBody watches — the PDF
+          // pages already carry it, so one observer serves both views.
           id={sourcePageId("text", p.page)}
+          data-page={p.page}
           className="flex flex-col gap-2"
           style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
         >

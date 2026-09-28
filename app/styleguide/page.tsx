@@ -23,6 +23,13 @@ import { Toast } from "@/components/Toast";
 
 export const metadata = { title: "Grasp — style guide" };
 
+/** Enough pages for the reader's page readout to have something to track. */
+const GALLERY_PAGES = [
+  "Introduction\n\nImpact measurement is how a venture proves that the change it claims to create is actually happening.",
+  "Outputs, outcomes and impact\n\nAn output is what you produce — 500 people trained. An outcome is what changes for them — 340 still using the skill six months later. Impact is the part you can attribute to the work rather than to everything else happening in those people's lives.",
+  "The counterfactual\n\nThe hardest question a funder asks is what would have happened anyway. A programme that trains people who would have found work regardless has produced outputs and no impact, and the honest answer is often that you cannot fully separate the two.",
+];
+
 const colourTokens = [
   ["text/strong-950", "bg-text-strong-950"],
   ["text/sub-600", "bg-text-sub-600"],
@@ -578,22 +585,28 @@ State the counterfactual and how confident you are in it.`}
         >
           <SourceBody
             title="Measuring Social Impact: A Practical Guide"
-            pageCount={18}
+            pageCount={GALLERY_PAGES.length}
             pdfUrl="/not-fetched-in-the-gallery.pdf"
             initialMade={["summary"]}
             initialView="text"
-            text={
+            /* Three pages, not one, and pageCount follows them. A fixture
+               claiming 18 pages while rendering one cannot show the page
+               readout tracking a scroll — and a gallery that lies about its
+               own data hides the bug it exists to catch. */
+            text={GALLERY_PAGES.map((body, i) => (
               <div
-                id="text-page-1"
+                key={i + 1}
+                id={`text-page-${i + 1}`}
+                data-page={i + 1}
                 className="flex flex-col gap-2"
                 style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
               >
                 <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
-                  Page 1
+                  Page {i + 1}
                 </p>
-                <DocumentText text={"Introduction\n\nImpact measurement is how a venture proves that the change it claims to create is actually happening."} />
+                <DocumentText text={body} />
               </div>
-            }
+            ))}
             summary={
               <div className="flex flex-col gap-2">
                 <h3 className="text-card-title text-text-strong-950">

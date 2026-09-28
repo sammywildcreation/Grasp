@@ -10,9 +10,11 @@ import {
 } from "react";
 import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
+import { PageJump } from "./PageJump";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
+import { pickCurrentPage } from "@/lib/reader";
 import {
   SOURCE_ACTIVITY_EVENT,
   SOURCE_MADE_EVENT,
@@ -91,7 +93,17 @@ export function SourceBody({
   const [pdfMounted, setPdfMounted] = useState(view === "document");
   const [sheet, setSheet] = useState<SheetHeight>("closed");
   const [made, setMade] = useState<Activity[]>(initialMade);
+  const [currentPage, setCurrentPage] = useState<number | null>(null);
+  const scroller = useRef<HTMLElement>(null);
 
+  /**
+   * Where the reading area starts: below the chrome, plus a little air.
+   *
+   * One value, used twice on purpose. It is published as --source-header-h for
+   * every page's scroll-margin, and it is where the current-page band begins.
+   * They were 16px apart for one commit, which was enough to make a jump to
+   * page 3 report page 2 — the previous page still had 16px inside the band.
+   */
   const desktopChrome = useRef<HTMLElement>(null);
   const mobileChrome = useRef<HTMLDivElement>(null);
   const [chromeHeight, setChromeHeight] = useState(0);
@@ -153,6 +165,69 @@ export function SourceBody({
     return () => document.removeEventListener("keydown", onKey);
   }, [sheet]);
 
+  /** Where the reading area starts — see the note on desktopChrome. */
+  const readingTop = chromeHeight + 16;
+
+  // Which page is being read.
+  //
+  // Measured against the reading line — the top of the reading area, where a
+  // page lands when a chip or a jump scrolls to it. See pickCurrentPage; this
+  // was an IntersectionObserver band until the band turned out to invert
+  // whenever the header was taller than it.
+  //
+  // Driven by scroll rather than observation because the answer is a
+  // comparison over positions, and reading positions is what scroll gives.
+  // rAF-coalesced so a fling costs one measurement per frame, not one per
+  // event.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const line = root.getBoundingClientRect().top + readingTop;
+      const pages = [...root.querySelectorAll<HTMLElement>("[data-page]")]
+        // The hidden view is display:none, so its pages report a zero rect and
+        // would all look like they had crossed the line.
+        .filter((el) => el.offsetParent !== null)
+        .map((el) => ({
+          page: Number(el.dataset.page),
+          top: el.getBoundingClientRect().top,
+        }))
+        .filter((p) => p.page > 0);
+
+      // Within a couple of pixels of the bottom. The last page's top can
+      // never reach the reading line — there is nothing below it left to
+      // scroll — so without this the final page is never reported.
+      const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
+
+      const next = pickCurrentPage(pages, line, atEnd);
+      if (next !== null) setCurrentPage(next);
+    };
+
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(measure);
+    };
+
+    measure();
+    root.addEventListener("scroll", onScroll, { passive: true });
+
+    // The PDF's pages arrive after the document loads and are added and
+    // removed as it virtualises; the first measurement above runs before any
+    // of that exists.
+    const mutations = new MutationObserver(onScroll);
+    mutations.observe(root, { childList: true, subtree: true });
+    window.addEventListener("resize", onScroll);
+
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      root.removeEventListener("scroll", onScroll);
+      mutations.disconnect();
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [current, readingTop]);
+
   const choose = useCallback(
     (next: SourceView) => {
       setCurrent(next);
@@ -183,13 +258,21 @@ export function SourceBody({
     />
   ) : null;
 
+  // The frames put the page number in the reader toolbar. It belongs wherever
+  // the toggle is, which is two places: the sticky header at lg and up, the
+  // bottom bar below it.
+  const pageJump = (
+    <PageJump currentPage={currentPage} pageCount={pageCount} />
+  );
+
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 gap-2"
       style={
         // A little air above the page as well, so it does not land flush
-        // against the chrome's bottom rule.
-        { "--source-header-h": `${chromeHeight + 16}px` } as CSSProperties
+        // against the chrome's bottom rule. Same value the current-page band
+        // starts at — see readingTop.
+        { "--source-header-h": `${readingTop}px` } as CSSProperties
       }
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -225,7 +308,10 @@ export function SourceBody({
           />
         </div>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+        <main
+          ref={scroller}
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0"
+        >
           {/* Sticky so the toggle is still reachable forty pages down. The
               frames do not draw this header — the desktop document screens
               have no toggle in them — so its treatment is a build-time
@@ -246,7 +332,10 @@ export function SourceBody({
                 </p>
               ) : null}
             </div>
-            {toggle}
+            <div className="flex shrink-0 items-center gap-3">
+              {pageJump}
+              {toggle}
+            </div>
           </header>
 
           <div className="px-4 py-5 sm:p-8">
@@ -265,11 +354,10 @@ export function SourceBody({
         {/* The reader toolbar. The frame carries Read Aloud, a search and a
             page number beside the toggle; none of those is built on any screen
             size, so this is the toggle alone rather than three dead controls. */}
-        {toggle ? (
-          <div className="z-30 flex shrink-0 items-center justify-start border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
-            {toggle}
-          </div>
-        ) : null}
+        <div className="z-30 flex shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
+          {toggle}
+          {pageJump}
+        </div>
       </div>
 
       {/* The summary. A right panel from 1280px, a sheet below it.
