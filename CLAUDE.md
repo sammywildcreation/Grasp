@@ -1191,6 +1191,64 @@ search and the index will. What was missing was the other direction.
   scroll — **a fixture that lies about its own data hides the bug it exists to
   catch.**
 
+### Reader piece two: find in source (28 Sep 2026)
+
+Client-side, over the text the server already ships — the same reasoning as
+Library's search. A round trip per keystroke would buy nothing on mobile data.
+
+- **Matching is whitespace-insensitive, and that is the whole difficulty.** A
+  PDF text layer breaks lines where the page broke them, so "impact
+  measurement" is stored as "impact\nmeasurement" about as often as not. A
+  plain `indexOf` misses every phrase that straddles a line, and misses it
+  **silently** — a search that quietly finds nothing looks exactly like a
+  document that does not contain the phrase. `lib/search.ts` normalises before
+  searching and maps the offsets back, so a match can be found *and* located.
+- **Hyphenation is deliberately not joined.** PDFs break words as
+  "measure-\nment", and joining would let "measurement" match — and would also
+  turn "well-\nknown" into "wellknown" so "well-known" stopped matching.
+  Guessing which hyphens are real is the same invention as guessing at
+  headings. Asserted in a test so it cannot change by accident.
+- **The highlight is a primitive, built for read-aloud as much as for search.**
+  `lib/highlight.ts` handles a range split across elements from the start,
+  because both need it: pdf.js puts each text item in its own span and is happy
+  to split a single word across two.
+- **Nothing mutates the DOM.** The CSS Custom Highlight API paints a `Range`
+  without touching the tree. Wrapping matches in `<mark>` would fight pdf.js,
+  which owns and rebuilds the text layer, and would be far too slow for
+  read-aloud to move a highlight word by word. `paint()` returns false where
+  the API is missing, so a caller can still scroll and say so.
+- **Text nodes are concatenated with no separator, and the needle's spaces
+  match zero or more whitespace.** A phrase split across two spans arrives as
+  one word; a word pdf.js split mid-way arrives whole. Inserting a separator
+  between nodes instead would fix the first and break the second.
+- **A match is re-found on screen by its string, never by its offset.** Search
+  matches against `source_pages.text`; what is rendered went through
+  `parsePageText` in the Text view and pdf.js's own extraction in the Document
+  view. Offsets from one are meaningless in the other.
+- **Which occurrence on the page matters.** Painting `ranges[0]` as current
+  marked the first hit on a page however many times Next was pressed — the
+  count went up and the highlight never moved.
+- **A hit on an unrendered page cannot be painted yet.** The PDF virtualises,
+  so painting retries for a few frames while the page mounts and its text layer
+  arrives, then gives up quietly.
+- **Searching is a mode: the toolbar yields to it.** A field competing with the
+  title, the page jump and the view toggle either overflowed the pane or
+  collapsed to 11px — something you cannot type in. Opening search hides the
+  rest; closing brings it back.
+- **`arrow-down-double` is symmetrical** — a chevron up above a chevron down —
+  so rotating it 180° produces an identical image and Previous and Next were
+  indistinguishable. They use `arrow-left` turned 90°.
+- **`SourceBody` takes `pages`, not rendered markup.** Search needs the raw
+  text; passing a ReactNode *and* the strings would put every page across the
+  slow link twice. Rendering costs one `parsePageText` per page on the client,
+  which is nothing against 32.7KB of duplicate payload.
+
+**Known, and a gallery artifact rather than a product one:** at 1280 the style
+guide renders the source block in two columns *and* shows the `xl` summary
+panel, leaving a 126px pane — narrower than the view toggle alone. The open
+search field clips there. Every other width is clean, and the real source page
+is not two columns.
+
 ### The `⋮` was a drag handle nobody recognised (28 Sep 2026)
 
 Sam could not find the delete on `/library`. The control was there, rendered,

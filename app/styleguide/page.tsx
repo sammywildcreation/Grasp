@@ -593,20 +593,7 @@ State the counterfactual and how confident you are in it.`}
                claiming 18 pages while rendering one cannot show the page
                readout tracking a scroll — and a gallery that lies about its
                own data hides the bug it exists to catch. */
-            text={GALLERY_PAGES.map((body, i) => (
-              <div
-                key={i + 1}
-                id={`text-page-${i + 1}`}
-                data-page={i + 1}
-                className="flex flex-col gap-2"
-                style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
-              >
-                <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
-                  Page {i + 1}
-                </p>
-                <DocumentText text={body} />
-              </div>
-            ))}
+            pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
             summary={
               <div className="flex flex-col gap-2">
                 <h3 className="text-card-title text-text-strong-950">

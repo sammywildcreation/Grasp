@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
-import { DocumentText } from "@/components/DocumentText";
 import { SourceBody } from "@/components/SourceBody";
 import {
   SummaryPanel,
@@ -9,11 +8,7 @@ import {
 } from "@/components/SummaryPanel";
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
-import {
-  SOURCE_VIEW_COOKIE,
-  parseSourceView,
-  sourcePageId,
-} from "@/lib/source-view";
+import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 
 export const dynamic = "force-dynamic";
 
@@ -129,23 +124,7 @@ export default async function SourcePage({
           pdfUrl={signed?.signedUrl ?? null}
           initialMade={activity ? ["summary"] : []}
           initialView={view}
-      text={(pages ?? []).map((p) => (
-        <div
-          key={p.page}
-          // The Text view's half of what a page chip scrolls to. `data-page`
-          // is what the current-page observer in SourceBody watches — the PDF
-          // pages already carry it, so one observer serves both views.
-          id={sourcePageId("text", p.page)}
-          data-page={p.page}
-          className="flex flex-col gap-2"
-          style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
-        >
-          <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
-            Page {p.page}
-          </p>
-          <DocumentText text={p.text} />
-        </div>
-      ))}
+      pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" }))}
       /* Rendered once and placed by breakpoint — the right panel at xl and
          up, a sheet over the document below. Two instances would be two
          Realtime subscriptions to the same row. */

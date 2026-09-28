@@ -10,12 +10,16 @@ import {
 } from "react";
 import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
+import { DocumentText } from "./DocumentText";
 import { PageJump } from "./PageJump";
+import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { SegmentedControl } from "./SegmentedControl";
 import { pickCurrentPage } from "@/lib/reader";
+import type { PageText } from "@/lib/search";
 import {
+  sourcePageId,
   SOURCE_ACTIVITY_EVENT,
   SOURCE_MADE_EVENT,
   SOURCE_PAGE_EVENT,
@@ -62,7 +66,7 @@ export function SourceBody({
   title,
   pageCount,
   pdfUrl,
-  text,
+  pages,
   summary,
   initialMade,
   initialView,
@@ -72,10 +76,17 @@ export function SourceBody({
   /** Null when there is no file behind the source; Text is then the only view. */
   pdfUrl: string | null;
   /**
-   * Server-rendered and always shipped, in both views. It is a fraction of the
-   * PDF's size, and withholding it would cost a round trip on every toggle.
+   * Every page's extracted text, always shipped in both views. It is a
+   * fraction of the PDF's size and withholding it would cost a round trip on
+   * every toggle.
+   *
+   * **Passed as data, not as rendered markup.** Search needs the raw text to
+   * match against, and handing over a ReactNode *and* the strings would put
+   * every page across the slow link twice. Rendering here costs one
+   * `parsePageText` per page on the client, which is nothing next to 32.7KB
+   * of duplicate payload.
    */
-  text: ReactNode;
+  pages: PageText[];
   /** The summary panel, rendered once and placed by breakpoint. */
   summary: ReactNode;
   /**
@@ -94,6 +105,7 @@ export function SourceBody({
   const [sheet, setSheet] = useState<SheetHeight>("closed");
   const [made, setMade] = useState<Activity[]>(initialMade);
   const [currentPage, setCurrentPage] = useState<number | null>(null);
+  const [searching, setSearching] = useState(false);
   const scroller = useRef<HTMLElement>(null);
 
   /**
@@ -226,7 +238,7 @@ export function SourceBody({
       mutations.disconnect();
       window.removeEventListener("resize", onScroll);
     };
-  }, [current, readingTop]);
+  }, [current, readingTop, pages]);
 
   const choose = useCallback(
     (next: SourceView) => {
@@ -263,6 +275,10 @@ export function SourceBody({
   // bottom bar below it.
   const pageJump = (
     <PageJump currentPage={currentPage} pageCount={pageCount} />
+  );
+
+  const search = (
+    <SourceSearch pages={pages} view={current} onOpenChange={setSearching} />
   );
 
   return (
@@ -322,19 +338,31 @@ export function SourceBody({
             ref={desktopChrome}
             className="sticky top-0 z-10 hidden items-start justify-between gap-6 border-b border-stroke-soft-200 bg-bg-white-0 px-8 py-6 lg:flex"
           >
-            <div className="min-w-0">
-              <h1 className="truncate text-page-title font-display text-text-strong-950">
-                {title}
-              </h1>
-              {pageCount ? (
-                <p className="mt-2 text-small text-text-soft-400">
-                  {pageCount} pages
-                </p>
-              ) : null}
-            </div>
-            <div className="flex shrink-0 items-center gap-3">
-              {pageJump}
-              {toggle}
+            {searching ? null : (
+              <div className="min-w-0">
+                <h1 className="truncate text-page-title font-display text-text-strong-950">
+                  {title}
+                </h1>
+                {pageCount ? (
+                  <p className="mt-2 text-small text-text-soft-400">
+                    {pageCount} pages
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {/* min-w-0, not shrink-0: with search, the page jump and the
+                toggle in here, a fixed group overflowed its own pane the
+                moment the summary panel took its width. The field shrinks to
+                a floor, then the group wraps to a second line — the header's
+                height is measured, so readingTop follows it on its own. */}
+            <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+              {search}
+              {searching ? null : (
+                <div className="flex shrink-0 items-center gap-3">
+                  {pageJump}
+                  {toggle}
+                </div>
+              )}
             </div>
           </header>
 
@@ -346,7 +374,26 @@ export function SourceBody({
             ) : null}
 
             {current === "text" ? (
-              <div className="flex flex-col gap-6">{text}</div>
+              <div className="flex flex-col gap-6">
+                {pages.map((p) => (
+                  <div
+                    key={p.page}
+                    // The Text view's half of what a page chip scrolls to.
+                    // `data-page` is what the current-page observer watches;
+                    // the PDF's pages already carry it, so one observer and
+                    // one search corpus serve both views.
+                    id={sourcePageId("text", p.page)}
+                    data-page={p.page}
+                    className="flex flex-col gap-2"
+                    style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
+                  >
+                    <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
+                      Page {p.page}
+                    </p>
+                    <DocumentText text={p.text} />
+                  </div>
+                ))}
+              </div>
             ) : null}
           </div>
         </main>
@@ -354,9 +401,12 @@ export function SourceBody({
         {/* The reader toolbar. The frame carries Read Aloud, a search and a
             page number beside the toggle; none of those is built on any screen
             size, so this is the toggle alone rather than three dead controls. */}
-        <div className="z-30 flex shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
-          {toggle}
-          {pageJump}
+        <div className="z-30 flex shrink-0 items-center justify-between gap-2 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
+          {searching ? null : toggle}
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
+            {search}
+            {searching ? null : pageJump}
+          </div>
         </div>
       </div>
 

@@ -366,3 +366,23 @@
     outline-offset: 2px;
   }
 }
+
+/* Find-in-source highlights.
+   ---------------------------------------------------------------------------
+   The CSS Custom Highlight API paints a Range without touching the DOM, which
+   is the only way to mark text inside the PDF's text layer: pdf.js owns that
+   subtree and rebuilds it, so wrapping matches in <mark> would be overwritten
+   and would be far too slow for read-aloud to move a highlight word by word.
+
+   ::highlight() takes colour and background only — no box, no radius — so
+   these are flat tints by necessity rather than by choice. orange/50 is not
+   used: it does not invert, and a highlight has to work in both themes. */
+::highlight(grasp-find) {
+  background-color: color-mix(in srgb, var(--orange-500) 28%, transparent);
+  color: var(--text-strong-950);
+}
+
+::highlight(grasp-find-current) {
+  background-color: var(--fill-primary);
+  color: #ffffff;
+}
