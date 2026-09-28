@@ -95,7 +95,7 @@ export function LibraryList({
           action={
             <Link
               href="/upload"
-              className="flex h-10.5 items-center justify-center rounded-12 bg-orange-500 px-4 text-ui-label text-text-white-0 transition-colors hover:bg-hover-primary"
+              className="flex h-10.5 items-center justify-center rounded-12 bg-fill-primary px-4 text-ui-label text-text-white-0 transition-colors hover:bg-hover-primary"
             >
               Add your first source
             </Link>

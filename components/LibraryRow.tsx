@@ -38,6 +38,13 @@ import type { LibrarySource } from "@/lib/library";
  * **The menu is a sibling of the link, not a child of it.** A button inside an
  * anchor is invalid, and nesting it would make every press of it a navigation
  * as well.
+ *
+ * **The row's ground is `bg/soft-200`, and the frame's border is not built.**
+ * The frame draws `stroke/soft-200` around it, which measures **1.04:1 against
+ * that ground in light and 1.18:1 in dark** — against 3:1 for a visible edge.
+ * It is not a subtle border, it is no border, rendered. The ground already
+ * separates the row from the page, so the hairline is dead weight and one more
+ * thing to keep in step. The frame being wrong is not a reason to ship it.
  */
 const KIND_ICONS: Record<string, IconName> = {
   document: "file-02",
@@ -86,7 +93,7 @@ export function LibraryRow({
     <div className="flex items-center gap-3">
       <Link
         href={`/sources/${source.id}`}
-        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-10 px-3 py-2.5 transition-colors hover:bg-hover-weak md:h-[42px] md:flex-row md:items-center md:gap-0 md:py-0"
+        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-10 bg-bg-soft-200 px-3 py-2.5 transition-colors hover:bg-hover-weak md:h-[42px] md:flex-row md:items-center md:gap-0 md:py-0"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
           <Icon name={icon} className="size-5 shrink-0 text-text-soft-400" />

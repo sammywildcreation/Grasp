@@ -79,12 +79,37 @@
   --bg-strong-950: #242424;
   --bg-surface-800: #363636;
 
+  /* Filled controls that carry text/white-0.
+     ------------------------------------------------------------------------
+     orange/500 and state/error/base CANNOT carry small white text in light:
+     they measure 3.16:1 and 3.66:1, both under AA's 4.5. These are the same
+     colours darkened until they can — 5.04:1 and 5.26:1.
+
+     THEY ARE SEMANTIC, NOT RAMP STEPS, and that is the whole point. In dark
+     text/white-0 inverts to #0e121b, so the fills are already fine there
+     (7.71:1 and 4.51:1) and darkening them would BREAK what it fixed in light.
+     A token named orange/600 that equalled orange/500 in dark would be lying
+     about the ramp; a token named for the job can differ by theme honestly.
+     Same reasoning that gave state/error/text its own name.
+
+     Decorative orange — progress fills, the activity dot — stays on
+     orange/500. It carries no text and the brand hue is the point there. */
+  --fill-primary: #c83f04;
+  --fill-error: #d02533;
+
   /* Hover grounds, ratified 22 Sep 2026. Four, by the kind of surface being
-     hovered rather than by which component does the hovering. */
-  --hover-primary: #c83f04;
+     hovered rather than by which component does the hovering.
+
+     PENDING (28 Sep 2026): the light values moved, because the old ones were
+     #c83f04 and #e93544 — the first is now the resting fill, which would make
+     hover invisible, and the second measured 4.15:1 and failed AA in its own
+     right. Derived with color-mix off the fill rather than guessed, so an
+     unratified value cannot quietly become part of the palette. They measure
+     6.19:1 and 6.42:1. Dark is untouched and still ratified. */
+  --hover-primary: color-mix(in srgb, var(--fill-primary) 88%, black);
   --hover-weak: #e1e4ea;
   --hover-strong: #363636;
-  --hover-error: #e93544;
+  --hover-error: color-mix(in srgb, var(--fill-error) 88%, black);
 
   /* The scrim behind the mobile nav drawer. Ratified 24 Sep 2026 as
      bg/overlay in 02-Tokens: #000000 at 40%.
@@ -155,6 +180,12 @@
   --bg-strong-950: #f9f8f6;
   --bg-surface-800: #e1e4ea;
 
+  /* Dark needs no darkening: text/white-0 is #0e121b here, so the fills
+     already measure 7.71:1 and 4.51:1. These are orange/500 and
+     state/error/base unchanged — named, not re-coloured. */
+  --fill-primary: var(--orange-500);
+  --fill-error: var(--state-error-base);
+
   --hover-primary: #e97135;
   --hover-weak: #2b303b;
   --hover-strong: #e1e4ea;
@@ -194,6 +225,9 @@
 
   --color-bg-strong-950: var(--bg-strong-950);
   --color-bg-surface-800: var(--bg-surface-800);
+
+  --color-fill-primary: var(--fill-primary);
+  --color-fill-error: var(--fill-error);
 
   --color-hover-primary: var(--hover-primary);
   --color-hover-weak: var(--hover-weak);

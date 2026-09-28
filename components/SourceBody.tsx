@@ -212,7 +212,7 @@ export function SourceBody({
             <Link
               href="/upload"
               aria-label="New source"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-orange-500 text-text-white-0"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-white-0"
             >
               <Icon name="cloud-upload" className="size-4" />
             </Link>

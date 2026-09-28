@@ -16,7 +16,7 @@ export default function Home() {
       </p>
       <Link
         href="/styleguide"
-        className="inline-flex items-center justify-center rounded-12 bg-orange-500 px-4 py-2.5 text-ui-label font-sans text-text-white-0 transition-colors hover:bg-hover-primary"
+        className="inline-flex items-center justify-center rounded-12 bg-fill-primary px-4 py-2.5 text-ui-label font-sans text-text-white-0 transition-colors hover:bg-hover-primary"
       >
         Open the style guide
       </Link>
