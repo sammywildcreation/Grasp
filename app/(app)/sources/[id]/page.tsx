@@ -53,7 +53,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline",
           )
           .eq("id", id)
           .single(),
@@ -125,6 +125,7 @@ export default async function SourcePage({
           initialMade={activity ? ["summary"] : []}
           initialView={view}
       pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" }))}
+      outline={source.outline}
       /* Rendered once and placed by breakpoint — the right panel at xl and
          up, a sheet over the document below. Two instances would be two
          Realtime subscriptions to the same row. */

@@ -1151,7 +1151,15 @@ Three slides on a six-second cross-fade, illustration static above them.
   buttons with the slide's headline as their accessible name.
 - **`aria-hidden` came off the aside, and had to.** It was right while this was
   a picture with a caption; a focusable button inside an `aria-hidden` subtree
-  is a trap. The cost is two tab stops of marketing before the form.
+  is a trap.
+
+  **The cost is three tab stops of marketing *after* the form, not before it**
+  — the `<aside>` already follows the form column in the DOM, and the panel is
+  on the right. An earlier note here said "two tab stops before the form" and
+  was wrong on both counts; driven with real Tab presses the order is email,
+  password, show-password, Sign Up, then the three dots. Nothing needs
+  reordering, and no `order-*` utility is wanted: the DOM order and the visual
+  order already agree.
 - **The slides share one grid cell** (`col-start-1 row-start-1`), so the cell
   takes the tallest and the panel cannot jump mid-cycle. Proved by making one
   slide taller at runtime and cycling: the cell tracked the tallest and stayed
@@ -1278,6 +1286,53 @@ guide renders the source block in two columns *and* shows the `xl` summary
 panel, leaving a 126px pane — narrower than the view toggle alone. The open
 search field clips there. Every other width is clean, and the real source page
 is not two columns.
+
+### Reader piece three: the index, and which kind it is (28 Sep 2026)
+
+Three sources, in descending order of how much they are the *document's* own
+structure: the PDF's bookmarks, headings inferred from the text, the page list.
+
+- **The outline is read at extraction time, into `sources.outline`.** It can
+  only be read from the PDF, and the Text view never loads the PDF — that is
+  the whole point of the Text view. Reading it in the browser would give a real
+  index in Document view and a guessed one in Text view, **for the same
+  document**. Extracting once at upload makes the index identical in both.
+- **The column is `jsonb`, nullable**, holding a flat depth-first array of
+  `{title, page, level}`. **`null` and `[]` are different facts**: null means
+  nobody has looked (a source extracted before the column existed), `[]` means
+  we looked and the PDF has no outline. The index reads the same either way,
+  but only one of them is a statement about the document.
+- **An entry whose destination will not resolve is dropped, not guessed at.** A
+  contents line that jumps to the wrong page is worse than a missing one: the
+  reader trusts it, lands somewhere else, and cannot tell which entries are
+  trustworthy. Same rule as a citation whose chunk id we do not recognise.
+- **A malformed outline is not a failed extraction.** The pages are already
+  written; it falls back to headings, which is where a document with no outline
+  ends up anyway.
+- **A real outline and an inferred one must not look the same, and the label is
+  how.** "Contents" carries no caveat. "Headings" says *Found in the text. Some
+  headings may be missing.* "Pages" says *This document has no headings to
+  list.* The heading rule is tight on purpose — it misses single-word headings
+  like "Introduction" rather than risk promoting a sentence — so an inferred
+  index **has holes by design**, and a reader who cannot find a section has to
+  be able to tell whether the document lacks it or whether Grasp did. The style
+  guide puts all three side by side, and the inferred one is visibly missing
+  "Introduction" next to the outline that has it.
+- **Nothing new for navigation.** Entries call `scrollToSourcePage`, the same
+  call a page chip and a search hit make, so the index works in whichever view
+  is being read without knowing which one that is. The active entry comes from
+  piece one's current page.
+- **Opening the index never moves the document.** Scrolling the active entry
+  into view uses `block: "nearest"` on the list, which cannot scroll the page.
+- On mobile it is behind the `⋮` in the reader toolbar, per the locked
+  decision; at `lg` and up the same panel hangs off a labelled control in the
+  header.
+
+**Deploy order matters here.** The route selects `sources.outline`, and a
+missing column is a PostgREST `42703`, which makes `source` null, which makes
+every source page 404. **The migration has to be applied before this code
+runs.** Verified against the real migration set on Postgres: it applies, it is
+idempotent, and a nested entry round-trips.
 
 ### The `⋮` was a drag handle nobody recognised (28 Sep 2026)
 

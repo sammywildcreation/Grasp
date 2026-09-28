@@ -12,6 +12,7 @@
  */
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
+import { flattenOutline } from "../_shared/outline.ts";
 
 async function extract(sourceId: string, storagePath: string) {
   const db = serviceClient();
@@ -60,11 +61,40 @@ async function extract(sourceId: string, storagePath: string) {
     const { error: insertError } = await db.from("source_pages").insert(rows);
     if (insertError) return fail("extract_failed", insertError.message);
 
+    // The document's own contents page, if it has one.
+    //
+    // Read here rather than in the browser because the Text view never loads
+    // the PDF — reading it there would give a real index in Document view and
+    // a guessed one in Text view, for the same document. [] is a real answer
+    // meaning "this PDF has no outline"; it is not the same as null.
+    let outline: Awaited<ReturnType<typeof flattenOutline>> = [];
+    try {
+      const raw = await pdf.getOutline();
+      outline = await flattenOutline(raw, async (dest) => {
+        if (!dest) return null;
+        const explicit = typeof dest === "string" ? await pdf.getDestination(dest) : dest;
+        if (!Array.isArray(explicit) || explicit.length === 0) return null;
+        const ref = explicit[0];
+        // A page can be referenced by object or by index, depending on how the
+        // document was written.
+        if (ref && typeof ref === "object" && "num" in ref) {
+          return (await pdf.getPageIndex(ref as never)) + 1;
+        }
+        return typeof ref === "number" ? ref + 1 : null;
+      });
+    } catch {
+      // A malformed outline is not a failed extraction. The pages are already
+      // written and the index falls back to headings, which is the same place
+      // a document with no outline at all ends up.
+      outline = [];
+    }
+
     await db
       .from("sources")
       .update({
         status: "ready",
         page_count: totalPages,
+        outline,
         error_code: null,
         error_message: null,
       })

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
 import { DocumentText } from "./DocumentText";
 import { PageJump } from "./PageJump";
+import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
@@ -67,6 +68,7 @@ export function SourceBody({
   pageCount,
   pdfUrl,
   pages,
+  outline,
   summary,
   initialMade,
   initialView,
@@ -87,6 +89,12 @@ export function SourceBody({
    * of duplicate payload.
    */
   pages: PageText[];
+  /**
+   * `sources.outline` — the PDF's own bookmarks, read at extraction time.
+   * `unknown` because it is jsonb; lib/outline.ts validates it rather than
+   * trusting the shape.
+   */
+  outline: unknown;
   /** The summary panel, rendered once and placed by breakpoint. */
   summary: ReactNode;
   /**
@@ -281,6 +289,10 @@ export function SourceBody({
     <SourceSearch pages={pages} view={current} onOpenChange={setSearching} />
   );
 
+  const index = (
+    <SourceIndexMenu outline={outline} pages={pages} currentPage={currentPage} />
+  );
+
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 gap-2"
@@ -359,6 +371,7 @@ export function SourceBody({
               {search}
               {searching ? null : (
                 <div className="flex shrink-0 items-center gap-3">
+                  {index}
                   {pageJump}
                   {toggle}
                 </div>
@@ -406,6 +419,7 @@ export function SourceBody({
           <div className="flex min-w-0 flex-1 items-center justify-end gap-2">
             {search}
             {searching ? null : pageJump}
+            {searching ? null : index}
           </div>
         </div>
       </div>

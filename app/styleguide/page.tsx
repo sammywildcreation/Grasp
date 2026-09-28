@@ -18,6 +18,7 @@ import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
+import { SourceIndex } from "@/components/SourceIndex";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { Toast } from "@/components/Toast";
 
@@ -574,6 +575,41 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
+      <Block title="Index — a real outline, an inferred one, and neither">
+        <div className="flex flex-wrap items-start gap-4">
+          <SourceIndex
+            outline={[
+              { title: "Introduction", page: 1, level: 0 },
+              { title: "Outputs, outcomes and impact", page: 2, level: 0 },
+              { title: "1.2 The counterfactual", page: 3, level: 1 },
+            ]}
+            pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
+            currentPage={2}
+          />
+          <SourceIndex
+            outline={null}
+            pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
+            currentPage={2}
+          />
+          <SourceIndex
+            outline={null}
+            pages={[{ page: 1, text: "a sentence with no heading in it at all." }]}
+            currentPage={1}
+          />
+        </div>
+        <p className="text-small text-text-sub-600">
+          Left is the PDF&rsquo;s own contents page, read at extraction time.
+          Middle is what we can recover from the text when there is no outline
+          &mdash; and it is missing &ldquo;Introduction&rdquo;, because the
+          heading rule will not promote a single word rather than risk
+          inventing one. That is the right trade and it is exactly why the two
+          must not look the same: a reader who cannot find a section has to be
+          able to tell whether the document lacks it or whether Grasp did.
+          Right is a document with no headings at all. The middle and right
+          panels carry their limit in words; the left one needs no caveat.
+        </p>
+      </Block>
+
       <Block title="Source — mobile chrome and the summary sheet">
         {/* Same translateZ trick as the drawer: this box becomes the
             containing block for the sheet's position:fixed so it stays in the
@@ -594,6 +630,9 @@ State the counterfactual and how confident you are in it.`}
                readout tracking a scroll — and a gallery that lies about its
                own data hides the bug it exists to catch. */
             pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
+            /* null, so the gallery shows the INFERRED index and its caveat —
+               the case a real outline would hide. */
+            outline={null}
             summary={
               <div className="flex flex-col gap-2">
                 <h3 className="text-card-title text-text-strong-950">
