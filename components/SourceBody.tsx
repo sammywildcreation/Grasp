@@ -12,12 +12,11 @@ import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
 import { DocumentText } from "./DocumentText";
 import { PageReadout, PageSelect } from "./PageSelect";
-import { PageDensity, ReaderToolbar, ZoomControl } from "./ReaderToolbar";
+import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
-import { SegmentedControl } from "./SegmentedControl";
 import { pickCurrentPage } from "@/lib/reader";
 import type { PageText } from "@/lib/search";
 import {
@@ -26,7 +25,6 @@ import {
   SOURCE_MADE_EVENT,
   SOURCE_PAGE_EVENT,
   rememberSourceView,
-  sourceViewOptions,
   type SourceView,
 } from "@/lib/source-view";
 
@@ -115,6 +113,8 @@ export function SourceBody({
   const [made, setMade] = useState<Activity[]>(initialMade);
   const [currentPage, setCurrentPage] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
+  /** 100–200. Text size in the Text view, page zoom in the Document view. */
+  const [zoom, setZoom] = useState(100);
   const scroller = useRef<HTMLElement>(null);
 
   /**
@@ -269,14 +269,14 @@ export function SourceBody({
     });
   }
 
-  const toggle = pdfUrl ? (
-    <SegmentedControl
-      label="View"
-      size="sm"
-      options={sourceViewOptions}
-      value={current}
-      onChange={choose}
-    />
+  /**
+   * The view pair replaced a `Document | Text` segmented toggle, in both bars.
+   * Absent when there is no document to switch to — an audio source has one
+   * view, and half a dead pair invites the question of what it would have
+   * done.
+   */
+  const viewPair = pdfUrl ? (
+    <ViewPair value={current} onChange={choose} />
   ) : null;
 
   const search = (
@@ -284,11 +284,13 @@ export function SourceBody({
   );
 
   /**
-   * Read Aloud is piece four. It is drawn in both bars because the frame draws
-   * it, and disabled because pressing it would do nothing — the same call as
-   * Quiz and Flashcards on the pills. Icon-only on desktop, with its label on
-   * mobile, which is what the two frames show; the tooltip and the accessible
-   * name carry the desktop one.
+   * Read Aloud is piece four. It is drawn in both bars because both frames
+   * draw it, and disabled because pressing it would do nothing — the same call
+   * as Quiz and Flashcards on the pills.
+   *
+   * **It carries its label in both bars.** It was icon-only on desktop while
+   * the view toggle was taking 140px of the left pill; the toggle became two
+   * icons in the right pill, and the label came back with the room.
    */
   const readAloud = (
     <button
@@ -299,7 +301,7 @@ export function SourceBody({
       className="flex shrink-0 cursor-not-allowed items-center gap-2 text-text-soft-400"
     >
       <Icon name="volume-high" className="size-6" />
-      <span className="text-ui-label lg:hidden">Read Aloud</span>
+      <span className="text-ui-label">Read Aloud</span>
     </button>
   );
 
@@ -394,12 +396,14 @@ export function SourceBody({
           <div className="px-4 py-5 sm:p-8">
             {pdfMounted && pdfUrl ? (
               <div hidden={current !== "document"}>
-                <PdfDocument url={pdfUrl} />
+                <PdfDocument url={pdfUrl} zoom={zoom / 100} />
               </div>
             ) : null}
 
             {current === "text" ? (
-              <div className="flex flex-col gap-6">
+              // CSS zoom rather than a transform: it reflows, so the column
+              // re-wraps at the larger size instead of overflowing sideways.
+              <div className="flex flex-col gap-6" style={{ zoom: zoom / 100 }}>
                 {pages.map((p) => (
                   <div
                     key={p.page}
@@ -424,33 +428,36 @@ export function SourceBody({
         </main>
 
         <ReaderToolbar
-          viewToggle={toggle}
           index={
             <SourceIndexMenu
               outline={outline}
               pages={pages}
               currentPage={currentPage}
+              view={current}
             />
           }
-          zoom={<ZoomControl percent={100} />}
+          zoom={<ZoomControl percent={zoom} onChange={setZoom} />}
           readAloud={readAloud}
           search={search}
-          pageNav={<PageDensity />}
+          pageNav={viewPair}
           pageSelect={<PageSelect currentPage={currentPage} pageCount={pageCount} />}
+          showPages={Boolean(pdfUrl)}
         />
 
-        {/* The mobile bar, per 5727:3802: view toggle, Read Aloud with its
-            label, search, and a plain page readout. No index, no zoom, no
-            grid — the two-pill desktop chrome does not come down. */}
-        <div className="z-30 flex shrink-0 items-center justify-between gap-2 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2 lg:hidden">
-          {searching ? null : toggle}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
-            {search}
+        {/* The mobile bar, per 5727:3891: the view pair, Read Aloud with its
+            label, a divider, search — then the page indicator on the far
+            right. No index, no zoom; the two-pill desktop chrome does not come
+            down. */}
+        <div className="z-30 flex shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2.5 lg:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            {searching ? null : viewPair}
             {searching ? null : readAloud}
-            {searching ? null : (
-              <PageReadout currentPage={currentPage} pageCount={pageCount} />
-            )}
+            {searching ? null : <ToolbarDivider />}
+            {search}
           </div>
+          {searching || !pdfUrl ? null : (
+            <PageReadout currentPage={currentPage} pageCount={pageCount} />
+          )}
         </div>
       </div>
 

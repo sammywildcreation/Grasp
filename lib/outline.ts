@@ -1,12 +1,16 @@
 /**
  * The index, and how much it can be trusted.
  *
- * Three sources, in descending order of how much they are actually *the
+ * Two sources, in descending order of how much they are actually *the
  * document's* structure:
  *
  *   outline   the PDF's own bookmarks, written by whoever made the file.
  *   headings  inferred by `parsePageText` from the extracted text.
- *   pages     no structure at all, just the page list.
+ *
+ * And when there is neither, the index says so. **It does not fall back to a
+ * page list** (dropped 29 Sep 2026). The right pill already navigates pages;
+ * a list of page numbers labelled "index" claims a structure the document does
+ * not have, which is the kind of thing this project keeps removing.
  *
  * **They must not look the same on screen.** The heading rule is deliberately
  * tight — it is documented as missing single-word headings like
@@ -21,7 +25,7 @@ import type { PageText } from "./search";
 
 export type IndexEntry = { title: string; page: number; level: number };
 
-export type IndexKind = "outline" | "headings" | "pages";
+export type IndexKind = "outline" | "headings" | "none";
 
 export type SourceIndex = { kind: IndexKind; entries: IndexEntry[] };
 
@@ -62,13 +66,6 @@ export function inferHeadings(pages: PageText[]): IndexEntry[] {
   return entries;
 }
 
-/** One entry per page, for a document with no recoverable structure at all. */
-export function pageList(pages: PageText[]): IndexEntry[] {
-  return [...pages]
-    .sort((a, b) => a.page - b.page)
-    .map(({ page }) => ({ title: `Page ${page}`, page, level: 0 }));
-}
-
 /**
  * The best index available, and which kind it is.
  *
@@ -86,7 +83,7 @@ export function buildIndex(
   const headings = inferHeadings(pages);
   if (headings.length > 0) return { kind: "headings", entries: headings };
 
-  return { kind: "pages", entries: pageList(pages) };
+  return { kind: "none", entries: [] };
 }
 
 /**
@@ -100,14 +97,14 @@ export function buildIndex(
 export const INDEX_NOTE: Record<IndexKind, string | null> = {
   outline: null,
   headings: "Found in the text. Some headings may be missing.",
-  pages: "This document has no headings to list.",
+  none: "No sections found in this document.",
 };
 
 /** The heading above the list, which also says what kind of index this is. */
 export const INDEX_LABEL: Record<IndexKind, string> = {
   outline: "Contents",
   headings: "Headings",
-  pages: "Pages",
+  none: "Index",
 };
 
 /** The entry the reader is inside: the last one at or above the current page. */

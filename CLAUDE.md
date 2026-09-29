@@ -1287,6 +1287,62 @@ panel, leaving a 126px pane — narrower than the view toggle alone. The open
 search field clips there. Every other width is clean, and the real source page
 is not two columns.
 
+### The reader chrome, second pass (29 Sep 2026)
+
+Seven changes, all re-pulled from `380:15215`, `409:5831` and `5727:3802`
+before anything was written.
+
+- **The `Document | Text` toggle is gone**, desktop and mobile. The view pair
+  in the right pill carries that state now: `text-lines` for the extracted
+  text, `file-02` for the document, active in `orange/500`. That freed 140px of
+  the left pill, **which is how Read Aloud got its label back** — the two
+  changes are the same change.
+- **`grid-view` is deleted.** The page-thumbnail grid is not a feature and
+  never was; the icon is gone from `public/icons` and from `IconName`.
+- **Text is the default view.** The cookie falls through to `text`. The
+  argument for the cookie was always that the server must know before it
+  renders so the PDF is never fetched; that now pays off on the first visit
+  rather than the second.
+- **Zoom means "make this bigger", in both views.** 100–200 in five steps: CSS
+  `zoom` on the text column, and a multiplier on `PdfDocument`'s fit-to-width
+  scale. `zoom` rather than a transform because it reflows — the column
+  re-wraps at the larger size instead of overflowing sideways. A control that
+  greys out in half the views is more surprising than one that does the
+  sensible thing in each.
+- **A source with no document has no right pill at all** — no pair, no
+  indicator, nothing. A transcript is not paginated, so a page indicator there
+  would be a number with nothing behind it. The left pill stays: read aloud and
+  search both work on a transcript.
+- **The index lands on the section, not the page it starts on.** It called
+  `goToPage`, which stops at the top of page 14 when the heading is halfway
+  down it — an index that behaves like a list of page numbers wearing a
+  section's name. `scrollToSourceHeading` **reuses `rangesFor`**, the search
+  highlighter's matcher, which already finds a phrase split across spans or
+  broken by a line, in either view. Proven: heading at 695 before, at 87 after
+  — exactly the reading line — with the page's own top at −91.
+
+  **When the heading cannot be found it stays at the page top.** A real
+  outline's bookmark titles are often abbreviated and may appear nowhere in the
+  text. A wrong landing is worse than a coarse one, because the reader believes
+  it.
+- **The index no longer falls back to a page list.** Real outline and inferred
+  headings stay, labelled; with neither, it says "No sections found in this
+  document." and lists nothing. The right pill already navigates pages, and a
+  page list labelled "index" claims a structure the document does not have.
+
+**`file-02` is one glyph under one name.** The frame's stroked 24×24 replaced a
+filled 15.4×17.9 that shipped under the same name, changing Library rows, the
+Home source cards, ActivityPills and SourceHistory. Two pictures under one
+identifier is the drift that made the row menu unfindable, and the filled one
+beside the stroked `text-lines` in the view pair would have read as a mistake.
+
+**A fixture that cannot fail a test is not a fixture.** The gallery's source
+pages put every heading at the top of its page, so "scroll to the heading" and
+"scroll to the page" landed identically and the index's whole fix was
+untestable. Page 3 buries its heading now, with enough text below it that the
+scroll can actually reach the reading line rather than clamping at the
+container's end.
+
 ### The reader chrome, rebuilt from the frame (28 Sep 2026)
 
 The first pass at the reader's chrome was built from a written description

@@ -25,11 +25,16 @@ import { Toast } from "@/components/Toast";
 
 export const metadata = { title: "Grasp — style guide" };
 
-/** Enough pages for the reader's page readout to have something to track. */
+/**
+ * Enough pages for the reader's page readout to track — and page 3 puts its
+ * heading *below* a paragraph on purpose. With every heading at the top of its
+ * page, "scroll to the heading" and "scroll to the page" land in the same
+ * place, and the index's whole behavioural fix is untestable.
+ */
 const GALLERY_PAGES = [
   "Introduction\n\nImpact measurement is how a venture proves that the change it claims to create is actually happening.",
   "Outputs, outcomes and impact\n\nAn output is what you produce — 500 people trained. An outcome is what changes for them — 340 still using the skill six months later. Impact is the part you can attribute to the work rather than to everything else happening in those people's lives.",
-  "The counterfactual\n\nThe hardest question a funder asks is what would have happened anyway. A programme that trains people who would have found work regardless has produced outputs and no impact, and the honest answer is often that you cannot fully separate the two.",
+  "Funders read the method before they read the number, and a claim that cannot be traced back to one is treated as decoration however large it is. What follows is the part most reports leave out, and the part due diligence starts with.\n\nThe counterfactual\n\nThe hardest question a funder asks is what would have happened anyway. A programme that trains people who would have found work regardless has produced outputs and no impact, and the honest answer is often that you cannot fully separate the two.\n\nThe usual answers are a comparison group, a before-and-after with a plausible trend, or an honest account of why neither was available. All three are acceptable; pretending the question was not asked is not.\n\nState the counterfactual and how confident you are in it. A modest, well-evidenced claim survives due diligence; an ambitious one that cannot be traced back to a method does not, and the second kind is what makes funders distrust the first.\n\nNone of this requires a randomised trial. It requires saying which of the three you did, and not implying one of the others.",
 ];
 
 const colourTokens = [
@@ -593,7 +598,7 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
-      <Block title="Index — a real outline, an inferred one, and neither">
+      <Block title="Index — a real outline, an inferred one, and none">
         <div className="flex flex-wrap items-start gap-4">
           <SourceIndex
             outline={[
@@ -603,16 +608,19 @@ State the counterfactual and how confident you are in it.`}
             ]}
             pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
             currentPage={2}
+            view="text"
           />
           <SourceIndex
             outline={null}
             pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
             currentPage={2}
+            view="text"
           />
           <SourceIndex
             outline={null}
             pages={[{ page: 1, text: "a sentence with no heading in it at all." }]}
             currentPage={1}
+            view="text"
           />
         </div>
         <p className="text-small text-text-sub-600">
@@ -623,8 +631,11 @@ State the counterfactual and how confident you are in it.`}
           inventing one. That is the right trade and it is exactly why the two
           must not look the same: a reader who cannot find a section has to be
           able to tell whether the document lacks it or whether Grasp did.
-          Right is a document with no headings at all. The middle and right
-          panels carry their limit in words; the left one needs no caveat.
+          Right is a document with no headings at all &mdash; it says so, and
+          lists nothing. It used to fall back to a page list, which claimed a
+          structure the document does not have; the right pill already
+          navigates pages. The middle and right panels carry their limit in
+          words; the left one needs no caveat.
         </p>
       </Block>
 

@@ -133,7 +133,21 @@ function PdfPageView({
   );
 }
 
-export function PdfDocument({ url }: { url: string }) {
+export function PdfDocument({
+  url,
+  zoom = 1,
+}: {
+  url: string;
+  /**
+   * Page zoom, 1 to 2, multiplying the fit-to-width scale.
+   *
+   * The same control that scales text in the Text view, doing the sensible
+   * thing here: "make this bigger" means the page, because there is no text of
+   * ours to grow. Canvases re-render at the new scale, which is what the
+   * virtualiser already does when a page comes back into view.
+   */
+  zoom?: number;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
@@ -182,8 +196,8 @@ export function PdfDocument({ url }: { url: string }) {
     const container = containerRef.current;
     if (!container || sizes.length === 0) return;
     const available = container.clientWidth - 32;
-    if (available > 0) setScale(available / sizes[0].width);
-  }, [sizes]);
+    if (available > 0) setScale((available / sizes[0].width) * zoom);
+  }, [sizes, zoom]);
 
   useEffect(() => {
     fit();

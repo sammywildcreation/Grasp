@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { PageSelect } from "./PageSelect";
-import { PageDensity, ReaderToolbar, ZoomControl } from "./ReaderToolbar";
-import { SegmentedControl } from "./SegmentedControl";
+import { ReaderToolbar, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
-import { sourceViewOptions, type SourceView } from "@/lib/source-view";
+import type { SourceView } from "@/lib/source-view";
 
 /**
  * The reader's two floating bars, at the width the frame draws them.
@@ -27,7 +26,8 @@ const PAGES = [
 ];
 
 export function ReaderToolbarPreview() {
-  const [view, setView] = useState<SourceView>("document");
+  const [view, setView] = useState<SourceView>("text");
+  const [zoom, setZoom] = useState(100);
 
   return (
     // 720 = the frame's 680 container plus its 20px insets. Fixed, and the
@@ -36,17 +36,8 @@ export function ReaderToolbarPreview() {
     <div className="w-full overflow-x-auto">
       <div className="relative h-40 w-[720px] shrink-0 overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-soft-200">
         <ReaderToolbar
-          viewToggle={
-            <SegmentedControl
-              label="View"
-              size="sm"
-              options={sourceViewOptions}
-              value={view}
-              onChange={setView}
-            />
-          }
-          index={<SourceIndexMenu outline={null} pages={PAGES} currentPage={2} />}
-          zoom={<ZoomControl percent={100} />}
+          index={<SourceIndexMenu outline={null} pages={PAGES} currentPage={2} view={view} />}
+          zoom={<ZoomControl percent={zoom} onChange={setZoom} />}
           readAloud={
             <button
               type="button"
@@ -56,10 +47,11 @@ export function ReaderToolbarPreview() {
               className="flex shrink-0 cursor-not-allowed items-center gap-2 text-text-soft-400"
             >
               <Icon name="volume-high" className="size-6" />
+              <span className="text-ui-label">Read Aloud</span>
             </button>
           }
           search={<SourceSearch pages={PAGES} view={view} />}
-          pageNav={<PageDensity />}
+          pageNav={<ViewPair value={view} onChange={setView} />}
           pageSelect={<PageSelect currentPage={2} pageCount={192} />}
         />
       </div>

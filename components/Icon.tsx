@@ -29,7 +29,7 @@ export type IconName =
   | "add-circle"
   | "share-08"
   | "volume-high"
-  | "grid-view"
+  | "text-lines"
   | "chevron-down-small";
 
 export function Icon({

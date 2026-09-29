@@ -9,7 +9,7 @@ import {
   buildIndex,
 } from "@/lib/outline";
 import type { PageText } from "@/lib/search";
-import { scrollToSourcePage } from "@/lib/source-view";
+import { scrollToSourceHeading, type SourceView } from "@/lib/source-view";
 
 /**
  * The document's contents, and an honest label for where they came from.
@@ -22,20 +22,24 @@ import { scrollToSourcePage } from "@/lib/source-view";
  * the inferred cases carry the caveat underneath. A reader who cannot find a
  * section needs to know whether the document lacks it or whether Grasp did.
  *
- * Navigation is `scrollToSourcePage` and nothing else — the same call a page
- * chip and a search hit make, so the index works in whichever view is being
- * read without knowing which one that is.
+ * **Entries land on the section, not on the page it starts on.** An index that
+ * scrolls to the top of page 14 when the heading is halfway down it is a list
+ * of page numbers wearing a section's name. See `scrollToSourceHeading`, which
+ * reuses the search highlighter's matcher to find the heading itself.
  */
 export function SourceIndex({
   outline,
   pages,
   currentPage,
+  view,
   onNavigate,
 }: {
   /** `sources.outline`, straight from jsonb and therefore unknown. */
   outline: unknown;
   pages: PageText[];
   currentPage: number | null;
+  /** Which view is on screen — the two have different page elements. */
+  view: SourceView;
   /** Lets a container close itself when an entry is chosen. */
   onNavigate?: () => void;
 }) {
@@ -66,6 +70,7 @@ export function SourceIndex({
         ) : null}
       </div>
 
+      {index.entries.length === 0 ? null : (
       <ul ref={list} className="min-h-0 flex-1 overflow-y-auto p-1">
         {index.entries.map((entry, i) => (
           <li key={`${entry.page}-${entry.title}-${i}`} data-entry={i}>
@@ -73,7 +78,7 @@ export function SourceIndex({
               type="button"
               aria-current={i === active ? "true" : undefined}
               onClick={() => {
-                scrollToSourcePage(entry.page);
+                scrollToSourceHeading(view, entry.page, entry.title);
                 onNavigate?.();
               }}
               // Nested entries are indented, never given a different weight:
@@ -88,13 +93,11 @@ export function SourceIndex({
               <span className="min-w-0 flex-1 truncate text-ui-label">
                 {entry.title}
               </span>
-              <span className="shrink-0 text-caption tabular-nums text-text-soft-400">
-                {entry.page}
-              </span>
             </button>
           </li>
         ))}
       </ul>
+      )}
     </div>
   );
 }
@@ -120,6 +123,7 @@ export function SourceIndexMenu(props: {
   outline: unknown;
   pages: PageText[];
   currentPage: number | null;
+  view: SourceView;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
