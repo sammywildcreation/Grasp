@@ -45,6 +45,7 @@ export function ReaderToolbar({
   pageNav,
   pageSelect,
   showPages = true,
+  replaceLeft,
 }: {
   index: ReactNode;
   zoom: ReactNode;
@@ -55,6 +56,12 @@ export function ReaderToolbar({
   pageSelect: ReactNode;
   /** False for a source with no document: the whole right pill goes. */
   showPages?: boolean;
+  /**
+   * Takes the left pill's place entirely — the read-aloud bar, while it is
+   * reading. Reading is a mode, and the frame swaps the pill for it rather
+   * than squeezing a seventh control in.
+   */
+  replaceLeft?: ReactNode;
 }) {
   return (
     <div
@@ -62,16 +69,18 @@ export function ReaderToolbar({
       // what "near the bottom of the reading pane" means in the frame.
       className="pointer-events-none absolute inset-x-5 bottom-6 z-20 hidden h-11 items-center justify-between lg:flex"
     >
-      <div className="pointer-events-auto flex h-11 items-center rounded-12 border border-stroke-soft-200 bg-bg-white-0 px-3 py-2 drop-shadow-[0_0_15px_rgba(0,0,0,0.16)]">
-        <div className="flex items-center gap-3.5">
-          {index}
-          {zoom}
-          <ToolbarDivider />
-          {readAloud}
-          <ToolbarDivider />
-          {search}
+      {replaceLeft ?? (
+        <div className="pointer-events-auto flex h-11 items-center rounded-12 border border-stroke-soft-200 bg-bg-white-0 px-3 py-2 drop-shadow-[0_0_15px_rgba(0,0,0,0.16)]">
+          <div className="flex items-center gap-3.5">
+            {index}
+            {zoom}
+            <ToolbarDivider />
+            {readAloud}
+            <ToolbarDivider />
+            {search}
+          </div>
         </div>
-      </div>
+      )}
 
       {showPages ? (
         <div className="pointer-events-auto flex h-11 items-center rounded-12 border border-stroke-soft-200 bg-bg-white-0 px-3 py-1.5 shadow-[0_4px_20px_9px_rgba(0,0,0,0.1)]">

@@ -1287,6 +1287,74 @@ panel, leaving a 126px pane — narrower than the view toggle alone. The open
 search field clips there. Every other width is clean, and the real source page
 is not two columns.
 
+### Read aloud, piece 4a (29 Sep 2026)
+
+Whole-document speech with the control bar, from
+"document - Read aloud & voice Volume" (`409:5567` / `5600:38696`). No
+highlighting — that is 4b, and it reuses `rangesFor`.
+
+- **Web Speech, behind a narrow interface.** `speak(text, from) / pause /
+  resume / cancel / setRate / setVolume / seek`. Free, no key, no server. A
+  cloud voice replaces `lib/speech-web.ts` and nothing above it changes, which
+  is why the bar, the toolbar button and later the highlighter all talk to the
+  interface and never to `speechSynthesis`.
+- **The text is chunked at ~200 characters** because some engines silently
+  truncate a long utterance. That is a workaround for an engine limit, not a
+  reading decision, so the cuts are chosen to be inaudible: a sentence end
+  where one is in range, a word boundary otherwise, **never inside a word**. A
+  word longer than the limit goes out intact rather than becoming two
+  non-words.
+- **Chunks carry offsets, not just text.** 4a does not need them; 4b does, and
+  deriving them later would mean chunking twice and trusting two passes to
+  agree. A test asserts `text.slice(start, end) === chunk.text`, and another
+  asserts every written word is a spoken word.
+- **One chunk at a time, chained on `onend`.** `speechSynthesis` will queue,
+  but pause and resume across a queue differ per engine, and a queue gives no
+  reliable "which chunk are we on" — which is exactly what the scrubber shows
+  and what 4b will highlight.
+- **Four engine hazards, all handled and commented** in `lib/speech-web.ts`:
+  Chrome stops after ~15s of continuous speech (a pause/resume ping resets it,
+  guarded so it cannot resume a reader who paused); `cancel()` then `speak()`
+  drops the utterance (two frames between); `getVoices()` is async; iOS needs a
+  user gesture, which the button is.
+- **`setRate` takes effect on the next chunk**, because an utterance's rate is
+  fixed once speaking. At ~200 characters that is a second or two, and
+  repeating a sentence to save it is the worse trade. **The active state moves
+  on click regardless** — a button that looks dead for a second reads as
+  broken.
+- **Progress is chunk position over total**, not elapsed time, which no engine
+  reports usefully, and not characters, which would make a line of dialogue
+  look as long as a dense paragraph. Seeking snaps to a chunk start, asserted
+  in a test: a seek landing mid-chunk restarts a sentence halfway through a
+  word.
+- **The bar replaces the left pill.** Reading is a mode. Index, zoom, Read
+  Aloud and search all go; the right pill is untouched.
+
+**Two frame corrections, both measured rather than assumed:**
+
+- **The bar is 420 wide, not the drawn 385.** `cancel-01` sits at x=380 inside
+  a 369-wide row in a 385-wide pill, so it overflowed its own container by
+  27px — a drawing slip. Hugging the contents at the frame's own gaps gives
+  exactly 420. Built: 423, which is 420 plus a real 1px divider and the 1px
+  border.
+- **Inactive speed labels are `text/sub-600`, not the drawn `text/soft-400`.**
+  Soft-400 at 14px measures **2.63:1** on the bar's ground in light and
+  **3.94:1** in dark, both under AA. Sub-600 is 7.13:1 and 6.74:1. The `|`
+  separators stay soft-400 and are `aria-hidden`: they are decoration, and a
+  screen reader announcing "vertical line" twice helps nobody.
+
+**The mobile button stops what it starts.** The bar is desktop chrome — it
+takes the left pill's place and the mobile bar has no pill to give — and
+`5727:3891` draws no reading state at all. Rather than invent one, the button
+that started the audio becomes Stop. **Starting audio with no way to stop it is
+a trap, not a missing feature.**
+
+**What headless cannot verify:** Chrome in CI has `speechSynthesis` but zero
+voices, so no audio plays and `onend` never fires. The state machine, the bar's
+swap, pause/resume, the speed's immediate active state, mute and cancel are all
+driven and checked; actual progress movement and the 15s ping are not, and want
+a real browser with voices.
+
 ### The reader chrome, second pass (29 Sep 2026)
 
 Seven changes, all re-pulled from `380:15215`, `409:5831` and `5727:3802`

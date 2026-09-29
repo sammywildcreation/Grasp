@@ -30,7 +30,10 @@ export type IconName =
   | "share-08"
   | "volume-high"
   | "text-lines"
-  | "chevron-down-small";
+  | "chevron-down-small"
+  | "pause"
+  | "play"
+  | "cancel-01";
 
 export function Icon({
   name,

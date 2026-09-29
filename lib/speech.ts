@@ -1,0 +1,166 @@
+/**
+ * Cutting a document into things a speech engine will actually say.
+ *
+ * **Some browsers truncate a long utterance**, silently, partway through — so
+ * the document is spoken in pieces of roughly 200 characters rather than
+ * handed over whole. That is a workaround for an engine limit, not a reading
+ * decision, which is why the boundaries are chosen to be inaudible: a sentence
+ * end where there is one, a word boundary otherwise, and never inside a word.
+ *
+ * **Chunks carry their offsets, not just their text.** 4a does not need them.
+ * 4b highlights the words being spoken, and deriving offsets then would mean
+ * chunking a second time and trusting two passes to agree. One pass, and the
+ * offsets are exact: `text.slice(chunk.start, chunk.end) === chunk.text`.
+ */
+
+export type SpeechChunk = {
+  text: string;
+  /** Offsets into the original text, so a highlighter can find it later. */
+  start: number;
+  end: number;
+};
+
+/** Long enough not to sound clipped, short enough that engines keep it. */
+export const CHUNK_LIMIT = 200;
+
+/** A sentence ends at one of these, followed by space or the end of the text. */
+const SENTENCE_END = /[.!?…](?:["'”’)\]]+)?$/;
+
+/**
+ * Where to cut `text` so the piece ending there is at most `limit` long.
+ *
+ * Tries a sentence end first, then a word boundary. Returns the length of the
+ * piece, never zero.
+ */
+function cutAt(text: string, limit: number): number {
+  if (text.length <= limit) return text.length;
+
+  const window = text.slice(0, limit + 1);
+
+  // A sentence end inside the window, taking the last one so chunks are as
+  // full as they can be — a cut every eight words sounds like a stammer.
+  for (let i = limit; i > 0; i--) {
+    if (!/\s/.test(window[i])) continue;
+    if (SENTENCE_END.test(window.slice(0, i).trimEnd())) return i;
+  }
+
+  // No sentence end: the last whitespace, so a word is never split.
+  for (let i = limit; i > 0; i--) {
+    if (/\s/.test(window[i])) return i;
+  }
+
+  // One word longer than the whole limit. Splitting it would make the engine
+  // say two non-words, so it goes out oversized and intact.
+  const space = text.search(/\s/);
+  return space === -1 ? text.length : space;
+}
+
+/**
+ * The text, in speakable pieces, starting at `from`.
+ *
+ * `from` is how "resume from here" and "start from this selection" work: the
+ * chunking begins there rather than the whole text being chunked and the
+ * result sliced, so the first piece always starts exactly where asked.
+ */
+export function chunkForSpeech(
+  text: string,
+  { limit = CHUNK_LIMIT, from = 0 }: { limit?: number; from?: number } = {},
+): SpeechChunk[] {
+  if (limit < 1) return [];
+
+  const chunks: SpeechChunk[] = [];
+  let cursor = Math.max(0, Math.min(from, text.length));
+
+  while (cursor < text.length) {
+    // Whitespace between chunks belongs to neither: it is not spoken, and
+    // leading it into a chunk would make the offsets point at nothing.
+    const lead = text.slice(cursor).search(/\S/);
+    if (lead === -1) break;
+    cursor += lead;
+
+    const rest = text.slice(cursor);
+    const length = cutAt(rest, limit);
+    const piece = rest.slice(0, length);
+    const trimmed = piece.trimEnd();
+
+    if (trimmed.length > 0) {
+      chunks.push({
+        text: trimmed,
+        start: cursor,
+        end: cursor + trimmed.length,
+      });
+    }
+    cursor += length;
+  }
+
+  return chunks;
+}
+
+/** Which chunk a character offset falls in, or -1. */
+export function chunkAtOffset(chunks: SpeechChunk[], offset: number): number {
+  for (let i = 0; i < chunks.length; i++) {
+    if (offset < chunks[i].end) return i;
+  }
+  return chunks.length > 0 ? chunks.length - 1 : -1;
+}
+
+/**
+ * What the reader is told, and what the scrubber shows.
+ *
+ * Progress is chunk position over total — not elapsed time, which no engine
+ * reports usefully, and not characters, which would make a short chunk of
+ * dialogue look the same length as a dense paragraph.
+ */
+export type SpeechStatus = "idle" | "speaking" | "paused";
+
+export type SpeechState = {
+  status: SpeechStatus;
+  /** False when the browser has no speech engine at all. */
+  supported: boolean;
+  rate: number;
+  volume: number;
+  /** 0 to 1. */
+  progress: number;
+  chunkIndex: number;
+  chunkCount: number;
+};
+
+/**
+ * The narrow interface the rest of the app speaks to.
+ *
+ * Web Speech is behind this today because it is free and needs no server. A
+ * cloud voice replaces the implementation and nothing above it changes — which
+ * is the whole reason the bar, the toolbar button and the highlighter all talk
+ * to this and never to `speechSynthesis`.
+ */
+export interface Speaker {
+  speak(text: string, from?: number): void;
+  pause(): void;
+  resume(): void;
+  cancel(): void;
+  setRate(rate: number): void;
+  setVolume(volume: number): void;
+  /** Jump to a fraction of the way through, 0 to 1. */
+  seek(fraction: number): void;
+  getState(): SpeechState;
+  subscribe(listener: () => void): () => void;
+}
+
+export const SPEECH_RATES = [1, 1.5, 2] as const;
+
+/** Progress as the scrubber needs it: 0 at the start, 1 when finished. */
+export function progressFor(chunkIndex: number, chunkCount: number): number {
+  if (chunkCount <= 0) return 0;
+  return Math.min(1, Math.max(0, chunkIndex / chunkCount));
+}
+
+/** The character offset a scrubber position means. */
+export function offsetForFraction(
+  chunks: SpeechChunk[],
+  fraction: number,
+): number {
+  if (chunks.length === 0) return 0;
+  const clamped = Math.min(1, Math.max(0, fraction));
+  const index = Math.min(chunks.length - 1, Math.floor(clamped * chunks.length));
+  return chunks[index].start;
+}

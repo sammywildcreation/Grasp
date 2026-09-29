@@ -3,8 +3,10 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -12,6 +14,7 @@ import Link from "next/link";
 import { ActivityPills, type Activity } from "./ActivityPills";
 import { DocumentText } from "./DocumentText";
 import { PageReadout, PageSelect } from "./PageSelect";
+import { ReadAloudBar } from "./ReadAloudBar";
 import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
@@ -19,6 +22,7 @@ import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { pickCurrentPage } from "@/lib/reader";
 import type { PageText } from "@/lib/search";
+import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 import {
   sourcePageId,
   SOURCE_ACTIVITY_EVENT,
@@ -115,6 +119,19 @@ export function SourceBody({
   const [searching, setSearching] = useState(false);
   /** 100–200. Text size in the Text view, page zoom in the Document view. */
   const [zoom, setZoom] = useState(100);
+
+  const speech = useSyncExternalStore(
+    webSpeaker.subscribe,
+    webSpeaker.getState,
+    serverSpeechState,
+  );
+
+  /**
+   * What read aloud reads: every page, in order. The same `pages` search
+   * matches against — no second data path, and it works in both views because
+   * the text is the text either way.
+   */
+  const spoken = useMemo(() => pages.map((p) => p.text).join("\n\n"), [pages]);
   const scroller = useRef<HTMLElement>(null);
 
   /**
@@ -284,9 +301,18 @@ export function SourceBody({
   );
 
   /**
-   * Read Aloud is piece four. It is drawn in both bars because both frames
-   * draw it, and disabled because pressing it would do nothing — the same call
-   * as Quiz and Flashcards on the pills.
+   * Read Aloud starts the whole document.
+   *
+   * Starting *from a selection* is 4c and highlighting is 4b; this is the
+   * plain case. Disabled only when the browser has no speech engine, and
+   * saying so — the same rule as the highlight API. A control that cannot work
+   * should say why rather than look as though it did.
+   *
+   * **On a phone it also stops.** The read-aloud bar is desktop chrome — it
+   * takes the left pill's place, and the mobile bar has no pill to give. The
+   * mobile frame does not draw a reading state at all, so rather than invent
+   * one, the button that started the audio is the button that ends it.
+   * Starting speech with no way to stop it is a trap, not a missing feature.
    *
    * **It carries its label in both bars.** It was icon-only on desktop while
    * the view toggle was taking 140px of the left pill; the toggle became two
@@ -295,13 +321,33 @@ export function SourceBody({
   const readAloud = (
     <button
       type="button"
-      disabled
-      aria-label="Read aloud"
-      title="Read aloud is not available yet"
-      className="flex shrink-0 cursor-not-allowed items-center gap-2 text-text-soft-400"
+      disabled={!speech.supported}
+      aria-label={speech.status === "idle" ? "Read aloud" : "Stop reading"}
+      title={
+        !speech.supported
+          ? "This browser has no speech engine"
+          : speech.status === "idle"
+            ? "Read this source aloud"
+            : "Stop reading"
+      }
+      onClick={() =>
+        speech.status === "idle"
+          ? webSpeaker.speak(spoken)
+          : webSpeaker.cancel()
+      }
+      className={`flex shrink-0 items-center gap-2 transition-colors ${
+        speech.supported
+          ? "text-text-strong-950 hover:text-text-sub-600"
+          : "cursor-not-allowed text-text-soft-400"
+      }`}
     >
-      <Icon name="volume-high" className="size-6" />
-      <span className="text-ui-label">Read Aloud</span>
+      <Icon
+        name={speech.status === "idle" ? "volume-high" : "cancel-01"}
+        className="size-6"
+      />
+      <span className="text-ui-label">
+        {speech.status === "idle" ? "Read Aloud" : "Stop"}
+      </span>
     </button>
   );
 
@@ -442,6 +488,7 @@ export function SourceBody({
           pageNav={viewPair}
           pageSelect={<PageSelect currentPage={currentPage} pageCount={pageCount} />}
           showPages={Boolean(pdfUrl)}
+          replaceLeft={speech.status === "idle" ? undefined : <ReadAloudBar />}
         />
 
         {/* The mobile bar, per 5727:3891: the view pair, Read Aloud with its

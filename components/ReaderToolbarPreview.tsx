@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { PageSelect } from "./PageSelect";
+import { ReadAloudBar } from "./ReadAloudBar";
 import { ReaderToolbar, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
+import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 import type { SourceView } from "@/lib/source-view";
 
 /**
@@ -28,6 +30,11 @@ const PAGES = [
 export function ReaderToolbarPreview() {
   const [view, setView] = useState<SourceView>("text");
   const [zoom, setZoom] = useState(100);
+  const speech = useSyncExternalStore(
+    webSpeaker.subscribe,
+    webSpeaker.getState,
+    serverSpeechState,
+  );
 
   return (
     // 720 = the frame's 680 container plus its 20px insets. Fixed, and the
@@ -41,10 +48,11 @@ export function ReaderToolbarPreview() {
           readAloud={
             <button
               type="button"
-              disabled
               aria-label="Read aloud"
-              title="Read aloud is not available yet"
-              className="flex shrink-0 cursor-not-allowed items-center gap-2 text-text-soft-400"
+              onClick={() =>
+                webSpeaker.speak(PAGES.map((p) => p.text).join("\n\n"))
+              }
+              className="flex shrink-0 items-center gap-2 text-text-strong-950 transition-colors hover:text-text-sub-600"
             >
               <Icon name="volume-high" className="size-6" />
               <span className="text-ui-label">Read Aloud</span>
@@ -53,6 +61,7 @@ export function ReaderToolbarPreview() {
           search={<SourceSearch pages={PAGES} view={view} />}
           pageNav={<ViewPair value={view} onChange={setView} />}
           pageSelect={<PageSelect currentPage={2} pageCount={192} />}
+          replaceLeft={speech.status === "idle" ? undefined : <ReadAloudBar />}
         />
       </div>
     </div>
