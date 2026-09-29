@@ -1287,6 +1287,51 @@ panel, leaving a 126px pane — narrower than the view toggle alone. The open
 search field clips there. Every other width is clean, and the real source page
 is not two columns.
 
+### Three read-aloud bugs Sam found with real audio (29 Sep 2026)
+
+Headless Chrome has `speechSynthesis` and no voices, so nothing is spoken and
+neither `onend` nor `onboundary` ever fires. Every one of these lived in the
+part that only exists once a voice does. **`lib/speech-web.test.mjs` is the
+answer**: a stub engine, where chunks advance when told to and boundaries fire
+where told. All three bugs were reproduced by reverting the fix and watching
+the test go red.
+
+- **Speed would not come back down, and the cause was the hit target.** They
+  were real `<button>`s — the logic was a one-line `setRate` — but with
+  `padding: 0` the hit box was the glyph. `1x` measured **13x20**, the smallest
+  target on the screen; `1.5x` was 25 wide, nearly double. That is the whole
+  asymmetry: going up was easy, coming down was not. All three together came to
+  1060px², less than two icon buttons, and a click 4px left of `1x` hit the
+  group `<div>` and did nothing. Now 32x24 minimum, 2520px², and the group is
+  no longer pinned to the frame's 101px — **the pill is 449 wide**, up from
+  423.
+- **The scrubber's seek worked; its progress lied.** `seek` re-chunked the
+  document *from the seek point*, so the array was rebuilt and progress was
+  measured against the remainder: seeking to the middle reported 0% and the
+  thumb snapped back. **The half that would have gone unnoticed** is that every
+  later position was wrong too — chunk 5 of the rebuilt array reported 25% when
+  it was really 63% through. The document is chunked once now and a position is
+  an index into it.
+- **Mute applied one chunk late, which is broken.** `speakFrom` read
+  `state.volume` when building the *next* utterance, so up to two seconds of
+  audio ignored it. Web Speech fixes volume per utterance, so immediate means
+  cancel and re-speak: `onboundary` records where the voice actually is and the
+  restart resumes from that word. **`onboundary` is not universal** — Firefox
+  has historically not fired it for every voice — so it falls back to the chunk
+  start, repeating up to a sentence. Repeating a sentence beats a mute that
+  does nothing.
+
+**A token invalidates in-flight utterances.** `cancel()` fires `onend`, and
+`onend` chains the next chunk, so anything that cancels in order to restart had
+the dying utterance queue a chunk of its own *alongside* the intended one —
+two voices. Worth recording how it was nearly missed: **the first test asserted
+the reported chunk index, and stayed green**, because `start()` emits the right
+index immediately afterwards and papers over it. The observable fault is the
+extra handoff to the engine, and that is what the test asserts now.
+
+**Rate still waits for the next chunk**, deliberately, until Sam has tried the
+fixed targets. `restartHere` is there if that trade is ever worth revisiting.
+
 ### Read aloud, piece 4a (29 Sep 2026)
 
 Whole-document speech with the control bar, from

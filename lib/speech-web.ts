@@ -14,6 +14,7 @@ import {
   type SpeechChunk,
   type SpeechState,
   type Speaker,
+  chunkAtOffset,
   chunkForSpeech,
   offsetForFraction,
   progressFor,
@@ -58,9 +59,43 @@ const IDLE: SpeechState = {
 let state: SpeechState = { ...IDLE };
 const listeners = new Set<() => void>();
 
-/** Whole text and chunks live outside the state: the UI never renders them. */
+/**
+ * The whole document, chunked once.
+ *
+ * **Never re-chunked from a seek point.** Doing that rebuilt the array from
+ * wherever the reader jumped to, so progress was measured against the
+ * remainder: seeking to the middle reported 0% and every later position was
+ * wrong by however far in the jump had been. Chunking is of the document; a
+ * position is an index into it.
+ */
 let source = "";
 let chunks: SpeechChunk[] = [];
+
+/**
+ * Where the voice actually is, as a character offset into `source`.
+ *
+ * Fed by `onboundary`, which fires per word. It is what makes an immediate
+ * mute possible: cancel and restart from here rather than from the top of a
+ * 200-character chunk.
+ *
+ * **`onboundary` is not universal.** Chrome and Safari fire it reliably;
+ * Firefox has historically not fired it for every voice. So it starts each
+ * chunk at that chunk's own start, which is a correct if coarser restart
+ * point — a restart there repeats up to a sentence rather than a word, and
+ * repeating a sentence is still better than a mute that does nothing.
+ */
+let boundary = 0;
+
+/**
+ * Invalidates in-flight utterance callbacks.
+ *
+ * `cancel()` fires `onend`, so anything that cancels in order to restart —
+ * mute, seek, stop — would otherwise have the dying utterance advance the
+ * chain a chunk. Each utterance captures the token it was made under and its
+ * handlers do nothing once that token is stale.
+ */
+let token = 0;
+
 let keepalive: number | null = null;
 
 function emit(next: Partial<SpeechState>) {
@@ -85,21 +120,47 @@ function startKeepalive() {
   }, KEEPALIVE_MS);
 }
 
-/** Speak one chunk, and queue the next when it ends. */
-function speakFrom(index: number) {
+/** Chunk the document, once per document. */
+function load(text: string) {
+  if (text === source && chunks.length > 0) return;
+  source = text;
+  chunks = chunkForSpeech(text);
+}
+
+/**
+ * Speak one chunk and chain the next.
+ *
+ * `fromOffset` speaks only the tail of the chunk, which is how a mid-chunk
+ * restart resumes from a word boundary instead of repeating the paragraph.
+ */
+function speakFrom(index: number, fromOffset?: number) {
   if (index >= chunks.length) {
     stopKeepalive();
     emit({ status: "idle", chunkIndex: chunks.length, progress: 1 });
     return;
   }
 
-  const utterance = new SpeechSynthesisUtterance(chunks[index].text);
+  const chunk = chunks[index];
+  const start =
+    fromOffset !== undefined && fromOffset > chunk.start && fromOffset < chunk.end
+      ? fromOffset
+      : chunk.start;
+  const text = source.slice(start, chunk.end);
+  boundary = start;
+
+  const mine = token;
+  const utterance = new SpeechSynthesisUtterance(text);
   utterance.rate = state.rate;
   utterance.volume = state.volume;
 
+  // charIndex is relative to this utterance, which may be a tail of the chunk.
+  utterance.onboundary = (event) => {
+    if (mine !== token) return;
+    boundary = start + event.charIndex;
+  };
+
   utterance.onend = () => {
-    // A cancel fires onend too; only advance if we are still meant to be going.
-    if (state.status === "idle") return;
+    if (mine !== token || state.status === "idle") return;
     emit({
       chunkIndex: index + 1,
       progress: progressFor(index + 1, chunks.length),
@@ -108,6 +169,7 @@ function speakFrom(index: number) {
   };
 
   utterance.onerror = () => {
+    if (mine !== token) return;
     stopKeepalive();
     emit({ status: "idle" });
   };
@@ -130,17 +192,40 @@ function speakFrom(index: number) {
  * we on" — which is exactly what the scrubber shows and what 4b will
  * highlight.
  */
-function start(text: string, from: number) {
+function start(text: string, from: number, fromOffset?: number) {
   if (!supported()) return;
-  source = text;
-  chunks = chunkForSpeech(text, { from });
+  load(text);
   if (chunks.length === 0) {
     emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
     return;
   }
+
+  // An index into the whole document, not a fresh chunking of its tail.
+  const index = from > 0 ? Math.max(0, chunkAtOffset(chunks, from)) : 0;
+
+  token++;
   window.speechSynthesis.cancel();
-  emit({ status: "speaking", chunkCount: chunks.length });
-  afterCancel(() => speakFrom(0));
+  emit({
+    status: "speaking",
+    chunkCount: chunks.length,
+    chunkIndex: index,
+    progress: progressFor(index, chunks.length),
+  });
+  afterCancel(() => speakFrom(index, fromOffset));
+}
+
+/**
+ * Stop and pick up again from where the voice actually is.
+ *
+ * Web Speech fixes rate and volume when an utterance is created, so a change
+ * mid-flight can only be honoured by making a new one. Restarting from the
+ * last word boundary repeats a word or two; restarting from the chunk start —
+ * the fallback where no boundary has fired — repeats up to a sentence.
+ */
+function restartHere() {
+  if (!supported() || chunks.length === 0) return;
+  const index = Math.max(0, chunkAtOffset(chunks, boundary));
+  start(source, chunks[index].start, boundary);
 }
 
 export const webSpeaker: Speaker = {
@@ -163,25 +248,32 @@ export const webSpeaker: Speaker = {
   cancel() {
     if (!supported()) return;
     stopKeepalive();
-    // Status first: onend fires on cancel, and the handler checks this to
-    // decide whether to advance. Setting it after would speak one more chunk.
+    token++;
+    // Status first: onend fires on cancel, and the handler checks this too.
     emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
     window.speechSynthesis.cancel();
-    chunks = [];
-    source = "";
+    boundary = 0;
   },
 
   /**
-   * Takes effect on the next chunk, not this one — an utterance's rate is
-   * fixed once it is speaking. At ~200 characters that is a second or two,
-   * which is why the chunk size helps here as well.
+   * Takes effect on the next chunk, deliberately. An utterance's rate is fixed
+   * once it is speaking, and at ~200 characters the wait is a second or two;
+   * restarting to save that would repeat a sentence every time the speed
+   * changed. `restartHere` exists if that trade is ever worth revisiting.
    */
   setRate(rate) {
     emit({ rate });
   },
 
+  /**
+   * Takes effect **now**. A mute that waits for the next chunk keeps making
+   * noise after being told not to, which is the one thing a mute cannot do.
+   */
   setVolume(volume) {
-    emit({ volume: Math.min(1, Math.max(0, volume)) });
+    const next = Math.min(1, Math.max(0, volume));
+    if (next === state.volume) return;
+    emit({ volume: next });
+    if (state.status !== "idle") restartHere();
   },
 
   seek(fraction) {

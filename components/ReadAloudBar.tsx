@@ -94,13 +94,18 @@ export function ReadAloudBar() {
           <Icon name="volume-high" className="size-6" />
         </button>
 
+        {/* The group is no longer pinned to the frame's 101px. Each speed was
+            a bare label: 1x measured 13x20, the smallest target on screen, and
+            all three together came to less than two icon buttons. That is why
+            coming back down to 1x took several clicks while going up to the
+            25px-wide 1.5x did not. Minimum 32x24 each, and the pill grows. */}
         <div
           role="group"
           aria-label="Speed"
-          className="flex w-[101px] shrink-0 items-center justify-center gap-2"
+          className="flex shrink-0 items-center justify-center gap-1"
         >
           {SPEECH_RATES.map((rate, i) => (
-            <span key={rate} className="flex items-center gap-2">
+            <span key={rate} className="flex items-center gap-1">
               {i > 0 ? (
                 // Decoration between the options, not content — a screen
                 // reader announcing "vertical line" twice helps nobody.
@@ -115,10 +120,10 @@ export function ReadAloudBar() {
                 // The active state moves on click even though the rate itself
                 // takes effect on the next chunk — a button that looks dead
                 // for a second reads as broken.
-                className={`text-ui-label transition-colors ${
+                className={`flex h-6 min-w-8 items-center justify-center rounded-6 px-2 text-ui-label transition-colors ${
                   state.rate === rate
                     ? "font-semibold text-text-strong-950"
-                    : "text-text-sub-600 hover:text-text-strong-950"
+                    : "text-text-sub-600 hover:bg-hover-weak hover:text-text-strong-950"
                 }`}
               >
                 {rate}x
