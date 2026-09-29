@@ -1394,11 +1394,15 @@ takes the left pill's place and the mobile bar has no pill to give — and
 that started the audio becomes Stop. **Starting audio with no way to stop it is
 a trap, not a missing feature.**
 
-**What headless cannot verify:** Chrome in CI has `speechSynthesis` but zero
-voices, so no audio plays and `onend` never fires. The state machine, the bar's
-swap, pause/resume, the speed's immediate active state, mute and cancel are all
-driven and checked; actual progress movement and the 15s ping are not, and want
-a real browser with voices.
+**Verified with real audio** (29 Sep 2026, Sam's Mac): it speaks, pause and
+resume work, stop works, the scrubber seeks and reports honestly, mute is
+immediate, and a minute-long read confirmed **the Chrome ~15s keep-alive
+holds** — the thing that was recorded here as untestable. Rate's next-chunk
+delay was heard and accepted; it stays.
+
+Headless Chrome still has `speechSynthesis` and zero voices, so CI exercises
+the state machine through the stub engine in `lib/speech-web.test.mjs` rather
+than through audio. That remains the only way this is covered automatically.
 
 ### The reader chrome, second pass (29 Sep 2026)
 
