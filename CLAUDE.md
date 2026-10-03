@@ -1522,12 +1522,60 @@ following, the page is scrolled into view — which mounts it — and the locate
 is retried for a few frames while its text layer arrives. A `Highlight` over
 detached nodes does not throw, checked in Chrome; it simply paints nothing.
 
-**The status pill is held for 4c.** Its string is "Reading from your
-selection", which is 4c's, and there is no drawn string for reading the whole
-document. As drawn it also fails AA in both themes — `orange/500` on
-`orange/50` is 2.78 light and **2.20 dark**, and in dark `orange/50` is a
-near-white pill on a dark page at 16.06:1 against `bg/white-0`. Trap 1. Sam
-has a redrawn pill and a string coming.
+**The reading status pill (3 Oct 2026)**, from `5636:7372` in the redrawn
+frames (`5635:7543` / `5644:16744`): `bg/weak-50` ground, `text/strong-950` ink,
+a 7px `orange/500` dot, padding 8/14/8/12, gap 8, full radius. The first draw
+failed AA (`orange/50` ground, trap 1); the redraw is on tokens that invert
+correctly — 19.03:1 ink on pill in dark, and the pill is 1.07:1 against the
+card there, the same ground-on-ground step the frame draws.
+
+- **Strings.** "Reading · sentence N of M" for the whole document;
+  "Reading from your selection · sentence N of M" when the read was started
+  from a place the reader chose. `statusLabel` in `lib/reading.ts`.
+- **Type is `onest-medium-xs-1` (12/16).** The frame draws 12.5/17, which is not
+  a ramp step; 12 is half a pixel away and 14/20 is a pixel and a half. No step
+  was added. The pill measures 32 tall against the drawn 33.
+- **"From a selection" is `SpeechState.fromSelection`**, set by whether `speak`
+  was given a `from` at all — not by its value, so "Read from here" on the very
+  first sentence still says it. A mute restart keeps it; a scrubber seek, a
+  stop and a whole-document read clear it, because from there the read is no
+  longer from the reader's selection. Five tests, each proved red.
+- **N and M count sentences**, the same unit as the band (`readingUnits`), not
+  chunks.
+- **Pinned top-left of the reading pane, under the sticky chrome — Sam's
+  ruling (3 Oct 2026).** It is status, not an annotation, and a pill that moves
+  with the sentence or goes when the sentence scrolls away is not glanceable. So
+  it is always visible while anything is read, in the same place, and does not
+  know where the sentence is at all: it is told the position by the speaker
+  alone (`unitAtOffset`), which means it cannot vanish for want of a sentence on
+  screen. The PDF virtualises, so there often is not one.
+- **`sticky` in the pane, not `fixed` over the page.** A zero-height sticky
+  wrapper as the first thing after the header: it takes no room from the
+  document, scrolls with the pane's own box, needs no measuring, and a
+  transformed ancestor (the style guide's frames have one) cannot shift it. From
+  `lg` it sits at `--source-header-h` (the chrome plus 16px); below `lg` the
+  chrome is outside the pane, so it is 16px from the pane's top. Same pill on
+  mobile. Measured: it stays at the same offset from the pane at the top, the
+  middle and the bottom of the scroll, at desktop and at 390, with no page
+  overflow (`check:overflow` clean).
+- **It floats over text scrolling under it**, like the toolbar pills at the
+  bottom of the pane do. What it never covers is the sentence being followed:
+  follow mode keeps that `STATUS_PILL_ROOM` (44px) below the chrome — 16px of
+  air, 32px of pill, 12px more. That clearance is a property of follow mode in
+  its own right and stays whatever the pill does.
+- **Seen in dark, not only computed.** The pill is `#101010` on a `#18181b`
+  card, 1.07:1 ground on ground. Rendered, it reads as a darker capsule with its
+  edge faint but perceptible; the ink (19.03:1) and the orange dot carry it, and
+  nothing depends on telling the ground apart.
+- **The first placement was wrong and was replaced.** It rode 12px above the
+  sentence and followed it, hidden when there was no room, and it covered the
+  line above whenever the paragraph spacing was under 44px — most of the time.
+  That version also needed a position event from the highlighter and a
+  measure-and-correct step for `position: fixed`; both are gone.
+- **Not a live region.** A sentence boundary arrives every few seconds for as
+  long as the reading runs, over a voice already reading the document.
+- **Not drawn for mobile, built for it anyway** — it is anchored to the text, not
+  to the bar, and a phone has the same reading state. Never opened on a handset.
 
 **How it is verified.** `lib/reading.test.mjs` covers the pure half. The DOM
 half is driven in a real browser against a stub `speechSynthesis` installed

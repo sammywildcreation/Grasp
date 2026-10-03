@@ -54,6 +54,7 @@ const IDLE: SpeechState = {
   progress: 0,
   chunkIndex: 0,
   chunkCount: 0,
+  fromSelection: false,
 };
 
 let state: SpeechState = { ...IDLE };
@@ -243,7 +244,15 @@ function speakFrom(index: number, fromOffset?: number) {
  * we on" — which is exactly what the scrubber shows and what 4b will
  * highlight.
  */
-function start(text: string, from: number, fromOffset?: number, to?: number) {
+function start(
+  text: string,
+  from: number,
+  fromOffset?: number,
+  to?: number,
+  // A restart for mute or speed keeps whatever the read already was; only a
+  // fresh `speak` or a seek says otherwise.
+  fromSelection: boolean = state.fromSelection,
+) {
   if (!supported()) return;
   load(text);
   if (chunks.length === 0) {
@@ -271,6 +280,7 @@ function start(text: string, from: number, fromOffset?: number, to?: number) {
     chunkCount: chunks.length,
     chunkIndex: index,
     progress: progressFor(index, chunks.length),
+    fromSelection,
   });
   afterCancel(() => speakFrom(index, fromOffset));
 }
@@ -290,11 +300,16 @@ function restartHere() {
 }
 
 export const webSpeaker: Speaker = {
-  speak(text, from = 0, to) {
+  speak(text, from, to) {
     // `from` twice: once to find the chunk, once as the exact place to begin.
     // Without the second a read started from a selection would begin at the top
     // of the 200-character chunk it falls in, up to a sentence early.
-    start(text, from, from > 0 ? from : undefined, to);
+    //
+    // Whether a `from` was given at all is what separates "Reading from your
+    // selection" from a read of the whole document, so it is decided here and
+    // not by the value: a selection at the very top of the page is still one.
+    const origin = from ?? 0;
+    start(text, origin, origin > 0 ? origin : undefined, to, from !== undefined);
   },
 
   pause() {
@@ -315,7 +330,13 @@ export const webSpeaker: Speaker = {
     token++;
     stopAt = null;
     // Status first: onend fires on cancel, and the handler checks this too.
-    emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
+    emit({
+      status: "idle",
+      progress: 0,
+      chunkIndex: 0,
+      chunkCount: 0,
+      fromSelection: false,
+    });
     window.speechSynthesis.cancel();
     boundary = 0;
     wordBoundary = false;
@@ -344,7 +365,9 @@ export const webSpeaker: Speaker = {
 
   seek(fraction) {
     if (!supported() || chunks.length === 0) return;
-    start(source, offsetForFraction(chunks, fraction));
+    // Dragging the scrubber is asking to read on from there, so this is no
+    // longer a read from the reader's selection.
+    start(source, offsetForFraction(chunks, fraction), undefined, undefined, false);
   },
 
   getState() {

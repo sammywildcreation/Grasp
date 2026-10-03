@@ -16,6 +16,7 @@ import { DocumentText } from "./DocumentText";
 import { PageReadout, PageSelect } from "./PageSelect";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { ReadingHighlight } from "./ReadingHighlight";
+import { ReadingStatus } from "./ReadingStatus";
 import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SelectionMenu } from "./SelectionMenu";
 import { SourceIndexMenu } from "./SourceIndex";
@@ -458,6 +459,8 @@ export function SourceBody({
               </button>
             </div>
           </header>
+
+          <ReadingStatus pages={pages} />
 
           <div className="px-4 py-5 sm:p-8">
             {pdfMounted && pdfUrl ? (

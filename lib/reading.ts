@@ -33,6 +33,27 @@ export const PAGE_JOINER = "\n\n";
  */
 export const READ_FOLLOW_EVENT = "grasp:read-follow";
 
+/**
+ * How far below the sticky chrome follow mode keeps the sentence being read.
+ *
+ * The status pill is pinned in the top-left of the reading pane, under the
+ * chrome: 16px of air, 32px of pill, 12px more. Without this the sentence that
+ * follow mode scrolls to the top of the pane is exactly the one the pill would
+ * sit over. It is a property of follow mode in its own right, which is why it
+ * is named for what it keeps clear and not for the pill.
+ */
+export const STATUS_PILL_ROOM = 44;
+
+/** The words in the pill. Both strings are drawn: `5636:7372` and 4c. */
+export function statusLabel(
+  fromSelection: boolean,
+  sentence: number,
+  total: number,
+): string {
+  const lead = fromSelection ? "Reading from your selection" : "Reading";
+  return `${lead} · sentence ${sentence} of ${total}`;
+}
+
 /** A span of text, and where it starts and ends in the string it came from. */
 export type Span = { text: string; start: number; end: number };
 

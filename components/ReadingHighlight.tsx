@@ -12,6 +12,7 @@ import {
 } from "@/lib/highlight";
 import {
   READ_FOLLOW_EVENT,
+  STATUS_PILL_ROOM,
   alignedWordSpans,
   occurrenceOf,
   readingUnits,
@@ -173,11 +174,14 @@ export function ReadingHighlight({
 
       const box = pane.getBoundingClientRect();
       const margin = readingLine(pane);
-      const line = box.top + margin;
+      // Room under the chrome for the status pill pinned there, so the
+      // sentence being followed is never the one it sits over.
+      const room = margin + STATUS_PILL_ROOM;
+      const line = box.top + room;
       if (rect.top >= line && rect.bottom <= box.bottom - 24) return;
 
       pane.scrollTo({
-        top: pane.scrollTop + (rect.top - box.top) - margin,
+        top: pane.scrollTop + (rect.top - box.top) - room,
         behavior: reduced() ? "auto" : "smooth",
       });
     };

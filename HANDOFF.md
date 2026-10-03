@@ -1,6 +1,6 @@
 # Handoff
 
-Current as of 3 Oct 2026, branch `phase-1-foundation`, head `b56f64a`. Tree clean
+Current as of 3 Oct 2026, branch `phase-1-foundation`, head `3677d91`. Tree clean
 apart from an untracked `.claude/skills/` (the handoff skill, not part of the
 product). **Read `CLAUDE.md` first** — it holds every locked product decision, the
 token traps and the reasoning behind past calls. This file is the short version of
@@ -17,8 +17,8 @@ the specification. Stack: Next.js 16 (App Router), TypeScript, Tailwind 4
 
 Reader is feature-complete for read aloud (4a, 4b, 4c), verified by Sam with real
 audio and a real PDF. The PDF text layer's scale is fixed, and the Document-view
-word mark (words welded across `<br>` line ends) is fixed and measured but
-**uncommitted** — see Next.
+word mark (words welded across `<br>` line ends) is fixed, measured and
+committed. The reading status pill is built, pinned top-left of the pane, and committed.
 
 ## How we work
 
@@ -54,12 +54,13 @@ word mark (words welded across `<br>` line ends) is fixed and measured but
 - **4c verified by Sam** (3 Oct 2026): Read from here, Read selection, restarting a read mid-flow, and the "Copied" toast.
 - **Document view with a real PDF verified by Sam**: selection, reading band and search all land correctly after the scale fix.
 - **Copy from a PDF text layer verified by Sam** (pasted successfully).
-- **Document-view word mark** (applied, uncommitted): 29/29 words marked on a wrapped sentence against 0/29 without the fix; within 3.3px of ink at 100%, 7.2px at 200%. Search hits (≤3.3px) and index landings identical with and without. Details in `CLAUDE.md`.
+- **Document-view word mark** (committed `3677d91`): 29/29 words marked on a wrapped sentence against 0/29 without the fix; within 3.3px of ink at 100%, 7.2px at 200%. Search hits (≤3.3px) and index landings identical with and without. Details in `CLAUDE.md`.
 - PDF text-layer fix (`e5d7af2`): selection, search hits and the reading band in Document view within 0–6px of canvas-ink word edges at 100% and 200%; were hundreds out. Method and table in `CLAUDE.md` "The PDF text layer was the wrong size".
 - Scrubber warning fix (`b56f64a`): multi-chunk read, track fills, no console errors.
 - 213 tests pass; `tsc`, `eslint`, production build, `check:overflow` clean. Every test added this session was proved red by reverting its fix.
 
 **Built, unverified**
+- Reading status pill (committed): driven against a stub engine in the style guide, light and dark, desktop and 390. Pinned at the same offset across the whole scroll. Never tried on a real PDF page, with a real voice, or on a handset. Not drawn for mobile.
 - 4c on a handset: `touchend` triggers the menu, but a phone's own selection handles and OS callout compete with it. Never opened on a device.
 - `.endOfContent` / `.selecting` port for Safari and older Chromium: **no such engine on this machine.** Deliberately off in Chromium 148+ and Firefox (it made a drag into blank page select nothing in Chrome 152).
 - All mobile work: nothing opened on a handset. Sharpest risk: below 1024px the nav drawer is the only route to sign-out.
@@ -94,15 +95,13 @@ word mark (words welded across `<br>` line ends) is fixed and measured but
 
 ## Open
 
-1. **Commit the word mark fix** — unasked, so not committed. Files: `lib/highlight.ts`, `lib/reading.ts`, `lib/reading.test.mjs`, `components/ReadingHighlight.tsx`, `CLAUDE.md`, this file.
-2. **Figma corrections, three remaining (Sam has them):** index menu `409:5831` needs the outline-vs-headings label; the selection menu draws 13/18 and an `orange/500` fill (built 14/20 and `fill/primary`); the stale 385 bar in the two 4c page frames (`5635:7234` / `5644:16479`). Done since the last handoff: the reading frame's recede is `text/sub-600`; the status pill is on `bg/weak-50` with `text/strong-950` and the string "Reading · sentence 2 of 46"; both selection menus are rebound to `bg/strong-950`.
-3. **Build the status pill** from the redrawn frame (string "Reading · sentence 2 of 46"). It was held for 4c's redraw.
-4. **Auth header language picker:** ship inert or wait? No i18n exists.
-5. **Mobile on a handset.** Start with whether the nav drawer opens.
-6. **Is the "Copied" toast placement right?** Not drawn; Sam used it and did not object.
+1. **Figma corrections, three remaining (Sam has them):** index menu `409:5831` needs the outline-vs-headings label; the selection menu draws 13/18 and an `orange/500` fill (built 14/20 and `fill/primary`); the stale 385 bar in the two 4c page frames (`5635:7234` / `5644:16479`). Done since the last handoff: the reading frame's recede is `text/sub-600`; the status pill is on `bg/weak-50` with `text/strong-950` and the string "Reading · sentence 2 of 46"; both selection menus are rebound to `bg/strong-950`.
+2. **Auth header language picker:** ship inert or wait? No i18n exists.
+3. **Mobile on a handset.** Start with whether the nav drawer opens.
+4. **Is the "Copied" toast placement right?** Not drawn; Sam used it and did not object.
 
 Three Supabase settings the code depends on, documented in `supabase/README.md`: Confirm-signup template on `{{ .Token }}`, OTP expiry `600`, Email OTP Length `6`.
 
 ## Next
 
-Commit the word mark fix when told to. After that the reader is done; the next product work is Phase 3 (quiz, flashcards, the composer and "Ask about this" returning to the selection menu), then recording and transcription, links, and settings. Ask Sam which first.
+The reader is done (word mark `3677d91`, status pill committed after it); the next product work is Phase 3 (quiz, flashcards, the composer and "Ask about this" returning to the selection menu), then recording and transcription, links, and settings. Ask Sam which first.

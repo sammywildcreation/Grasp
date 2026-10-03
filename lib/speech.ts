@@ -123,6 +123,14 @@ export type SpeechState = {
   progress: number;
   chunkIndex: number;
   chunkCount: number;
+  /**
+   * True while the read being spoken was started from a place the reader chose
+   * (`speak` was given a `from`) rather than from the top. It is what the
+   * reading status says about itself — "Reading from your selection" — and it
+   * goes false again when the reader drags the scrubber, because from there the
+   * read is no longer from their selection.
+   */
+  fromSelection: boolean;
 };
 
 /**
