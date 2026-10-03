@@ -38,18 +38,24 @@ export function classifyAnthropicError(status: number, body: string): Generation
   return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
 }
 
+export type Usage = { inputTokens: number; outputTokens: number };
+
 /**
  * A max_tokens cut comes back as HTTP 200 with a truncated body, so `res.ok`
  * says nothing about whether the model finished. stop_reason is the model
  * telling us it was cut off, and ignoring it is how a half-written answer
  * gets treated as a whole one.
+ *
+ * Also reports what the call cost in tokens. A batch size cannot be tuned
+ * without it, and truncation halving hides a batch that is too large as
+ * "working, just slower and twice the cost".
  */
-export async function callClaude(
+export async function callClaudeDetailed(
   apiKey: string,
   system: string,
   user: string,
   maxTokens: number,
-): Promise<{ text: string; truncated: boolean }> {
+): Promise<{ text: string; truncated: boolean; usage: Usage }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -74,7 +80,25 @@ export async function callClaude(
     .filter((b: { type: string }) => b.type === "text")
     .map((b: { text: string }) => b.text)
     .join("");
-  return { text, truncated: payload.stop_reason === "max_tokens" };
+  return {
+    text,
+    truncated: payload.stop_reason === "max_tokens",
+    usage: {
+      inputTokens: Number(payload.usage?.input_tokens ?? 0),
+      outputTokens: Number(payload.usage?.output_tokens ?? 0),
+    },
+  };
+}
+
+/** The reply and whether it was cut off. What the summary has always used. */
+export async function callClaude(
+  apiKey: string,
+  system: string,
+  user: string,
+  maxTokens: number,
+): Promise<{ text: string; truncated: boolean }> {
+  const { text, truncated } = await callClaudeDetailed(apiKey, system, user, maxTokens);
+  return { text, truncated };
 }
 
 export function parseJsonObject(text: string): Record<string, unknown> {
@@ -82,4 +106,96 @@ export function parseJsonObject(text: string): Record<string, unknown> {
   const end = text.lastIndexOf("}");
   if (start === -1 || end === -1) throw new Error("Model returned no JSON object");
   return JSON.parse(text.slice(start, end + 1));
+}
+
+/**
+ * One batch, halving until the reply fits.
+ *
+ * `stop_reason: "max_tokens"` means "that was too much to ask for in one
+ * reply". It does not mean the work cannot be done, and failing on it gave up
+ * on the rest of a document over one dense page.
+ *
+ * Raising the ceiling instead would only move the cliff — a denser page finds
+ * it again — and the ceiling is per-reply, so it cannot know how much this
+ * particular batch needs. Halving asks a smaller question until the answer
+ * fits, which needs no number guessed in advance and tunes itself per
+ * document. Only the truncated batch is redone, so the cost is one wasted call
+ * per halving.
+ *
+ * A single item that still truncates is the end of the line: there is nothing
+ * left to split, and only then does the run go partial.
+ *
+ * Lifted out of generate-summary unchanged so the quiz halves the same way.
+ * `unit` names what is being batched ("chunk", "slot") in the error message.
+ */
+export async function askWithHalving<I>(opts: {
+  items: I[];
+  at: number;
+  startSize: number;
+  unit: string;
+  call: (batch: I[]) => Promise<{ text: string; truncated: boolean }>;
+  /** Told each time the batch is halved, so the caller can log it its own way. */
+  onHalve?: (info: { at: number; from: number; to: number }) => void;
+}): Promise<
+  | { ok: true; batch: I[]; text: string; size: number }
+  | { ok: false; error: GenerationError }
+> {
+  const { items, at, unit, call, onHalve } = opts;
+  let size = opts.startSize;
+  for (;;) {
+    const batch = items.slice(at, at + size);
+
+    let result: { text: string; truncated: boolean };
+    try {
+      result = await call(batch);
+    } catch (e) {
+      if (e instanceof GenerationError) return { ok: false, error: e };
+      throw e;
+    }
+
+    if (!result.truncated) {
+      return { ok: true, batch, text: result.text, size };
+    }
+
+    if (batch.length <= 1) {
+      return {
+        ok: false,
+        error: new GenerationError(
+          "generation_truncated",
+          `A single ${unit} at ${at} could not be answered in one reply`,
+        ),
+      };
+    }
+
+    const next = Math.max(1, Math.floor(batch.length / 2));
+    onHalve?.({ at, from: batch.length, to: next });
+    size = next;
+  }
+}
+
+/**
+ * Hands the rest of the work to a fresh worker. The response is checked: a
+ * refused continuation used to resolve quietly, leaving the activity in
+ * `processing` with nobody coming to finish it.
+ *
+ * Lifted out of generate-summary; `functionName` is the only thing that varies.
+ */
+export async function selfInvoke(functionName: string, job: Record<string, unknown>) {
+  const res = await fetch(
+    `${Deno.env.get("SUPABASE_URL")}/functions/v1/${functionName}`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ...job, internal: true }),
+    },
+  );
+  if (!res.ok) {
+    throw new GenerationError(
+      "generation_handover_failed",
+      `Continuation refused: ${res.status} ${(await res.text()).slice(0, 200)}`,
+    );
+  }
 }

@@ -19,7 +19,6 @@
  */
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import {
-  batchAt,
   chunkPages,
   groupSweepPages,
   pagesCovered,
@@ -32,11 +31,15 @@ import {
   type SweepOutcome,
 } from "../_shared/citations.ts";
 import {
+  askWithHalving,
   callClaude,
   GenerationError,
   MODEL,
   parseJsonObject,
+  selfInvoke,
 } from "../_shared/generation.ts";
+import { claimActivity, isRunning } from "../_shared/claim.ts";
+import { supabaseClaimStore } from "../_shared/claim-store.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "summary-batched-2026-10-03";
@@ -237,31 +240,6 @@ type Job = {
   prune?: boolean;
 };
 
-/**
- * Hands the rest of the document to a fresh worker. The response is checked:
- * a refused continuation used to resolve quietly, leaving the activity in
- * `processing` with nobody coming to finish it.
- */
-async function selfInvoke(job: Job) {
-  const res = await fetch(
-    `${Deno.env.get("SUPABASE_URL")}/functions/v1/generate-summary`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ ...job, internal: true }),
-    },
-  );
-  if (!res.ok) {
-    throw new GenerationError(
-      "generation_handover_failed",
-      `Continuation refused: ${res.status} ${(await res.text()).slice(0, 200)}`,
-    );
-  }
-}
-
 async function run(job: Job) {
   const db = serviceClient();
   const started = Date.now();
@@ -340,72 +318,31 @@ async function run(job: Job) {
     /** Why the loop stopped early, if it did. Null means it ran to the end. */
     let stopped: GenerationError | null = null;
 
-    /**
-     * One batch, halving until the reply fits.
-     *
-     * `stop_reason: "max_tokens"` means "that was too much to ask for in one
-     * reply". It does not mean the document cannot be summarised, and failing
-     * on it gave up on the rest of a document over one dense page.
-     *
-     * Raising the ceiling instead would only move the cliff — a denser page
-     * finds it again — and the ceiling is per-reply, so it cannot know how
-     * much this particular batch needs. Halving asks a smaller question until
-     * the answer fits, which needs no number guessed in advance and tunes
-     * itself per document. Only the truncated batch is redone, so the cost is
-     * one wasted call per halving.
-     *
-     * A single chunk that still truncates is the end of the line: there is
-     * nothing left to split, and only then does the run go partial.
-     */
-    const askForBatch = async (
-      at: number,
-      startSize: number,
-    ): Promise<
-      | { ok: true; batch: Chunk[]; text: string; size: number }
-      | { ok: false; error: GenerationError }
-    > => {
-      let size = startSize;
-      for (;;) {
-        const batch = batchAt(chunks, at, size);
-        // How many sections to ask for. This scales the request, not the
-        // reply's ceiling — those were tied together until the ceiling went
-        // flat, which is what let one wrong assumption set both.
-        const maxSections = sectionsForBatch(pagesCovered(batch));
-
-        let result: { text: string; truncated: boolean };
-        try {
-          result = await callClaude(
+    /** One batch, halving until the reply fits. See askWithHalving. */
+    const askForBatch = (at: number, startSize: number) =>
+      askWithHalving({
+        items: chunks,
+        at,
+        startSize,
+        unit: "chunk",
+        call: (batch) => {
+          // How many sections to ask for. This scales the request, not the
+          // reply's ceiling — those were tied together until the ceiling went
+          // flat, which is what let one wrong assumption set both.
+          const maxSections = sectionsForBatch(pagesCovered(batch));
+          return callClaude(
             apiKey,
             sectionsPrompt(maxSections),
             renderChunks(batch),
             MAX_OUTPUT_TOKENS,
           );
-        } catch (e) {
-          if (e instanceof GenerationError) return { ok: false, error: e };
-          throw e;
-        }
-
-        if (!result.truncated) {
-          return { ok: true, batch, text: result.text, size };
-        }
-
-        if (batch.length <= 1) {
-          return {
-            ok: false,
-            error: new GenerationError(
-              "generation_truncated",
-              `A single chunk at ${at} could not be answered in one reply`,
-            ),
-          };
-        }
-
-        size = Math.max(1, Math.floor(batch.length / 2));
-        console.warn(
-          `generate-summary: batch at ${at} truncated at ${batch.length} ` +
-            `chunks, retrying at ${size}`,
-        );
-      }
-    };
+        },
+        onHalve: ({ at: from, from: before, to }) =>
+          console.warn(
+            `generate-summary: batch at ${from} truncated at ${before} ` +
+              `chunks, retrying at ${to}`,
+          ),
+      });
 
     while (cursor < chunks.length) {
       // Checked before starting a batch, never in the middle of one.
@@ -415,7 +352,7 @@ async function run(job: Job) {
           .update({ resume_cursor: cursor })
           .eq("id", job.activityId);
         try {
-          await selfInvoke({ ...job, cursor, batchSize: workingSize });
+          await selfInvoke("generate-summary", { ...job, cursor, batchSize: workingSize });
         } catch (e) {
           if (e instanceof GenerationError) {
             stopped = e;
@@ -977,12 +914,7 @@ Deno.serve(async (req) => {
   const alreadyRunning = (activityId: string) =>
     json({ error: "already_running", status: "processing", activityId }, 409);
 
-  const runningNow = (row: { status: string; updated_at: string | null }) =>
-    (row.status === "processing" || row.status === "pending") &&
-    !!row.updated_at &&
-    Date.now() - new Date(row.updated_at).getTime() < RUNNING_WINDOW_MS;
-
-  if (prior && runningNow(prior)) {
+  if (prior && isRunning(prior, RUNNING_WINDOW_MS)) {
     console.log(`generate-summary refused: ${prior.id} already running`);
     return alreadyRunning(prior.id);
   }
@@ -1009,43 +941,26 @@ Deno.serve(async (req) => {
      is the cheap path; this is the one that holds when two requests arrive
      together, because the condition is evaluated by the database against the
      row as it is when the update runs. Whoever loses updates nothing. */
-  let activityId: string;
-  if (prior) {
-    const cutoff = new Date(Date.now() - RUNNING_WINDOW_MS).toISOString();
-    const { data: claimed, error } = await db
-      .from("activities")
-      .update(claim)
-      .eq("id", prior.id)
-      .or(`status.not.in.(processing,pending),updated_at.lt.${cutoff}`)
-      .select("id");
-    if (error) return json({ error: error.message }, 500);
-    if (!claimed || claimed.length === 0) {
-      console.log(`generate-summary refused: ${prior.id} claimed by another request`);
-      return alreadyRunning(prior.id);
-    }
-    activityId = prior.id;
-  } else {
-    // unique (source_id, kind): a second first-ever request fails the insert.
-    const { data: created, error } = await db
-      .from("activities")
-      .insert({ source_id: sourceId, user_id: source.user_id, kind: "summary", ...claim })
-      .select("id")
-      .single();
-    if (error?.code === "23505") {
-      const { data: winner } = await db
-        .from("activities")
-        .select("id")
-        .eq("source_id", sourceId)
-        .eq("kind", "summary")
-        .single();
-      console.log("generate-summary refused: first-run insert lost the race");
-      return alreadyRunning(winner?.id ?? "");
-    }
-    if (error || !created) {
-      return json({ error: error?.message ?? "Could not start generation" }, 500);
-    }
-    activityId = created.id;
+  const claimed = await claimActivity({
+    store: supabaseClaimStore(db, {
+      sourceId,
+      userId: source.user_id,
+      kind: "summary",
+    }),
+    prior,
+    values: claim,
+    windowMs: RUNNING_WINDOW_MS,
+  });
+  if (!claimed.ok) {
+    if (claimed.reason === "error") return json({ error: claimed.message }, 500);
+    console.log(
+      claimed.via === "update"
+        ? `generate-summary refused: ${claimed.activityId} claimed by another request`
+        : "generate-summary refused: first-run insert lost the race",
+    );
+    return alreadyRunning(claimed.activityId);
   }
+  const activityId = claimed.activityId;
 
   // The run row is written only once the claim has been won, so a refused
   // request leaves no phantom run behind to be counted as an attempt.
