@@ -356,7 +356,7 @@ export function SummaryPanel({
   // Same discipline as the upload screen: the channel is live before anything
   // is triggered, the current row is fetched once it joins, and a slow poll
   // sits underneath in case Realtime goes away entirely.
-  useWatchedRow<{
+  const { refresh } = useWatchedRow<{
     id: string;
     kind: string;
     status: SummaryState["status"];
@@ -433,6 +433,11 @@ export function SummaryPanel({
     }));
     const res = await startSummary(sourceId);
     setStarting(false);
+    // Look at the row again now, after the server has accepted the run, so the
+    // row read is already `processing` and not the finished one this panel
+    // was opened on. The watcher would hear the events anyway, but a dropped
+    // socket must not be able to hide a run the reader has just started.
+    if (res.ok) refresh();
     if (res.ok && res.alreadyRunning) {
       // Nothing was started: a generation is already running and this attached
       // to it. The optimistic blanking above hid what that run had written so

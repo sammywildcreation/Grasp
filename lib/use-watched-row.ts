@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
 
 /**
  * Watch a row that a background job is working on.
@@ -15,13 +16,23 @@ import { createClient } from "@/lib/supabase/client";
  * So three things, in this order:
  *
  *   1. Subscribe first, and only start the job once the channel is live. The
- *      caller passes `start` and it is invoked exactly once, after SUBSCRIBED.
+ *      caller passes `start` and it is invoked once per watched row, after
+ *      SUBSCRIBED.
  *   2. Catch up immediately after joining, because the row may already have
  *      moved before step 1 finished on a retry or a reload.
  *   3. Poll slowly underneath. Realtime drops for reasons that have nothing to
  *      do with this race — sleep, network changes, a dropped socket — and a
  *      job whose only notification channel is gone is indistinguishable from a
  *      hung one. Polling is the backstop, not the mechanism.
+ *
+ * A terminal row pauses the polling and never silences the watcher: a panel
+ * opened on a finished summary that is then asked for a new one must hear the
+ * new run. That was a latch here, and it left the screen on "processing" for
+ * eight minutes after the server had written "ready". The rules live, and are
+ * tested, in lib/row-watcher.ts.
+ *
+ * Returns `refresh`, for a caller that has just started new work: it resumes
+ * polling and reads the row now, so a dropped socket cannot hide the new run.
  */
 export function useWatchedRow<T extends Record<string, unknown>>({
   table,
@@ -57,12 +68,12 @@ export function useWatchedRow<T extends Record<string, unknown>>({
 }) {
   // Keep the latest callbacks without making them resubscribe. Assigned in an
   // effect, not during render: writing a ref during render is a React rule
-  // violation, and it would also have re-armed `start` on every render, which
-  // would have broken the exactly-once guarantee below.
+  // violation, and it would also have re-armed `start` on every render.
   const onRowRef = useRef(onRow);
   const isTerminalRef = useRef(isTerminal);
   const startRef = useRef(start);
-  const startedRef = useRef(false);
+  const startGate = useRef(createStartGate());
+  const watcherRef = useRef<ReturnType<typeof createRowWatcher<T>> | null>(null);
 
   useEffect(() => {
     onRowRef.current = onRow;
@@ -77,53 +88,58 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     if (!enabled) return;
 
     const supabase = createClient();
-    let done = false;
-
     const column = filter.split("=")[0];
     const value = filter.slice(filter.indexOf("eq.") + 3);
+    const watchKey = `${table}|${filter}|${matchJson}`;
 
-    const settle = (row: T | null | undefined) => {
-      if (!row || done) return;
-      onRowRef.current(row);
-      if (isTerminalRef.current(row)) {
-        done = true;
-        clearInterval(poll);
-      }
-    };
-
-    const fetchNow = async () => {
-      let query = supabase.from(table).select(select).eq(column, value);
-      for (const [key, val] of Object.entries(matchJson ? JSON.parse(matchJson) : {})) {
-        query = query.eq(key, val as string);
-      }
-      const { data } = await query.maybeSingle();
-      settle(data as T | null);
-    };
-
-    const channel = supabase
-      .channel(`watch:${table}:${value}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table, filter },
-        ({ new: row }) => settle(row as T),
-      )
-      .subscribe(async (status) => {
-        if (status !== "SUBSCRIBED") return;
-
-        // The channel is live, so nothing from here on can be missed.
-        if (!startedRef.current && startRef.current) {
-          startedRef.current = true;
-          await startRef.current();
+    const watcher = createRowWatcher<T>({
+      pollMs,
+      isTerminal: (row) => isTerminalRef.current(row),
+      onRow: (row) => onRowRef.current(row),
+      start: () => startRef.current?.(),
+      claimStart: () => startGate.current.claim(watchKey),
+      onError: (error) =>
+        console.warn(`useWatchedRow: reading ${table} failed —`, error),
+      every: (fn, ms) => {
+        const id = setInterval(fn, ms);
+        return () => clearInterval(id);
+      },
+      fetchRow: async () => {
+        let query = supabase.from(table).select(select).eq(column, value);
+        for (const [key, val] of Object.entries(matchJson ? JSON.parse(matchJson) : {})) {
+          query = query.eq(key, val as string);
         }
-        await fetchNow();
-      });
+        const { data, error } = await query.maybeSingle();
+        if (error) throw error;
+        return data as T | null;
+      },
+      subscribe: (deliver, subscribed) => {
+        const channel = supabase
+          .channel(`watch:${table}:${value}`)
+          .on(
+            "postgres_changes",
+            { event: "*", schema: "public", table, filter },
+            ({ new: row }) => deliver(row as T),
+          )
+          .subscribe((status) => {
+            if (status === "SUBSCRIBED") subscribed();
+          });
+        return () => {
+          void supabase.removeChannel(channel);
+        };
+      },
+    });
 
-    const poll = setInterval(fetchNow, pollMs);
+    watcherRef.current = watcher;
+    watcher.open();
 
     return () => {
-      done = true;
-      clearInterval(poll);
-      supabase.removeChannel(channel);
+      watcher.close();
+      if (watcherRef.current === watcher) watcherRef.current = null;
     };
   }, [table, select, filter, enabled, pollMs, matchJson]);
+
+  /** Look at the row again now. See the note at the top. */
+  const refresh = useCallback(() => watcherRef.current?.refresh(), []);
+  return { refresh };
 }

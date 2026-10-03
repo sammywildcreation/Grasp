@@ -939,14 +939,34 @@ remembering before reaching for the prompt: check `items_returned` first.
 
 One source was generated **seven times in seventeen minutes**, gaps of 39 and 51
 seconds, every run succeeding and every one paid for. Found from
-`generation_runs`, which is also what disproved the first guess: three
-overlapping executions in the logs were three different sources, not duplicates.
+`generation_runs`, which is also what disproved two wrong explanations: three
+overlapping executions in the logs were three different sources, not duplicates,
+and the 4-minute stall was not the cause of the seven.
 
-- **The cause was a false stall.** The coverage sweep wrote to `summaries` and
-  never to `activities`, so `updated_at` went stale while the run was busy. The
-  UI calls a row stalled after 4 minutes and offers Try again; the server had no
-  guard and started a second run on top, which wiped the summary the first was
-  still appending to.
+**Two separate problems. Do not merge them.**
+
+- **The seven runs were caused by a latch in `useWatchedRow`.** The first
+  terminal row it saw set a flag that made every later event and poll a no-op for
+  the life of the component, and `enabled` / `filter` never change on a new
+  generation, so the effect never re-ran. A panel opened on a finished summary
+  was deaf to the next run. Confirmed, not inferred: source 9c0aaeaa was
+  generated at 18:04:02, the page was opened 45 minutes later on a `ready` row,
+  generate was clicked at 18:49:01, the server wrote `ready` at 18:49:51 and the
+  screen sat on "processing" for eight more minutes until a reload. A frozen
+  screen, a reload, and a History "New summary" button that is enabled while a
+  run is going is how a person starts a second run 39 seconds after the first.
+  **The gaps are why it was not the stall:** a stall needs at least four minutes
+  of silence.
+- **The false stall is a real defect, found by construction and never observed
+  to fire in those seven runs.** The coverage sweep wrote to `summaries` and
+  never to `activities`, so `updated_at` went stale while the run was busy, and
+  the UI calls a row stalled after 4 minutes and offers Try again. A sweep that
+  took long enough would have shown it. Fixed by the heartbeat below.
+- **The server had no guard in either case**, so any second request started a
+  second run on top of the first and wiped the summary the first was still
+  appending to. That is why both problems cost money, and why the guard is right
+  whatever triggered the second request.
+
 - **The server refuses, with 409 `already_running`.** A run whose row was
   touched inside `RUNNING_WINDOW_MS` (4 minutes) is alive. The claim is one
   conditional `update ... returning`, not a read then a write, so two requests
@@ -989,6 +1009,45 @@ overlapping executions in the logs were three different sources, not duplicates.
   filter syntax (the SQL it expresses is proven in PGlite), the grouped-sweep
   prompt against the real model, and the start path as a whole — the edge
   function has no tests and no local runtime here.
+
+### The watcher: a terminal row pauses it, never silences it (3 Oct 2026)
+
+`useWatchedRow` is a thin wrapper over `lib/row-watcher.ts`, which has the fetch,
+the subscription and the timers injected so the failing sequence can be tested
+without React or a live channel — the same pattern as the speech stub. Five
+rules, each proved red by breaking it once:
+
+1. A terminal row **pauses polling**. It never makes the watcher deaf.
+2. Any later row, from an event or a poll, is delivered; a non-terminal row
+   **resumes** polling.
+3. `refresh()` resumes polling and reads now, so a caller that has just started
+   work can say "look again" without waiting for an event a dropped socket may
+   never send. `SummaryPanel` calls it after the server accepts a run, so the row
+   it reads is already `processing` and not the finished one it was opened on.
+4. A fetch that began before an event arrived is **discarded** — it may be older
+   than the event, and would put a stale terminal row on top of a fresh one.
+5. A failing read is **reported once per streak and never thrown**. The old hook
+   discarded the error, so a poll that could never succeed looked exactly like a
+   job that had not finished.
+
+**The start-once guard is per watched row, not per component.** `startedRef` was a
+flag that lived as long as the component, so after a failed extraction, Try
+again and a second upload, `DocumentUpload` watched the new source and never
+started extracting it — the same family of bug, found while auditing callers.
+`createStartGate` keys it by `table|filter|match`: a second row starts its own
+job, and a re-mount of the same watch (React's double-invoked effects) does not
+start it twice.
+
+**Callers:** `SummaryPanel` was hit by the latch. `DocumentUpload` was not (every
+upload watches a brand-new source id, so the effect re-runs), but was hit by the
+start guard. The quiz will use the same hook with `match: { kind: "quiz" }` and
+is covered by both fixes; it should call `refresh()` after starting a run, as the
+summary does. `lib/use-watched-row.test.mjs` fails if the hook grows a latch of
+its own or the panel stops calling `refresh()`.
+
+Not covered: the History "New summary" button is still enabled while a run is in
+progress. The server now answers 409 and the panel attaches, so it costs nothing,
+but a button that does nothing is the kind of thing worth a decision later.
 
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
