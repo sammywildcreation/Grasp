@@ -12,7 +12,8 @@ import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
-import { coveringLabel, formatPageRange, formatPageSentence } from "@/lib/page-range";
+import { formatPageRange, formatPageSentence } from "@/lib/page-range";
+import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -31,7 +32,7 @@ export type SummaryState = {
    * before each unit of work, so the line under a summary that is still
    * being written can name a page instead of showing a spinner.
    */
-  phase: "summarising" | "covering" | "finishing" | null;
+  phase: GenerationPhase | null;
   phasePages: number[];
 };
 
@@ -129,9 +130,12 @@ function StillWriting({
         />
       </div>
       <p className="text-small text-text-soft-400">
-        {state.phase === "covering" && state.phasePages.length > 0
-          ? coveringLabel(state.phasePages, pageCount)
-          : "Still reading the document…"}
+        {phaseLine({
+          kind: "summary",
+          phase: state.phase,
+          units: state.phasePages,
+          pageCount,
+        }) ?? "Still reading the document…"}
       </p>
     </div>
   );

@@ -103,25 +103,25 @@ begin
   values (src, owner, 'quiz', 'ready')
   returning id into qact;
 
-  insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count)
-  values (qrun1, qact, 'proof', 'mixed', 'mixed', 5),
-         (qrun2, qact, 'proof', 'mixed', 'mixed', 5);
+  insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count, slot_count)
+  values (qrun1, qact, 'proof', 'mixed', 'mixed', 5, 5),
+         (qrun2, qact, 'proof', 'mixed', 'mixed', 5, 5);
 
   -- activities -> quizzes -> activities is a cycle. Deleting a source walks it.
   update activities set live_run_id = qrun1 where id = qact;
 
   insert into quiz_questions
     (activity_id, run_id, position, slot, kind, difficulty, stem, options,
-     correct_option, explanation, evidence, cite)
+     correct_option, explanation, evidence, evidence_match, cite)
   values
-    (qact, qrun1, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', '{"page":1}'::jsonb)
+    (qact, qrun1, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', 'exact', '{"page":1}'::jsonb)
   returning id into qq1;
 
   insert into quiz_questions
     (activity_id, run_id, position, slot, kind, difficulty, stem, options,
-     correct_option, explanation, evidence, cite)
+     correct_option, explanation, evidence, evidence_match, cite)
   values
-    (qact, qrun2, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', '{"page":1}'::jsonb)
+    (qact, qrun2, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', 'exact', '{"page":1}'::jsonb)
   returning id into qq2;
 
   insert into quiz_attempts (activity_id, user_id, run_id)
@@ -154,8 +154,8 @@ begin
   -- and leave the activity alone. A source delete cannot tell the rules apart
   -- (the activity is going too), so this is the case that can: CASCADE here
   -- would take the activity, NO ACTION would refuse the delete.
-  insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count)
-  values (qrun3, qact, 'proof', 'mixed', 'mixed', 5);
+  insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count, slot_count)
+  values (qrun3, qact, 'proof', 'mixed', 'mixed', 5, 5);
   update activities set live_run_id = qrun3 where id = qact;
   delete from quizzes where run_id = qrun3;
 
