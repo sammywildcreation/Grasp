@@ -2,6 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import {
+  guardTextLayerSelection,
+  setTextLayerScale,
+} from "@/lib/pdf-text-layer";
 
 /**
  * The whole document, virtualised, with selectable text.
@@ -54,6 +58,7 @@ function PdfPageView({
 
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
+    let release: (() => void) | null = null;
 
     (async () => {
       const pdfjs = await import("pdfjs-dist");
@@ -90,6 +95,9 @@ function PdfPageView({
       // The text layer uses the CSS-pixel viewport, not the device-scaled one,
       // or every span lands at the wrong place.
       textDiv.replaceChildren();
+      // Before anything is laid out: every span's font-size is computed from
+      // this, and without it each one silently falls back to 16px.
+      setTextLayerScale(textDiv, viewport.scale);
       pdfjs.setLayerDimensions(textDiv, viewport);
       const textContent = await page.getTextContent();
       if (cancelled) return;
@@ -100,11 +108,18 @@ function PdfPageView({
         viewport,
       });
       await textLayer.render();
+      if (cancelled) return;
+
+      // What the viewer adds around the layer and the core TextLayer does not:
+      // keeps a drag through the gaps between spans from snapping to the end
+      // of the page.
+      release = guardTextLayerSelection(textDiv);
     })();
 
     return () => {
       cancelled = true;
       task?.cancel();
+      release?.();
     };
   }, [doc, pageNumber, scale, active]);
 

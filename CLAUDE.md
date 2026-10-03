@@ -1715,6 +1715,119 @@ text lands on the neighbouring copy — clamped, never off the page. Status pill
 still held: its string is "Reading from your selection" and Sam has a redrawn
 pill coming.
 
+### The PDF text layer was the wrong size (3 Oct 2026)
+
+Sam: in Document view the selection read the right text and looked wrong — it
+stopped inside "signup", covered one run of a line and not its neighbour, and
+the patches varied in height and width. Diagnosed before it was fixed, and the
+diagnosis was not the first three guesses.
+
+**The cause: `--total-scale-factor` was never defined.** pdf.js sizes every text
+span as `calc(var(--text-scale-factor) * var(--font-height))`, and
+`--text-scale-factor` is built from `--total-scale-factor`. The viewer defines
+that on `.pdfViewer .page`; `scripts/extract-pdf-text-layer-css.mjs` copies only
+`.textLayer` and `.textLayerImages`, so the definition stayed behind, and
+`PdfPageView` never set it. Undefined, the whole `font-size` declaration is
+invalid at computed-value time and every span falls back to the inherited body
+size — **16px** — whatever the font. Each box is then the wrong size by a
+different ratio. Measured on a generated PDF and on a Chrome-printed one with
+embedded fonts:
+
+- At scale 1.07 the 24pt heading box was 175px wide against 279px of ink, and a
+  body line 583px against 428 — running to the page edge.
+- At 1.5x zoom body-text boxes covered 81% of their text, the heading 44%.
+- **Zoom did not scale the boxes at all**: identical widths at 1x and 2x while
+  the glyphs doubled, so errors flipped from too wide to too narrow.
+- Defining one variable brought every box to within 0–3px of the ink at 1x and
+  within 5px at 2x.
+
+**What it was not, each ruled out by measurement:**
+
+- **Our `::selection` tint.** pdf.js's default blue draws the same wrong boxes.
+- **Zoom.** It is the symptom changing, not a cause (see above).
+- **`scaleX`.** The theory was that the browser paints selection on the span's
+  untransformed box. Forcing `--scale-x: 0.7` on a span left its layout width at
+  541px and its rendered width at 379px, and the highlight painted at 379.
+  Chrome paints selection in the transformed space. The real `scaleX` values on
+  a Chrome-printed PDF are 1.00–1.08.
+- **The Custom Highlight API as a fix.** A painter that made native selection
+  transparent and drew the ranges through `CSS.highlights` was built as a
+  throwaway and drew the *same* wrong boxes. It was killed by building it. Double-click,
+  Shift+arrow and a two-page selection all worked with it, so those would have
+  been preservable — it simply did not fix anything.
+
+**The fix** is `lib/pdf-text-layer.ts`: `setTextLayerScale` sets
+`--total-scale-factor` to `viewport.scale` plus `--scale-round-x/y` at 1px, called
+in `PdfPageView` before the text is laid out. The extraction script carries a
+note that the extracted rules depend on variables they do not define, and what to
+check after a pdfjs upgrade. `lib/pdf-text-layer.test.mjs` reads `PdfDocument`
+and fails if the call goes missing or moves after the layout — the failure was
+silent and nothing errored.
+
+**What was also wrong, measured not inferred.** Search hits and the reading band
+paint on the same span boxes, so in Document view they were wrong too. Measured
+with a canvas-ink ground truth (word boxes from the bitmap, counts checked
+against the text layer's own strings), band and search against the true word
+edges:
+
+| | 100% before | 200% before | 100% after | 200% after |
+|---|---|---|---|---|
+| reading band, right edge | −25, −27, −5px | −660, −718, −178px | ≤ 1.3px | ≤ 2.2px |
+| search hit, left edge | −23 to −27px | −564 to −679px | ≤ 2.9px | ≤ 6.2px |
+
+**So 4b's band has been wrong in Document view since it shipped**, and "4b is
+verified" meant Text view. It was nearly right at 100% by coincidence — the
+fallback 16px is close to 11pt at that pane width — which is why nobody saw it,
+and badly wrong the moment the pane or the zoom changed. Fixed and re-measured.
+What remains after the fix is intra-span glyph drift: a highlight that starts
+mid-span is placed by the fallback font's advances, scaled uniformly to the span,
+and can be a few pixels out (up to about 0.15em at 200%). That is how pdf.js's
+text layer works, not a bug here.
+
+**Not folded in, reported separately:**
+
+- **The word mark is absent in Document view for any sentence that wraps.**
+  pdf.js ends each line with a `<br role="presentation">`, which is not a text
+  node, so `collectText` welds "number," and "and" into "number,and". The
+  sentence's raw text has 42 words and its rendered text 40, `alignedWordSpans`
+  sees the disagreement and — correctly, by design — drops the word mark and
+  leaves the band alone. Most sentences wrap, so in Document view the word
+  mark is mostly missing. Verified to work on a single-line sentence (the
+  heading). A fix would treat `<br>` as a separator in `collectText`; it is a
+  change to the primitive search and the index also use, so it is not made here.
+- **A React warning from `ReadAloudBar`'s scrubber**: "Updating a style property
+  during rerender when a conflicting property is set" for `background` against
+  `backgroundPosition/Repeat/Size`, because it mixes the shorthand with
+  non-shorthand properties. It appears in dev once read aloud is running and the
+  progress updates; it predates this work.
+
+**`.endOfContent` / `.selecting` is not applied in Chromium 148+ or Firefox,
+and that was measured.** pdf.js's viewer adds an empty `.endOfContent` to each
+layer and, while selecting, stretches it over the layer, so a drag through the
+gaps between absolutely-positioned spans has something to land on. In Chrome 152
+that made a drag from a word into the blank part of the page select **nothing**,
+where the same drag selected 654 characters with the stretch disabled and 648
+with the guard off. It is therefore ported as pdf.js has it and **only used on
+engines that need it**; Chromium 148+ and Firefox get nothing. The port for
+everything else — Safari, older Chromium — is **untested**: there is no such
+engine on the machine this was built on. If it misbehaves there, return early
+for that engine too rather than debugging the port. The instant drag the test
+harness can make is not a real mouse path, so this is evidence about a
+gesture, not proof about all of them.
+
+**Untested, noted rather than blocked on:** forced-colors mode (the text layer
+sets `forced-color-adjust: none`); and copy from the PDF text layer, which Sam
+will confirm by pasting into a text field — this pane's synthetic Cmd+C does not
+fire the native copy event, with or without our changes.
+
+**Testing PDF text from the desktop app's pane has two traps.** A *hidden* pane
+does not run `requestAnimationFrame`, which pdf.js's text layer and read aloud's
+`afterCancel` both wait on — spans never appear and nothing is spoken, and
+`document.hidden` says so. A tab created in the foreground (`tabs_create` with
+`foreground: true`) and driven straight away renders; the pane hides again
+between turns. And the scrub: `left_click_drag` is an instant jump with no
+intermediate mouse positions, so it cannot reproduce a real selection path.
+
 ### The reader chrome, second pass (29 Sep 2026)
 
 Seven changes, all re-pulled from `380:15215`, `409:5831` and `5727:3802`

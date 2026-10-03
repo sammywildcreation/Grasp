@@ -10,6 +10,21 @@
  * this extracts them instead. Re-run after bumping pdfjs-dist:
  *
  *   node scripts/extract-pdf-text-layer-css.mjs
+ *
+ * **THE EXTRACTED RULES DEPEND ON VARIABLES THEY DO NOT DEFINE.** The viewer
+ * defines `--total-scale-factor`, `--scale-round-x` and `--scale-round-y` on
+ * `.pdfViewer .page`, outside the two blocks taken here. Every span's
+ * `font-size` is `calc(var(--text-scale-factor) * var(--font-height))`, and
+ * `--text-scale-factor` is built from `--total-scale-factor` — undefined, the
+ * declaration is invalid and every span falls back to the inherited body size,
+ * which draws selection, search hits and the reading band on boxes that are the
+ * wrong size by a different ratio per font. They are set per page by
+ * `setTextLayerScale` in lib/pdf-text-layer.ts. If a pdfjs upgrade adds a
+ * variable to the extracted rules, grep the output for `var(--` and check that
+ * every one is either defined in it or set there.
+ *
+ * The viewer's `.endOfContent` and `.selecting` handling is not CSS and is not
+ * extracted either; it is ported in the same file.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

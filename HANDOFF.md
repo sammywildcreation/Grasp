@@ -66,8 +66,14 @@ nothing answers.
   resume and stop work; the scrubber seeks and reports honestly; mute is
   immediate; a minute-long read confirmed the Chrome ~15s keep-alive holds.
   Rate's next-chunk delay was heard and accepted.
-- **Read aloud 4b, with real audio** (3 Oct, Sam): the band follows the voice,
-  the word mark holds at 2x, follow mode behaves.
+- **Read aloud 4b, with real audio, in Text view** (3 Oct, Sam): the band
+  follows the voice, the word mark holds at 2x, follow mode behaves. **Document
+  view was wrong until the PDF text-layer fix** (below) and has been measured,
+  not heard, since.
+- **The PDF text-layer scale fix** (3 Oct): selection, search hits and the
+  reading band in Document view, measured against canvas ink at 100% and 200%,
+  within 0–6px of the true word edges where they were hundreds off. See "The
+  PDF text layer was the wrong size" in `CLAUDE.md`.
 - **The delete cascade, against the live database.**
   `supabase/diagnostics/prove-delete-cascade.sql` makes a source with one of
   every child, deletes it, counts survivors, rolls back. First proved against
@@ -203,6 +209,13 @@ state machine, and a Playwright script that installs a fake `speechSynthesis`
 before the bundle loads for the DOM half. **That harness caught the heading
 bug in 4b.**
 
+**pdf.js's text layer needs `--total-scale-factor`, and the extracted CSS does
+not define it.** Undefined, every span is 16px whatever its font, and every
+highlight on a PDF page — selection, search, the reading band — is the wrong
+size by a different ratio per font. `setTextLayerScale` sets it; a test fails if
+`PdfDocument` stops calling it. After a pdfjs upgrade, grep the extracted CSS
+for `var(--` and check each one is defined or set.
+
 **`requestAnimationFrame` does not fire in a hidden Browser pane.** Read aloud
 chains through `afterCancel`, which waits two frames, so driving it from the
 desktop app's pane with the pane hidden looks like nothing is ever spoken.
@@ -270,7 +283,14 @@ Waiting on Sam, in rough order of how much is blocked behind each.
    buttons, or wait? There is no i18n and nothing for it to switch.
 4. **Mobile on a handset.** Start with whether the nav drawer opens — and now
    whether the selection menu appears over a phone's own selection handles.
-5. **Where the "Copied" toast sits** (bottom-centre, 2s) is the build's guess;
+5. **Confirm copy from a PDF page** by pasting into a text field. The pane's
+   synthetic Cmd+C does not fire the native copy event, so it is unproven here.
+6. **Two separate bugs found, not fixed:** the word mark is missing in Document
+   view for any sentence that wraps (pdf.js's `<br>` is not a text node, so
+   `collectText` welds words across lines), and `ReadAloudBar`'s scrubber mixes
+   `background` with `backgroundSize/Position/Repeat`, which React warns about
+   in dev once reading runs.
+7. **Where the "Copied" toast sits** (bottom-centre, 2s) is the build's guess;
    the frame draws none.
 
 Three Supabase settings the code depends on, documented in
