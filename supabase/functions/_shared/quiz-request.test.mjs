@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { decideStart, parseScope } from "./quiz-request.ts";
+import { classifyClaimError, decideStart, parseScope } from "./quiz-request.ts";
 
 let pass = 0, fail = 0;
 function t(name, fn) {
@@ -11,7 +11,7 @@ const W = 4 * 60_000, NOW = 1_800_000_000_000;
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const GOOD = { title: "Impact", count: 10, questionType: "mixed", difficulty: "medium" };
 const decide = (over = {}) =>
-  decideStart({ body: GOOD, scope: { kind: "document" }, capacity: 40, prior: null, liveTitle: null, windowMs: W, now: NOW, ...over });
+  decideStart({ body: GOOD, scope: { kind: "document" }, capacity: 40, prior: null, liveTitle: null, attempt: null, windowMs: W, now: NOW, ...over });
 const refusal = (d) => (d.kind === "refuse" ? [d.status, d.body.error] : [d.kind]);
 const liveQuiz = (over = {}) => ({ id: "A", status: "ready", updated_at: ago(60 * 60_000), live_run_id: "R", ...over });
 
@@ -47,6 +47,33 @@ t("an invalid body is a 400 before capacity or replacement is considered", () =>
 });
 t("every count the form offers is accepted", () => {
   for (const count of [5, 10, 15, 20]) assert.equal(decide({ body: { ...GOOD, count } }).kind, "new");
+});
+
+console.log("an attempt in progress");
+const OPEN = { id: "att-1" };
+t("a run is refused while an attempt is in progress, naming the attempt so the reader can finish or discard it", () => {
+  const d = decide({ prior: liveQuiz(), attempt: OPEN, body: { ...GOOD, replace: true } });
+  assert.deepEqual(refusal(d), [409, "attempt_in_progress"]);
+  assert.equal(d.body.attemptId, "att-1");
+});
+t("so is a resume, which would renumber the quiz under the reader", () => {
+  assert.deepEqual(refusal(decide({ prior: liveQuiz({ status: "partial" }), attempt: OPEN, body: { resume: true } })), [409, "attempt_in_progress"]);
+});
+t("it is said before the body is validated: it is a fact about the quiz, not the request", () => {
+  assert.deepEqual(refusal(decide({ prior: liveQuiz(), attempt: OPEN, body: {} })), [409, "attempt_in_progress"]);
+  assert.deepEqual(refusal(decide({ prior: liveQuiz(), attempt: OPEN, body: { ...GOOD, count: 20 }, capacity: 6 })), [409, "attempt_in_progress"]);
+});
+t("already_running still beats it", () => {
+  const running = liveQuiz({ status: "processing", updated_at: ago(5000) });
+  assert.deepEqual(refusal(decide({ prior: running, attempt: OPEN })), [409, "already_running"]);
+});
+t("with no attempt in progress everything proceeds as before", () => {
+  assert.equal(decide({ prior: liveQuiz(), attempt: null, body: { ...GOOD, replace: true } }).kind, "new");
+});
+t("a database refusal that arrives after the check is the same answer, not a 500", () => {
+  assert.deepEqual(classifyClaimError("quiz_attempt_in_progress: a quiz cannot be rewritten while an attempt at it is in progress"), { status: 409, body: { error: "attempt_in_progress" } });
+  assert.equal(classifyClaimError("connection reset"), null);
+  assert.equal(classifyClaimError(""), null);
 });
 
 console.log("capacity is decided before anything is spent");

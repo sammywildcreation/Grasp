@@ -1095,25 +1095,44 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   return shape, the glue as a whole (no edge runtime here), and real token counts.
   The first real run should be read from `generation_runs` and the function logs
   before anything is built on it.
-- **A quiz is not takeable while it is being written** (Sam's ruling: prevent,
-  do not cope). A resume writes its missing questions at in-flight positions and
-  renumbers only at finish, so until then they sit last, out of the document's
-  order. Rather than teach the UI to cope, `quiz_attempts` refuses an insert
-  while the activity is `processing` or `pending` (trigger
-  `quiz_attempts_not_while_generating`, SQLSTATE `55000`, message
-  `quiz_locked`). **It is enforced in the database, not only the UI**, because a
-  page opened before the run began would otherwise step around a UI lock.
-  `lib/quiz-lock.ts` is the same rule for the UI to disable the control and say
-  why before it is pressed; a test fails if the two status lists disagree.
-  - It covers a replacement being written too: an attempt started at the old
-    quiz mid-replacement would be deleted by the swap.
-  - **No time window.** A run that died leaves the quiz locked until Try again
-    finishes it; unlocking after four silent minutes would expose the
-    out-of-order questions. `generate-quiz` already allows a retry of a stalled
-    run, so recovery exists.
-  - **Not covered, recorded:** an attempt already in progress when a run starts.
-    Its answers are keyed by question id, so they survive, but the order can
-    change under the reader at finish.
+- **The lock runs both ways** (Sam's ruling, 3 Oct 2026). An attempt is refused
+  while a run is going (`quiz_locked`), and a run is refused while an attempt is
+  in progress (`quiz_attempt_in_progress`). In progress means `finished_at is
+  null`. Both are database triggers, SQLSTATE `55000`, because a page opened
+  before the other thing began would otherwise step around a UI lock.
+  - *Why attempts are refused during a run:* a resume writes its missing
+    questions at in-flight positions and renumbers only at finish, so until then
+    they sit last, out of the document's order. Prevented, not coped with.
+  - *Why a run is refused during an attempt:* a replacement deletes the attempt
+    with its run, so someone three questions in would lose it mid-answer with no
+    warning; a resume would renumber the quiz under them. The function answers
+    409 `attempt_in_progress` with the attempt's id **before any model call**
+    (`decideStart`, after `already_running` and before validation), and the
+    database refusal that can still arrive between the check and the claim is
+    turned back into the same 409 (`classifyClaimError`), not a 500.
+  - *Nothing expires.* An abandoned attempt blocks a new run until it is
+    finished or discarded. **The screen that says why must offer both** — the
+    owner may delete their own attempts, so discarding is a delete, not a new
+    feature. A timeout here would be a fourth copy of the stall window, and
+    quietly deleting a half-finished attempt is exactly what this prevents. The
+    attempt lock likewise has no window: a run that died stays locked until Try
+    again finishes it.
+  - *Race, reasoned and not tested:* two checks that each read the other table
+    are a write-skew. The attempt trigger takes `FOR SHARE` on the activity row;
+    a run start updates that row, which needs it exclusively, so they serialise
+    and the second sees the first's committed result (READ COMMITTED). That is
+    Postgres's documented behaviour. **PGlite has one connection and cannot prove
+    it**; it is asserted by a source test that the lock is taken, not by a
+    concurrent run.
+  - *Covers a replacement being written too*, and `lib/quiz-lock.ts` carries both
+    rules for the UI (`isQuizLocked`, `hasAttemptInProgress`) with tests that fail
+    if its status list and the migrations' disagree.
+  - Proved in PGlite as migration 16: every status, a finished attempt not
+    blocking, discarding unblocking, an attempt abandoned for a year still
+    blocking, the heartbeat not re-checked, `pending → processing` not treated as
+    a start, the summary unaffected, and the pair end to end. The conditions were
+    each broken once (one mutation crashes the proof rather than failing a line,
+    which is a catch too — check the exit code, not only the `FAIL` count).
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

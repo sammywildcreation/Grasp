@@ -35,6 +35,7 @@ import {
   quizCapacity,
 } from "../_shared/quiz.ts";
 import {
+  classifyClaimError,
   decideStart,
   parseScope,
   type QuizConfig,
@@ -415,6 +416,20 @@ Deno.serve(async (req) => {
     liveTitle = live?.title ?? null;
   }
 
+  // An attempt that has not finished. A run would delete it (a replacement) or
+  // renumber it (a resume), so the run is refused and the reader told why.
+  let attempt: { id: string } | null = null;
+  if (prior) {
+    const { data: open } = await db
+      .from("quiz_attempts")
+      .select("id")
+      .eq("activity_id", prior.id)
+      .is("finished_at", null)
+      .limit(1)
+      .maybeSingle();
+    attempt = open ?? null;
+  }
+
   // The order of the answers is the behaviour; see _shared/quiz-request.ts.
   const decision = decideStart({
     body,
@@ -422,6 +437,7 @@ Deno.serve(async (req) => {
     capacity,
     prior,
     liveTitle,
+    attempt,
     windowMs: RUNNING_WINDOW_MS,
   });
   if (decision.kind === "refuse") {
@@ -477,7 +493,13 @@ Deno.serve(async (req) => {
     windowMs: RUNNING_WINDOW_MS,
   });
   if (!claimed.ok) {
-    if (claimed.reason === "error") return json({ error: claimed.message }, 500);
+    if (claimed.reason === "error") {
+      // An attempt may have begun between the check and the claim; the database
+      // refuses, and that is the same answer, not a 500.
+      const refusal = classifyClaimError(claimed.message);
+      if (refusal) return json(refusal.body, refusal.status);
+      return json({ error: claimed.message }, 500);
+    }
     console.log(
       claimed.via === "update"
         ? `generate-quiz refused: ${claimed.activityId} claimed by another request`

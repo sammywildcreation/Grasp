@@ -8,7 +8,9 @@
  *
  * The order is:
  *   1. already running        — attach to it, whatever else was asked
- *   2. invalid request        — 400, nothing to do with the document
+ *   2. attempt in progress    — 409, naming the attempt: a run would delete it
+ *                               (a replacement) or renumber it (a resume)
+ *   3. invalid request        — 400, nothing to do with the document
  *   3. asked for too many     — 422, with the number the text supports
  *   4. a quiz exists          — 409, until `replace: true`
  *   5. go
@@ -73,6 +75,13 @@ export function decideStart(a: {
   prior: Prior | null;
   /** The title of the quiz that would be replaced, if one exists. */
   liveTitle: string | null;
+  /**
+   * An attempt at this quiz that has not finished, if there is one. The
+   * database refuses the run too (quiz_attempt_in_progress); this is the same
+   * rule said BEFORE the claim, with the attempt's id so the reader can be
+   * offered the two things they can do about it: finish it, or discard it.
+   */
+  attempt: { id: string } | null;
   windowMs: number;
   now?: number;
 }): Decision {
@@ -85,6 +94,13 @@ export function decideStart(a: {
 
   if (prior && isRunning(prior, a.windowMs, a.now)) {
     return refuse(409, { error: "already_running", status: "processing", activityId: prior.id });
+  }
+
+  // The same rule as the database's, and the reason is the reader's to act on:
+  // a replacement deletes the attempt with its run, so someone three questions
+  // in would lose it mid-answer. Refusing, and saying why, is the honest version.
+  if (a.attempt) {
+    return refuse(409, { error: "attempt_in_progress", attemptId: a.attempt.id });
   }
 
   if (body.resume === true) {
@@ -131,4 +147,19 @@ export function decideStart(a: {
       slot_count: Math.min(count, a.capacity),
     },
   };
+}
+
+/**
+ * The database refuses a run start while an attempt is in progress, and that
+ * can happen AFTER the check above if an attempt began in between. The refusal
+ * arrives as an error from the claim; this turns it back into the same answer
+ * the pre-check would have given, instead of a 500 that says nothing.
+ */
+export function classifyClaimError(
+  message: string,
+): { status: number; body: Record<string, unknown> } | null {
+  if (/quiz_attempt_in_progress/.test(message)) {
+    return { status: 409, body: { error: "attempt_in_progress" } };
+  }
+  return null;
 }
