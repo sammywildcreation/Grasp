@@ -15,12 +15,14 @@ import { ActivityPills, type Activity } from "./ActivityPills";
 import { DocumentText } from "./DocumentText";
 import { PageReadout, PageSelect } from "./PageSelect";
 import { ReadAloudBar } from "./ReadAloudBar";
+import { ReadingHighlight } from "./ReadingHighlight";
 import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { pickCurrentPage } from "@/lib/reader";
+import { READ_FOLLOW_EVENT, spokenText } from "@/lib/reading";
 import type { PageText } from "@/lib/search";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 import {
@@ -130,8 +132,12 @@ export function SourceBody({
    * What read aloud reads: every page, in order. The same `pages` search
    * matches against — no second data path, and it works in both views because
    * the text is the text either way.
+   *
+   * `spokenText` rather than the join written out here, because the
+   * highlighter computes its offsets against the same join. Two copies of one
+   * expression is how a highlight ends up a page out.
    */
-  const spoken = useMemo(() => pages.map((p) => p.text).join("\n\n"), [pages]);
+  const spoken = useMemo(() => spokenText(pages), [pages]);
   const scroller = useRef<HTMLElement>(null);
 
   /**
@@ -330,11 +336,16 @@ export function SourceBody({
             ? "Read this source aloud"
             : "Stop reading"
       }
-      onClick={() =>
-        speech.status === "idle"
-          ? webSpeaker.speak(spoken)
-          : webSpeaker.cancel()
-      }
+      onClick={() => {
+        if (speech.status !== "idle") {
+          webSpeaker.cancel();
+          return;
+        }
+        // Pressing Read Aloud is asking to be taken along, so follow mode
+        // starts on even if the last reading was scrolled away from.
+        window.dispatchEvent(new CustomEvent(READ_FOLLOW_EVENT));
+        webSpeaker.speak(spoken);
+      }}
       className={`flex shrink-0 items-center gap-2 transition-colors ${
         speech.supported
           ? "text-text-strong-950 hover:text-text-sub-600"
@@ -361,6 +372,12 @@ export function SourceBody({
         { "--source-header-h": `${readingTop}px` } as CSSProperties
       }
     >
+      {/* Renders nothing. It subscribes to the speaker directly and paints,
+          because a word boundary fires about three times a second and a
+          component that re-rendered on each one would re-render this whole
+          page with it. */}
+      <ReadingHighlight pages={pages} view={current} scroller={scroller} />
+
       {/* relative: the reader toolbar floats over the document rather than
           taking a row from it. */}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

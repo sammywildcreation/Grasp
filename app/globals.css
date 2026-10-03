@@ -119,6 +119,23 @@
      themes; any token that inverts would turn this into a white wash over a
      dark page, which is trap 4 wearing a new hat. */
   --bg-overlay: rgb(0 0 0 / 0.4);
+
+  /* How strong the four text marks are. Read off the 4b frames rather than
+     chosen: the light band is 22% with a multiply that is a no-op over white,
+     and the dark band is 30% with no blend mode — the designer handled trap 1's
+     cousin already. The find tint follows the selection rect drawn beside it
+     (22% / 26%).
+
+     These are percentages and not colours because the token they tint is the
+     thing that inverts. One rule per mark, two values per theme, and
+     color-mix resolves them against whichever theme the highlighted text is
+     actually in — proved in Chrome, since a highlight pseudo-element
+     inheriting custom properties is not something to assume.
+
+     The word mark is the same in both themes, so it is declared once. */
+  --find-tint-alpha: 22%;
+  --read-band-alpha: 22%;
+  --read-word-alpha: 55%;
 }
 
 .dark {
@@ -190,6 +207,11 @@
   --hover-weak: #2b303b;
   --hover-strong: #e1e4ea;
   --hover-error: #fb3748;
+
+  /* Both marks carry more tint in dark, as drawn. --read-word-alpha is the
+     same in both themes and is inherited from the block above. */
+  --find-tint-alpha: 26%;
+  --read-band-alpha: 30%;
 }
 
 @theme inline {
@@ -377,7 +399,7 @@
   }
 }
 
-/* Find-in-source highlights.
+/* Marks on the reader's own text: search hits, and the sentence being read.
    ---------------------------------------------------------------------------
    The CSS Custom Highlight API paints a Range without touching the DOM, which
    is the only way to mark text inside the PDF's text layer: pdf.js owns that
@@ -385,14 +407,85 @@
    and would be far too slow for read-aloud to move a highlight word by word.
 
    ::highlight() takes colour and background only — no box, no radius — so
-   these are flat tints by necessity rather than by choice. orange/50 is not
-   used: it does not invert, and a highlight has to work in both themes. */
+   these are flat tints by necessity rather than by choice. That also means the
+   `mix-blend-multiply` the light frames draw cannot be reproduced here, and
+   does not need to be: over white paper, orange at 22% multiplied and orange
+   at 22% composited normally render the same pixel. Measured, both #fedbcc.
+   The dark frames use plain alpha already.
+
+   orange/50 is not used anywhere in here: it does not invert, and a highlight
+   has to work in both themes.
+
+   THE TWO OWNERS MUST NOT LOOK ALIKE. Search used the same orange as reading,
+   1.07:1 apart in light — the same colour, to anyone looking at the screen —
+   and on a phone both can be on the page at once, because the search field
+   stays in the toolbar while the reading runs. Search now takes the neutral
+   tint the "select a passage" frames draw (5636:7361 / 5644:16733), and the
+   orange belongs to reading, which is the treatment with a frame. */
 ::highlight(grasp-find) {
-  background-color: color-mix(in srgb, var(--orange-500) 28%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--text-soft-400) var(--find-tint-alpha),
+    transparent
+  );
   color: var(--text-strong-950);
 }
 
+/* The hit you navigated to, which is why it sits above everything else.
+   text/white-0 and not #ffffff: the ink has to invert with the fill it sits
+   on. White on the dark fill measures 2.43:1 and fails AA; the token pair
+   fill/primary + text/white-0 is 5.04 light and 7.71 dark, which is what that
+   token was named for. */
 ::highlight(grasp-find-current) {
   background-color: var(--fill-primary);
-  color: #ffffff;
+  color: var(--text-white-0);
+}
+
+/* The sentence being spoken, and the word inside it.
+   From "Read aloud — reading, highlighted" (5636:7371 / 5644:16998): orange/500
+   at 22% in light and 30% in dark. The word mark is the same token at 55% —
+   derived with color-mix off the base rather than a guessed hex, and pending
+   ratification. It steps clear of the band at 1.49:1 in light and 1.75:1 in
+   dark, which is what makes it readable as "this word, inside that sentence".
+
+   Ink is text/strong-950 in both. text/sub-600 on the dark band measures
+   3.88:1 and fails AA; strong-950 is 10.19 dark and 14.47 light. */
+::highlight(grasp-read) {
+  background-color: color-mix(
+    in srgb,
+    var(--orange-500) var(--read-band-alpha),
+    transparent
+  );
+  color: var(--text-strong-950);
+}
+
+::highlight(grasp-read-word) {
+  background-color: color-mix(
+    in srgb,
+    var(--orange-500) var(--read-word-alpha),
+    transparent
+  );
+  color: var(--text-strong-950);
+}
+
+/* The block being read comes up; everything else stays where it was.
+   ---------------------------------------------------------------------------
+   The frame recedes the rest of the document to text/soft-400, which measures
+   2.63:1 in light and 3.94:1 in dark — the whole document under AA for as long
+   as read aloud is running, and read aloud's users are disproportionately
+   people who find reading hard. Sam ruled the recede at text/sub-600 instead
+   and is fixing the frame.
+
+   Body copy is already sub-600, so nothing is dimmed: the block being read is
+   promoted to strong-950 and the relationship the frame draws arrives from the
+   other direction, with the recede measuring 7.13:1 and 6.74:1.
+
+   Unlayered on purpose — it has to beat the `text-text-sub-600` utility, and
+   an unlayered rule beats @layer utilities whatever its specificity.
+
+   Text view only. The Document view's text layer is transparent glyphs over a
+   canvas; there is no ink of ours there to promote. */
+[data-reading-block] {
+  color: var(--text-strong-950);
+  transition: color 200ms ease;
 }

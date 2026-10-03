@@ -6,7 +6,7 @@ import {
   FIND_CURRENT_HIGHLIGHT,
   FIND_HIGHLIGHT,
   canHighlight,
-  clearHighlights,
+  clearFind,
   paint,
   rangesFor,
 } from "@/lib/highlight";
@@ -93,7 +93,7 @@ export function SourceSearch({
     (match: Match | undefined, text: string, nth: number) => {
       cancelAnimationFrame(frame.current);
       if (!match || !text) {
-        clearHighlights();
+        clearFind();
         return;
       }
 
@@ -118,7 +118,7 @@ export function SourceSearch({
           }
         }
         if (++attempts < PAINT_ATTEMPTS) frame.current = requestAnimationFrame(attempt);
-        else clearHighlights();
+        else clearFind();
       };
       attempt();
     },
@@ -128,14 +128,14 @@ export function SourceSearch({
   // Go to the current hit whenever it changes.
   useEffect(() => {
     if (!current) {
-      clearHighlights();
+      clearFind();
       return;
     }
     scrollToSourcePage(current.page);
     repaint(current, needle, occurrence);
   }, [current, needle, occurrence, repaint]);
 
-  useEffect(() => () => clearHighlights(), []);
+  useEffect(() => () => clearFind(), []);
 
   const step = (by: number) => {
     if (matches.length === 0) return;
@@ -147,7 +147,7 @@ export function SourceSearch({
     onOpenChange?.(false);
     setQuery("");
     setIndex(0);
-    clearHighlights();
+    clearFind();
   }
 
   if (!open) {

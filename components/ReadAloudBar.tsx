@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { Icon } from "./Icon";
 import { ToolbarDivider } from "./ReaderToolbar";
+import { READ_FOLLOW_EVENT } from "@/lib/reading";
 import { SPEECH_RATES } from "@/lib/speech";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 
@@ -64,7 +65,12 @@ export function ReadAloudBar() {
           value={percent}
           aria-label="Reading position"
           aria-valuetext={`${percent} per cent`}
-          onChange={(e) => webSpeaker.seek(Number(e.target.value) / 100)}
+          onChange={(e) => {
+            // Dragging the scrubber is asking to be taken somewhere, so follow
+            // mode comes back on even if the reader had scrolled away.
+            window.dispatchEvent(new CustomEvent(READ_FOLLOW_EVENT));
+            webSpeaker.seek(Number(e.target.value) / 100);
+          }}
           style={{
             // The frame gives the scrubber a 167x12 box with a 4px track in
             // it. Painting the track as a centred background keeps the full

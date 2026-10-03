@@ -112,9 +112,32 @@ export function renderedPattern(needle: string): RegExp {
   return new RegExp(escaped, "gi");
 }
 
-/** The name the app's find highlights are registered under. */
+/**
+ * Four registries, two owners.
+ *
+ * Search and read aloud can both be marking the same page at once — on a phone
+ * the search field stays in the toolbar while the reading runs — so they are
+ * separate names with separate clears, and neither can take the other's marks
+ * off the page.
+ *
+ * **Paint order is declared, not inherited from insertion order.** The
+ * registry is a map and `set` moves a name to the end of it, so a highlight
+ * repainted every word would climb above everything else within a second.
+ * `Highlight.priority` says what sits on top and means it: the hit you
+ * deliberately navigated to, then the word being spoken, then the sentence
+ * band, then the other search hits.
+ */
 export const FIND_HIGHLIGHT = "grasp-find";
 export const FIND_CURRENT_HIGHLIGHT = "grasp-find-current";
+export const READ_HIGHLIGHT = "grasp-read";
+export const READ_WORD_HIGHLIGHT = "grasp-read-word";
+
+const PRIORITY: Record<string, number> = {
+  [FIND_HIGHLIGHT]: 0,
+  [READ_HIGHLIGHT]: 1,
+  [READ_WORD_HIGHLIGHT]: 2,
+  [FIND_CURRENT_HIGHLIGHT]: 3,
+};
 
 /** True when this browser can paint a range without touching the DOM. */
 export function canHighlight(): boolean {
@@ -164,21 +187,38 @@ export function rangeFor(
 }
 
 /**
+ * Every place `needle` appears in already-collected text, as [start, end)
+ * pairs into that text.
+ *
+ * Separate from `rangesFor` because read aloud needs the offsets and not just
+ * the Ranges: having located a sentence it then marks one word *inside* that
+ * span, which is arithmetic on the window rather than a second search of the
+ * whole page.
+ */
+export function matchOffsets(text: string, needle: string): [number, number][] {
+  if (!needle.trim()) return [];
+  const spans: [number, number][] = [];
+  for (const match of text.matchAll(renderedPattern(needle))) {
+    if (match.index === undefined || match[0].length === 0) continue;
+    spans.push([match.index, match.index + match[0].length]);
+  }
+  return spans;
+}
+
+/**
  * Every place `needle` appears in an element's rendered text, as Ranges.
  *
- * Used by search now and by read-aloud later, which is why it takes a needle
- * rather than a match: the caller knows what it is looking for, not where it
- * ended up on screen.
+ * Used by search and by the index's scroll-to-heading, which is why it takes a
+ * needle rather than a match: the caller knows what it is looking for, not
+ * where it ended up on screen.
  */
 export function rangesFor(container: Element, needle: string): Range[] {
   if (!needle.trim()) return [];
   const { text, nodes, lengths } = collectText(container);
-  const pattern = renderedPattern(needle);
   const ranges: Range[] = [];
 
-  for (const match of text.matchAll(pattern)) {
-    if (match.index === undefined || match[0].length === 0) continue;
-    const range = rangeFor(nodes, lengths, match.index, match.index + match[0].length);
+  for (const [start, end] of matchOffsets(text, needle)) {
+    const range = rangeFor(nodes, lengths, start, end);
     if (range) ranges.push(range);
   }
 
@@ -196,16 +236,31 @@ export function paint(name: string, ranges: Range[]): boolean {
   if (!canHighlight()) return false;
   const registry = (CSS as unknown as { highlights: Map<string, unknown> })
     .highlights;
-  if (ranges.length === 0) registry.delete(name);
-  else registry.set(name, new Highlight(...ranges));
+  if (ranges.length === 0) {
+    registry.delete(name);
+    return true;
+  }
+  const highlight = new Highlight(...ranges);
+  // `priority` is in the spec and in Chrome; the cast is because the DOM types
+  // this project ships with predate it.
+  (highlight as unknown as { priority: number }).priority = PRIORITY[name] ?? 0;
+  registry.set(name, highlight);
   return true;
 }
 
-/** Take every highlight this module owns back off the page. */
-export function clearHighlights() {
+function drop(...names: string[]) {
   if (!canHighlight()) return;
   const registry = (CSS as unknown as { highlights: Map<string, unknown> })
     .highlights;
-  registry.delete(FIND_HIGHLIGHT);
-  registry.delete(FIND_CURRENT_HIGHLIGHT);
+  for (const name of names) registry.delete(name);
+}
+
+/** Take search's marks off the page. Leaves read aloud's alone. */
+export function clearFind() {
+  drop(FIND_HIGHLIGHT, FIND_CURRENT_HIGHLIGHT);
+}
+
+/** Take read aloud's marks off the page. Leaves search's alone. */
+export function clearReading() {
+  drop(READ_HIGHLIGHT, READ_WORD_HIGHLIGHT);
 }

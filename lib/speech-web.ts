@@ -96,11 +96,32 @@ let boundary = 0;
  */
 let token = 0;
 
+/**
+ * Whether `boundary` is a word the engine reported, or just a chunk's start.
+ *
+ * Reset per chunk, because "no boundary yet" is a fact about the utterance
+ * being spoken rather than about the engine.
+ */
+let wordBoundary = false;
+
 let keepalive: number | null = null;
 
+function notify() {
+  for (const l of listeners) l();
+}
+
+/**
+ * Tell subscribers without touching the state object.
+ *
+ * A word boundary changes where the voice is and nothing else, and everything
+ * reading `getState` through `useSyncExternalStore` would re-render three
+ * times a second if the object were replaced. Same snapshot, `Object.is` is
+ * true, React does nothing — and the highlighter, which reads `getOffset`
+ * imperatively, gets its tick.
+ */
 function emit(next: Partial<SpeechState>) {
   state = { ...state, ...next };
-  for (const l of listeners) l();
+  notify();
 }
 
 function stopKeepalive() {
@@ -147,6 +168,7 @@ function speakFrom(index: number, fromOffset?: number) {
       : chunk.start;
   const text = source.slice(start, chunk.end);
   boundary = start;
+  wordBoundary = false;
 
   const mine = token;
   const utterance = new SpeechSynthesisUtterance(text);
@@ -154,9 +176,15 @@ function speakFrom(index: number, fromOffset?: number) {
   utterance.volume = state.volume;
 
   // charIndex is relative to this utterance, which may be a tail of the chunk.
+  //
+  // `charLength` is deliberately unread: engines disagree about it, and the
+  // highlighter finds the word's extent in the text it already has rather than
+  // trusting a number that is 0 in Safari. A position is all that is needed.
   utterance.onboundary = (event) => {
     if (mine !== token) return;
     boundary = start + event.charIndex;
+    wordBoundary = true;
+    notify();
   };
 
   utterance.onend = () => {
@@ -253,6 +281,7 @@ export const webSpeaker: Speaker = {
     emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
     window.speechSynthesis.cancel();
     boundary = 0;
+    wordBoundary = false;
   },
 
   /**
@@ -283,6 +312,14 @@ export const webSpeaker: Speaker = {
 
   getState() {
     return state;
+  },
+
+  getOffset() {
+    return boundary;
+  },
+
+  hasWordOffset() {
+    return wordBoundary;
   },
 
   subscribe(listener) {

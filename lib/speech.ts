@@ -144,6 +144,30 @@ export interface Speaker {
   seek(fraction: number): void;
   getState(): SpeechState;
   subscribe(listener: () => void): () => void;
+
+  /**
+   * Where the voice is, as a character offset into the text given to `speak`.
+   *
+   * **Deliberately not part of `SpeechState`.** It moves about three times a
+   * second, and everything that reads the state through `useSyncExternalStore`
+   * — the control bar, the toolbar button — would re-render at that rate for a
+   * number it does not use. Subscribers are still notified, but the state
+   * object is unchanged, so `Object.is` bails those components out and only
+   * the highlighter, which reads this imperatively, does any work.
+   */
+  getOffset(): number;
+
+  /**
+   * True once the engine has reported a real word boundary in the chunk being
+   * spoken.
+   *
+   * Without it there is no way to tell "the voice is at word four" from "the
+   * voice started this chunk and has said nothing since", and those are the
+   * difference between marking a word and marking one at random. Where it
+   * stays false the offset is still the chunk's own start, which is a true if
+   * coarser position — see the `onboundary` note in speech-web.
+   */
+  hasWordOffset(): boolean;
 }
 
 export const SPEECH_RATES = [1, 1.5, 2] as const;

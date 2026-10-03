@@ -1404,6 +1404,148 @@ Headless Chrome still has `speechSynthesis` and zero voices, so CI exercises
 the state machine through the stub engine in `lib/speech-web.test.mjs` rather
 than through audio. That remains the only way this is covered automatically.
 
+### Read aloud, piece 4b — highlighting as it speaks (30 Sep 2026)
+
+From "Read aloud — reading, highlighted" (`5635:7543` / `5644:16744`) and
+"Read aloud — select a passage" (`5635:7234` / `5644:16479`). The selection
+menu in the second frame is 4c and is not built.
+
+**The unit is the sentence, not the chunk.** A chunk is a workaround for an
+engine that truncates a long utterance — 200 characters, cut wherever that
+lands — and "chunk 7 of 46" is an engineering artifact leaking onto the
+screen. The frame draws a band wider than a word and its status pill counts
+"sentence 2 of 46". `lib/reading.ts` holds the sentence units; chunks stay
+exactly as they were, for the engine.
+
+- **A blank line ends a sentence even with no full stop before it.** Headings
+  are rarely punctuated, so on terminators alone the first unit of a page is
+  "Introduction" welded to the whole paragraph under it — a band over six
+  lines where the frame draws one. It broke the word mark too: rendered text
+  has no separator between two elements, so "Introduction" and "Impact" arrive
+  as one word and the word counts stop agreeing. **Both were measured in a
+  browser, not predicted.** A blank line is structure the extraction genuinely
+  recovers — the same signal `parsePageText` splits paragraphs on. A single
+  newline is deliberately *not* a break: telling a heading from a wrapped line
+  needs the heading rule in `lib/document-text.ts`, and a second copy of it
+  here is a second thing to disagree with.
+- **Sentences are computed per page**, so one can never span two page
+  elements that may not both be rendered.
+- **The word is arithmetic inside the sentence, not a second search.**
+  Locating a sentence means walking a page's text nodes, far too much to do
+  per word. The sentence's rendered window is cached and each word is found
+  inside it by aligning the two word lists. **If the word counts disagree the
+  word mark is dropped and the band stands alone** — that is pdf.js having
+  welded two words together, and from there every index would be off by one.
+  Coarse and right beats precise and drifting.
+- **Nothing interpolates from the rate.** Where `onboundary` never fires,
+  `speakFrom` still sets the offset to the chunk's own start, so the band
+  advances chunk by chunk and no word is marked at all.
+
+**The position does not go in `SpeechState`.** It moves about three times a
+second, and everything reading the state through `useSyncExternalStore` — the
+control bar, the toolbar button — would re-render at that rate for a number it
+does not use. `onboundary` notifies subscribers **without replacing the state
+object**, so `Object.is` bails those components out, and `ReadingHighlight`
+reads `getOffset()` imperatively and renders nothing at all. A test asserts
+the state object is unchanged across a boundary; reverting it to `emit({})`
+turns that test red.
+
+`charLength` is deliberately unread: engines disagree about it and Safari
+returns 0. The word's extent comes from the text we already have.
+
+**Four registries, two owners, explicit priorities.** `grasp-find-current` (3)
+> `grasp-read-word` (2) > `grasp-read` (1) > `grasp-find` (0), set through
+`Highlight.priority`. The registry is a map and `set` moves a name to the end
+of it, so a mark repainted every word would climb above everything else within
+a second. `clearFind()` and `clearReading()` replaced `clearHighlights()` so
+neither owner can take the other's marks off the page.
+
+**Search moved off orange; reading keeps it.** They were the same colour —
+1.07:1 apart in light — and on a phone both can be on the page at once,
+because the search field stays in the toolbar while the reading runs. Search
+now takes the neutral tint the selection frames draw (`text/soft-400` at 22%
+light / 26% dark) and the orange belongs to the treatment with a frame.
+Honest caveat: grey and orange tints sit at nearly the same lightness, so they
+separate by hue rather than value; what separates reliably is the strong marks
+— solid `fill/primary` for the search hit you are on, 55% orange for the word
+being spoken.
+
+- **`mix-blend-multiply` is not reproduced and does not need to be.**
+  `::highlight()` takes colour and background only. Measured in Chrome: orange
+  at 22% multiplied over white and orange at 22% composited normally render
+  the same pixel, both `#fedbcc`. The dark frames use plain alpha already.
+- **The alpha is a custom property, not a second rule.** `color-mix` resolves
+  `var(--read-band-alpha)` against whichever theme the highlighted text is
+  actually in — proved in Chrome before it was relied on, since a highlight
+  pseudo-element inheriting custom properties is not something to assume.
+- **The word mark's 55% is pending**, derived with `color-mix` off
+  `--orange-500` rather than a guessed hex. It steps clear of the band at
+  1.49:1 light and 1.75:1 dark.
+- **Ink is `text/strong-950` in both marks.** `text/sub-600` on the dark band
+  measures 3.88:1 and fails AA.
+- **`grasp-find-current` took `text/white-0` in place of a hardcoded
+  `#ffffff`.** White on the dark fill measures **2.43:1** — a contrast bug
+  shipped with piece two. The pair `fill/primary` + `text/white-0` is 5.04
+  light and 7.71 dark, which is what that token was named for.
+
+**The frame dims the unread document and the build does not.** It recedes
+everything but the block being read to `text/soft-400`, which measures
+**2.63:1 light and 3.94:1 dark** — the whole document under AA for as long as
+read aloud is running, and read aloud's users are disproportionately people
+who find reading hard. Sam ruled the recede at `text/sub-600` and is fixing
+the frame. Body copy is already sub-600, so **nothing is dimmed**: the block
+being read is promoted to `strong-950` and the relationship the frame draws
+arrives from the other direction, with the recede measuring 7.13 and 6.74.
+The rule is unlayered in `globals.css` because it has to beat the
+`text-text-sub-600` utility, and it is Text view only — the Document view's
+text layer is transparent glyphs over a canvas.
+
+**Follow mode switches off on intent, not on scroll position.** Watching
+scroll cannot tell our own smooth scroll from the reader's and would switch
+itself off every sentence. A wheel, a touch drag, a paging key or a grab of
+the scrollbar is unambiguous. It comes back only when the reader asks to be
+taken somewhere — pressing Read Aloud, or dragging the scrubber — announced
+through `READ_FOLLOW_EVENT`, the same shape as a page chip telling the sheet
+to drop. Resuming from a pause does **not** re-enable it: they may have paused
+in order to read ahead.
+
+**A page with nothing to paint on clears rather than strands.** The PDF
+virtualises, so the page being spoken may exist as an empty box; a mark left
+on page 3 while page 14 is read is a lie about where the voice is. While
+following, the page is scrolled into view — which mounts it — and the locate
+is retried for a few frames while its text layer arrives. A `Highlight` over
+detached nodes does not throw, checked in Chrome; it simply paints nothing.
+
+**The status pill is held for 4c.** Its string is "Reading from your
+selection", which is 4c's, and there is no drawn string for reading the whole
+document. As drawn it also fails AA in both themes — `orange/500` on
+`orange/50` is 2.78 light and **2.20 dark**, and in dark `orange/50` is a
+near-white pill on a dark page at 16.06:1 against `bg/white-0`. Trap 1. Sam
+has a redrawn pill and a string coming.
+
+**How it is verified.** `lib/reading.test.mjs` covers the pure half. The DOM
+half is driven in a real browser against a stub `speechSynthesis` installed
+before the bundle loads, so everything under test is the shipped code: the
+band lands on the sentence, the word on the reported word, the block
+promotion on the paragraph, following scrolls and then stops on a wheel,
+search's marks survive reading's repaints, an emptied page clears rather than
+strands, and stopping puts everything back. **That harness caught the heading
+bug** — it is not a rubber stamp.
+
+**One behaviour worth knowing: starting read aloud on desktop clears an active
+search.** The bar replaces the left pill, which unmounts the search field,
+whose effect clears find marks when it has no current match. That is right —
+leaving hits marked with no way to step through or dismiss them would be
+worse — but it means the two-registry coexistence only actually happens on
+mobile, where the search field stays in the bar.
+
+**Not done:** 4c, start from selection, with the selection menu from
+`5636:7362` / `5644:16734`. Worth flagging from those frames: the dark menu
+grounds on `text/strong-950`, which inverts to `#ffffff` — a white menu in
+dark. Its text token inverts too so it stays legible, but the ratified pair
+for a floating dark surface is `bg/strong-950` + `text/white-0`, which the
+toast already uses.
+
 ### The reader chrome, second pass (29 Sep 2026)
 
 Seven changes, all re-pulled from `380:15215`, `409:5831` and `5727:3802`
@@ -1904,3 +2046,13 @@ a licence to invent one.
 - **Do not add dependencies casually.** Each one is a thing that breaks later.
 - When a decision gets made in conversation, add it to this file in the same
   session. This file is how the next session knows what today's session learned.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
