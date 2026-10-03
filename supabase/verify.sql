@@ -49,14 +49,23 @@ where schemaname = 'storage' and tablename = 'objects'
 order by policyname;
 
 -- 5. Cascade tree from sources.
---    "Delete the PDF, the quiz built from it stops existing" is three hops
+--    "Delete the PDF, the quiz built from it stops existing" is several hops
 --    deep, so the direct children are not enough to prove it. This walks the
---    whole tree. Expect 9 rows and CASCADE in every one:
+--    whole tree.
 --
---      depth 1  source_pages, transcripts, activities
---      depth 2  summaries, quiz_questions, quiz_attempts, flashcards
---      depth 3  quiz_answers (twice, via questions and attempts),
---               flashcard_reviews
+--    Every row must read CASCADE except generation_runs, a deliberate SET NULL
+--    leaf: telemetry about our process, which outlives its source. It appears
+--    twice, once reached directly and once through activities.
+--
+--    The walk follows only CASCADE edges, because a SET NULL edge does not
+--    carry a delete any further, and it carries the tables already visited.
+--    activities.live_run_id points back from an activity to the quiz run it
+--    shows, so activities and quizzes reference each other; that edge is SET
+--    NULL by design (pruning a run must not take the activity) and is
+--    excluded by both rules. Without them the cycle makes the recursion run
+--    forever. diagnostics/prove-delete-cascade.sql exercises that edge for
+--    real.
+--
 with recursive fk as (
   select
     con.conrelid::regclass::text  as child,
@@ -67,14 +76,20 @@ with recursive fk as (
 ),
 tree as (
   select child, parent, del, 1 as depth,
-         parent || ' -> ' || child as path
+         parent || ' -> ' || child as path,
+         array[parent, child] as seen
   from fk
   where parent = 'sources'
   union all
   select f.child, f.parent, f.del, t.depth + 1,
-         t.path || ' -> ' || f.child
+         t.path || ' -> ' || f.child,
+         t.seen || f.child
   from fk f
   join tree t on f.parent = t.child
+  where not (f.child = any (t.seen))
+    -- Only a CASCADE edge carries a delete further down. A SET NULL edge is
+    -- listed, as a leaf, and nothing past it is reachable by deleting a source.
+    and t.del = 'c'
 )
 select
   depth,
