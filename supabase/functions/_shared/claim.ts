@@ -8,9 +8,15 @@
  * logic is tested here with a fake and its SQL is proved separately.
  */
 
-/** The longest a healthy run can go without touching its row. See CLAUDE.md:
-    this figure is the same one `STALLED_AFTER_MS` (lib/stall.ts) uses, and the
-    two must move together. */
+/**
+ * The longest a healthy run can go without touching its row, and so the window
+ * inside which a second request for the same source is refused.
+ *
+ * **The one definition.** The UI's `STALLED_AFTER_MS` (lib/stall.ts) is derived
+ * from this, and the generators import it; nothing else may write the number
+ * down. It used to exist three times, held together by a test that read one
+ * copy as text — see CLAUDE.md for why that was worse than it sounds.
+ */
 export const RUNNING_WINDOW_MS = 4 * 60_000;
 
 /** A row touched inside the window by a run that is going is somebody's work. */

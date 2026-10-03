@@ -1,3 +1,5 @@
+import { RUNNING_WINDOW_MS } from "../supabase/functions/_shared/claim";
+
 /**
  * When a background job stops without saying so.
  *
@@ -12,8 +14,15 @@
  */
 export const WORKER_WALL_CLOCK_MS = 150_000;
 
-/** Generous margin over the wall clock, so a slow job is never called dead. */
-export const STALLED_AFTER_MS = 4 * 60_000;
+/**
+ * Generous margin over the wall clock, so a slow job is never called dead.
+ *
+ * Not written down here: it is the window the server uses to refuse a second
+ * start, and the UI must call a run stalled at exactly the point the server
+ * stops treating it as running. One definition, in the shared claim module,
+ * which has no runtime dependencies and so can be imported by both sides.
+ */
+export const STALLED_AFTER_MS = RUNNING_WINDOW_MS;
 
 export function isStalled(
   status: string,

@@ -38,7 +38,7 @@ import {
   parseJsonObject,
   selfInvoke,
 } from "../_shared/generation.ts";
-import { claimActivity, isRunning } from "../_shared/claim.ts";
+import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
@@ -81,18 +81,6 @@ const MAX_OVERVIEW_TOKENS = 1000;
  * leaves comfortable room.
  */
 const BUDGET_MS = 90_000;
-
-/**
- * A generation whose activity row was touched inside this window is alive, and
- * a second request for the same source is refused rather than started.
- *
- * It is the same number as `STALLED_AFTER_MS` in lib/stall.ts, deliberately:
- * the UI calls a run stalled and offers Try again at exactly the point the
- * server stops treating it as running. A test fails if the two drift, because
- * the failure is silent — one source was generated seven times in seventeen
- * minutes before this existed, every run succeeding and every one paid for.
- */
-const RUNNING_WINDOW_MS = 4 * 60_000;
 
 /** Uncovered pages per sweep call, and chunks, whichever limit comes first. */
 const SWEEP_GROUP_PAGES = 6;

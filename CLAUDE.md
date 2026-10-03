@@ -1095,30 +1095,55 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   return shape, the glue as a whole (no edge runtime here), and real token counts.
   The first real run should be read from `generation_runs` and the function logs
   before anything is built on it.
-- **Left open:** a resumed run's new questions sort *last* until the finish
-  renumbers them (in-flight positions are high), so a quiz being taken while a
-  resume runs would see them at the end. The UI is unbuilt; decide there.
+- **A quiz is not takeable while it is being written** (Sam's ruling: prevent,
+  do not cope). A resume writes its missing questions at in-flight positions and
+  renumbers only at finish, so until then they sit last, out of the document's
+  order. Rather than teach the UI to cope, `quiz_attempts` refuses an insert
+  while the activity is `processing` or `pending` (trigger
+  `quiz_attempts_not_while_generating`, SQLSTATE `55000`, message
+  `quiz_locked`). **It is enforced in the database, not only the UI**, because a
+  page opened before the run began would otherwise step around a UI lock.
+  `lib/quiz-lock.ts` is the same rule for the UI to disable the control and say
+  why before it is pressed; a test fails if the two status lists disagree.
+  - It covers a replacement being written too: an attempt started at the old
+    quiz mid-replacement would be deleted by the swap.
+  - **No time window.** A run that died leaves the quiz locked until Try again
+    finishes it; unlocking after four silent minutes would expose the
+    out-of-order questions. `generate-quiz` already allows a retry of a stalled
+    run, so recovery exists.
+  - **Not covered, recorded:** an attempt already in progress when a run starts.
+    Its answers are keyed by question id, so they survive, but the order can
+    change under the reader at finish.
 
-### The 4-minute window is one number in three places (3 Oct 2026)
+### The 4-minute window is defined once (3 Oct 2026)
 
-This is a **coupling**, not a to-do. Three things depend on the same figure, and
-they must move together:
+`RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
+place the number is written. It had been three copies — the summary's literal,
+`STALLED_AFTER_MS` in `lib/stall.ts`, and the New summary button's rule —
+held together by a test that read one of them as *text*, which meant a test
+that was wrong about where a constant lived. That was not a coupling worth
+keeping, so it is gone rather than guarded.
 
-1. `RUNNING_WINDOW_MS` in `generate-summary` — the server refuses a second start
-   (409) while the activity was touched inside it.
-2. `STALLED_AFTER_MS` in `lib/stall.ts` — the UI calls a run stalled and offers
-   Try again once it has passed.
-3. The History **New summary** button (`SourceHistory`) — disabled while a run is
-   going, re-enabled once `isStalled` says the run has gone quiet, so a dead run
-   cannot lock the reader out.
+- The generators (`generate-summary`, `generate-quiz`) import it.
+- `lib/stall.ts` derives `STALLED_AFTER_MS` from it. The shared module has no
+  runtime dependencies, so the UI can import it; the other direction would not
+  deploy, because an edge function bundles only its own directory.
+- The History **New summary** button re-enables on `isStalled`, so it follows.
+- `lib/stall.test.mjs` fails if a generator grows a private copy, if the number
+  appears twice in `claim.ts`, or if the UI threshold stops being the shared one.
+  (It was edited to read the shared constant: the rule was never "don't touch a
+  test", it was "don't edit a test to make a behaviour change pass".)
 
-A test fails if (1) and (2) drift. (3) reads `isStalled`, so it follows (2).
-**Anything that changes what "alive" means has to revisit all three:** the
-heartbeat cadence (`activities.phase` writes), the worker wall clock, or the
-window itself. The heartbeat fixed the known cause of a false stall — the sweep
-not touching the row — but a single long model call still writes nothing while
-it runs, so the window is a judgement about the longest silence a healthy run
-can have, and that judgement lives here three times over.
+**Anything that changes what "alive" means still has to be decided as one
+thing:** the heartbeat cadence (`activities.phase` writes), the worker wall
+clock, or the window. The heartbeat fixed the known cause of a false stall, but
+a single long model call still writes nothing while it runs, so the window is a
+judgement about the longest silence a healthy run can have.
+
+**The quiz attempt lock deliberately has no window.** It refuses on
+`status in ('processing','pending')`, not on "touched recently" — a fourth copy
+of the number would defeat the point of this section, and lifting the lock after
+four silent minutes would expose exactly what it hides. See the quiz section.
 
 ### The watcher: a terminal row pauses it, never silences it (3 Oct 2026)
 
