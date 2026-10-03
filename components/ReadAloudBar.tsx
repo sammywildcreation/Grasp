@@ -75,7 +75,7 @@ export function ReadAloudBar() {
             // The frame gives the scrubber a 167x12 box with a 4px track in
             // it. Painting the track as a centred background keeps the full
             // 12px as the grab area — a 4px-tall target is a thing you miss.
-            background: `linear-gradient(to right, var(--orange-500) ${percent}%, var(--bg-soft-200) ${percent}%)`,
+            backgroundImage: `linear-gradient(to right, var(--orange-500) ${percent}%, var(--bg-soft-200) ${percent}%)`,
             backgroundSize: "100% 4px",
             backgroundPosition: "center",
             backgroundRepeat: "no-repeat",
