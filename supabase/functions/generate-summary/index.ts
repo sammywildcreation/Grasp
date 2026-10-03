@@ -21,19 +21,25 @@ import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import {
   batchAt,
   chunkPages,
+  groupSweepPages,
   pagesCovered,
   renderChunks,
   resolveCitations,
+  resolveSweepReply,
   sectionsForBatch,
   type Chunk,
   type Section,
+  type SweepOutcome,
 } from "../_shared/citations.ts";
+import {
+  callClaude,
+  GenerationError,
+  MODEL,
+  parseJsonObject,
+} from "../_shared/generation.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
-const PROMPT_VERSION = "summary-batched-2026-09-23";
-
-/** Config, not a constant, so models can be compared on rejection rate. */
-const MODEL = Deno.env.get("GENERATION_MODEL") ?? "claude-sonnet-5";
+const PROMPT_VERSION = "summary-batched-2026-10-03";
 
 /** Chunks per model call. Roughly two to three pages. */
 const BATCH_SIZE = 8;
@@ -73,72 +79,21 @@ const MAX_OVERVIEW_TOKENS = 1000;
  */
 const BUDGET_MS = 90_000;
 
-export class GenerationError extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message);
-  }
-}
-
-function classifyAnthropicError(status: number, body: string): GenerationError {
-  const lower = body.toLowerCase();
-  if (lower.includes("credit balance") || lower.includes("insufficient")) {
-    return new GenerationError("no_credit", body);
-  }
-  if (status === 401 || status === 403) {
-    return new GenerationError("generation_auth_failed", body);
-  }
-  if (status === 429) return new GenerationError("generation_rate_limited", body);
-  if (status === 529 || status === 503) {
-    return new GenerationError("generation_overloaded", body);
-  }
-  return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
-}
-
 /**
- * A max_tokens cut comes back as HTTP 200 with a truncated body, so `res.ok`
- * says nothing about whether the model finished. stop_reason is the model
- * telling us it was cut off, and ignoring it is how a half-written answer
- * gets treated as a whole one.
+ * A generation whose activity row was touched inside this window is alive, and
+ * a second request for the same source is refused rather than started.
+ *
+ * It is the same number as `STALLED_AFTER_MS` in lib/stall.ts, deliberately:
+ * the UI calls a run stalled and offers Try again at exactly the point the
+ * server stops treating it as running. A test fails if the two drift, because
+ * the failure is silent — one source was generated seven times in seventeen
+ * minutes before this existed, every run succeeding and every one paid for.
  */
-async function callClaude(
-  apiKey: string,
-  system: string,
-  user: string,
-  maxTokens: number,
-): Promise<{ text: string; truncated: boolean }> {
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: maxTokens,
-      system,
-      messages: [{ role: "user", content: user }],
-    }),
-  });
+const RUNNING_WINDOW_MS = 4 * 60_000;
 
-  if (!res.ok) {
-    throw classifyAnthropicError(res.status, (await res.text()).slice(0, 400));
-  }
-
-  const payload = await res.json();
-  const text = (payload.content ?? [])
-    .filter((b: { type: string }) => b.type === "text")
-    .map((b: { text: string }) => b.text)
-    .join("");
-  return { text, truncated: payload.stop_reason === "max_tokens" };
-}
-
-function parseJsonObject(text: string): Record<string, unknown> {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end === -1) throw new Error("Model returned no JSON object");
-  return JSON.parse(text.slice(start, end + 1));
-}
+/** Uncovered pages per sweep call, and chunks, whichever limit comes first. */
+const SWEEP_GROUP_PAGES = 6;
+const SWEEP_GROUP_CHUNKS = 12;
 
 function sectionsPrompt(maxSections: number) {
   return `You summarise study material for someone learning it alone.
@@ -198,6 +153,57 @@ text on it, summarise it, even if it continues a sentence or an argument from
 the page before. A page is not empty because it is hard to summarise on its
 own, and "nothing here" about a page that has something is worse than a plain
 summary of it.`;
+}
+
+/**
+ * The sweep for several pages at once.
+ *
+ * The sweep exists because batches consolidate, so a prompt that hands the
+ * model a stretch of pages and asks for sections invites exactly the failure
+ * it is there to repair. This one cannot be answered by consolidating: it
+ * demands an entry for every page named, and gives "nothing here" an explicit
+ * shape. An entry that is missing is not an answer, and the caller asks about
+ * that page again by itself.
+ *
+ * The page numbers here are keys for the reply, not citations. The cite is
+ * still resolved from the chunk id, and a chunk from another page is rejected.
+ */
+function sweepManyPrompt(pages: number[]) {
+  return `You are given the chunks that make up several pages of a document,
+grouped under page headings like "=== Page 13 ===". Each chunk starts with its
+id in square brackets, like [c007].
+
+An earlier pass summarised the document but wrote nothing about these pages:
+${pages.join(", ")}.
+
+Return JSON only, matching exactly:
+
+{"pages": [{"page": number, "section": {"heading": string, "body": string, "chunk_id": string} | null}]}
+
+- Give EXACTLY ONE entry for EVERY page listed above, in order. Never skip a
+  page and never merge two pages into one entry.
+- A section is about that page specifically. "body": 2 to 3 sentences, about
+  35 words, never more than 50.
+- Every section MUST carry the chunk_id of a chunk that appears under THAT
+  page's own heading, and only such an id. Never invent one.
+
+Use "section": null only for a page that carries no distinct content worth
+summarising — a cover page, a title page, a page of references.
+
+Use that answer only when the page really has nothing. If there is substantive
+text on it, summarise it, even if it continues a sentence or an argument from
+the page before. A page is not empty because it is hard to summarise on its
+own, and "nothing here" about a page that has something is worse than a plain
+summary of it.`;
+}
+
+function renderSweepGroup(pages: number[], chunks: Chunk[]): string {
+  return pages
+    .map(
+      (p) =>
+        `=== Page ${p} ===\n${renderChunks(chunks.filter((c) => c.page === p))}`,
+    )
+    .join("\n\n");
 }
 
 const OVERVIEW_PROMPT = `You are given the section headings and bodies of a
@@ -268,12 +274,30 @@ async function run(job: Job) {
         error_code: code,
         error_message: message.slice(0, 500),
         resume_cursor: null,
+        phase: null,
+        phase_pages: null,
       })
       .eq("id", job.activityId);
     if (job.runId) {
       await db.from("generation_runs").update({ error_code: code }).eq("id", job.runId);
     }
     console.error(`generate-summary ${code}: ${message}`);
+  };
+
+  /**
+   * Says what the run is about to do. The update also bumps updated_at, which
+   * is the heartbeat: a run that is busy but writing nothing else (the sweep
+   * writes to `summaries`, not here) would otherwise look stalled to the UI
+   * and invite a second generation on top of it.
+   */
+  const setPhase = async (
+    phase: "summarising" | "covering" | "finishing",
+    phasePages: number[] | null,
+  ) => {
+    await db
+      .from("activities")
+      .update({ phase, phase_pages: phasePages })
+      .eq("id", job.activityId);
   };
 
   try {
@@ -556,96 +580,197 @@ async function run(job: Job) {
     const swept = new Set<number>();
     /** Pages the model found nothing on AND whose own text agrees. */
     const evidencedEmpty = new Set<number>();
-    if (!stopped && missing.length > 0) {
-      for (const page of missing) {
-        if (Date.now() - started > BUDGET_MS) break;
+    /** The API itself refused a sweep call: asking again page by page is futile. */
+    let sweepRefused = false;
 
-        const pageChunks = chunks.filter((c) => c.page === page);
-        if (pageChunks.length === 0) continue;
+    const pageTextOf = (page: number) =>
+      (pages.find((pg) => pg.page === page)?.text ?? "").trim();
 
-        const pageText = (
-          pages.find((pg) => pg.page === page)?.text ?? ""
-        ).trim();
-
-        // Logged before the call, so the evidence survives a failure. If the
-        // chunk lookup ever hands a page the wrong text, the model is
-        // answering a different question and this is where that shows.
+    /** The model declined a page. Say so only as far as the page's own text agrees. */
+    const noteNothing = (page: number) => {
+      const length = pageTextOf(page).length;
+      if (length <= EMPTY_PAGE_MAX_CHARS) {
+        evidencedEmpty.add(page);
         console.log(
-          `generate-summary sweep: page ${page} <- ${pageChunks.length} chunk(s) ` +
-            `[${pageChunks.map((c) => c.id).join(", ")}], ` +
-            `${pageText.length} chars of page text — ` +
-            JSON.stringify(pageText.slice(0, 200)),
+          `generate-summary sweep: page ${page} returned nothing, and ` +
+            `${length} chars of page text agrees`,
         );
-
-        let sweepText: string;
-        try {
-          const result = await callClaude(
-            apiKey,
-            sweepPrompt(page),
-            renderChunks(pageChunks),
-            MAX_OUTPUT_TOKENS,
-          );
-          if (result.truncated) {
-            console.warn(`generate-summary sweep: page ${page} truncated`);
-            continue;
-          }
-          sweepText = result.text;
-        } catch (e) {
-          // A sweep failure is not worth losing the whole summary over. The
-          // page stays uncovered and is reported as uncovered.
-          console.warn(`generate-summary sweep: page ${page} failed — ${String(e)}`);
-          continue;
-        }
-
-        swept.add(page);
-
-        let accepted: Section[] = [];
-        try {
-          const parsed = parseJsonObject(sweepText);
-          const returned = Array.isArray(parsed.sections) ? parsed.sections : [];
-          // Resolved against this page's chunks only, exactly as a batch is.
-          accepted = resolveCitations(returned, pageChunks).accepted;
-        } catch (e) {
-          console.warn(`generate-summary sweep: page ${page} unparseable — ${String(e)}`);
-          continue;
-        }
-
-        if (accepted.length === 0) {
-          if (pageText.length <= EMPTY_PAGE_MAX_CHARS) {
-            evidencedEmpty.add(page);
-            console.log(
-              `generate-summary sweep: page ${page} returned nothing, and ` +
-                `${pageText.length} chars of page text agrees`,
-            );
-          } else {
-            // The model declined; the page plainly has content. Say the true
-            // thing — we could not summarise it — not the false one.
-            console.warn(
-              `generate-summary sweep: page ${page} returned nothing, but the ` +
-                `page carries ${pageText.length} chars. Not claiming it is empty.`,
-            );
-          }
-          continue;
-        }
-
-        const { data: before } = await db
-          .from("summaries")
-          .select("sections")
-          .eq("activity_id", job.activityId)
-          .maybeSingle();
-
-        // Sections are kept in page order so a swept page lands where the
-        // reader expects it, not appended after the end.
-        const merged = [...((before?.sections ?? []) as Section[]), ...accepted].sort(
-          (a, b) => a.cite.page - b.cite.page,
+      } else {
+        // The model declined; the page plainly has content. Say the true
+        // thing — we could not summarise it — not the false one.
+        console.warn(
+          `generate-summary sweep: page ${page} returned nothing, but the ` +
+            `page carries ${length} chars. Not claiming it is empty.`,
         );
+      }
+    };
 
-        await db
-          .from("summaries")
-          .update({ sections: merged })
-          .eq("activity_id", job.activityId);
+    const mergeAccepted = async (accepted: Section[]) => {
+      if (accepted.length === 0) return;
+      const { data: before } = await db
+        .from("summaries")
+        .select("sections")
+        .eq("activity_id", job.activityId)
+        .maybeSingle();
 
-        for (const section of accepted) covered.add(section.cite.page);
+      // Sections are kept in page order so a swept page lands where the
+      // reader expects it, not appended after the end.
+      const merged = [...((before?.sections ?? []) as Section[]), ...accepted].sort(
+        (a, b) => a.cite.page - b.cite.page,
+      );
+
+      await db
+        .from("summaries")
+        .update({ sections: merged })
+        .eq("activity_id", job.activityId);
+
+      for (const section of accepted) covered.add(section.cite.page);
+    };
+
+    /** One page by itself: the original sweep, and the fallback for the grouped one. */
+    const sweepOne = async (page: number) => {
+      const pageChunks = chunks.filter((c) => c.page === page);
+      if (pageChunks.length === 0) return;
+      const pageText = pageTextOf(page);
+
+      // Logged before the call, so the evidence survives a failure. If the
+      // chunk lookup ever hands a page the wrong text, the model is
+      // answering a different question and this is where that shows.
+      console.log(
+        `generate-summary sweep: page ${page} <- ${pageChunks.length} chunk(s) ` +
+          `[${pageChunks.map((c) => c.id).join(", ")}], ` +
+          `${pageText.length} chars of page text — ` +
+          JSON.stringify(pageText.slice(0, 200)),
+      );
+
+      await setPhase("covering", [page]);
+
+      const t0 = Date.now();
+      let sweepText: string;
+      try {
+        const result = await callClaude(
+          apiKey,
+          sweepPrompt(page),
+          renderChunks(pageChunks),
+          MAX_OUTPUT_TOKENS,
+        );
+        console.log(`generate-summary sweep: page ${page} call took ${Date.now() - t0}ms`);
+        if (result.truncated) {
+          console.warn(`generate-summary sweep: page ${page} truncated`);
+          return;
+        }
+        sweepText = result.text;
+      } catch (e) {
+        // A sweep failure is not worth losing the whole summary over. The
+        // page stays uncovered and is reported as uncovered.
+        console.warn(`generate-summary sweep: page ${page} failed — ${String(e)}`);
+        return;
+      }
+
+      swept.add(page);
+
+      let accepted: Section[] = [];
+      try {
+        const parsed = parseJsonObject(sweepText);
+        const returned = Array.isArray(parsed.sections) ? parsed.sections : [];
+        // Resolved against this page's chunks only, exactly as a batch is.
+        accepted = resolveCitations(returned, pageChunks).accepted;
+      } catch (e) {
+        console.warn(`generate-summary sweep: page ${page} unparseable — ${String(e)}`);
+        return;
+      }
+
+      if (accepted.length === 0) {
+        noteNothing(page);
+        return;
+      }
+      await mergeAccepted(accepted);
+    };
+
+    /**
+     * Several pages in one call, so the sweep stops costing a round trip per
+     * page. Honesty is unchanged: every page in the group is either given a
+     * section, explicitly declined, or asked about again by itself.
+     */
+    const sweepGroup = async (group: number[]) => {
+      if (group.length === 1) return sweepOne(group[0]);
+
+      const groupChunks = chunks.filter((c) => group.includes(c.page));
+      console.log(
+        `generate-summary sweep: pages ${group.join(", ")} <- ${groupChunks.length} chunk(s) in one call`,
+      );
+      await setPhase("covering", group);
+
+      const t0 = Date.now();
+      let outcomes: SweepOutcome[] | null = null;
+      try {
+        const result = await callClaude(
+          apiKey,
+          sweepManyPrompt(group),
+          renderSweepGroup(group, groupChunks),
+          MAX_OUTPUT_TOKENS,
+        );
+        console.log(
+          `generate-summary sweep: group call took ${Date.now() - t0}ms`,
+        );
+        if (result.truncated) {
+          console.warn(`generate-summary sweep: group ${group.join(", ")} truncated`);
+        } else {
+          outcomes = resolveSweepReply(parseJsonObject(result.text), group, groupChunks);
+        }
+      } catch (e) {
+        if (e instanceof GenerationError) {
+          // The API refused. The same request one page at a time would be
+          // refused the same way, once per page.
+          console.warn(`generate-summary sweep: group refused — ${e.code}: ${e.message}`);
+          sweepRefused = true;
+          return;
+        }
+        console.warn(`generate-summary sweep: group unparseable — ${String(e)}`);
+      }
+
+      // Truncated or unparseable: ask about each page alone, as before. The
+      // grouped call can only ever have cost one wasted round trip.
+      if (!outcomes) {
+        for (const page of group) {
+          if (Date.now() - started > BUDGET_MS || sweepRefused) break;
+          await sweepOne(page);
+        }
+        return;
+      }
+
+      const accepted: Section[] = [];
+      const unasked: number[] = [];
+      for (const outcome of outcomes) {
+        if (!outcome.answered) {
+          unasked.push(outcome.page);
+          continue;
+        }
+        swept.add(outcome.page);
+        if (outcome.accepted.length === 0) noteNothing(outcome.page);
+        else accepted.push(...outcome.accepted);
+      }
+      await mergeAccepted(accepted);
+
+      // Silence is not an answer. A page the model never mentioned is asked
+      // about by itself, and is not reported as empty on the strength of it.
+      for (const page of unasked) {
+        if (Date.now() - started > BUDGET_MS || sweepRefused) break;
+        console.warn(`generate-summary sweep: page ${page} had no entry in the group reply`);
+        await sweepOne(page);
+      }
+    };
+
+    if (!stopped && missing.length > 0) {
+      const groups = groupSweepPages(
+        missing,
+        chunks,
+        SWEEP_GROUP_PAGES,
+        SWEEP_GROUP_CHUNKS,
+      );
+      for (const group of groups) {
+        if (Date.now() - started > BUDGET_MS || sweepRefused) break;
+        await sweepGroup(group);
       }
     }
 
@@ -679,6 +804,8 @@ async function run(job: Job) {
       .eq("activity_id", job.activityId)
       .maybeSingle();
     const finalSections = ((swept_final?.sections ?? sections) as Section[]);
+
+    await setPhase("finishing", null);
 
     let overview = "";
     let overviewTruncated = false;
@@ -769,6 +896,8 @@ async function run(job: Job) {
             : `Pages not covered: ${stillMissing.join(", ")}`
           : null,
         resume_cursor: resumeAt >= 0 ? resumeAt : stopped ? cursor : null,
+        phase: null,
+        phase_pages: null,
       })
       .eq("id", job.activityId);
   } catch (e) {
@@ -800,6 +929,10 @@ Deno.serve(async (req) => {
   if (isContinuation) {
     const job = body as unknown as Job;
     if (!job.sourceId || !job.activityId) return json({ error: "Bad continuation" }, 400);
+    console.log(
+      `generate-summary handover: source=${job.sourceId} activity=${job.activityId} ` +
+        `run=${job.runId} cursor=${job.cursor}`,
+    );
     EdgeRuntime.waitUntil(run(job));
     return json({ status: "processing" }, 202);
   }
@@ -828,16 +961,94 @@ Deno.serve(async (req) => {
      charging twice for work that succeeded. Anything else is a regenerate. */
   const { data: prior } = await db
     .from("activities")
-    .select("id, status, resume_cursor, progress_total")
+    .select("id, status, resume_cursor, progress_total, updated_at")
     .eq("source_id", sourceId)
     .eq("kind", "summary")
     .maybeSingle();
+
+  /* One generation per source at a time.
+     A run that is alive touches its row constantly (see setPhase), so a row
+     touched inside the window is somebody's work in progress. Starting another
+     on top of it wiped the summary the first was still appending to and paid
+     for the same pages twice — seven runs on one source in seventeen minutes,
+     each healthy, each restarted by a Try again that the UI offered because the
+     sweep was not touching the row. Refused here, answered 409, and the client
+     attaches to the run that exists instead. */
+  const alreadyRunning = (activityId: string) =>
+    json({ error: "already_running", status: "processing", activityId }, 409);
+
+  const runningNow = (row: { status: string; updated_at: string | null }) =>
+    (row.status === "processing" || row.status === "pending") &&
+    !!row.updated_at &&
+    Date.now() - new Date(row.updated_at).getTime() < RUNNING_WINDOW_MS;
+
+  if (prior && runningNow(prior)) {
+    console.log(`generate-summary refused: ${prior.id} already running`);
+    return alreadyRunning(prior.id);
+  }
 
   const resuming =
     prior?.status === "partial" &&
     typeof prior.resume_cursor === "number" &&
     prior.resume_cursor >= 0;
 
+  const claim = {
+    status: "processing",
+    model: MODEL,
+    prompt_version: PROMPT_VERSION,
+    error_code: null,
+    error_message: null,
+    progress_done: resuming ? (prior!.resume_cursor as number) : 0,
+    progress_total: resuming ? (prior!.progress_total ?? 0) : 0,
+    resume_cursor: resuming ? (prior!.resume_cursor as number) : 0,
+    phase: "summarising",
+    phase_pages: null,
+  };
+
+  /* The claim is one statement, not a read followed by a write. The check above
+     is the cheap path; this is the one that holds when two requests arrive
+     together, because the condition is evaluated by the database against the
+     row as it is when the update runs. Whoever loses updates nothing. */
+  let activityId: string;
+  if (prior) {
+    const cutoff = new Date(Date.now() - RUNNING_WINDOW_MS).toISOString();
+    const { data: claimed, error } = await db
+      .from("activities")
+      .update(claim)
+      .eq("id", prior.id)
+      .or(`status.not.in.(processing,pending),updated_at.lt.${cutoff}`)
+      .select("id");
+    if (error) return json({ error: error.message }, 500);
+    if (!claimed || claimed.length === 0) {
+      console.log(`generate-summary refused: ${prior.id} claimed by another request`);
+      return alreadyRunning(prior.id);
+    }
+    activityId = prior.id;
+  } else {
+    // unique (source_id, kind): a second first-ever request fails the insert.
+    const { data: created, error } = await db
+      .from("activities")
+      .insert({ source_id: sourceId, user_id: source.user_id, kind: "summary", ...claim })
+      .select("id")
+      .single();
+    if (error?.code === "23505") {
+      const { data: winner } = await db
+        .from("activities")
+        .select("id")
+        .eq("source_id", sourceId)
+        .eq("kind", "summary")
+        .single();
+      console.log("generate-summary refused: first-run insert lost the race");
+      return alreadyRunning(winner?.id ?? "");
+    }
+    if (error || !created) {
+      return json({ error: error?.message ?? "Could not start generation" }, 500);
+    }
+    activityId = created.id;
+  }
+
+  // The run row is written only once the claim has been won, so a refused
+  // request leaves no phantom run behind to be counted as an attempt.
   const { data: runRow } = await db
     .from("generation_runs")
     .insert({
@@ -846,56 +1057,36 @@ Deno.serve(async (req) => {
       kind: "summary",
       model: MODEL,
       prompt_version: PROMPT_VERSION,
+      activity_id: activityId,
     })
     .select("id")
     .single();
 
-  // unique (source_id, kind) makes regenerate an upsert.
-  const { data: activity, error } = await db
-    .from("activities")
-    .upsert(
-      {
-        source_id: sourceId,
-        user_id: source.user_id,
-        kind: "summary",
-        status: "processing",
-        model: MODEL,
-        prompt_version: PROMPT_VERSION,
-        error_code: null,
-        error_message: null,
-        progress_done: resuming ? (prior!.resume_cursor as number) : 0,
-        progress_total: resuming ? (prior!.progress_total ?? 0) : 0,
-        resume_cursor: resuming ? (prior!.resume_cursor as number) : 0,
-        run_id: runRow?.id ?? null,
-      },
-      { onConflict: "source_id,kind" },
-    )
-    .select("id")
-    .single();
-
-  if (error || !activity) {
-    return json({ error: error?.message ?? "Could not start generation" }, 500);
+  if (runRow?.id) {
+    await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);
   }
 
   // A regenerate starts from an empty summary, not on top of the last one.
   // A resume keeps what is already written and appends to it.
   if (!resuming) {
-    await db.from("summaries").delete().eq("activity_id", activity.id);
+    await db.from("summaries").delete().eq("activity_id", activityId);
   }
-  if (runRow?.id) {
-    await db.from("generation_runs").update({ activity_id: activity.id }).eq("id", runRow.id);
-  }
+
+  console.log(
+    `generate-summary start: source=${sourceId} activity=${activityId} ` +
+      `run=${runRow?.id ?? "none"} resuming=${resuming}`,
+  );
 
   EdgeRuntime.waitUntil(
     run({
       sourceId,
       userId: source.user_id,
-      activityId: activity.id,
+      activityId,
       runId: runRow?.id ?? null,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
     }),
   );
 
-  return json({ status: "processing", activityId: activity.id }, 202);
+  return json({ status: "processing", activityId }, 202);
 });

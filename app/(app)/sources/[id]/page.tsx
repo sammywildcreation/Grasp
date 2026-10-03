@@ -71,7 +71,7 @@ export default async function SourcePage({
         supabase
           .from("activities")
           .select(
-            "id, status, error_code, error_message, updated_at, progress_done, progress_total",
+            "id, status, error_code, error_message, updated_at, progress_done, progress_total, phase, phase_pages",
           )
           .eq("source_id", id)
           .eq("kind", "summary")
@@ -146,6 +146,8 @@ export default async function SourcePage({
             updatedAt: activity?.updated_at ?? null,
             progressDone: activity?.progress_done ?? 0,
             progressTotal: activity?.progress_total ?? 0,
+            phase: (activity?.phase as SummaryState["phase"]) ?? null,
+            phasePages: activity?.phase_pages ?? [],
             overview: summary?.overview ?? "",
             sections: ((summary?.sections ?? []) as Section[]) ?? [],
           }}

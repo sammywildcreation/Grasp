@@ -12,7 +12,7 @@ import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
-import { formatPageRange, formatPageSentence } from "@/lib/page-range";
+import { coveringLabel, formatPageRange, formatPageSentence } from "@/lib/page-range";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -26,6 +26,13 @@ export type SummaryState = {
   /** Chunks summarised so far, and in total. Zero before the first batch. */
   progressDone: number;
   progressTotal: number;
+  /**
+   * What the run is doing, and the pages it is on. The server writes these
+   * before each unit of work, so the line under a summary that is still
+   * being written can name a page instead of showing a spinner.
+   */
+  phase: "summarising" | "covering" | "finishing" | null;
+  phasePages: number[];
 };
 
 /**
@@ -101,7 +108,13 @@ function Stalled({ stage }: { stage: "reading" | "writing" }) {
  * label he chooses — see the note in the message accompanying this change. The
  * bar and the fraction are real data: chunks summarised over chunks total.
  */
-function StillWriting({ state }: { state: SummaryState }) {
+function StillWriting({
+  state,
+  pageCount,
+}: {
+  state: SummaryState;
+  pageCount: number | null;
+}) {
   const pct =
     state.progressTotal > 0
       ? Math.round((state.progressDone / state.progressTotal) * 100)
@@ -116,7 +129,9 @@ function StillWriting({ state }: { state: SummaryState }) {
         />
       </div>
       <p className="text-small text-text-soft-400">
-        Still reading the document…
+        {state.phase === "covering" && state.phasePages.length > 0
+          ? coveringLabel(state.phasePages, pageCount)
+          : "Still reading the document…"}
       </p>
     </div>
   );
@@ -350,10 +365,12 @@ export function SummaryPanel({
     updated_at: string | null;
     progress_done: number | null;
     progress_total: number | null;
+    phase: SummaryState["phase"];
+    phase_pages: number[] | null;
   }>({
     table: "activities",
     select:
-      "id, kind, status, error_code, error_message, updated_at, progress_done, progress_total",
+      "id, kind, status, error_code, error_message, updated_at, progress_done, progress_total, phase, phase_pages",
     filter: `source_id=eq.${sourceId}`,
     // The realtime filter cannot express two conditions; the fetch can, and
     // must, or it will see the quiz activity too once Phase 3 exists.
@@ -373,6 +390,8 @@ export function SummaryPanel({
         updatedAt: row.updated_at ?? prev.updatedAt,
         progressDone: row.progress_done ?? prev.progressDone,
         progressTotal: row.progress_total ?? prev.progressTotal,
+        phase: row.phase ?? null,
+        phasePages: row.phase_pages ?? [],
       }));
       // Load on every change, not only when ready: sections are written batch
       // by batch, and that is the whole point of doing it this way.
@@ -409,9 +428,18 @@ export function SummaryPanel({
       sections: [],
       progressDone: 0,
       progressTotal: 0,
+      phase: null,
+      phasePages: [],
     }));
     const res = await startSummary(sourceId);
     setStarting(false);
+    if (res.ok && res.alreadyRunning) {
+      // Nothing was started: a generation is already running and this attached
+      // to it. The optimistic blanking above hid what that run had written so
+      // far, so put it back — the watched row carries on from here.
+      if (res.activityId) void loadSummary(res.activityId);
+      return;
+    }
     if (!res.ok) {
       setState((prev) => ({
         ...prev,
@@ -506,7 +534,7 @@ export function SummaryPanel({
             </div>
           ))}
 
-          {working ? <StillWriting state={state} /> : null}
+          {working ? <StillWriting state={state} pageCount={pageCount} /> : null}
         </div>
       );
     }

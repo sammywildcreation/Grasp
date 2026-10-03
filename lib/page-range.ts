@@ -44,3 +44,19 @@ export function formatPageSentence(pages: number[]): string {
 
   return `${sorted.length === 1 ? "Page" : "Pages"} ${list}`;
 }
+
+/**
+ * What the coverage sweep is working on, for the line under a summary that is
+ * still being written: "Covering page 15 of 27".
+ *
+ * The pages are exactly the ones in the current call, taken from the row the
+ * server wrote before making it — never inferred here. The total is the
+ * document's own length and is left off when it is not known, rather than
+ * guessed.
+ */
+export function coveringLabel(pages: number[], total: number | null): string {
+  const sentence = formatPageSentence(pages);
+  if (!sentence) return "";
+  const lower = sentence[0].toLowerCase() + sentence.slice(1);
+  return `Covering ${lower}${total ? ` of ${total}` : ""}`;
+}

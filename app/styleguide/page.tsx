@@ -467,6 +467,8 @@ State the counterfactual and how confident you are in it.`}
                 updatedAt: new Date(LIBRARY_FIXTURE_NOW - 4 * 3600_000).toISOString(),
                 progressDone: 0,
                 progressTotal: 0,
+                phase: null,
+                phasePages: [],
               }}
             />
           </div>
@@ -482,6 +484,8 @@ State the counterfactual and how confident you are in it.`}
                 updatedAt: null,
                 progressDone: 0,
                 progressTotal: 0,
+                phase: null,
+                phasePages: [],
               }}
             />
           </div>

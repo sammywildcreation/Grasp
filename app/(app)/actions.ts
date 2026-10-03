@@ -88,15 +88,37 @@ export async function startExtraction(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
-/** Same shape, for the generation stage. */
-export async function startSummary(
-  sourceId: string,
-): Promise<{ ok: boolean; error?: string }> {
+/**
+ * Same shape, for the generation stage.
+ *
+ * A 409 is not a failure. The function refuses to start a second generation
+ * while one is alive, and the right response is to attach to the one that is
+ * running — so it comes back as `ok` with `alreadyRunning`, carrying the
+ * activity to watch. Reporting it as an error told the reader their summary had
+ * failed while it was being written.
+ */
+export async function startSummary(sourceId: string): Promise<{
+  ok: boolean;
+  error?: string;
+  alreadyRunning?: boolean;
+  activityId?: string;
+}> {
   const supabase = await createClient();
   const { error } = await supabase.functions.invoke("generate-summary", {
     body: { sourceId },
   });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  if (!error) return { ok: true };
+
+  const response = (error as { context?: Response }).context;
+  if (response && response.status === 409) {
+    const body = await response.json().catch(() => null);
+    const activityId =
+      body && typeof body.activityId === "string" && body.activityId
+        ? body.activityId
+        : undefined;
+    return { ok: true, alreadyRunning: true, activityId };
+  }
+  return { ok: false, error: error.message };
 }
 
 /**

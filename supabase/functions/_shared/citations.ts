@@ -176,3 +176,98 @@ export function sectionsForBatch(pages: number): number {
   const wanted = Math.min(6, Math.ceil(pages * 1.5));
   return Math.max(1, pages, wanted);
 }
+
+/**
+ * Group uncovered pages for the coverage sweep, so several share a model call
+ * instead of costing a round trip each.
+ *
+ * Greedy, in page order. A group closes when adding the next page would pass
+ * either cap, and **a page is never split across groups** — a page's chunks
+ * travel together or the model is answering about half a page. A page whose
+ * chunks alone exceed the chunk cap gets a group to itself rather than being
+ * refused: it still has to be asked about.
+ *
+ * Pages with no chunks are dropped. They cannot be asked about, and they were
+ * never counted as expected in the first place.
+ */
+export function groupSweepPages(
+  pages: number[],
+  chunks: Chunk[],
+  maxPages = 6,
+  maxChunks = 12,
+): number[][] {
+  const perPage = new Map<number, number>();
+  for (const c of chunks) perPage.set(c.page, (perPage.get(c.page) ?? 0) + 1);
+
+  const groups: number[][] = [];
+  let current: number[] = [];
+  let currentChunks = 0;
+
+  for (const page of [...pages].sort((a, b) => a - b)) {
+    const n = perPage.get(page) ?? 0;
+    if (n === 0) continue;
+    if (
+      current.length > 0 &&
+      (current.length >= maxPages || currentChunks + n > maxChunks)
+    ) {
+      groups.push(current);
+      current = [];
+      currentChunks = 0;
+    }
+    current.push(page);
+    currentChunks += n;
+  }
+  if (current.length > 0) groups.push(current);
+  return groups;
+}
+
+export type SweepOutcome = {
+  page: number;
+  /**
+   * The model gave an explicit entry for this page — a section or a stated
+   * "nothing here". False means it said nothing about the page at all, which
+   * is not an answer: such a page is asked again by itself, and is never
+   * reported as empty on the strength of silence.
+   */
+  answered: boolean;
+  accepted: Section[];
+};
+
+/**
+ * Read a multi-page sweep reply into one outcome per page that was asked about.
+ *
+ * Each page's section is resolved against **that page's own chunks only**,
+ * exactly as the single-page sweep does. A section filed under page 13 that
+ * cites a chunk from page 14 is rejected, not quietly credited to either — the
+ * model attributed it to the wrong place, and attribution is the whole point.
+ * Page keys that were not asked about are ignored, and a page keyed twice
+ * takes its first entry.
+ */
+export function resolveSweepReply(
+  reply: Record<string, unknown>,
+  pages: number[],
+  chunks: Chunk[],
+): SweepOutcome[] {
+  const entries = Array.isArray(reply.pages) ? reply.pages : [];
+  const byPage = new Map<number, Record<string, unknown>>();
+  for (const e of entries) {
+    if (!e || typeof e !== "object") continue;
+    const entry = e as Record<string, unknown>;
+    const key = Number(entry.page);
+    if (Number.isInteger(key) && !byPage.has(key)) byPage.set(key, entry);
+  }
+
+  return pages.map((page) => {
+    const entry = byPage.get(page);
+    if (!entry) return { page, answered: false, accepted: [] };
+
+    const section = entry.section;
+    if (!section || typeof section !== "object") {
+      return { page, answered: true, accepted: [] };
+    }
+
+    const pageChunks = chunks.filter((c) => c.page === page);
+    const { accepted } = resolveCitations([section as ModelSection], pageChunks);
+    return { page, answered: true, accepted };
+  });
+}
