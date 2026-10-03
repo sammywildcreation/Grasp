@@ -3,6 +3,7 @@
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
+import { isStalled } from "@/lib/stall";
 import type { SummaryState } from "./SummaryPanel";
 
 /**
@@ -77,6 +78,24 @@ export function SourceHistory({
 }) {
   const hasSummary = state.status !== "none";
 
+  /**
+   * A run is going, so a second one cannot be started from here.
+   *
+   * This button used to stay live during a run, and pressing it is how seven
+   * generations were started on one source. The server now refuses (409), but a
+   * control that does nothing when pressed is the same defect as a spinner that
+   * lies, so it is disabled and the row above it already says why: "Writing
+   * now". `title` repeats it for a pointer; the visible line is for everyone
+   * else, because a tooltip does not exist on a phone.
+   *
+   * Re-enabled once the run has gone quiet for as long as the server waits
+   * before it will take a new request, because a run that died should not lock
+   * the reader out of starting another. Same clock, same constant.
+   */
+  const running =
+    (state.status === "processing" || state.status === "pending") &&
+    !isStalled(state.status, state.updatedAt);
+
   const startSomethingNew = (
     <div className="flex flex-wrap gap-2">
       <Button variant="secondary" disabled title="Not available yet">
@@ -85,7 +104,12 @@ export function SourceHistory({
       <Button variant="secondary" disabled title="Not available yet">
         New flashcards
       </Button>
-      <Button variant="secondary" onClick={onNewSummary}>
+      <Button
+        variant="secondary"
+        onClick={onNewSummary}
+        disabled={running}
+        title={running ? summaryMeta(state, pageCount) : undefined}
+      >
         {hasSummary ? "New summary" : "New summary"}
       </Button>
     </div>

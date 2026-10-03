@@ -1010,6 +1010,27 @@ and the 4-minute stall was not the cause of the seven.
   prompt against the real model, and the start path as a whole — the edge
   function has no tests and no local runtime here.
 
+### The 4-minute window is one number in three places (3 Oct 2026)
+
+This is a **coupling**, not a to-do. Three things depend on the same figure, and
+they must move together:
+
+1. `RUNNING_WINDOW_MS` in `generate-summary` — the server refuses a second start
+   (409) while the activity was touched inside it.
+2. `STALLED_AFTER_MS` in `lib/stall.ts` — the UI calls a run stalled and offers
+   Try again once it has passed.
+3. The History **New summary** button (`SourceHistory`) — disabled while a run is
+   going, re-enabled once `isStalled` says the run has gone quiet, so a dead run
+   cannot lock the reader out.
+
+A test fails if (1) and (2) drift. (3) reads `isStalled`, so it follows (2).
+**Anything that changes what "alive" means has to revisit all three:** the
+heartbeat cadence (`activities.phase` writes), the worker wall clock, or the
+window itself. The heartbeat fixed the known cause of a false stall — the sweep
+not touching the row — but a single long model call still writes nothing while
+it runs, so the window is a judgement about the longest silence a healthy run
+can have, and that judgement lives here three times over.
+
 ### The watcher: a terminal row pauses it, never silences it (3 Oct 2026)
 
 `useWatchedRow` is a thin wrapper over `lib/row-watcher.ts`, which has the fetch,
