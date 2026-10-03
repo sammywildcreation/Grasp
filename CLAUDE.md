@@ -1304,7 +1304,8 @@ the test go red.
   1060px², less than two icon buttons, and a click 4px left of `1x` hit the
   group `<div>` and did nothing. Now 32x24 minimum, 2520px², and the group is
   no longer pinned to the frame's 101px — **the pill is 449 wide**, up from
-  423.
+  423. (Drawn at 446 since the frame was corrected on 3 Oct 2026; see "Two
+  frame corrections" below.)
 - **The scrubber's seek worked; its progress lied.** `seek` re-chunked the
   document *from the seek point*, so the array was rebuilt and progress was
   measured against the remainder: seeking to the middle reported 0% and the
@@ -1377,11 +1378,16 @@ highlighting — that is 4b, and it reuses `rangesFor`.
 
 **Two frame corrections, both measured rather than assumed:**
 
-- **The bar is 420 wide, not the drawn 385.** `cancel-01` sits at x=380 inside
-  a 369-wide row in a 385-wide pill, so it overflowed its own container by
-  27px — a drawing slip. Hugging the contents at the frame's own gaps gives
-  exactly 420. Built: 423, which is 420 plus a real 1px divider and the 1px
-  border.
+- **The bar is 446 drawn and 449 built.** The frame drew 385 with `cancel-01`
+  at x=380 inside a 369-wide row, so it overflowed its own container by 27px —
+  a drawing slip, found by measurement. **Sam corrected it on 3 Oct 2026**:
+  `409:5567` / `5600:38696` now draw the pill at 446 with the cancel inside it.
+  Built is 449, 3px wider, and that gap is not chased — the speed targets'
+  32x24 minimum hit boxes (see the three read-aloud bugs above) are the likely
+  cause and the frame draws text-width labels. (The first build hugged the
+  contents at 420, then 423 with the divider and border, then 449 once the
+  speed targets grew.) **`5635:7234` / `5644:16479` still draw the old 385 bar
+  and are stale; Sam is fixing them. Follow `409:5567` for the bar.**
 - **Inactive speed labels are `text/sub-600`, not the drawn `text/soft-400`.**
   Soft-400 at 14px measures **2.63:1** on the bar's ground in light and
   **3.94:1** in dark, both under AA. Sub-600 is 7.13:1 and 6.74:1. The `|`
@@ -1539,12 +1545,175 @@ leaving hits marked with no way to step through or dismiss them would be
 worse — but it means the two-registry coexistence only actually happens on
 mobile, where the search field stays in the bar.
 
-**Not done:** 4c, start from selection, with the selection menu from
-`5636:7362` / `5644:16734`. Worth flagging from those frames: the dark menu
-grounds on `text/strong-950`, which inverts to `#ffffff` — a white menu in
-dark. Its text token inverts too so it stays legible, but the ratified pair
-for a floating dark surface is `bg/strong-950` + `text/white-0`, which the
-toast already uses.
+**Verified with real audio** (3 Oct 2026, Sam): the band follows the voice,
+the word mark holds at 2x, and follow mode behaves. Until then 4b was driven
+and measured against a stub engine and never heard.
+
+### Read aloud, piece 4c — start from a selection (3 Oct 2026)
+
+From "Read aloud — select a passage" (`5635:7234` / `5644:16479`) and the
+"Selection menu" (`5636:7362` / `5644:16734`). Three items: **Read from here**,
+**Read selection**, **Copy**.
+
+Rulings, Sam's:
+
+- **"Ask about this" is dropped from the menu**, not disabled. It belongs to
+  the composer, which is Phase 3, and it returns with Phase 3. `SelectionMenu`
+  carries a test that it is absent.
+- **The menu appears on any selection, whether or not a read is running.** The
+  bar stays because reading has not stopped, and choosing either read item
+  restarts from the new point. Both states are real, not a drawing shortcut.
+- **"Read selection" stops at the end of the selection.** `Speaker.speak` now
+  takes `(text, from, to)`. A seek by the scrubber clears the bound (the
+  scrubber measures the whole document, and dragging it is asking to read on);
+  a mute or any other restart keeps it.
+- **Lead item is `fill/primary`**, not the frame's `orange/500` — 3.16:1 white
+  on it in light, 5.04:1 on the token.
+- **Type is `onest-medium-xs` (14/20)**, not the frame's 13/18, which is not a
+  step in the ramp. Confirmed against `TYPE-RAMP.md` first. Items are 34 tall
+  rather than the drawn 32 and the menu is wider; Sam accepted that.
+
+**The menu inverts against the page, and that is intended.** Ground is
+`bg/strong-950` with `text/white-0` ink: dark in light, **light in dark**.
+Sam's ruling (3 Oct 2026) — keep the inversion; **it is not a bug to be fixed
+later.** A contextual menu that inverts against the page matches the toast and
+passes contrast in both themes. Measured in the browser: light is `#242424`
+ground with white ink; dark is `rgb(249, 248, 246)` ground with `#0e121b` ink
+at 18.7:1 and `fill/primary` as `#ff8447` carrying `#0e121b` at 7.71:1.
+
+How it was got wrong first, because the mistake is worth keeping: the frames
+grounded the menu on `text/strong-950` — **ink used as a surface**, which is
+wrong whatever it resolves to — and the fix, `bg/strong-950`, was assumed to
+give a dark menu in dark without anyone resolving its dark value. It resolves
+to `#f9f8f6`. The token change stands; the assumption about what it produced
+did not. If a dark menu in dark is ever wanted, it needs a token that does not
+invert, not a hex.
+
+**Placing a selection in the document is the whole difficulty**, and it follows
+the one rule everything here follows: **never carry an offset across from the
+rendered text; re-find by words.** `lib/selection.ts`:
+
+- The speaker takes offsets into `spokenText(pages)`. A selection has nodes. The
+  rendered text went through `parsePageText` (Text view) or pdf.js (Document
+  view), so an offset into it means nothing in the stored text.
+- **Only the two ends are looked for** — up to eight words at each, then four,
+  then two. A long needle is the one most likely to hit a bullet or label that
+  is on screen and not stored.
+- **Never a lone word unless a lone word is all there is.** "the" is inside
+  "other"; a one-word needle finds something wherever it is looked for, which is
+  a wrong place reported as a right one. Proved by a test that goes red when the
+  size-1 needle is restored.
+- **Which copy of the words** is chosen by how many copies came before the
+  selection on screen, applied to the raw text and clamped — the same count
+  `locate` makes in `ReadingHighlight`.
+- **Both ends snap outward to a word boundary**, so a selection that starts in
+  "measurement" reads "measurement", and one that ends on "produce" reads the
+  full stop attached to it. A voice that says "ment" is not reading the
+  selection.
+- **Up to three words may be dropped from the outer edge**, for a selection that
+  begins on a glyph that is on screen and not stored.
+- **A page's label is clamped out, not searched for.** "Page 3" is welded to the
+  page's first word with no separator ("Page 3Outputs,"), so skipping words
+  would have taken the heading's first word with it. The label carries
+  `data-page-label` and the menu clamps a selection's ends out of it.
+- **It returns null rather than guess**, and the menu then hides both read
+  items and keeps Copy. A selection that is only a page label, or cannot be
+  found, gets Copy alone. Starting to read from "somewhere near" is the same
+  failure as a wrong page number.
+
+**The speaker changes**, all with tests that go red when reverted
+(`lib/speech-web.test.mjs`):
+
+- **`speak(text, from)` starts exactly at `from`.** It used to start at the top
+  of the 200-character chunk `from` falls in — up to a sentence early — because
+  only a mute restart passed the exact offset. A read from a selection began
+  before the selection.
+- **The position is set the moment a read starts**, not two frames later when
+  the first utterance is built. Anything watching the offset — the highlighter,
+  following the reader — would otherwise spend those frames on wherever the
+  voice used to be, and a read begun from a new selection would scroll back
+  toward the old one before correcting.
+- **An empty or backwards range is refused without interrupting a read already
+  running.** The alternative was reading from `from` to the end of the document.
+- **There is no stop check in `onend`.** One was written and removed: it was
+  unreachable, because the clipped final chunk is followed by an empty one and
+  `speakFrom` already ends on empty text. A guard that cannot be shown to
+  matter is a place for the next bug.
+
+**How the menu behaves** (`components/SelectionMenu.tsx`):
+
+- **It is shown after the gesture, not during it** — `mouseup`, `touchend`, or a
+  Shift+arrow / Ctrl+A keyup, a tick later, because a click inside a selection
+  collapses it after the event. Only a *collapse* on `selectionchange` is acted
+  on; a selection being dragged out would put a menu under the pointer before
+  the reader had finished.
+- **It sits above the first line of the selection, left-aligned with it, 8px
+  clear**, and drops below when there is no room above. Measured in the browser
+  at exactly 8px. It follows the selection on scroll and hides when the first
+  line leaves the pane.
+- **The selection is placed once per selection, not per scroll frame.** Scrolling
+  only moves the menu; the text is searched at the gesture and again at the
+  click, so the menu acts on what is selected *now*.
+- **`mousedown` is prevented on the menu**, because a button takes focus on
+  mousedown and focus leaving the document collapses the selection before the
+  click lands.
+- **Choosing a read item clears the selection and asks to be followed**
+  (`READ_FOLLOW_EVENT`): the grey tint would compete with the band, and
+  following may have been switched off by scrolling away.
+- **Rendered inside the reading pane after the pages, not portalled.** Tab
+  begins from the selection, and a menu at the end of `<body>` is a long way
+  from there. Escape closes it.
+- **Placement asks where the menu landed and corrects by the difference.**
+  `position: fixed` is relative to the viewport only until an ancestor has a
+  transform, filter or containment. The style guide's frames have one (an
+  identity `transform`), which put the menu at the pane's corner plus the
+  coordinates — found by measuring, not predicted. A future animation on the
+  real page could do the same.
+- **The selection takes the neutral tint**, not the browser's blue: `[data-reader]
+  ::selection` is `text/soft-400` at `--find-tint-alpha`, which is what the
+  frames draw. **Background only, never colour** — the PDF text layer's glyphs
+  are transparent over a canvas, and an ink here would make them appear over
+  the page image. A second selector, `[data-reader] .textLayer ::selection`,
+  out-ranks pdf.js's own.
+- **Copy says "Copied"** in the existing `Toast` (Sam's ruling: silence is
+  wrong). Bottom-centre of the viewport, two seconds, in an always-present
+  `role="status"` region so it is announced. **Where it sits and how long it
+  stays are the build's choice, not drawn.** It is shown only when the copy
+  actually happened — the clipboard write resolved, or `execCommand` returned
+  true — because "Copied" over a failed copy is a claim about the reader's
+  clipboard with nothing behind it. The toast outlives the menu, which closes
+  on copy. In the style guide the frames' `transform` offsets it, as it does
+  the menu; on the page it is at the viewport's bottom.
+- **Read from here / Read selection are disabled with "This browser has no
+  speech engine"** when there is none — the string Read Aloud already uses.
+
+**What was proved, and what was not.** `lib/selection.test.mjs` (10 tests, each
+way the rendered text disagrees with the stored text, six mutations proved red),
+`lib/speech-web.test.mjs` (eight new, five mutations proved red) and
+`components/SelectionMenu.test.mjs` (five, three mutations proved red) cover
+the pure halves. The DOM half was driven in the style guide's source block, in
+both themes, against a stub engine: Read from here begins exactly at the
+selection; Read selection says exactly the selection and stops, and the band
+and every highlight clear; both items restart a read already in progress; a
+selection across two pages carries the right base and leaves the label out; a
+label-only selection gets Copy alone; a selection in the sticky title gets no
+menu; Escape closes it; Copy copies. **Not proved:**
+
+- **Never heard.** It was driven against a stub engine. Whether "Read selection"
+  *sounds* right where it stops, and whether a restart from a new selection
+  feels instant, wants Sam's ears, as 4a and 4b had.
+- **Never tried on a real source page.** Only the gallery's source block, which
+  has no PDF and three short pages. The Document view's text layer — the
+  `::selection` override, the label-less hosts — is untested against a real PDF.
+- **Never tried on a handset.** `touchend` triggers it, but a phone's own
+  selection handles and OS callout compete with a menu drawn here, and nothing
+  in the mobile work has been opened on a device.
+
+**Known and open:** selecting a phrase that repeats on a page is placed by
+counting copies, and a count that disagrees between the rendered and stored
+text lands on the neighbouring copy — clamped, never off the page. Status pill
+still held: its string is "Reading from your selection" and Sam has a redrawn
+pill coming.
 
 ### The reader chrome, second pass (29 Sep 2026)
 

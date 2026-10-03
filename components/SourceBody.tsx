@@ -17,6 +17,7 @@ import { PageReadout, PageSelect } from "./PageSelect";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { ReadingHighlight } from "./ReadingHighlight";
 import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
+import { SelectionMenu } from "./SelectionMenu";
 import { SourceIndexMenu } from "./SourceIndex";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
@@ -415,6 +416,8 @@ export function SourceBody({
 
         <main
           ref={scroller}
+          // The reader's own selection tint — see `[data-reader]` in globals.css.
+          data-reader=""
           className="min-h-0 min-w-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0"
         >
           {/* Sticky so the toggle is still reachable forty pages down. The
@@ -479,7 +482,14 @@ export function SourceBody({
                     className="flex flex-col gap-2"
                     style={{ scrollMarginTop: "var(--source-header-h, 0px)" }}
                   >
-                    <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
+                    {/* data-page-label: the menu over a selection clamps a
+                        selection out of this. It sits in the page's text with
+                        no separator before the first word, and is not part of
+                        the stored text. */}
+                    <p
+                      data-page-label=""
+                      className="text-micro-label uppercase tracking-wide text-text-soft-400"
+                    >
                       Page {p.page}
                     </p>
                     <DocumentText text={p.text} />
@@ -488,6 +498,10 @@ export function SourceBody({
               </div>
             ) : null}
           </div>
+
+          {/* Inside the pane and after the pages, so Tab from a selection
+              reaches it. Fixed, so the pane's overflow does not clip it. */}
+          <SelectionMenu pages={pages} spoken={spoken} scroller={scroller} />
         </main>
 
         <ReaderToolbar

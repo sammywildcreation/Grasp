@@ -1,6 +1,6 @@
 # Handoff
 
-Current as of commit `8c96f1c`, branch `phase-1-foundation`, 30 Sep 2026.
+Current as of 3 Oct 2026, branch `phase-1-foundation`, on top of `800ad91`. **Read aloud 4c is built and uncommitted** — see the end of State.
 
 ## What this is
 
@@ -66,13 +66,18 @@ nothing answers.
   resume and stop work; the scrubber seeks and reports honestly; mute is
   immediate; a minute-long read confirmed the Chrome ~15s keep-alive holds.
   Rate's next-chunk delay was heard and accepted.
-- **Read aloud 4b, driven and measured but never heard** — see below. Treat
-  it as verified for logic and unverified for audio.
-- **The delete cascade, against the migration files** on a real Postgres.
+- **Read aloud 4b, with real audio** (3 Oct, Sam): the band follows the voice,
+  the word mark holds at 2x, follow mode behaves.
+- **The delete cascade, against the live database.**
   `supabase/diagnostics/prove-delete-cascade.sql` makes a source with one of
-  every child, deletes it, counts survivors, rolls back. Nine foreign keys,
-  every child gone. **This proves the migrations, not the live database**, and
-  nothing about Storage or RLS.
+  every child, deletes it, counts survivors, rolls back. First proved against
+  the migration files on a real Postgres (nine foreign keys, every child
+  gone), then run by Sam in the SQL Editor on the live project: all rows PASS.
+  It proves nothing about Storage, which no foreign key reaches, or about RLS,
+  which the SQL Editor's role is not subject to.
+- **The outline migration `20260928120000` is applied** (Sam, SQL Editor).
+  Source pages have loaded since, and the index, reader chrome and read aloud
+  have been used on real documents.
 - **`check:overflow`**, proved against a planted 420px element before being
   trusted. 5 public routes × 360/390.
 - **The type ramp move** (`body` 14.5/22 → 16/26), A/B'd on the live page:
@@ -90,18 +95,15 @@ nothing answers.
   a phone is stuck in the app. Everything there is derived state and a CSS
   transition with no touch handlers, which is an argument for it probably
   working, not evidence that it does.
-- **The desktop source page.** It needs a session and this machine has no
-  credentials. It was restructured out of `ThreePanelLayout` and nobody has
-  looked at the result. What is covered mechanically is the style guide's
-  source block at 360 and 390.
-- **Read aloud 4b with audio.** Headless Chrome and the desktop app's browser
-  pane both report zero voices, so the highlight has never followed a real
-  voice. See Traps.
-- **The `sources.outline` column.** The migration exists and is not applied.
+- **Read aloud 4c, the selection menu** (3 Oct). Built and driven in the style
+  guide's source block against a stub engine, in both themes; never heard, never
+  tried on a real source page or a handset. See "Read aloud 4c" in `CLAUDE.md`
+  for what was and was not proved.
 
 ### Planned, not started
 
-Phase 3 (quiz, flashcards) · read aloud 4c (start from selection) · recording
+Phase 3 (quiz, flashcards — and "Ask about this" returns to the selection menu
+with it) · recording
 and transcription · the link feature (Phase 7) · settings, share sheets,
 subscription, the eight interaction states, the full empty-state set.
 
@@ -129,6 +131,25 @@ Sam's rulings, with the reason each one carries. Do not reopen these.
   the dark band is 3.88:1.
 - **Do not interpolate the highlight from the speech rate** — a highlight that
   drifts out of sync is worse than one that is coarse and correct.
+
+**Read aloud 4c** (3 Oct, frames `5635:7234`/`5644:16479` and
+`5636:7362`/`5644:16734`):
+
+- **"Ask about this" is dropped, not disabled** — three items until Phase 3.
+- **The menu appears on any selection, running or not**; choosing either read
+  item restarts from the new point and the bar stays, because reading has not
+  stopped.
+- **"Read selection" stops at the end of the selection** — `speak(text, from, to)`.
+- **`fill/primary` for the lead item and `onest-medium-xs` (14/20) for the
+  type**, because the frame's `orange/500` is 3.16:1 with white and 13px is not
+  a ramp step. The menu is wider than drawn; accepted.
+- **The menu inverts against the page — intended, not a bug.** `bg/strong-950`
+  gives a dark menu in light and a light one in dark, like the toast. Sam
+  ruled it; `text/strong-950` as a ground was ink used as a surface.
+- **Copy shows "Copied"** in the existing `Toast`, bottom-centre, two seconds,
+  only when the copy happened. Placement and duration are not drawn.
+- **The bar follows `409:5567`** (446 drawn, 449 built). The two 4c page frames
+  still draw the old 385 bar; Sam is fixing them.
 
 **Earlier rulings that still bind:**
 
@@ -182,6 +203,18 @@ state machine, and a Playwright script that installs a fake `speechSynthesis`
 before the bundle loads for the DOM half. **That harness caught the heading
 bug in 4b.**
 
+**`requestAnimationFrame` does not fire in a hidden Browser pane.** Read aloud
+chains through `afterCancel`, which waits two frames, so driving it from the
+desktop app's pane with the pane hidden looks like nothing is ever spoken.
+`document.hidden` tells you. Stub `requestAnimationFrame` to `setTimeout` in the
+page before driving it; the product is fine.
+
+**`position: fixed` is not relative to the viewport under a transformed
+ancestor.** The style guide's frames have an identity `transform`, which made
+the selection menu land at the pane's corner plus its coordinates. The menu now
+asks where it landed and corrects by the difference. Anything else that floats
+over the reader should do the same or be portalled.
+
 **A control can be present, visible, wired and still invisible.** The Library
 row's `⋮` was `more-01`, a 3×3 dot grid, which reads as a drag handle
 everywhere on the web, and it sat at the *start* of the row where a drag
@@ -215,31 +248,30 @@ meaningless, and everything past the fold became unreachable.
 
 Waiting on Sam, in rough order of how much is blocked behind each.
 
-1. **Apply `supabase/migrations/20260928120000_source_outline.sql`** in the
-   SQL Editor. Until then `/sources/[id]` selects a missing column, PostgREST
-   returns `42703`, `source` is null and **every source page 404s**. The
-   Postgres port is blocked on this network and there is no service-role key
-   here, so it cannot be applied from the repo.
-2. **Test read aloud 4b with real audio**, the way 4a was tested. Does the
-   band track at 1x and at 2x? Does the word mark keep up or lag? Does follow
-   mode feel like help or like being dragged?
-3. **Run `supabase/diagnostics/prove-delete-cascade.sql`** against the live
-   database. It rolls itself back.
-4. **Four Figma corrections**, all measured and all flagged:
+1. **Test read aloud 4c with real audio.** Does "Read selection" stop where the
+   selection ends and sound right doing it? Does a restart from a new
+   selection feel instant, with a read already running? Then try it on a real
+   PDF in the Document view — the gallery has no PDF — and on a handset.
+2. **Figma corrections**, all measured, Sam is handling them:
    - the reading frame's `text/soft-400` recede → `text/sub-600`
      (`5635:7543` / `5644:16744`);
    - the status pill's `orange/50` ground, which fails AA in both themes —
      2.78 light, 2.20 dark — plus a string for reading the whole document;
-   - the read-aloud bar is **449** wide as built, not the drawn 385
-     (`409:5567` / `5600:38696`); `cancel-01` overflows its own container by
-     27px in the frame;
    - the index menu `409:5831` needs the outline-vs-headings label.
-   - Worth a look while you are there: the dark selection menu
-     (`5644:16734`) grounds on `text/strong-950`, giving a white menu in dark.
-     Legible, but `bg/strong-950` + `text/white-0` is the ratified pair.
-5. **The auth header's language picker** — ship it inert like the social
+   - The selection menu items draw 13/18, which is not a ramp step; built at
+     14/20.
+   - The lead item draws `orange/500` with white ink, 3.16:1 in light; built on
+     `fill/primary`.
+   - Done: the read-aloud bar frame (`409:5567` / `5600:38696`) now draws the
+     pill at 446 with `cancel-01` inside it. **Still stale: `5635:7234` and
+     `5644:16479` draw the old 385 bar.**
+   - Done: the selection menus now use `bg/strong-950` (inverts; intended).
+3. **The auth header's language picker** — ship it inert like the social
    buttons, or wait? There is no i18n and nothing for it to switch.
-6. **Mobile on a handset.** Start with whether the nav drawer opens.
+4. **Mobile on a handset.** Start with whether the nav drawer opens — and now
+   whether the selection menu appears over a phone's own selection handles.
+5. **Where the "Copied" toast sits** (bottom-centre, 2s) is the build's guess;
+   the frame draws none.
 
 Three Supabase settings the code depends on, documented in
 `supabase/README.md` with how each one fails: the Confirm signup template on
@@ -247,21 +279,19 @@ Three Supabase settings the code depends on, documented in
 
 ## Next
 
-**Read aloud 4c — start from selection.** Frames `5635:7234` (light) /
-`5644:16479` (dark); the selection menu is `5636:7362` / `5644:16734`, four
-items — "Read from here", "Read selection", "Copy", "Ask about this", the
-first filled `orange/500`. Pull all four before writing anything.
+**Read aloud is done pending your ears.** 4a, 4b and 4c are built; 4a and 4b are
+verified with real audio, 4c is not. What is left of it is the **status pill**
+("Reading from your selection"), held until Sam has redrawn it and supplied a
+string, and the stale 385 bar in the two 4c page frames.
 
-Most of the machinery is already there. `Speaker.speak(text, from)` takes a
-starting offset; `lib/reading.ts` maps an offset to a sentence and back;
-`lib/highlight.ts` can re-find any string on screen in either view. 4c is
-mainly the selection menu, turning a DOM `Selection` into a document offset,
-and the status pill once Sam has redrawn it. The drawn grey selection tint is
-`text/soft-400` at 22% light / 26% dark, already in use as the search tint.
+Then **Phase 3**, quiz and flashcards. They render disabled beside Summary
+today, which is deliberate — the row of three tells a reader what a source
+could become. "Ask about this" in the selection menu returns with Phase 3
+because it talks to the composer.
 
-After that: **Phase 3**, quiz and flashcards. They render disabled beside
-Summary today, which is deliberate — the row of three tells a reader what a
-source could become.
+Suggested first move: commit 4c (it is a coherent piece — `lib/selection.ts`,
+`components/SelectionMenu.tsx`, the speaker's end offset, the `::selection` rule,
+the tests and the docs), then listen to it.
 
 One behaviour to know before touching the reader: **starting read aloud on
 desktop clears an active search.** The bar replaces the left pill, which

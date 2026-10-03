@@ -468,6 +468,26 @@
   color: var(--text-strong-950);
 }
 
+/* What the reader has selected, in the reader.
+   ---------------------------------------------------------------------------
+   The "select a passage" frames (5635:7234 / 5644:16479) draw the selection as
+   the same neutral tint search uses, not the browser's blue — text/soft-400 at
+   22% light / 26% dark, via --find-tint-alpha. It is scoped to the reading
+   pane: a selection in a form field or the sidebar stays the platform's.
+
+   Background only, never colour. In the PDF's text layer the glyphs are
+   transparent over a canvas, and setting an ink here would make them appear
+   on top of the page image. pdf.js's own `::selection` sets `color:
+   transparent` and a blue background; the second selector out-ranks it. */
+[data-reader] ::selection,
+[data-reader] .textLayer ::selection {
+  background-color: color-mix(
+    in srgb,
+    var(--text-soft-400) var(--find-tint-alpha),
+    transparent
+  );
+}
+
 /* The block being read comes up; everything else stays where it was.
    ---------------------------------------------------------------------------
    The frame recedes the rest of the document to text/soft-400, which measures

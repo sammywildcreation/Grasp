@@ -104,6 +104,16 @@ let token = 0;
  */
 let wordBoundary = false;
 
+/**
+ * Where a bounded read stops, as an offset into `source`, or null to read to
+ * the end. This is "Read selection": the speaker is handed two offsets and
+ * never learns what a selection is.
+ *
+ * It lives beside `source` rather than in `SpeechState` because nothing on
+ * screen reads it — it only decides where the chain of chunks stops.
+ */
+let stopAt: number | null = null;
+
 let keepalive: number | null = null;
 
 function notify() {
@@ -141,6 +151,13 @@ function startKeepalive() {
   }, KEEPALIVE_MS);
 }
 
+/** The end of the document, or of a bounded read. */
+function finish() {
+  stopKeepalive();
+  stopAt = null;
+  emit({ status: "idle", chunkIndex: chunks.length, progress: 1 });
+}
+
 /** Chunk the document, once per document. */
 function load(text: string) {
   if (text === source && chunks.length > 0) return;
@@ -156,8 +173,7 @@ function load(text: string) {
  */
 function speakFrom(index: number, fromOffset?: number) {
   if (index >= chunks.length) {
-    stopKeepalive();
-    emit({ status: "idle", chunkIndex: chunks.length, progress: 1 });
+    finish();
     return;
   }
 
@@ -166,7 +182,14 @@ function speakFrom(index: number, fromOffset?: number) {
     fromOffset !== undefined && fromOffset > chunk.start && fromOffset < chunk.end
       ? fromOffset
       : chunk.start;
-  const text = source.slice(start, chunk.end);
+  // A bounded read clips the chunk it ends in. The cut is where the selection
+  // ends, which is a word boundary because the caller snaps it to one.
+  const end = stopAt === null ? chunk.end : Math.min(chunk.end, stopAt);
+  const text = source.slice(start, end).trimEnd();
+  if (text.length === 0) {
+    finish();
+    return;
+  }
   boundary = start;
   wordBoundary = false;
 
@@ -220,18 +243,28 @@ function speakFrom(index: number, fromOffset?: number) {
  * we on" — which is exactly what the scrubber shows and what 4b will
  * highlight.
  */
-function start(text: string, from: number, fromOffset?: number) {
+function start(text: string, from: number, fromOffset?: number, to?: number) {
   if (!supported()) return;
   load(text);
   if (chunks.length === 0) {
     emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
     return;
   }
+  // Nothing between the two offsets: there is nothing to say, and starting
+  // anyway would read from `from` to the end of the document instead.
+  if (to !== undefined && to <= (fromOffset ?? from)) return;
 
   // An index into the whole document, not a fresh chunking of its tail.
   const index = from > 0 ? Math.max(0, chunkAtOffset(chunks, from)) : 0;
 
   token++;
+  stopAt = to ?? null;
+  // The position is known now, not two frames from now. Anything watching the
+  // offset — the highlighter, following the reader — would otherwise spend
+  // those frames on wherever the voice used to be, and a read started from a
+  // new selection would scroll back toward the old one before correcting.
+  boundary = fromOffset ?? chunks[index].start;
+  wordBoundary = false;
   window.speechSynthesis.cancel();
   emit({
     status: "speaking",
@@ -253,12 +286,15 @@ function start(text: string, from: number, fromOffset?: number) {
 function restartHere() {
   if (!supported() || chunks.length === 0) return;
   const index = Math.max(0, chunkAtOffset(chunks, boundary));
-  start(source, chunks[index].start, boundary);
+  start(source, chunks[index].start, boundary, stopAt ?? undefined);
 }
 
 export const webSpeaker: Speaker = {
-  speak(text, from = 0) {
-    start(text, from);
+  speak(text, from = 0, to) {
+    // `from` twice: once to find the chunk, once as the exact place to begin.
+    // Without the second a read started from a selection would begin at the top
+    // of the 200-character chunk it falls in, up to a sentence early.
+    start(text, from, from > 0 ? from : undefined, to);
   },
 
   pause() {
@@ -277,6 +313,7 @@ export const webSpeaker: Speaker = {
     if (!supported()) return;
     stopKeepalive();
     token++;
+    stopAt = null;
     // Status first: onend fires on cancel, and the handler checks this too.
     emit({ status: "idle", progress: 0, chunkIndex: 0, chunkCount: 0 });
     window.speechSynthesis.cancel();

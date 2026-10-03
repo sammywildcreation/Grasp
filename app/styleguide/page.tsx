@@ -19,6 +19,7 @@ import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
 import { ReaderToolbarPreview } from "@/components/ReaderToolbarPreview";
+import { SelectionMenuPreview } from "@/components/SelectionMenuPreview";
 import { SourceIndex } from "@/components/SourceIndex";
 import { ThreePanelLayout } from "@/components/ThreePanelLayout";
 import { Toast } from "@/components/Toast";
@@ -578,6 +579,24 @@ State the counterfactual and how confident you are in it.`}
           pill has: a fill would have read as disabled, which is the trap the
           selected state already avoids. Quiz and Flashcards can carry it too
           and never will until Phase 3 makes one.
+        </p>
+      </Block>
+
+      <Block title="Selection menu — over a selection">
+        <div className="flex flex-wrap items-center gap-6">
+          <SelectionMenuPreview canRead />
+          <SelectionMenuPreview canRead={false} />
+        </div>
+        <p className="text-small text-text-sub-600">
+          From &ldquo;Selection menu&rdquo; (5636:7362 / 5644:16734). Three items:
+          the frame&rsquo;s fourth, &ldquo;Ask about this&rdquo;, belongs to the
+          composer and returns with Phase 3. The second menu is a selection that
+          could not be placed in the stored text: Read from here and Read
+          selection are withdrawn rather than guessed at, and Copy stays. Ground
+          is <code>bg/strong-950</code> with <code>text/white-0</code> ink, so in
+          light the menu is dark and <em>in dark it is light</em> &mdash; the
+          same behaviour as the toast. Type is <code>onest-medium-xs</code>{" "}
+          (14/20); the frame draws 13/18, which is not a step in the ramp.
         </p>
       </Block>
 

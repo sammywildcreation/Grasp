@@ -134,7 +134,18 @@ export type SpeechState = {
  * to this and never to `speechSynthesis`.
  */
 export interface Speaker {
-  speak(text: string, from?: number): void;
+  /**
+   * Speak `text` from offset `from` — exactly there, not snapped to a chunk —
+   * and, when `to` is given, stop at that offset instead of the end.
+   *
+   * `to` is "Read selection". It is an offset into the same text as `from`,
+   * so the caller maps a selection to two numbers and the speaker never needs
+   * to know what a selection is. A seek or a speed change made while a bounded
+   * read is running keeps the bound; a seek by the scrubber does not, because
+   * the scrubber measures the whole document and dragging it is asking to
+   * read on from there.
+   */
+  speak(text: string, from?: number, to?: number): void;
   pause(): void;
   resume(): void;
   cancel(): void;
