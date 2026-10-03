@@ -1,0 +1,362 @@
+/**
+ * Writing a quiz: the loop, with the model and the database handed in.
+ *
+ * The edge function is glue around this. It is separate for the reason
+ * lib/row-watcher.ts is: the failures that cost money and trust — a batch that
+ * truncates, a slot that comes back with no valid question, the API stopping
+ * halfway, a handover, a resume — only exist in the orchestration, and the
+ * function around it has no runtime here to test them in.
+ *
+ * It follows generate-summary's shape on purpose, and uses the same shared
+ * pieces: halving on `max_tokens`, a grouped coverage sweep that falls back to
+ * asking one slot alone, a time budget that hands the rest to a fresh worker,
+ * and a final state decided from counts. What differs is the unit. A summary
+ * owes every page; a quiz owes one question per slice of the document, and the
+ * slice is the thing that is counted.
+ *
+ * Progress is stateless: what has been written is what is stored, so a handover
+ * or a resume recomputes what is still owed instead of carrying a cursor.
+ */
+import type { Chunk } from "./citations.ts";
+import {
+  askWithHalving,
+  GenerationError,
+  parseJsonObject,
+  type Usage,
+} from "./generation.ts";
+import {
+  finishState,
+  groupSlots,
+  questionsPrompt,
+  renderSlots,
+  resolveQuestions,
+  slotsThatFit,
+  type QuestionOutcome,
+  type Slot,
+  type ValidQuestion,
+} from "./quiz.ts";
+
+export type QuizPhase = "writing" | "covering" | "finishing";
+
+export type QuizFinish = {
+  status: "ready" | "partial" | "failed";
+  errorCode: string | null;
+  errorMessage: string | null;
+  /** Questions stored for this run, including any from an earlier invocation. */
+  delivered: number;
+  slotCount: number;
+  requested: number;
+  /** Why answered slots produced nothing, by reason. Counted, never hidden. */
+  rejections: Record<string, number>;
+  /** How each accepted piece of evidence matched, so a bad match can be traced. */
+  evidenceMatches: Record<string, number>;
+};
+
+export type QuizStore = {
+  /** The slots that already have a stored question. */
+  filledSlots(): Promise<Set<number>>;
+  /**
+   * Written as each batch validates, which is what makes progress real.
+   * Returns the slots that were ACTUALLY persisted. A question the database
+   * ignored is not delivered, and counting it would present a quiz as complete
+   * that is not — the one claim this whole file exists not to make.
+   */
+  saveQuestions(questions: ValidQuestion[]): Promise<number[]>;
+  setProgress(done: number, total: number): Promise<void>;
+  /** Also the heartbeat: the write bumps updated_at. */
+  setPhase(phase: QuizPhase, slots: number[] | null): Promise<void>;
+  recordBatch(delta: {
+    returned: number;
+    rejected: number;
+    empty: boolean;
+    inputTokens: number;
+    outputTokens: number;
+    durationMs: number;
+  }): Promise<void>;
+  /** The swap, the prune, or the failure. Called once, at the very end. */
+  finish(result: QuizFinish): Promise<void>;
+};
+
+export type QuizDeps = {
+  ask(
+    system: string,
+    user: string,
+    maxTokens: number,
+  ): Promise<{ text: string; truncated: boolean; usage?: Usage }>;
+  store: QuizStore;
+  /** Hands the rest to a fresh worker. Throws GenerationError if refused. */
+  handover(next: { batchSize: number | null }): Promise<void>;
+  now(): number;
+  startedAt: number;
+  /** Start no new call after this much time has passed. */
+  budgetMs: number;
+  /** Chunks of text per call. Tuned from recorded token counts, not guessed. */
+  maxChunksPerCall: number;
+  maxOutputTokens: number;
+  log: { info(message: string): void; warn(message: string): void };
+};
+
+export async function runQuiz(
+  input: {
+    slots: Slot[];
+    chunks: Chunk[];
+    seed: string;
+    requested: number;
+    /** The call size a previous invocation settled on after a truncation. */
+    batchSize: number | null;
+  },
+  deps: QuizDeps,
+): Promise<{ handedOver: boolean }> {
+  const { slots, chunks, seed, requested } = input;
+  const { store, log } = deps;
+  const chunkById = new Map(chunks.map((c) => [c.id, c]));
+
+  const filled = await store.filledSlots();
+  const pending = slots.filter((s) => !filled.has(s.slot));
+  const filledNow = new Set(filled);
+
+  /** Smaller only after a truncation, and it sticks, as in the summary. */
+  let cap = input.batchSize ?? Number.POSITIVE_INFINITY;
+  let stopped: GenerationError | null = null;
+  let sweepRefused = false;
+
+  const rejections: Record<string, number> = {};
+  const evidenceMatches: Record<string, number> = {};
+  let usage = { input: 0, output: 0 };
+  let batchStarted = deps.now();
+
+  const overBudget = () => deps.now() - deps.startedAt > deps.budgetMs;
+
+  /** One model call, with its tokens counted whether or not it was kept. */
+  const callModel = async (batch: Slot[], retry: boolean) => {
+    const t0 = deps.now();
+    const result = await deps.ask(
+      questionsPrompt(retry),
+      renderSlots(batch, chunkById),
+      deps.maxOutputTokens,
+    );
+    usage.input += result.usage?.inputTokens ?? 0;
+    usage.output += result.usage?.outputTokens ?? 0;
+    log.info(
+      `generate-quiz call: ${batch.length} slot(s) [${batch.map((s) => s.slot).join(", ")}], ` +
+        `${batch.reduce((n, s) => n + s.chunkIds.length, 0)} chunk(s), ` +
+        `${deps.now() - t0}ms, ${result.usage?.inputTokens ?? "?"} in / ` +
+        `${result.usage?.outputTokens ?? "?"} out${result.truncated ? ", TRUNCATED" : ""}`,
+    );
+    return result;
+  };
+
+  const interpret = (text: string, batch: Slot[]): QuestionOutcome[] => {
+    let reply: Record<string, unknown>;
+    try {
+      reply = parseJsonObject(text);
+    } catch (e) {
+      // Not a failure of the run: the slots simply were not answered, and the
+      // sweep asks about them again.
+      log.warn(`generate-quiz: reply unparseable — ${String(e)}`);
+      return batch.map((s) => ({ slot: s.slot, answered: false }));
+    }
+    return resolveQuestions(reply, batch, chunks, seed);
+  };
+
+  /** Store what validated, count what did not, and report the batch. */
+  const absorb = async (outcomes: QuestionOutcome[]): Promise<number> => {
+    const accepted: ValidQuestion[] = [];
+    for (const o of outcomes) {
+      if (o.question) {
+        accepted.push(o.question);
+        evidenceMatches[o.question.evidence_match] =
+          (evidenceMatches[o.question.evidence_match] ?? 0) + 1;
+      } else if (o.rejected) {
+        rejections[o.rejected] = (rejections[o.rejected] ?? 0) + 1;
+        log.warn(`generate-quiz: slot ${o.slot} produced no question — ${o.rejected}`);
+      }
+    }
+    let stored = 0;
+    if (accepted.length > 0) {
+      const persisted = new Set(await store.saveQuestions(accepted));
+      for (const q of accepted) {
+        if (persisted.has(q.slot)) {
+          filledNow.add(q.slot);
+          stored += 1;
+        } else {
+          rejections.not_stored = (rejections.not_stored ?? 0) + 1;
+          log.warn(`generate-quiz: slot ${q.slot} validated but was not stored`);
+        }
+      }
+    }
+    await store.setProgress(filledNow.size, slots.length);
+    await store.recordBatch({
+      returned: outcomes.filter((o) => o.answered).length,
+      rejected: outcomes.filter((o) => o.answered && !o.question).length + (accepted.length - stored),
+      empty: stored === 0,
+      inputTokens: usage.input,
+      outputTokens: usage.output,
+      durationMs: deps.now() - batchStarted,
+    });
+    usage = { input: 0, output: 0 };
+    batchStarted = deps.now();
+    return stored;
+  };
+
+  /* ---------------------------------------------------------------- main pass */
+
+  let cursor = 0;
+  while (cursor < pending.length) {
+    // Checked before starting a call, never in the middle of one.
+    if (cursor > 0 && overBudget()) {
+      try {
+        await deps.handover({ batchSize: Number.isFinite(cap) ? cap : null });
+        return { handedOver: true };
+      } catch (e) {
+        if (e instanceof GenerationError) {
+          stopped = e;
+          break;
+        }
+        throw e;
+      }
+    }
+
+    const size = Math.min(cap, slotsThatFit(pending, cursor, deps.maxChunksPerCall));
+    await store.setPhase(
+      "writing",
+      pending.slice(cursor, cursor + size).map((s) => s.slot),
+    );
+
+    const attempt = await askWithHalving({
+      items: pending,
+      at: cursor,
+      startSize: size,
+      unit: "slot",
+      call: (batch) => callModel(batch, false),
+      onHalve: ({ at, from, to }) =>
+        log.warn(`generate-quiz: call at ${at} truncated at ${from} slot(s), retrying at ${to}`),
+    });
+
+    if (!attempt.ok) {
+      // The model could not be reached, or one slot cannot be answered in one
+      // reply. Neither throws away what is already written.
+      stopped = attempt.error;
+      break;
+    }
+
+    // The smaller size sticks, but only if there WAS a truncation: a call that
+    // simply had fewer slots left must not shrink every call after it.
+    if (attempt.size < size) cap = attempt.size;
+
+    await absorb(interpret(attempt.text, attempt.batch));
+    cursor += attempt.batch.length;
+  }
+
+  /* -------------------------------------------------------------------- sweep */
+
+  /** One slot by itself: the fallback, and the answer to silence. */
+  const sweepOne = async (slot: Slot) => {
+    await store.setPhase("covering", [slot.slot]);
+    let result: { text: string; truncated: boolean };
+    try {
+      result = await callModel([slot], true);
+    } catch (e) {
+      if (e instanceof GenerationError) {
+        log.warn(`generate-quiz sweep: slot ${slot.slot} refused — ${e.code}`);
+        sweepRefused = true;
+        return;
+      }
+      throw e;
+    }
+    if (result.truncated) {
+      log.warn(`generate-quiz sweep: slot ${slot.slot} truncated`);
+      return;
+    }
+    await absorb(interpret(result.text, [slot]));
+  };
+
+  /** Several unfilled slots in one call, then any the model ignored alone. */
+  const sweepGroup = async (group: Slot[]) => {
+    if (group.length === 1) return sweepOne(group[0]);
+    await store.setPhase("covering", group.map((s) => s.slot));
+
+    let result: { text: string; truncated: boolean };
+    try {
+      result = await callModel(group, true);
+    } catch (e) {
+      if (e instanceof GenerationError) {
+        // The identical request one slot at a time would be refused the same
+        // way, once per slot.
+        log.warn(`generate-quiz sweep: group refused — ${e.code}`);
+        sweepRefused = true;
+        return;
+      }
+      throw e;
+    }
+
+    if (result.truncated) {
+      log.warn(`generate-quiz sweep: group truncated, asking one slot at a time`);
+      for (const slot of group) {
+        if (overBudget() || sweepRefused) break;
+        await sweepOne(slot);
+      }
+      return;
+    }
+
+    const outcomes = interpret(result.text, group);
+    await absorb(outcomes);
+
+    // Silence is not an answer: a slot the model never mentioned is asked
+    // about by itself.
+    for (const o of outcomes) {
+      if (o.answered || overBudget() || sweepRefused) continue;
+      const slot = group.find((s) => s.slot === o.slot);
+      if (slot) await sweepOne(slot);
+    }
+  };
+
+  if (!stopped) {
+    const unfilled = pending.filter((s) => !filledNow.has(s.slot));
+    for (const group of groupSlots(unfilled, deps.maxChunksPerCall)) {
+      if (overBudget() || sweepRefused) break;
+      await sweepGroup(group);
+    }
+  }
+
+  /* ------------------------------------------------------------------- finish */
+
+  await store.setPhase("finishing", null);
+
+  const delivered = filledNow.size;
+  const state = finishState({
+    requested,
+    slotCount: slots.length,
+    delivered,
+    stoppedCode: stopped?.code ?? null,
+  });
+  const missing = slots.filter((s) => !filledNow.has(s.slot)).map((s) => s.slot);
+
+  const errorMessage = stopped
+    ? stopped.message.slice(0, 500)
+    : missing.length > 0
+      ? `Questions not written for slots: ${missing.join(", ")}`
+      : state.errorCode === "too_little_text"
+        ? `Asked for ${requested}; the text supports ${slots.length}`
+        : null;
+
+  if (Object.keys(rejections).length > 0 || stopped) {
+    log.warn(
+      `generate-quiz incomplete: ${delivered}/${slots.length} slots filled, ` +
+        `rejections ${JSON.stringify(rejections)}, ` +
+        `evidence matches ${JSON.stringify(evidenceMatches)}` +
+        (stopped ? `, stopped: ${stopped.code}` : ""),
+    );
+  }
+
+  await store.finish({
+    ...state,
+    errorMessage,
+    delivered,
+    slotCount: slots.length,
+    requested,
+    rejections,
+    evidenceMatches,
+  });
+  return { handedOver: false };
+}

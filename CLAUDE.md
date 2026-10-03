@@ -1010,6 +1010,95 @@ and the 4-minute stall was not the cause of the seven.
   prompt against the real model, and the start path as a whole — the edge
   function has no tests and no local runtime here.
 
+### The quiz generator (3 Oct 2026)
+
+`generate-quiz`, no UI. The form, the run screens and every word of quiz copy
+wait for Sam's transcription of the frames (380:14164 onward), built from the
+frame and not from prose. **Not deployed, and the migrations are not applied.**
+
+- **Coverage is by slice, not by hope.** The chunk list is cut into as many equal
+  contiguous slices as there are questions, one question owed from each, and a
+  question must cite a chunk from *its own* slice. `kind` and `level` are
+  assigned in code and recorded from there; the model's claim about either is
+  ignored. A quiz drawn from the first pages of a long document looks exactly
+  like a good one, which is the summary's lesson again.
+- **Mixed is 2 multiple choice to 1 true/false**, and levels are balanced
+  (remainder medium, then easy). Kind and level are shuffled from *different*
+  seeds: from one seed the same permutation lands on both and six of seven
+  true/false come out "hard" (a test pins that). The seed is the quiz's run id,
+  so a handover rebuilds identical slots and identical option order.
+- **Evidence is a verbatim sentence, checked against the cited chunk.**
+  25–300 characters; matched `exact`, then with whitespace collapsed, then with
+  typography folded (curly quotes, dashes, ellipsis, soft hyphens) — **no case
+  folding, no fuzzy match**. The step that let it through is stored on the
+  question (`evidence_match`). What a match proves: the chunk contains the
+  sentence. It does **not** prove the question is supported by it; that is still
+  the model's claim.
+- **A question dropped for failing evidence is coverage loss.** Its slot is
+  unfilled, so the quiz is `partial` with `questions_not_written`. It cannot
+  disappear into a shorter quiz that presents itself as complete. A model's
+  `null` is not evidence a slice is empty: it is asked again with a retry prompt
+  that says why, then recorded as unfilled — never reported as "nothing to ask".
+- **A question the database did not store is not delivered.** `saveQuestions`
+  returns the slots actually persisted and only those count. Found by running
+  the resume against the real schema in PGlite: a partial run is renumbered
+  1..N, a resume then wrote its missing slot at `position = slot`, and
+  `ON CONFLICT DO NOTHING` dropped it silently — the quiz stayed partial for
+  ever and nothing said why. Questions are now written at
+  `IN_FLIGHT_BASE + slot` (100,000) and renumbered by *slot* order at finish, in
+  two phases applied one update at a time, because the unique position is checked
+  per row. `UNIQUE (run_id, slot)` is the conflict target.
+- **Up front, before any model call:** `capacity` (chunks in scope, free),
+  `exceeds_capacity` (422, with the number the text supports — "this document is
+  shorter than that" is a fact, not a failure, and finding it after the credit is
+  spent is the worst place), `would_replace` (409 until `replace: true`),
+  `already_running` (409). **The order is the behaviour**, so it is a pure,
+  tested module (`quiz-request.ts`): running beats everything, then 400s, then
+  422, then would_replace. A quiz being written must never be answered "would you
+  like to replace it". `too_little_text` is still recorded if the shortfall
+  somehow surfaces mid-run.
+- **Swap on success, per the earlier ruling.** A new run is written beside the
+  live one; on success `live_run_id` moves and the rest are pruned in one delete;
+  on failure the new run deletes itself and the old quiz was never touched.
+  `activities.status` describes the newest attempt, not what is readable — the UI
+  must treat "failed, but an older quiz is live" as a state. A worker killed
+  mid-run leaves an orphan run that the next successful finish prunes.
+- **Batching starts at 15 chunks per call and is NOT a tuned number.** Output
+  scales with the question count, not the text, so more than the summary's 8 is
+  plausible, but halving on truncation hides a too-large batch as "working, just
+  slower and twice the cost". `generation_runs.input_tokens` / `output_tokens`
+  are summed per run, truncated retries included. **Raise it from a figure on one
+  real document, not from reasoning.**
+- **The phase value `writing` is a database value, not UI text.** The words a
+  reader sees are chosen in `lib/phase-copy.ts` only, which returns null for a
+  quiz until the frame is transcribed. `phase_pages` holds question numbers for a
+  quiz, never pages, and must not reach `coveringLabel`. A test fails if the code
+  list and the latest check constraint in the migrations disagree.
+- **Shared with the summary, and tested as unchanged:** `askWithHalving`,
+  `selfInvoke` and `claimActivity` now live in `_shared`. The summary adopted them
+  as a pure refactor, proved differentially (the pre-lift code runs beside the new
+  code on the same inputs: 7×8×3×3 halving cases, ten claim scenarios comparing
+  every statement sent) with six mutations red and no existing test edited.
+  **Sam regenerating one summary is still the confirmation**; do not deploy the
+  quiz before it.
+- **Orchestration is injected and tested** (`quiz-run.ts`, 26 tests, each rule
+  broken once): truncation halving and the sticky size, the grouped retry sweep,
+  silence asked again alone, an API stop keeping what is written, a refusal
+  stopping later groups, handover and its batch size, resume filling only missing
+  slots, tokens counted for wasted calls. The edge function is glue around it.
+- **Proved against the real schema in PGlite:** the migrations (14 apply), the
+  cascade proof, and the finish sequence — compaction without a unique violation,
+  a failed replacement leaving the old quiz live, a successful one pruning the old
+  quiz with its questions and attempts, and a resume completing a partial run.
+- **Not proven:** the grouped quiz prompt against the real model (does it write
+  valid evidence? what is the rejection rate?), the PostgREST `.upsert(...).select()`
+  return shape, the glue as a whole (no edge runtime here), and real token counts.
+  The first real run should be read from `generation_runs` and the function logs
+  before anything is built on it.
+- **Left open:** a resumed run's new questions sort *last* until the finish
+  renumbers them (in-flight positions are high), so a quiz being taken while a
+  resume runs would see them at the end. The UI is unbuilt; decide there.
+
 ### The 4-minute window is one number in three places (3 Oct 2026)
 
 This is a **coupling**, not a to-do. Three things depend on the same figure, and

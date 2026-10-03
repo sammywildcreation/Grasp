@@ -1,0 +1,560 @@
+/// <reference path="../_shared/edge-runtime.d.ts" />
+/**
+ * generate-quiz
+ *
+ * Writes a quiz from a document: one question owed from each equal slice of
+ * the text, each carrying the page it came from and a sentence copied from it.
+ *
+ * This file is glue. The decisions that matter — how the document is divided,
+ * what makes a question valid, when a quiz is complete — are in _shared/quiz.ts
+ * and _shared/quiz-run.ts, where they are tested with the model and the
+ * database faked. What is here is what cannot be: the request, the guards, and
+ * the statements that touch Supabase.
+ *
+ * Three answers are given before any model call is made, because discovering
+ * them after the credit is spent is the worst place to find out:
+ *   - `capacity`   how many questions this text can support
+ *   - `exceeds_capacity`  asked for more than that (422)
+ *   - `would_replace`     a quiz exists and `replace` was not sent (409)
+ */
+import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
+import { chunkPages } from "../_shared/citations.ts";
+import {
+  callClaudeDetailed,
+  GenerationError,
+  MODEL,
+  selfInvoke,
+} from "../_shared/generation.ts";
+import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
+import { supabaseClaimStore } from "../_shared/claim-store.ts";
+import {
+  allocateSlots,
+  inFlightPosition,
+  planPositions,
+  finishState,
+  quizCapacity,
+} from "../_shared/quiz.ts";
+import {
+  decideStart,
+  parseScope,
+  type QuizConfig,
+  type Scope,
+} from "../_shared/quiz-request.ts";
+import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
+
+/** Bump when the prompt changes, so rejection rates stay comparable. */
+const PROMPT_VERSION = "quiz-slotted-2026-10-03";
+
+/**
+ * Chunks of text per call. **A starting point, not a tuned number.** Output
+ * scales with the number of questions, not with the text, so a call can carry
+ * more than the summary's eight — but truncation halving hides a batch that is
+ * too large as "working, just slower and twice the cost". Every run records its
+ * input and output tokens on generation_runs; raise this from a measured figure
+ * on a real document, not from reasoning.
+ */
+const MAX_CHUNKS_PER_CALL = 15;
+
+/** The per-reply ceiling, flat, for the reasons given in generate-summary. */
+const MAX_OUTPUT_TOKENS = 4000;
+
+/** Start no new call after this. A worker is killed at 150s. */
+const BUDGET_MS = 90_000;
+
+type Job = {
+  sourceId: string;
+  userId: string;
+  activityId: string;
+  /** The generation_runs row, for telemetry. One per attempt. */
+  runId: string;
+  /** The quizzes row: the quiz itself, which a resume shares across attempts. */
+  quizRunId: string;
+  /** The call size a truncation settled on, carried across a handover. */
+  batchSize?: number | null;
+};
+
+/** The chunks of the source that fall inside the scope, in order. */
+async function loadChunks(
+  db: ReturnType<typeof serviceClient>,
+  sourceId: string,
+  scope: Scope,
+) {
+  const { data: pages } = await db
+    .from("source_pages")
+    .select("page, text")
+    .eq("source_id", sourceId)
+    .order("page");
+  const inScope = (pages ?? []).filter(
+    (p) => scope.kind === "document" || (p.page >= scope.from_page && p.page <= scope.to_page),
+  );
+  return { hasPages: (pages ?? []).length > 0, chunks: chunkPages(inScope) };
+}
+
+function supabaseQuizStore(
+  db: ReturnType<typeof serviceClient>,
+  job: Job,
+): QuizStore {
+  const { activityId, quizRunId, runId } = job;
+  return {
+    async filledSlots() {
+      const { data } = await db
+        .from("quiz_questions")
+        .select("slot")
+        .eq("run_id", quizRunId);
+      return new Set((data ?? []).map((r: { slot: number }) => r.slot));
+    },
+
+    async saveQuestions(questions) {
+      // Written at an in-flight position, far above any real one, so a resume
+      // can never collide with the numbering a finished run was compacted to.
+      // A slot that is somehow written twice is ignored on (run_id, slot).
+      // What comes back is what was really stored: an ignored row is not
+      // returned, and the caller must not count it as delivered.
+      const { data, error } = await db
+        .from("quiz_questions")
+        .upsert(
+          questions.map((q) => ({
+            activity_id: activityId,
+            run_id: quizRunId,
+            position: inFlightPosition(q.slot),
+            slot: q.slot,
+            kind: q.kind,
+            difficulty: q.level,
+            stem: q.stem,
+            options: q.options,
+            correct_option: q.correct_option,
+            explanation: q.explanation,
+            evidence: q.evidence,
+            evidence_match: q.evidence_match,
+            cite: q.cite,
+          })),
+          { onConflict: "run_id,slot", ignoreDuplicates: true },
+        )
+        .select("slot");
+      if (error) throw new Error(`Could not store questions: ${error.message}`);
+      return (data ?? []).map((r: { slot: number }) => r.slot);
+    },
+
+    async setProgress(done, total) {
+      await db
+        .from("activities")
+        .update({ progress_done: done, progress_total: total })
+        .eq("id", activityId);
+    },
+
+    // Also the heartbeat: the write bumps updated_at, which is what keeps a
+    // busy run from being called stalled and restarted on top of itself.
+    async setPhase(phase, slots) {
+      await db
+        .from("activities")
+        .update({ phase, phase_pages: slots })
+        .eq("id", activityId);
+    },
+
+    async recordBatch(d) {
+      const { data: cur } = await db
+        .from("generation_runs")
+        .select(
+          "items_returned, items_rejected, batches_run, batches_empty, input_tokens, output_tokens, duration_ms",
+        )
+        .eq("id", runId)
+        .maybeSingle();
+      await db
+        .from("generation_runs")
+        .update({
+          items_returned: (cur?.items_returned ?? 0) + d.returned,
+          items_rejected: (cur?.items_rejected ?? 0) + d.rejected,
+          batches_run: (cur?.batches_run ?? 0) + 1,
+          batches_empty: (cur?.batches_empty ?? 0) + (d.empty ? 1 : 0),
+          input_tokens: Number(cur?.input_tokens ?? 0) + d.inputTokens,
+          output_tokens: Number(cur?.output_tokens ?? 0) + d.outputTokens,
+          duration_ms: (cur?.duration_ms ?? 0) + d.durationMs,
+        })
+        .eq("id", runId);
+    },
+
+    async finish(r: QuizFinish) {
+      const { data: act } = await db
+        .from("activities")
+        .select("live_run_id")
+        .eq("id", activityId)
+        .single();
+      const idle = { phase: null, phase_pages: null };
+
+      if (r.status === "failed") {
+        // Nothing worth keeping from this run. Delete it — the cascade takes
+        // anything under it — unless it is the quiz the reader can open. The
+        // old quiz, if there is one, was never touched: that is the point of
+        // writing a replacement beside it.
+        if (act?.live_run_id !== quizRunId) {
+          await db.from("quizzes").delete().eq("run_id", quizRunId);
+        }
+        await db
+          .from("activities")
+          .update({
+            status: "failed",
+            error_code: r.errorCode,
+            error_message: r.errorMessage,
+            progress_done: r.delivered,
+            progress_total: r.slotCount,
+            ...idle,
+          })
+          .eq("id", activityId);
+      } else {
+        // Number the questions 1..N in the order of the document: a quiz that
+        // came up short should read 1, 2, 3, not 1, 2, 5. Applied one update at
+        // a time, in two phases, so the unique position is never violated.
+        const { data: rows } = await db
+          .from("quiz_questions")
+          .select("id, slot, position")
+          .eq("run_id", quizRunId);
+        for (const u of planPositions(rows ?? [])) {
+          await db.from("quiz_questions").update({ position: u.position }).eq("id", u.id);
+        }
+
+        // The swap: this run becomes the one the reader opens, then the others
+        // are pruned. Pruning is one delete and the cascade does the rest.
+        await db
+          .from("activities")
+          .update({
+            live_run_id: quizRunId,
+            status: r.status,
+            error_code: r.errorCode,
+            error_message: r.errorMessage,
+            progress_done: r.delivered,
+            progress_total: r.slotCount,
+            ...idle,
+          })
+          .eq("id", activityId);
+        await db
+          .from("quizzes")
+          .delete()
+          .eq("activity_id", activityId)
+          .neq("run_id", quizRunId);
+      }
+
+      await db
+        .from("generation_runs")
+        .update({ error_code: r.errorCode })
+        .eq("id", runId);
+    },
+  };
+}
+
+async function run(job: Job) {
+  const db = serviceClient();
+  const store = supabaseQuizStore(db, job);
+  const started = Date.now();
+
+  // An unexpected failure is reported through the same finish as any other, so
+  // it keeps what was written and cleans up what should not stay.
+  const abort = async (code: string, message: string, cfg?: QuizConfig) => {
+    console.error(`generate-quiz ${code}: ${message}`);
+    const { count } = await db
+      .from("quiz_questions")
+      .select("id", { count: "exact", head: true })
+      .eq("run_id", job.quizRunId);
+    const delivered = count ?? 0;
+    const state = finishState({
+      requested: cfg?.requested_count ?? 0,
+      slotCount: cfg?.slot_count ?? 0,
+      delivered,
+      stoppedCode: code,
+    });
+    await store.finish({
+      ...state,
+      errorMessage: message.slice(0, 500),
+      delivered,
+      slotCount: cfg?.slot_count ?? 0,
+      requested: cfg?.requested_count ?? 0,
+      rejections: {},
+      evidenceMatches: {},
+    });
+  };
+
+  let cfg: QuizConfig | undefined;
+  try {
+    const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!apiKey) return abort("no_api_key", "ANTHROPIC_API_KEY is not set");
+
+    const { data: row } = await db
+      .from("quizzes")
+      .select("title, question_type, difficulty, requested_count, scope, slot_count")
+      .eq("run_id", job.quizRunId)
+      .maybeSingle();
+    if (!row) return abort("generation_failed", "The quiz row is missing");
+    cfg = row as QuizConfig;
+
+    const { chunks } = await loadChunks(db, job.sourceId, cfg.scope);
+    if (chunks.length === 0) return abort("no_text", "Source has no extracted text", cfg);
+
+    // Seeded by the quiz's own id, so every invocation rebuilds the identical
+    // slots and the identical option order.
+    const slots = allocateSlots(
+      chunks,
+      cfg.requested_count,
+      cfg.question_type,
+      cfg.difficulty,
+      job.quizRunId,
+    );
+
+    await runQuiz(
+      {
+        slots,
+        chunks,
+        seed: job.quizRunId,
+        requested: cfg.requested_count,
+        batchSize: job.batchSize ?? null,
+      },
+      {
+        store,
+        startedAt: started,
+        budgetMs: BUDGET_MS,
+        maxChunksPerCall: MAX_CHUNKS_PER_CALL,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        now: () => Date.now(),
+        log: {
+          info: (m) => console.log(m),
+          warn: (m) => console.warn(m),
+        },
+        ask: (system, user, maxTokens) => callClaudeDetailed(apiKey, system, user, maxTokens),
+        handover: (next) =>
+          selfInvoke("generate-quiz", { ...job, batchSize: next.batchSize }),
+      },
+    );
+  } catch (e) {
+    if (e instanceof GenerationError) return abort(e.code, e.message, cfg);
+    await abort("generation_failed", e instanceof Error ? e.message : String(e), cfg);
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+
+  const auth = req.headers.get("Authorization");
+  if (!auth) return json({ error: "Missing Authorization header" }, 401);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "Expected a JSON body" }, 400);
+  }
+
+  // A continuation carries the service role key, which only this project has.
+  const isContinuation =
+    body.internal === true &&
+    auth === `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`;
+
+  if (isContinuation) {
+    const job = body as unknown as Job;
+    if (!job.sourceId || !job.activityId || !job.quizRunId) {
+      return json({ error: "Bad continuation" }, 400);
+    }
+    console.log(
+      `generate-quiz handover: source=${job.sourceId} activity=${job.activityId} ` +
+        `quiz=${job.quizRunId} run=${job.runId} batchSize=${job.batchSize ?? "none"}`,
+    );
+    EdgeRuntime.waitUntil(run(job));
+    return json({ status: "processing" }, 202);
+  }
+
+  const sourceId = typeof body.sourceId === "string" ? body.sourceId : "";
+  if (!sourceId) return json({ error: "Missing sourceId" }, 400);
+
+  // RLS is the ownership check.
+  const caller = callerClient(auth);
+  const { data: source } = await caller
+    .from("sources")
+    .select("id, user_id, status, page_count")
+    .eq("id", sourceId)
+    .single();
+
+  if (!source) return json({ error: "Not found" }, 404);
+  if (source.status !== "ready") {
+    return json({ error: `Source is ${source.status}, not ready` }, 409);
+  }
+
+  const db = serviceClient();
+
+  /* A retry on a partial quiz resumes the SAME run and fills only the missing
+     slots, using the settings that run was made with. Anything else is a new
+     quiz, which replaces the old one only when the caller says so. */
+  const resume = body.resume === true;
+
+  let scope: Scope | undefined;
+  let capacity = 0;
+  if (!resume) {
+    const parsed = parseScope(body.scope, source.page_count);
+    if (typeof parsed === "string") return json({ error: parsed }, 400);
+    scope = parsed;
+
+    const { hasPages, chunks } = await loadChunks(db, sourceId, scope);
+    if (!hasPages || chunks.length === 0) return json({ error: "no_text" }, 409);
+    capacity = quizCapacity(chunks);
+
+    // Free to answer — no model call — and the form needs it to offer a number
+    // the text can actually support. Answered even while a quiz is running.
+    if (body.action === "capacity") return json({ capacity }, 200);
+  }
+
+  const { data: prior } = await db
+    .from("activities")
+    .select("id, status, updated_at, live_run_id")
+    .eq("source_id", sourceId)
+    .eq("kind", "quiz")
+    .maybeSingle();
+
+  let liveTitle: string | null = null;
+  if (prior?.live_run_id) {
+    const { data: live } = await db
+      .from("quizzes")
+      .select("title")
+      .eq("run_id", prior.live_run_id)
+      .maybeSingle();
+    liveTitle = live?.title ?? null;
+  }
+
+  // The order of the answers is the behaviour; see _shared/quiz-request.ts.
+  const decision = decideStart({
+    body,
+    scope,
+    capacity,
+    prior,
+    liveTitle,
+    windowMs: RUNNING_WINDOW_MS,
+  });
+  if (decision.kind === "refuse") {
+    if (decision.body.error === "already_running") {
+      console.log(`generate-quiz refused: ${prior?.id} already running`);
+    }
+    return json(decision.body, decision.status);
+  }
+
+  const alreadyRunning = (activityId: string) =>
+    json({ error: "already_running", status: "processing", activityId }, 409);
+
+  let cfg: QuizConfig;
+  let quizRunId: string | null = null;
+
+  if (decision.kind === "resume") {
+    const { data: live } = await db
+      .from("quizzes")
+      .select("title, question_type, difficulty, requested_count, scope, slot_count")
+      .eq("run_id", prior!.live_run_id)
+      .maybeSingle();
+    if (!live) return json({ error: "nothing_to_resume" }, 409);
+    cfg = live as QuizConfig;
+    quizRunId = prior!.live_run_id;
+  } else {
+    cfg = decision.cfg;
+  }
+
+  let delivered = 0;
+  if (resume && quizRunId) {
+    const { count } = await db
+      .from("quiz_questions")
+      .select("id", { count: "exact", head: true })
+      .eq("run_id", quizRunId);
+    delivered = count ?? 0;
+  }
+
+  const claimed = await claimActivity({
+    store: supabaseClaimStore(db, { sourceId, userId: source.user_id, kind: "quiz" }),
+    prior,
+    values: {
+      status: "processing",
+      model: MODEL,
+      prompt_version: PROMPT_VERSION,
+      error_code: null,
+      error_message: null,
+      progress_done: delivered,
+      progress_total: cfg.slot_count,
+      resume_cursor: null,
+      phase: "writing",
+      phase_pages: null,
+    },
+    windowMs: RUNNING_WINDOW_MS,
+  });
+  if (!claimed.ok) {
+    if (claimed.reason === "error") return json({ error: claimed.message }, 500);
+    console.log(
+      claimed.via === "update"
+        ? `generate-quiz refused: ${claimed.activityId} claimed by another request`
+        : "generate-quiz refused: first-run insert lost the race",
+    );
+    return alreadyRunning(claimed.activityId);
+  }
+  const activityId = claimed.activityId;
+
+  // The claim is won, so anything that fails from here must release it: left as
+  // `processing`, it would refuse every retry for the next four minutes.
+  const release = async (message: string) => {
+    await db
+      .from("activities")
+      .update({
+        status: "failed",
+        error_code: "generation_failed",
+        error_message: message.slice(0, 500),
+        phase: null,
+        phase_pages: null,
+      })
+      .eq("id", activityId);
+  };
+
+  const { data: runRow, error: runError } = await db
+    .from("generation_runs")
+    .insert({
+      source_id: sourceId,
+      user_id: source.user_id,
+      kind: "quiz",
+      model: MODEL,
+      prompt_version: PROMPT_VERSION,
+      activity_id: activityId,
+    })
+    .select("id")
+    .single();
+  if (runError || !runRow) {
+    await release(runError?.message ?? "Could not record the run");
+    return json({ error: "Could not start generation" }, 500);
+  }
+
+  if (!resume) {
+    // The quiz's id is the first attempt's run id. It is written BEFORE any
+    // question, because questions and attempts hang off it.
+    quizRunId = runRow.id;
+    const { error: quizError } = await db.from("quizzes").insert({
+      run_id: quizRunId,
+      activity_id: activityId,
+      title: cfg.title,
+      question_type: cfg.question_type,
+      difficulty: cfg.difficulty,
+      requested_count: cfg.requested_count,
+      scope: cfg.scope,
+      slot_count: cfg.slot_count,
+    });
+    if (quizError) {
+      await release(quizError.message);
+      return json({ error: "Could not start generation" }, 500);
+    }
+  }
+  await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);
+
+  console.log(
+    `generate-quiz start: source=${sourceId} activity=${activityId} run=${runRow.id} ` +
+      `quiz=${quizRunId} resuming=${resume} slots=${cfg.slot_count} ` +
+      `type=${cfg.question_type} level=${cfg.difficulty}`,
+  );
+
+  EdgeRuntime.waitUntil(
+    run({
+      sourceId,
+      userId: source.user_id,
+      activityId,
+      runId: runRow.id,
+      quizRunId: quizRunId!,
+    }),
+  );
+
+  return json({ status: "processing", activityId, quizRunId }, 202);
+});

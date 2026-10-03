@@ -1,0 +1,300 @@
+import assert from "node:assert/strict";
+import { runQuiz } from "./quiz-run.ts";
+import { allocateSlots } from "./quiz.ts";
+import { GenerationError } from "./generation.ts";
+
+let pass = 0, fail = 0;
+async function t(name, fn) {
+  try { await fn(); console.log("  ok  ", name); pass++; }
+  catch (e) { console.log("  FAIL", name, "\n        ", e.message); fail++; }
+}
+
+const chunks = Array.from({ length: 40 }, (_, i) => ({
+  id: `c${String(i + 1).padStart(3, "0")}`, page: Math.floor(i / 2) + 1,
+  text: `Chunk ${i + 1} explains that an output is what you produce and an outcome is what changes for people.`,
+}));
+
+/** What the model is shown, read back out of the prompt it was sent. */
+function parseSlots(user) {
+  return [...user.matchAll(/=== Slot (\d+): ([a-z/ ]+), (\w+) ===\n\[(c\d+)\]\n([^\n]+)/g)].map((m) => ({
+    slot: Number(m[1]), kind: m[2] === "true/false" ? "true_false" : "multiple_choice", chunkId: m[4], text: m[5],
+  }));
+}
+
+function reply(user, behave) {
+  const asked = parseSlots(user);
+  return JSON.stringify({
+    questions: asked.flatMap((s, i) => {
+      const how = behave(s, i);
+      if (how === "omit") return [];
+      if (how === "null") return [{ slot: s.slot, question: null }];
+      const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
+      const base = { stem: `Question ${s.slot}?`, explanation: "Because the text says so.", evidence, chunk_id: s.chunkId };
+      return [{ slot: s.slot, question: s.kind === "true_false" ? { ...base, answer: true } : { ...base, options: ["A", "B", "C", "D"], answer: 1 } }];
+    }),
+  });
+}
+
+function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set() } = {}) {
+  let clock = 1_000;
+  const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [] };
+  const stored = new Map(filled.map((n) => [n, { slot: n }]));
+  let callNo = 0;
+  const deps = {
+    startedAt: clock, budgetMs, maxChunksPerCall: maxChunks, maxOutputTokens: 4000,
+    now: () => (clock += tick),
+    log: { info: (m) => log.logs.push(m), warn: (m) => log.logs.push("WARN " + m) },
+    ask: async (system, user) => {
+      callNo += 1;
+      const n = parseSlots(user).length;
+      log.calls.push({ system, user, slots: parseSlots(user).map((s) => s.slot), retry: /earlier pass/.test(system) });
+      if (failOnCall === callNo) throw new GenerationError(failCode, "refused");
+      return { text: reply(user, (s, i) => behave(s, i, callNo)), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 } };
+    },
+    store: {
+      filledSlots: async () => new Set(stored.keys()),
+      saveQuestions: async (qs) => {
+        log.saves.push(qs.map((q) => q.slot));
+        const kept = qs.filter((q) => !dropWrites.has(q.slot));
+        for (const q of kept) stored.set(q.slot, q);
+        return kept.map((q) => q.slot);
+      },
+      setProgress: async (d, tot) => { log.progress.push([d, tot]); },
+      setPhase: async (p, s) => { log.phases.push([p, s]); },
+      recordBatch: async (d) => { log.batches.push(d); },
+      finish: async (r) => { log.finish = r; },
+    },
+    handover: async (next) => { log.handovers.push(next); if (handoverFails) throw new GenerationError("generation_handover_failed", "no"); },
+  };
+  const input = { slots, chunks, seed: "seed", requested: requested ?? slots.length, batchSize: null };
+  return { deps, input, log, stored, run: () => runQuiz(input, deps), tick: (n) => { clock += n; } };
+}
+
+const slots10 = allocateSlots(chunks, 10, "mixed", "mixed", "seed"); // 4 chunks each
+const slots5 = allocateSlots(chunks, 5, "mixed", "mixed", "seed");   // 8 chunks each
+
+await t("a complete quiz is ready, with one call per group and each call seeing only its own slots' text", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.equal(r.log.finish.delivered, 10);
+  // 4 chunks per slot, 15 per call => 3 slots per call => 4 calls
+  assert.deepEqual(r.log.calls.map((c) => c.slots), [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10]]);
+  const first = r.log.calls[0].user;
+  assert.doesNotMatch(first, /\[c013\]/, "slot 4's chunk must not be in the first call");
+});
+
+await t("questions are written as each batch validates, not at the end", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  assert.deepEqual(r.log.saves, [[1, 2, 3], [4, 5, 6], [7, 8, 9], [10]]);
+  assert.deepEqual(r.log.progress.map((p) => p[0]), [3, 6, 9, 10]);
+});
+
+await t("the phases go writing, then finishing, and the writes carry the slots in flight", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  assert.deepEqual(r.log.phases[0], ["writing", [1, 2, 3]]);
+  assert.deepEqual(r.log.phases.at(-1), ["finishing", null]);
+  assert.ok(r.log.phases.every(([p]) => ["writing", "covering", "finishing"].includes(p)));
+});
+
+await t("tokens are counted for every call, and reach the store", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  assert.equal(r.log.batches.reduce((n, b) => n + b.inputTokens, 0), 4000);
+  assert.equal(r.log.batches.reduce((n, b) => n + b.outputTokens, 0), 400);
+});
+
+await t("a truncating call halves, the smaller size sticks, and the wasted calls are still counted", async () => {
+  const r = rig({ slots: slots10, truncateOver: 2 });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.ok(r.log.calls.some((c) => c.slots.length === 3), "the first call asked for three");
+  // after the halving, no call may ask for more than two again
+  const firstAccepted = r.log.calls.findIndex((c) => c.slots.length <= 2);
+  assert.ok(r.log.calls.slice(firstAccepted).every((c) => c.slots.length <= 2), "the smaller size did not stick");
+  assert.equal(r.log.batches.reduce((n, b) => n + b.inputTokens, 0), r.log.calls.length * 1000, "a wasted call was not counted");
+});
+
+await t("a single slot that still truncates stops the run, keeps what is written, and goes partial", async () => {
+  const r = rig({ slots: slots10, truncateOver: 0 });
+  await r.run();
+  assert.equal(r.log.finish.status, "failed");
+  assert.equal(r.log.finish.errorCode, "generation_truncated");
+  assert.equal(r.log.finish.delivered, 0);
+});
+
+await t("a slot whose evidence fails is asked again with the retry prompt, and a good second answer makes it ready", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badEvidence" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  const retry = r.log.calls.filter((c) => c.retry);
+  assert.deepEqual(retry.map((c) => c.slots), [[3]]);
+  assert.equal(r.log.finish.rejections.evidence_not_found, 1);
+});
+
+await t("a slot lost to the evidence check twice makes the quiz PARTIAL, not a shorter quiz that claims to be complete", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badEvidence" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.errorCode, "questions_not_written");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.match(r.log.finish.errorMessage, /slots: 3$/);
+  assert.equal(r.log.finish.rejections.evidence_not_found, 2);
+});
+
+await t("a slot the model declines is not claimed to be empty: it stays unfilled and the quiz is partial", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "null" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.equal(r.log.finish.rejections.declined, 2);
+});
+
+await t("a slot the model ignores is asked about alone, not reported as empty", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 5 && call === 2 ? "omit" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.deepEqual(r.log.calls.filter((c) => c.retry).map((c) => c.slots), [[5]]);
+});
+
+await t("several unfilled slots are swept in ONE call, not one call each", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => ([2, 5, 8].includes(s.slot) && call <= 4 ? "badEvidence" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  const sweeps = r.log.calls.filter((c) => c.retry);
+  assert.equal(sweeps.length, 1);
+  assert.deepEqual(sweeps[0].slots, [2, 5, 8]);
+});
+
+await t("inside a grouped sweep, a slot the model ignores is asked about alone", async () => {
+  // Slots 2, 5 and 8 fail in the main pass, so they are swept in one call; in
+  // that call the model answers 2 and 8 and says nothing about 5.
+  const r = rig({ slots: slots10, behave: (s, i, call) => {
+    if ([2, 5, 8].includes(s.slot) && call <= 4) return "badEvidence";
+    if (s.slot === 5 && call === 5) return "omit";
+    return "good";
+  } });
+  await r.run();
+  assert.deepEqual(r.log.calls.filter((c) => c.retry).map((c) => c.slots), [[2, 5, 8], [5]]);
+  assert.equal(r.log.finish.status, "ready");
+});
+
+await t("a refusal in one sweep group stops the groups after it", async () => {
+  // Six unfilled slots make two sweep groups of three. The API refuses the
+  // first sweep call, so the second group must never be asked.
+  const r = rig({ slots: slots10, behave: (s, i, call) => ([1, 2, 3, 4, 5, 6].includes(s.slot) && call <= 4 ? "badEvidence" : "good"), failOnCall: 5 });
+  await r.run();
+  assert.equal(r.log.calls.length, 5);
+  assert.equal(r.log.finish.delivered, 4);
+});
+
+await t("an unparseable reply is not a failure of the run: its slots are asked again", async () => {
+  const r = rig({ slots: slots5 });
+  let n = 0;
+  const real = r.deps.ask;
+  r.deps.ask = async (s, u, m) => { n += 1; if (n === 1) return { text: "I cannot do that", truncated: false }; return real(s, u, m); };
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+});
+
+await t("the API stopping partway keeps what was written, skips the sweep and reports why", async () => {
+  const r = rig({ slots: slots10, failOnCall: 3 });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.errorCode, "no_credit");
+  assert.equal(r.log.finish.delivered, 6);
+  assert.equal(r.log.calls.filter((c) => c.retry).length, 0, "must not sweep after the API refused");
+});
+
+await t("the API refusing the very first call is a failure with that reason", async () => {
+  const r = rig({ slots: slots10, failOnCall: 1 });
+  await r.run();
+  assert.deepEqual([r.log.finish.status, r.log.finish.errorCode, r.log.finish.delivered], ["failed", "no_credit", 0]);
+});
+
+await t("the API refusing a sweep call stops the sweep instead of repeating the refusal per slot", async () => {
+  const r = rig({ slots: slots10, behave: (s) => ([2, 5, 8].includes(s.slot) ? "badEvidence" : "good"), failOnCall: 5 });
+  await r.run();
+  assert.equal(r.log.calls.length, 5, "no call after the refused one");
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.delivered, 7);
+});
+
+await t("past the time budget the rest is handed over, with the batch size, and the run is NOT finished", async () => {
+  const r = rig({ slots: slots10, tick: 40_000, budgetMs: 90_000 });
+  const out = await r.run();
+  assert.equal(out.handedOver, true);
+  assert.equal(r.log.finish, null, "a handed-over run must not finish");
+  assert.equal(r.log.handovers.length, 1);
+  assert.equal(r.log.handovers[0].batchSize, null);
+  assert.ok(r.stored.size > 0 && r.stored.size < 10, "some questions written, not all");
+});
+
+await t("the continuation asks only for what is still owed, and finishes the quiz", async () => {
+  const first = rig({ slots: slots10, tick: 40_000 });
+  await first.run();
+  const done = [...first.stored.keys()];
+  const second = rig({ slots: slots10, filled: done });
+  await second.run();
+  const asked = second.log.calls.flatMap((c) => c.slots);
+  assert.ok(asked.every((s) => !done.includes(s)), "a slot already written was asked for again");
+  assert.equal(second.log.finish.status, "ready");
+  assert.equal(second.log.finish.delivered, 10);
+});
+
+await t("the batch size a truncation settled on rides the handover", async () => {
+  const r = rig({ slots: slots10, tick: 40_000, truncateOver: 2 });
+  await r.run();
+  // three slots truncated, and the batch is halved with floor: 3 -> 1
+  assert.equal(r.log.handovers[0].batchSize, 1);
+});
+
+await t("a refused handover stops the run, keeps what is written and says so", async () => {
+  const r = rig({ slots: slots10, tick: 40_000, handoverFails: true });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.errorCode, "generation_handover_failed");
+});
+
+await t("a question the database did not store is NOT counted as delivered, so the quiz is partial rather than claiming to be complete", async () => {
+  // The silent drop found in PGlite: an insert that the database ignores.
+  const r = rig({ slots: slots10, dropWrites: new Set([4]) });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.equal(r.log.finish.rejections.not_stored >= 1, true);
+  assert.match(r.log.finish.errorMessage, /slots: 4$/);
+});
+
+await t("a retry on a partial quiz fills only the missing slots", async () => {
+  const r = rig({ slots: slots10, filled: [1, 2, 3, 4, 6, 7, 8, 9, 10] });
+  await r.run();
+  assert.deepEqual(r.log.calls.map((c) => c.slots), [[5]]);
+  assert.equal(r.log.finish.status, "ready");
+  assert.equal(r.log.finish.delivered, 10);
+});
+
+await t("asked for more than the text supports is recorded as too_little_text if it surfaces mid-run", async () => {
+  const r = rig({ slots: slots5, requested: 20 });
+  await r.run();
+  assert.deepEqual([r.log.finish.status, r.log.finish.errorCode], ["partial", "too_little_text"]);
+  assert.match(r.log.finish.errorMessage, /Asked for 20; the text supports 5/);
+});
+
+await t("which evidence step let each match through is reported", async () => {
+  const r = rig({ slots: slots5 });
+  await r.run();
+  assert.deepEqual(r.log.finish.evidenceMatches, { exact: 5 });
+});
+
+await t("nothing owed is finished without a single call", async () => {
+  const r = rig({ slots: slots5, filled: [1, 2, 3, 4, 5] });
+  await r.run();
+  assert.equal(r.log.calls.length, 0);
+  assert.equal(r.log.finish.status, "ready");
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
