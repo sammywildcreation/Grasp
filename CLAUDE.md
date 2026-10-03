@@ -935,6 +935,61 @@ rate-limit failure always killed the entire run rather than skipping a batch.
 Gaps at scattered pages are empty or fully-rejected batches, not billing. Worth
 remembering before reaching for the prompt: check `items_returned` first.
 
+### One generation per source, and a heartbeat (3 Oct 2026)
+
+One source was generated **seven times in seventeen minutes**, gaps of 39 and 51
+seconds, every run succeeding and every one paid for. Found from
+`generation_runs`, which is also what disproved the first guess: three
+overlapping executions in the logs were three different sources, not duplicates.
+
+- **The cause was a false stall.** The coverage sweep wrote to `summaries` and
+  never to `activities`, so `updated_at` went stale while the run was busy. The
+  UI calls a row stalled after 4 minutes and offers Try again; the server had no
+  guard and started a second run on top, which wiped the summary the first was
+  still appending to.
+- **The server refuses, with 409 `already_running`.** A run whose row was
+  touched inside `RUNNING_WINDOW_MS` (4 minutes) is alive. The claim is one
+  conditional `update ... returning`, not a read then a write, so two requests
+  arriving together cannot both win; a first-ever request that loses the insert
+  gets `23505` and the same answer. A refused request writes no `generation_runs`
+  row, so attempts are not inflated by phantom runs.
+- **`RUNNING_WINDOW_MS` equals `STALLED_AFTER_MS`, on purpose.** The UI offers Try
+  again at exactly the point the server stops treating the run as live. A test
+  reads the function's source and fails if they drift, because the failure is
+  silent in both directions.
+- **A 409 is not an error to the client.** `startSummary` returns `ok` with
+  `alreadyRunning` and the activity to watch, and the panel restores what its
+  optimistic blanking hid. Reporting it as a failure would tell a reader their
+  summary had failed while it was being written.
+- **`activities.phase` / `phase_pages` are the heartbeat and the progress line.**
+  Written before each unit of work (`summarising`, `covering`, `finishing`); the
+  write bumps `updated_at`. Not folded into `progress_done/total`: a bar that
+  reaches 20/20 and restarts at 0/3 is a small lie.
+- **The sweep is grouped: up to 6 uncovered pages or 12 chunks per call.** A page
+  is never split across calls. The multi-page prompt cannot be answered by
+  consolidating — it demands one entry per page named, with an explicit shape
+  for "nothing here". Each section is resolved against *its own page's* chunks
+  only, so one filed under page 13 citing a page 14 chunk is rejected. **A page
+  the model never mentioned is not an answer**: it is asked again by itself and
+  never reported as empty on the strength of silence. A truncated or unparseable
+  grouped reply falls back to the old page-by-page sweep, so it can only ever
+  have cost one wasted call. If the API itself refuses a group, the sweep stops:
+  the identical request page by page would be refused once per page.
+- **Copy: "Covering page 15 of 27"** / "Covering pages 13–14 and 20 of 27", from
+  the pages the server wrote before the call. The `finishing` phase has **no new
+  copy** — it falls back to the existing line; no string was invented for it.
+- **Known and left alone:** a retry after a partial run resumes from the first
+  gap's chunk and re-summarises every page after it, not just the gaps, which
+  contradicts "a retry does not re-spend on pages that worked". Not touched.
+- **Deploy order:** the migration (`20261003140000_generation_phase.sql`) first,
+  then the function, then the app. The source page selects `phase`, and a column
+  that does not exist is a PostgREST `42703`, which 404s every source page — the
+  same trap as `sources.outline`.
+- **Not proven:** the PostgREST `or=(status.not.in.(...),updated_at.lt....)`
+  filter syntax (the SQL it expresses is proven in PGlite), the grouped-sweep
+  prompt against the real model, and the start path as a whole — the edge
+  function has no tests and no local runtime here.
+
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
 Page 15 was reported as "had nothing to summarise" and it has real content.
@@ -1889,6 +1944,45 @@ does not run `requestAnimationFrame`, which pdf.js's text layer and read aloud's
 `foreground: true`) and driven straight away renders; the pane hides again
 between turns. And the scrub: `left_click_drag` is an instant jump with no
 intermediate mouse positions, so it cannot reproduce a real selection path.
+
+### Phase 3 rulings: the quiz (3 Oct 2026)
+
+Frames and order are in `PHASE-3.md` (Downloads). Sam's rulings, before piece 1.
+
+- **Streak is the best run within this quiz, not the current one.** It does not
+  reset on a miss, which is why `422:4097` shows "3X" over ✓✓✓✕. Hidden below 2.
+- **Question types are multiple choice and true/false.** "Mixed" means both, at
+  **2 multiple choice to 1 true/false**, assigned per slot in code
+  (the build's choice, not drawn): true/false is guessable at 50%, so it earns
+  the smaller share. No short answer — it needs grading.
+- **Level is in the generation prompt and recorded on the quiz.** "Mixed" is
+  assigned per question in code, so it is verifiably mixed.
+- **Counts are 5, 10, 15, 20.** Topics scope *within this source*: "Whole
+  document" by default, plus the index's sections where an outline or headings
+  exist. No cross-source quizzes — a quiz is an activity of one source.
+- **Copy is "Title", "Question type", "Question level"**, not the frame's
+  "Titles", "Questions Type", "Questions Level". Sam is correcting the frames.
+- **A new quiz replaces the old one after a warning, and swaps on success.**
+  Everything a quiz is hangs off a `quizzes` row keyed by run; the activity's
+  `live_run_id` says which run is readable. A new run is written beside the live
+  one and becomes live only when finished. A failed run's `quizzes` row is
+  deleted and the cascade takes it; the old quiz was never touched. The function
+  refuses to replace a ready quiz unless `replace: true` is sent.
+  `activities.status` still describes the newest attempt, so a failed
+  replacement can say so while the old quiz exists.
+- **Every question carries a verbatim `evidence` sentence**, checked against the
+  chunk it cites. A question the chunk does not support has nothing to point at.
+- **Coverage is by slot.** The chunk list is cut into N equal slices, one
+  question each, assigned in code; delivered-versus-requested is the honest
+  coverage claim, and a short quiz is `partial`. Never "the document has nothing
+  to ask about".
+- **Flashcard Manage (piece 7), decided now:** Source is read-only. Question,
+  answer and explanation are editable. Edits are lost on regenerate, and the
+  replace warning must say so.
+- **Shared model plumbing is `_shared/generation.ts`** (`callClaude`,
+  `GenerationError`, error classification, `parseJsonObject`, `MODEL`), lifted
+  verbatim from `generate-summary`. The halving loop, handover and sweep stayed
+  where they were.
 
 ### The reader chrome, second pass (29 Sep 2026)
 
