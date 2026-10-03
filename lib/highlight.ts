@@ -148,26 +148,45 @@ export function canHighlight(): boolean {
   );
 }
 
-/** Every text node under an element, with the concatenated text they form. */
+/**
+ * Every text node under an element, with the concatenated text they form.
+ *
+ * `breaks` are the offsets in that text where a `<br>` sat. pdf.js ends each
+ * line with `<br role="presentation">`, which is not a text node, so the last
+ * word of one line and the first of the next arrive welded together. `text`,
+ * `nodes` and `lengths` are untouched by this — search, the index and the
+ * selection menu all key off them — and `breaks` is the extra fact that lets a
+ * word counter split the weld.
+ */
 export function collectText(container: Element): {
   text: string;
   nodes: Text[];
   lengths: number[];
+  breaks: number[];
 } {
-  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(
+    container,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
   const nodes: Text[] = [];
   const lengths: number[] = [];
+  const breaks: number[] = [];
   let text = "";
 
-  let node = walker.nextNode() as Text | null;
+  let node = walker.nextNode();
   while (node) {
-    nodes.push(node);
-    lengths.push(node.data.length);
-    text += node.data;
-    node = walker.nextNode() as Text | null;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const data = (node as Text).data;
+      nodes.push(node as Text);
+      lengths.push(data.length);
+      text += data;
+    } else if (node.nodeName === "BR") {
+      breaks.push(text.length);
+    }
+    node = walker.nextNode();
   }
 
-  return { text, nodes, lengths };
+  return { text, nodes, lengths, breaks };
 }
 
 /** A DOM Range over an offset span of an element's text, or null. */

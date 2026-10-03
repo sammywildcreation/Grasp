@@ -162,12 +162,30 @@ export function unitAtOffset(units: ReadingUnit[], offset: number): number {
   return found;
 }
 
-/** Every run of non-whitespace, as [start, end) pairs. */
-export function wordSpans(text: string): [number, number][] {
+/**
+ * Every run of non-whitespace, as [start, end) pairs.
+ *
+ * `breaks` are offsets where a line ended without leaving any whitespace
+ * behind (pdf.js's `<br>`). A run with one strictly inside it is two words
+ * welded by the line end, and is split there. A break at a run's edge, or
+ * beside whitespace that already separates, changes nothing.
+ */
+export function wordSpans(
+  text: string,
+  breaks: readonly number[] = [],
+): [number, number][] {
   const spans: [number, number][] = [];
   for (const match of text.matchAll(/\S+/g)) {
     if (match.index === undefined) continue;
-    spans.push([match.index, match.index + match[0].length]);
+    const end = match.index + match[0].length;
+    let from = match.index;
+    for (const at of breaks) {
+      if (at > from && at < end) {
+        spans.push([from, at]);
+        from = at;
+      }
+    }
+    spans.push([from, end]);
   }
   return spans;
 }
@@ -197,15 +215,19 @@ export function wordIndexAt(text: string, offset: number): number {
  * check: agree and the alignment is exact, disagree and the caller falls back
  * to marking the whole sentence.
  *
+ * `breaks` (offsets into `rendered`) split words that a line end welded; see
+ * `wordSpans`. Without them a wrapped sentence always disagrees.
+ *
  * Returns the rendered spans, which is the answer: raw word i is rendered
  * span i.
  */
 export function alignedWordSpans(
   raw: string,
   rendered: string,
+  breaks: readonly number[] = [],
 ): [number, number][] | null {
   const from = wordSpans(raw);
-  const to = wordSpans(rendered);
+  const to = wordSpans(rendered, breaks);
   if (from.length === 0 || from.length !== to.length) return null;
   return to;
 }

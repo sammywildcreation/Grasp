@@ -79,6 +79,8 @@ type LocatedUnit = {
   text: string;
   nodes: Text[];
   lengths: number[];
+  /** Line-end offsets into `text`; see `collectText`. */
+  breaks: number[];
   start: number;
   end: number;
 };
@@ -200,7 +202,7 @@ export function ReadingHighlight({
       // still being laid out.
       if (!host || host.offsetParent === null) return false;
 
-      const { text, nodes, lengths } = collectText(host);
+      const { text, nodes, lengths, breaks } = collectText(host);
       const spans = matchOffsets(text, unit.text);
       if (spans.length === 0) return false;
 
@@ -215,7 +217,7 @@ export function ReadingHighlight({
       );
       const [start, end] = spans[nth];
 
-      located = { unit: index, host, text, nodes, lengths, start, end };
+      located = { unit: index, host, text, nodes, lengths, breaks, start, end };
       return true;
     };
 
@@ -225,6 +227,7 @@ export function ReadingHighlight({
       const spans = alignedWordSpans(
         unit.text,
         located.text.slice(located.start, located.end),
+        located.breaks.map((b) => b - located!.start),
       );
       // The word lists disagree — pdf.js welded two words together. Fall back
       // to the band rather than mark a word one along from the right one.

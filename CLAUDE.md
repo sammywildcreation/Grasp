@@ -1793,8 +1793,22 @@ text layer works, not a bug here.
   sees the disagreement and — correctly, by design — drops the word mark and
   leaves the band alone. Most sentences wrap, so in Document view the word
   mark is mostly missing. Verified to work on a single-line sentence (the
-  heading). A fix would treat `<br>` as a separator in `collectText`; it is a
-  change to the primitive search and the index also use, so it is not made here.
+  heading). **Fixed 3 Oct 2026.** `collectText` additionally returns `breaks`,
+  the text offsets of each `<br>`; `text`, `nodes` and `lengths` are untouched,
+  so search, the index and `SelectionMenu` are unchanged by construction.
+  `wordSpans` and `alignedWordSpans` take optional `breaks` and split a run with
+  one strictly inside it (a break at a run's edge, or beside real whitespace,
+  changes nothing); `ReadingHighlight` passes them, shifted to the sentence's
+  window. Measured on a Chrome-printed two-page PDF with mixed fonts and
+  justified text: the word mark was 0 of 29 words without the fix and 29 of 29
+  with it, every marked word's text matching, within 3.3px of canvas-ink word
+  edges at 100% and 7.2px at 200% (intra-span glyph drift, as above). Search
+  hits within 3.3px and the index's landings were identical with and without the
+  change. Pure tests cover each rule and were proved red by reverting each.
+  **A heading-refinement landing measured straight after a hot reload can read
+  the page-top fallback** (scrollTop 16 instead of 155.5) because the page's text
+  layer had not mounted yet; with a longer settle both builds agree. Not a
+  regression.
 - **A React warning from `ReadAloudBar`'s scrubber**: "Updating a style property
   during rerender when a conflicting property is set" for `background` against
   `backgroundPosition/Repeat/Size`, because it mixes the shorthand with
