@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
-  slotHeading, slotsThatFit, EVIDENCE_MAX,
+  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX,
 } from "./quiz.ts";
 
 let pass = 0, fail = 0;
@@ -97,6 +97,36 @@ t("a group never passes the chunk cap, but always holds one slot", () => {
   assert.equal(slotsThatFit(slots, 0, 15), 1);
   assert.equal(slotsThatFit(slots, 0, 18), 2);
   assert.equal(slotsThatFit(slots, 0, 1), 1, "an oversized slot still gets a call");
+});
+t("a slot cap bounds a call even when the chunk cap would allow more, and always allows one", () => {
+  const slots = allocateSlots(mkChunks(40), 20, "mixed", "mixed", "s"); // 2 chunks each
+  assert.equal(slotsThatFit(slots, 0, 99, Infinity), 20);
+  assert.equal(slotsThatFit(slots, 0, 99, 4), 4);
+  assert.equal(slotsThatFit(slots, 0, 99, 1), 1);
+  assert.equal(slotsThatFit(slots, 0, 99, 0), 1, "a cap of zero must not stall the run");
+  assert.equal(slotsThatFit(slots, 0, 6, 4), 3, "the chunk cap still binds when it is the tighter one");
+});
+t("groups respect both caps, stay contiguous and cover every slot once", () => {
+  const slots = allocateSlots(mkChunks(40), 20, "mixed", "mixed", "s");
+  const groups = groupSlots(slots, 99, 4);
+  assert.deepEqual(groups.map((g) => g.length), [4, 4, 4, 4, 4]);
+  assert.deepEqual(groups.flat().map((s) => s.slot), slots.map((s) => s.slot));
+});
+t("replyShape counts a bare JSON reply", () => {
+  assert.deepEqual(replyShape('{"a":1}'), { chars: 7, jsonChars: 7, before: 0, after: 0 });
+});
+t("replyShape counts prose before and after the JSON", () => {
+  assert.deepEqual(replyShape('Sure.\n{"a":1}\nDone'), { chars: 18, jsonChars: 7, before: 6, after: 5 });
+});
+t("replyShape handles no JSON, an empty reply and a fence", () => {
+  assert.deepEqual(replyShape("I cannot"), { chars: 8, jsonChars: 0, before: 8, after: 0 });
+  assert.deepEqual(replyShape(""), { chars: 0, jsonChars: 0, before: 0, after: 0 });
+  assert.deepEqual(replyShape('```json\n{"a":1}\n```'), { chars: 19, jsonChars: 7, before: 8, after: 4 });
+});
+t("replyShape returns only numbers, never any of the text", () => {
+  const shape = replyShape('SECRET {"k":"SECRET"} SECRET');
+  assert.ok(Object.values(shape).every((v) => typeof v === "number"));
+  assert.doesNotMatch(JSON.stringify(shape), /SECRET/);
 });
 t("groups are contiguous and cover every slot once", () => {
   const slots = allocateSlots(mkChunks(150), 20, "mixed", "mixed", "s");

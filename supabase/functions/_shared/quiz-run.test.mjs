@@ -21,6 +21,9 @@ function parseSlots(user) {
   }));
 }
 
+/** Distinctive text that stands in for the reader's document in a reply. */
+const MARKER = "PRIVATE-DOCUMENT-WORDS-8842";
+
 function reply(user, behave) {
   const asked = parseSlots(user);
   return JSON.stringify({
@@ -29,19 +32,19 @@ function reply(user, behave) {
       if (how === "omit") return [];
       if (how === "null") return [{ slot: s.slot, question: null }];
       const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
-      const base = { stem: `Question ${s.slot}?`, explanation: "Because the text says so.", evidence, chunk_id: s.chunkId };
+      const base = { stem: `Question ${s.slot}?`, explanation: `Because the text says so. ${MARKER}`, evidence, chunk_id: s.chunkId };
       return [{ slot: s.slot, question: s.kind === "true_false" ? { ...base, answer: true } : { ...base, options: ["A", "B", "C", "D"], answer: 1 } }];
     }),
   });
 }
 
-function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set() } = {}) {
+function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t } = {}) {
   let clock = 1_000;
   const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [] };
   const stored = new Map(filled.map((n) => [n, { slot: n }]));
   let callNo = 0;
   const deps = {
-    startedAt: clock, budgetMs, maxChunksPerCall: maxChunks, maxOutputTokens: 4000,
+    startedAt: clock, budgetMs, maxChunksPerCall: maxChunks, maxSlotsPerCall: maxSlots, maxOutputTokens: 4000,
     now: () => (clock += tick),
     log: { info: (m) => log.logs.push(m), warn: (m) => log.logs.push("WARN " + m) },
     ask: async (system, user) => {
@@ -49,7 +52,7 @@ function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_
       const n = parseSlots(user).length;
       log.calls.push({ system, user, slots: parseSlots(user).map((s) => s.slot), retry: /earlier pass/.test(system) });
       if (failOnCall === callNo) throw new GenerationError(failCode, "refused");
-      return { text: reply(user, (s, i) => behave(s, i, callNo)), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 } };
+      return { text: wrap(reply(user, (s, i) => behave(s, i, callNo))), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 } };
     },
     store: {
       filledSlots: async () => new Set(stored.keys()),
@@ -266,6 +269,105 @@ await t("a question the database did not store is NOT counted as delivered, so t
   assert.equal(r.log.finish.delivered, 9);
   assert.equal(r.log.finish.rejections.not_stored >= 1, true);
   assert.match(r.log.finish.errorMessage, /slots: 4$/);
+});
+
+await t("a slots-per-call cap bounds the main pass, whatever the chunk cap allows", async () => {
+  const r = rig({ slots: slots10, maxChunks: 99, maxSlots: 2 });
+  await r.run();
+  assert.deepEqual(r.log.calls.map((c) => c.slots), [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]]);
+  assert.equal(r.log.finish.status, "ready");
+});
+
+await t("it bounds the retry sweep too: unfilled slots are grouped within the cap", async () => {
+  const r = rig({ slots: slots10, maxChunks: 99, maxSlots: 2, behave: (s, i, call) => ([1, 2, 3, 4, 5].includes(s.slot) && call <= 5 ? "badEvidence" : "good") });
+  await r.run();
+  const sweeps = r.log.calls.filter((c) => c.retry).map((c) => c.slots);
+  assert.ok(sweeps.length >= 3 && sweeps.every((g) => g.length <= 2), JSON.stringify(sweeps));
+  assert.equal(r.log.finish.status, "ready");
+});
+
+await t("the cap and halving agree: the size halving settles on is never exceeded by the cap", async () => {
+  const r = rig({ slots: slots10, maxChunks: 99, maxSlots: 4, truncateOver: 1 });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.ok(r.log.calls.every((c) => c.slots.length <= 4));
+});
+
+console.log("what the logs say");
+const lines = (r) => r.log.logs;
+
+await t("a quiz that FINISHED is logged as finished, never as incomplete, even when a retry recovered a slot", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badEvidence" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  const all = lines(r).join("\n");
+  assert.doesNotMatch(all, /incomplete/);
+  assert.match(all, /generate-quiz finished: 10\/10 slots filled; 1 slot\(s\) were rejected on a first attempt and recovered by retry/);
+  assert.ok(lines(r).filter((l) => /finished:/.test(l)).every((l) => !l.startsWith("WARN")), "a finished run must not be logged at warning level");
+});
+
+await t("a clean run says finished and does not mention recovery", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  const done = lines(r).find((l) => /finished:/.test(l));
+  assert.ok(done);
+  assert.doesNotMatch(done, /recovered/);
+});
+
+await t("a quiz that is NOT ready is logged as incomplete, at warning level, with what was recovered and what was lost", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 ? "badEvidence" : s.slot === 6 && call === 2 ? "badEvidence" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  const done = lines(r).find((l) => /incomplete:/.test(l));
+  assert.ok(done && done.startsWith("WARN"), done);
+  assert.match(done, /9\/10 slots filled, 1 recovered by retry/);
+  assert.match(done, /questions_not_written/);
+  assert.ok(!lines(r).some((l) => /finished:/.test(l)));
+});
+
+await t("an API stop is logged as incomplete with the reason", async () => {
+  const r = rig({ slots: slots10, failOnCall: 2 });
+  await r.run();
+  assert.match(lines(r).find((l) => /incomplete:/.test(l)) ?? "", /stopped: no_credit/);
+});
+
+await t("asked for more than the text supports is incomplete, not finished", async () => {
+  const r = rig({ slots: slots5, requested: 20 });
+  await r.run();
+  assert.match(lines(r).find((l) => /incomplete:/.test(l)) ?? "", /too_little_text/);
+  assert.ok(!lines(r).some((l) => /finished:/.test(l)));
+});
+
+await t("every call logs its prompt kind, and the first attempt and the retry are told apart", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badEvidence" : "good") });
+  await r.run();
+  const calls = lines(r).filter((l) => /generate-quiz call/.test(l));
+  assert.ok(calls.some((l) => /\(first prompt\)/.test(l)) && calls.some((l) => /\(retry prompt\)/.test(l)));
+  assert.ok(calls.every((l) => /prompt \d+ \+ \d+ chars/.test(l)), "prompt sizes missing");
+});
+
+await t("the reply's shape is logged: its length and where the JSON sits", async () => {
+  const r = rig({ slots: slots5 });
+  await r.run();
+  const l = lines(r).find((x) => /generate-quiz call/.test(x));
+  assert.match(l, /reply \d+ chars \(JSON \d+, 0 before, 0 after\)/);
+});
+
+await t("prose around the JSON shows in the shape", async () => {
+  const r = rig({ slots: slots5, wrap: (t) => `Let me work through each slot first.\n\n${t}\n\nI hope that helps.` });
+  await r.run();
+  const l = lines(r).find((x) => /generate-quiz call/.test(x));
+  assert.match(l, /, 3[0-9] before, 2[0-9] after\)/, l);
+  assert.equal(r.log.finish.status, "ready", "prose around the JSON must still parse");
+});
+
+await t("NO log line ever contains the reply text or the document's words", async () => {
+  const r = rig({ slots: slots10, wrap: (t) => `Thinking about ${MARKER} before answering.\n${t}`, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badEvidence" : "good") });
+  await r.run();
+  const all = lines(r).join("\n");
+  assert.doesNotMatch(all, new RegExp(MARKER), "reply text reached the logs");
+  assert.doesNotMatch(all, /Chunk \d+ explains/, "document text reached the logs");
+  assert.doesNotMatch(all, /Because the text says so/, "reply text reached the logs");
 });
 
 await t("a retry on a partial quiz fills only the missing slots", async () => {

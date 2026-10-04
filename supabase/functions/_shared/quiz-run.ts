@@ -29,6 +29,7 @@ import {
   groupSlots,
   questionsPrompt,
   renderSlots,
+  replyShape,
   resolveQuestions,
   slotsThatFit,
   type QuestionOutcome,
@@ -92,6 +93,11 @@ export type QuizDeps = {
   budgetMs: number;
   /** Chunks of text per call. Tuned from recorded token counts, not guessed. */
   maxChunksPerCall: number;
+  /**
+   * Questions per call. Bounds what comes OUT, where `maxChunksPerCall` bounds
+   * what goes in. Also untuned: raise it from measured output, not reasoning.
+   */
+  maxSlotsPerCall: number;
   maxOutputTokens: number;
   log: { info(message: string): void; warn(message: string): void };
 };
@@ -121,6 +127,8 @@ export async function runQuiz(
   let sweepRefused = false;
 
   const rejections: Record<string, number> = {};
+  /** Slots that were rejected at least once, so a recovery can be told from a loss. */
+  const everRejected = new Set<number>();
   const evidenceMatches: Record<string, number> = {};
   let usage = { input: 0, output: 0 };
   let batchStarted = deps.now();
@@ -130,18 +138,24 @@ export async function runQuiz(
   /** One model call, with its tokens counted whether or not it was kept. */
   const callModel = async (batch: Slot[], retry: boolean) => {
     const t0 = deps.now();
-    const result = await deps.ask(
-      questionsPrompt(retry),
-      renderSlots(batch, chunkById),
-      deps.maxOutputTokens,
-    );
+    const system = questionsPrompt(retry);
+    const user = renderSlots(batch, chunkById);
+    const result = await deps.ask(system, user, deps.maxOutputTokens);
     usage.input += result.usage?.inputTokens ?? 0;
     usage.output += result.usage?.outputTokens ?? 0;
+    // Counts only, never the reply: it can hold the reader's document. Which
+    // prompt was used is logged because the first attempt and the retry do not
+    // ask the same thing, so their token counts are not comparable, and a log
+    // that does not say which is which invites comparing them.
+    const shape = replyShape(result.text);
     log.info(
-      `generate-quiz call: ${batch.length} slot(s) [${batch.map((s) => s.slot).join(", ")}], ` +
+      `generate-quiz call (${retry ? "retry" : "first"} prompt): ` +
+        `${batch.length} slot(s) [${batch.map((s) => s.slot).join(", ")}], ` +
         `${batch.reduce((n, s) => n + s.chunkIds.length, 0)} chunk(s), ` +
         `${deps.now() - t0}ms, ${result.usage?.inputTokens ?? "?"} in / ` +
-        `${result.usage?.outputTokens ?? "?"} out${result.truncated ? ", TRUNCATED" : ""}`,
+        `${result.usage?.outputTokens ?? "?"} out${result.truncated ? ", TRUNCATED" : ""}; ` +
+        `prompt ${system.length} + ${user.length} chars; ` +
+        `reply ${shape.chars} chars (JSON ${shape.jsonChars}, ${shape.before} before, ${shape.after} after)`,
     );
     return result;
   };
@@ -168,6 +182,7 @@ export async function runQuiz(
         evidenceMatches[o.question.evidence_match] =
           (evidenceMatches[o.question.evidence_match] ?? 0) + 1;
       } else if (o.rejected) {
+        everRejected.add(o.slot);
         rejections[o.rejected] = (rejections[o.rejected] ?? 0) + 1;
         log.warn(`generate-quiz: slot ${o.slot} produced no question — ${o.rejected}`);
       }
@@ -180,6 +195,7 @@ export async function runQuiz(
           filledNow.add(q.slot);
           stored += 1;
         } else {
+          everRejected.add(q.slot);
           rejections.not_stored = (rejections.not_stored ?? 0) + 1;
           log.warn(`generate-quiz: slot ${q.slot} validated but was not stored`);
         }
@@ -217,7 +233,10 @@ export async function runQuiz(
       }
     }
 
-    const size = Math.min(cap, slotsThatFit(pending, cursor, deps.maxChunksPerCall));
+    const size = Math.min(
+      cap,
+      slotsThatFit(pending, cursor, deps.maxChunksPerCall, deps.maxSlotsPerCall),
+    );
     await store.setPhase(
       "writing",
       pending.slice(cursor, cursor + size).map((s) => s.slot),
@@ -313,7 +332,7 @@ export async function runQuiz(
 
   if (!stopped) {
     const unfilled = pending.filter((s) => !filledNow.has(s.slot));
-    for (const group of groupSlots(unfilled, deps.maxChunksPerCall)) {
+    for (const group of groupSlots(unfilled, deps.maxChunksPerCall, deps.maxSlotsPerCall)) {
       if (overBudget() || sweepRefused) break;
       await sweepGroup(group);
     }
@@ -340,12 +359,27 @@ export async function runQuiz(
         ? `Asked for ${requested}; the text supports ${slots.length}`
         : null;
 
-  if (Object.keys(rejections).length > 0 || stopped) {
+  // Said by what actually happened. This used to warn "incomplete" whenever any
+  // slot had been rejected, including ones the retry then recovered, so a
+  // finished quiz was logged as unfinished: a log saying something the database
+  // does not. Only a quiz that is not ready is incomplete.
+  const recovered = [...everRejected].filter((s) => filledNow.has(s)).length;
+  if (state.status === "ready") {
+    log.info(
+      `generate-quiz finished: ${delivered}/${slots.length} slots filled` +
+        (recovered > 0
+          ? `; ${recovered} slot(s) were rejected on a first attempt and recovered by retry ` +
+            `(rejections ${JSON.stringify(rejections)})`
+          : "") +
+        `; evidence matches ${JSON.stringify(evidenceMatches)}`,
+    );
+  } else {
     log.warn(
-      `generate-quiz incomplete: ${delivered}/${slots.length} slots filled, ` +
-        `rejections ${JSON.stringify(rejections)}, ` +
+      `generate-quiz incomplete: ${delivered}/${slots.length} slots filled` +
+        (recovered > 0 ? `, ${recovered} recovered by retry` : "") +
+        `, rejections ${JSON.stringify(rejections)}, ` +
         `evidence matches ${JSON.stringify(evidenceMatches)}` +
-        (stopped ? `, stopped: ${stopped.code}` : ""),
+        (stopped ? `, stopped: ${stopped.code}` : `, ${state.errorCode}`),
     );
   }
 

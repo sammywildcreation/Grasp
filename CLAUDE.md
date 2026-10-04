@@ -1069,6 +1069,41 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   slower and twice the cost". `generation_runs.input_tokens` / `output_tokens`
   are summed per run, truncated retries included. **Raise it from a figure on one
   real document, not from reasoning.**
+- **First real run (4 Oct 2026): measurements, not findings.** Source of 6
+  chunks, 5 questions, mixed type and level, `generate-quiz` live. Finished
+  `ready`, 5/5 slots, about 29 s end to end. Main call: 5 slots, 6 chunks, 24.1 s,
+  2838 in / 3139 out tokens. One slot failed `evidence_not_found` and the retry —
+  a single-slot call, 3.1 s, 1014 in / 280 out — wrote it, so a failed evidence
+  check cost one small call and not a short quiz. Evidence matches: exact ×3,
+  whitespace ×2, typography ×0. Sam checked rows 1 and 3 against the document:
+  both sentences on the pages claimed, both answered their questions, both
+  correct answers right.
+  **No per-question token rate is derived from those two calls and none should
+  be.** The batch call and the retry call do not use the same prompt (the retry
+  adds a paragraph and asks about one slot), so dividing their output by their
+  slot counts compares two different questions. An apparent gap between them was
+  noted and then withdrawn as a confound; it is an open question, and the reply
+  shape logged on every call plus a run that exercises batching are what will
+  answer it.
+- **Slots per call is capped at 4, and that is untuned.** Chunks bound what goes
+  in; slots bound what comes out, and a reply that outgrows the 4000-token
+  ceiling is truncated and redone, paid for twice. The first run used 3139 of
+  4000 for five slots, so four leaves headroom — on one run, on one small
+  document. It applies to the main pass and to the retry sweep. Raise or lower it
+  from `generation_runs.output_tokens` and the logged reply shape after a run
+  that actually batches.
+- **What the quiz logs, and what it never does.** Every call logs which prompt it
+  used (`first` or `retry`), the prompt's size in characters, and the reply's
+  *shape*: total characters, the JSON's length, and how many characters sit before
+  and after it. Counts only — a reply can hold the reader's document, so no reply
+  text and no document text is ever logged (a test plants a marker in the reply
+  and fails if it reaches a log line). Prose around the JSON is paid for and
+  discarded by `parseJsonObject`, which is otherwise invisible; the shape is how
+  it will show. The closing line says what happened: `finished` (info) for a
+  ready quiz, naming how many slots a retry recovered, and `incomplete` (warning)
+  only for one that is not ready. It used to say "incomplete" for any run that had
+  rejected a slot, including a finished one — a log saying something the database
+  does not.
 - **The phase value `writing` is a database value, not UI text.** The words a
   reader sees are chosen in `lib/phase-copy.ts` only, which returns null for a
   quiz until the frame is transcribed. `phase_pages` holds question numbers for a
@@ -2687,6 +2722,15 @@ a licence to invent one.
 ---
 
 ## Working agreement
+
+- **Never `git checkout` or `git restore` a file while uncommitted work exists in
+  the tree.** Both throw away every uncommitted edit to that file, not just the
+  one being undone. To revert a mutation, an experiment or a probe, copy the file
+  aside first and restore from the copy. This was nearly broken on 3 Oct 2026:
+  a mutation-test script ended with `git checkout` on a file that held a day's
+  uncommitted work, and only the permission prompt stopped it. That was luck, not
+  a system, so it is a rule. The same goes for `git stash`, `git reset --hard`
+  and `git clean`.
 
 - **Run it before saying it works.** Start the dev server, open the page, check the
   console. "Should work" is not a status.

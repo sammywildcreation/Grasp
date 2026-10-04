@@ -156,26 +156,41 @@ export function allocateSlots(
 
 /**
  * How many slots, starting at `from`, fit in one call without passing
- * `maxChunks` chunks of text. At least one: a slot bigger than the cap still
- * has to be asked about.
+ * `maxChunks` chunks of text or `maxSlots` questions. At least one: a slot
+ * bigger than the cap still has to be asked about.
+ *
+ * Two caps because they bound different things. Chunks bound what goes IN; the
+ * number of slots bounds what comes OUT, and a reply that outgrows its ceiling
+ * is truncated and redone, which is paid for twice. The first real run wrote
+ * 3139 output tokens for five slots against a 4000 ceiling, while a chunk cap
+ * alone would have let a dense document put seven or more in one call.
  */
-export function slotsThatFit(slots: Slot[], from: number, maxChunks: number): number {
+export function slotsThatFit(
+  slots: Slot[],
+  from: number,
+  maxChunks: number,
+  maxSlots = Number.POSITIVE_INFINITY,
+): number {
   let total = 0;
   let count = 0;
   for (let i = from; i < slots.length; i++) {
     const n = slots[i].chunkIds.length;
-    if (count > 0 && total + n > maxChunks) break;
+    if (count > 0 && (total + n > maxChunks || count >= maxSlots)) break;
     total += n;
     count += 1;
   }
   return count;
 }
 
-/** Contiguous groups of slots, each within the chunk cap. */
-export function groupSlots(slots: Slot[], maxChunks: number): Slot[][] {
+/** Contiguous groups of slots, each within the chunk and slot caps. */
+export function groupSlots(
+  slots: Slot[],
+  maxChunks: number,
+  maxSlots = Number.POSITIVE_INFINITY,
+): Slot[][] {
   const groups: Slot[][] = [];
   for (let i = 0; i < slots.length; ) {
-    const size = slotsThatFit(slots, i, maxChunks);
+    const size = slotsThatFit(slots, i, maxChunks, maxSlots);
     groups.push(slots.slice(i, i + size));
     i += size;
   }
@@ -262,6 +277,39 @@ Rules:
   honestly be asked about. A slot is not empty because it is hard.
 
 Write plainly.`;
+}
+
+/* ------------------------------------------------------------ reply shape */
+
+/**
+ * The SHAPE of a model reply: how long it is, and where the JSON sits in it.
+ * Never the text. A reply can hold the reader's document, so what gets logged
+ * is only counts — enough to tell whether the model wrote prose before or after
+ * the JSON, which is a cost that is otherwise invisible: those tokens are paid
+ * for and thrown away by `parseJsonObject`.
+ */
+export type ReplyShape = {
+  chars: number;
+  /** Characters from the first `{` to the last `}`, inclusive. 0 if there is none. */
+  jsonChars: number;
+  /** Characters before the first `{` (all of them if there is no JSON). */
+  before: number;
+  /** Characters after the last `}`. */
+  after: number;
+};
+
+export function replyShape(text: string): ReplyShape {
+  const first = text.indexOf("{");
+  const last = text.lastIndexOf("}");
+  if (first === -1 || last === -1 || last < first) {
+    return { chars: text.length, jsonChars: 0, before: text.length, after: 0 };
+  }
+  return {
+    chars: text.length,
+    jsonChars: last - first + 1,
+    before: first,
+    after: text.length - last - 1,
+  };
 }
 
 /* ---------------------------------------------------------------- evidence */

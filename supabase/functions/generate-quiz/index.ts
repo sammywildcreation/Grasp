@@ -56,6 +56,19 @@ const PROMPT_VERSION = "quiz-slotted-2026-10-03";
  */
 const MAX_CHUNKS_PER_CALL = 15;
 
+/**
+ * Questions per call. **Also a starting point, not a tuned number.** Chunks
+ * bound what goes in; this bounds what comes out, and a reply that outgrows
+ * MAX_OUTPUT_TOKENS is truncated and redone, which is paid for twice. The first
+ * real run wrote 3139 output tokens for five slots against a 4000 ceiling, so
+ * four was chosen to leave headroom. That is one run, on one small document,
+ * and the batch call and the retry call that followed it use different prompts,
+ * so no per-question rate has been derived from them. Raise or lower this from
+ * the token counts on `generation_runs` and the reply shape in the logs, after a
+ * run that exercises batching.
+ */
+const MAX_SLOTS_PER_CALL = 4;
+
 /** The per-reply ceiling, flat, for the reasons given in generate-summary. */
 const MAX_OUTPUT_TOKENS = 4000;
 
@@ -312,6 +325,7 @@ async function run(job: Job) {
         startedAt: started,
         budgetMs: BUDGET_MS,
         maxChunksPerCall: MAX_CHUNKS_PER_CALL,
+        maxSlotsPerCall: MAX_SLOTS_PER_CALL,
         maxOutputTokens: MAX_OUTPUT_TOKENS,
         now: () => Date.now(),
         log: {
