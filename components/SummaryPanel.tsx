@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Notice } from "./Notice";
@@ -15,6 +15,7 @@ import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
+import { createRowGate } from "@/lib/row-version";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -331,6 +332,14 @@ export function SummaryPanel({
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
 
+  // Which rows are worth acting on. Seeded with the version the server rendered
+  // this page from, so the catch-up fetch of that same row is a duplicate and
+  // costs no round trip for sections the page already carries.
+  const rowGate = useRef(createRowGate(initial.updatedAt));
+  // Only the newest summary fetch may write to the screen: two in flight can
+  // finish out of order, and the older answer must not overwrite the newer.
+  const loadSeq = useRef(0);
+
   // Diagnostics only: which mount of the panel this is, and what it is showing.
   const [panelId] = useState(nextInstanceId);
   useEffect(() => {
@@ -408,6 +417,14 @@ export function SummaryPanel({
     onRow: (row) => {
       trace("panel", "onRow", { panelId, row: describeRow(row) });
       if (row.kind !== "summary") return;
+      // A row can arrive several times and out of order — an event, then a poll
+      // of the same version, then a late burst of older events. Acting on each
+      // cost a round trip per delivery and let an older row put the screen back.
+      const verdict = rowGate.current.accept(row.updated_at);
+      if (verdict !== "apply") {
+        trace("panel", "row-skipped", { panelId, verdict });
+        return;
+      }
       setState((prev) => ({
         ...prev,
         status: row.status,
@@ -426,6 +443,7 @@ export function SummaryPanel({
   });
 
   async function loadSummary(activityId: string) {
+    const seq = ++loadSeq.current;
     const supabase = createClient();
     const { data, error } = await supabase
       .from("summaries")
@@ -438,6 +456,8 @@ export function SummaryPanel({
       sections: Array.isArray(data?.sections) ? data.sections.length : null,
       error: error?.message,
     });
+    // A newer fetch has started since this one did, so this answer is old.
+    if (seq !== loadSeq.current) return;
     if (data) {
       setState((prev) => ({
         ...prev,

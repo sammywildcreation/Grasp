@@ -1270,6 +1270,40 @@ breaking — that is the mechanism working, and polling faster would only churn.
 point of the ruling, that the UI must not depend on the subscription, is already
 true: polling is independent of it.
 
+**Which rows the panel acts on (4 Oct 2026).** The same trace showed one change
+producing five deliveries — a fetch, three events (two older than the fetch, one
+equal), and a poll — and each started a round trip for the summary's sections,
+four of them inside 1.5 s. The activity row does not carry its section count, so
+the only signal available *before* the fetch is the row's own version.
+`lib/row-version.ts` gates each row on `updated_at`: act only if it is newer than
+the newest already applied; an identical version is a `duplicate`, an older one
+`stale` and is never applied, so a late burst can no longer put the screen
+backwards either. Ordering is to the **microsecond** (`Date.parse` stops at the
+millisecond and would merge two real writes into one), server timestamps only (the
+browser's clock ran ~0.3 s behind), and a row with no readable version always
+applies — never guess a row away. The gate is **seeded from the version the server
+rendered the page from**, so the catch-up fetch of that same row no longer costs a
+round trip for sections the page already carries (the trace shows exactly that
+fetch at every load). Separately, only the newest summary fetch may write to the
+screen: two in flight can finish out of order. Run over the thirteen real
+deliveries in that trace it acts on seven and skips six. Tests are built from
+those rows; every part was broken once. **Not yet seen live** — the next run with
+the probe on should show `row-skipped` entries and a `loadSummary` only per new
+version.
+
+**The 14.4 s from click to `startSummary` returning is not explained yet.** What
+is known: in the trace the claim landed 7.0 s after the click and the response
+reached the browser 7.2 s after the claim; the function's own work after the claim
+is a few database writes (the two writes it makes are 170 ms apart), so most of
+that time is outside the function's own work. An earlier click on the same path
+(first summary of a source, nothing to replace) took **2.4 s**, so it is not a
+constant cost. The dev server's log has no per-request timing, and both clicks are
+followed within milliseconds by Next's `::highlight` CSS warning, which is a
+compile-time message — whether that means the server action triggered a dev
+compile is **not established**. Needs the function's own log for that run
+(Invocations: execution time; `Booted`; the `generate-summary start:` line) to
+separate dev server from network from function.
+
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
 Page 15 was reported as "had nothing to summarise" and it has real content.
