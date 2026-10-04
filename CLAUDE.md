@@ -1238,6 +1238,38 @@ Not covered: the History "New summary" button is still enabled while a run is in
 progress. The server now answers 409 and the panel attaches, so it costs nothing,
 but a button that does nothing is the kind of thing worth a decision later.
 
+**Verified (4 Oct 2026).** Sam watched the panel in a browser, on a source with an
+existing summary, click New summary, and it went processing → progress → finished
+summary on its own with no reload. A trace from the probe corroborates it: the
+channel `SUBSCRIBED` with Realtime's `Subscribed to PostgreSQL … ok` for
+`activities` (so the table is in the publication); `refresh()` reached the live
+watcher instance, not a stale one; every row reached the panel within about 5 ms
+of arriving; the final `ready` landed 8 ms after its database write; and the
+watcher that had opened on a `ready` row heard the whole next run. **The original
+failure was the pre-fix build, running before the dev server was restarted.** The
+latch is dead. This was "built, unverified" until then; it is not any more.
+
+**The probe stays, behind its flag** (`lib/watch-debug.ts`). Off unless
+`localStorage.setItem("grasp-watch-debug", "1")` is set on that origin and the
+page reloaded; read the trace with `copy(JSON.stringify(window.__graspWatch,
+null, 1))`. It records channel statuses and Realtime `system` messages, every
+event, every poll tick and fetch (with stale ones marked), every `refresh()` and
+the watcher instance it reached, and what the panel did with each row. It is
+**redacted at write time**, not by asking whoever pastes it to check: JWTs,
+bearer headers, secret-named parameters and keys, and any opaque run of 32+
+characters are masked, and rows are cut to an allowlist (ids, states, timestamps)
+so no title, message or section text can reach it. Tests cover the leaks that
+matter, including 300 randomised planted secrets, and every layer was broken once.
+It exists because this watcher failed a human test twice and a reasoned diagnosis
+was wrong the first time. The next live-update bug should start from a trace.
+
+**No 2 s unconditional poll (dropped).** There was no evidence for it. In the
+trace Realtime delivered the first three events as one burst about 11 s late, and
+the 4 s poll plus `refresh()` carried the state across the gap without anything
+breaking — that is the mechanism working, and polling faster would only churn. The
+point of the ruling, that the UI must not depend on the subscription, is already
+true: polling is independent of it.
+
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
 Page 15 was reported as "had nothing to summarise" and it has real content.

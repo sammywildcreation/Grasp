@@ -45,6 +45,8 @@ export type RowWatcherDeps<T> = {
   claimStart?: () => boolean;
   onError?: (error: unknown) => void;
   pollMs: number;
+  /** Diagnostics only; see lib/watch-debug.ts. Never changes behaviour. */
+  trace?: (event: string, detail?: Record<string, unknown>) => void;
 };
 
 export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
@@ -55,48 +57,71 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
   let eventSeq = 0;
   let failing = false;
 
+  const trace = deps.trace ?? (() => {});
+
   const resumePoll = () => {
     if (closed || cancelPoll) return;
-    cancelPoll = deps.every(() => void fetchNow(), deps.pollMs);
+    trace("poll-resume", { pollMs: deps.pollMs });
+    cancelPoll = deps.every(() => {
+      trace("poll-tick");
+      void fetchNow();
+    }, deps.pollMs);
   };
 
   const pausePoll = () => {
+    if (cancelPoll) trace("poll-pause");
     cancelPoll?.();
     cancelPoll = null;
   };
 
-  const handle = (row: T) => {
-    if (closed) return;
+  const handle = (row: T, via: "event" | "fetch") => {
+    if (closed) {
+      trace("row-dropped-closed", { via });
+      return;
+    }
+    const terminal = deps.isTerminal(row);
+    trace("row-delivered", { via, terminal, row });
     deps.onRow(row);
-    if (deps.isTerminal(row)) pausePoll();
+    if (terminal) pausePoll();
     else resumePoll();
   };
 
   async function fetchNow() {
     if (closed) return;
     const seqAtStart = eventSeq;
+    trace("fetch-start", { seqAtStart });
     let row: T | null;
     try {
       row = await deps.fetchRow();
       failing = false;
     } catch (e) {
+      trace("fetch-error", { error: String((e as Error)?.message ?? e) });
       if (!failing) deps.onError?.(e);
       failing = true;
       return;
     }
-    if (closed || !row) return;
-    if (eventSeq !== seqAtStart) return;
-    handle(row);
+    if (closed || !row) {
+      trace("fetch-empty", { closed, row });
+      return;
+    }
+    if (eventSeq !== seqAtStart) {
+      trace("fetch-discarded-stale", { seqAtStart, eventSeq, row });
+      return;
+    }
+    handle(row, "fetch");
   }
 
   return {
     open() {
+      trace("open");
       unsubscribe = deps.subscribe(
         (row) => {
           eventSeq += 1;
-          handle(row);
+          trace("event-received", { eventSeq, row });
+          handle(row, "event");
         },
         async () => {
+          trace("subscribed");
           // The channel is live, so nothing from here on can be missed.
           if (deps.start && (deps.claimStart?.() ?? true)) await deps.start();
           await fetchNow();
@@ -107,10 +132,12 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
       resumePoll();
     },
     refresh() {
+      trace("refresh", { closed, polling: cancelPoll !== null });
       resumePoll();
       void fetchNow();
     },
     close() {
+      trace("close");
       closed = true;
       pausePoll();
       unsubscribe?.();

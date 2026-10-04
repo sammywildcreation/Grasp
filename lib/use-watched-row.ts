@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
+import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 
 /**
  * Watch a row that a background job is working on.
@@ -91,9 +92,15 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     const column = filter.split("=")[0];
     const value = filter.slice(filter.indexOf("eq.") + 3);
     const watchKey = `${table}|${filter}|${matchJson}`;
+    const instance = nextInstanceId();
+    const log = (event: string, detail?: Record<string, unknown>) =>
+      trace("watcher", event, { instance, ...detail });
+    log("hook-effect-open", { watchKey, enabled, pollMs });
 
     const watcher = createRowWatcher<T>({
       pollMs,
+      trace: (event, detail) =>
+        log(event, detail && "row" in detail ? { ...detail, row: describeRow(detail.row) } : detail),
       isTerminal: (row) => isTerminalRef.current(row),
       onRow: (row) => onRowRef.current(row),
       start: () => startRef.current?.(),
@@ -116,12 +123,21 @@ export function useWatchedRow<T extends Record<string, unknown>>({
       subscribe: (deliver, subscribed) => {
         const channel = supabase
           .channel(`watch:${table}:${value}`)
+          // Realtime reports a table missing from the publication, and an
+          // unusable filter, as a system message — it is the only place that
+          // shows up, so the probe records every one.
+          .on("system", {}, (payload) => log("channel-system", { payload }))
           .on(
             "postgres_changes",
             { event: "*", schema: "public", table, filter },
             ({ new: row }) => deliver(row as T),
           )
-          .subscribe((status) => {
+          .subscribe((status, error) => {
+            log("channel-status", {
+              status,
+              error: error ? String(error.message ?? error) : undefined,
+              socketConnected: supabase.realtime.isConnected(),
+            });
             if (status === "SUBSCRIBED") subscribed();
           });
         return () => {
@@ -131,15 +147,26 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     });
 
     watcherRef.current = watcher;
+    (watcher as unknown as { instance?: number }).instance = instance;
     watcher.open();
 
     return () => {
+      log("hook-effect-cleanup", {
+        wasCurrent: watcherRef.current === watcher,
+      });
       watcher.close();
       if (watcherRef.current === watcher) watcherRef.current = null;
     };
   }, [table, select, filter, enabled, pollMs, matchJson]);
 
   /** Look at the row again now. See the note at the top. */
-  const refresh = useCallback(() => watcherRef.current?.refresh(), []);
+  const refresh = useCallback(() => {
+    const current = watcherRef.current as unknown as { instance?: number } | null;
+    trace("watcher", "refresh-called", {
+      reachedInstance: current?.instance ?? null,
+      hasWatcher: current !== null,
+    });
+    watcherRef.current?.refresh();
+  }, []);
   return { refresh };
 }

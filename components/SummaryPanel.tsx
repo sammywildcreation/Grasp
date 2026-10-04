@@ -14,6 +14,7 @@ import { SourceHistory, sourceKindLabel } from "./SourceHistory";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
+import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 
 export type Section = { heading: string; body: string; cite: { page: number } };
 
@@ -330,6 +331,14 @@ export function SummaryPanel({
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
 
+  // Diagnostics only: which mount of the panel this is, and what it is showing.
+  const [panelId] = useState(nextInstanceId);
+  useEffect(() => {
+    trace("panel", "mount", { panelId, sourceId, initialStatus: initial.status });
+    return () => trace("panel", "unmount", { panelId });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   /**
    * History is the default, per "File history — panel". An activity is opened
    * from it and there is always a way back — that is a locked decision, not a
@@ -345,6 +354,18 @@ export function SummaryPanel({
     window.addEventListener(SOURCE_ACTIVITY_EVENT, open);
     return () => window.removeEventListener(SOURCE_ACTIVITY_EVENT, open);
   }, []);
+
+  // Diagnostics only: every change to what the panel would render.
+  useEffect(() => {
+    trace("panel", "render-state", {
+      panelId,
+      status: state.status,
+      sections: state.sections.length,
+      phase: state.phase,
+      view,
+      starting,
+    });
+  }, [panelId, state.status, state.sections.length, state.phase, view, starting]);
 
   // Tell the pills what exists. The server is right on arrival and this keeps
   // it right afterwards, so a summary generated in this session marks its pill
@@ -385,6 +406,7 @@ export function SummaryPanel({
       row.status === "partial" ||
       row.status === "failed",
     onRow: (row) => {
+      trace("panel", "onRow", { panelId, row: describeRow(row) });
       if (row.kind !== "summary") return;
       setState((prev) => ({
         ...prev,
@@ -405,11 +427,17 @@ export function SummaryPanel({
 
   async function loadSummary(activityId: string) {
     const supabase = createClient();
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("summaries")
       .select("overview, sections")
       .eq("activity_id", activityId)
       .maybeSingle();
+    trace("panel", "loadSummary", {
+      panelId,
+      found: !!data,
+      sections: Array.isArray(data?.sections) ? data.sections.length : null,
+      error: error?.message,
+    });
     if (data) {
       setState((prev) => ({
         ...prev,
@@ -420,6 +448,12 @@ export function SummaryPanel({
   }
 
   async function generate() {
+    trace("panel", "generate-click", {
+      panelId,
+      status: state.status,
+      sections: state.sections.length,
+      visibility: typeof document === "undefined" ? null : document.visibilityState,
+    });
     setStarting(true);
     // Starting a summary means watching it happen, not returning to a list.
     setView("activity");
@@ -435,7 +469,9 @@ export function SummaryPanel({
       phase: null,
       phasePages: [],
     }));
+    trace("panel", "startSummary-sent", { panelId });
     const res = await startSummary(sourceId);
+    trace("panel", "startSummary-returned", { panelId, res });
     setStarting(false);
     // Look at the row again now, after the server has accepted the run, so the
     // row read is already `processing` and not the finished one this panel
