@@ -19,19 +19,39 @@ export type TakeState = {
   /** The question on screen. When it has an answer, its result is showing. */
   index: number;
   phase: TakePhase;
+  /**
+   * On the results, the question being reviewed as answered, or null for the list.
+   * Review is reading, not answering: every option is already in its final state.
+   */
+  review: number | null;
 };
 
-/** An attempt as the server rendered it, or none. */
+/**
+ * What opening this quiz shows, in this order: an attempt still open (the reader's
+ * place — it blocks a replacement, so it wins), else the latest FINISHED attempt's
+ * results ("reopening a taken quiz shows the results", Sam, 5 Oct 2026), else a
+ * fresh start.
+ */
 export function initialTake(
   questions: TakeQuestion[],
   attempt: { id: string; answers: TakeAnswer[] } | null,
+  finished: { answers: TakeAnswer[] } | null = null,
 ): TakeState {
+  if (!attempt && finished && finished.answers.length > 0) {
+    return {
+      attemptId: null,
+      answers: finished.answers,
+      index: Math.max(0, questions.length - 1),
+      phase: "results",
+      review: null,
+    };
+  }
   const answers = attempt?.answers ?? [];
   // Resume at the first unanswered question, but never past the last: a quiz whose
   // every answer is in but which was never finished opens on its last question,
   // where Next is what finishes it.
   const index = Math.min(resumeIndex(questions, answers), Math.max(0, questions.length - 1));
-  return { attemptId: attempt?.id ?? null, answers, index, phase: "taking" };
+  return { attemptId: attempt?.id ?? null, answers, index, phase: "taking", review: null };
 }
 
 export function currentQuestion(state: TakeState, questions: TakeQuestion[]): TakeQuestion | null {
@@ -97,10 +117,29 @@ export function saved(state: TakeState): TakeState {
 
 /** A fresh attempt: nothing answered, the first question. */
 export function freshTake(): TakeState {
-  return { attemptId: null, answers: [], index: 0, phase: "taking" };
+  return { attemptId: null, answers: [], index: 0, phase: "taking", review: null };
 }
 
 /** An attempt that is open on the server: it has answers or an id, and is not finished. */
 export function isOpenAttempt(state: TakeState): boolean {
   return state.phase !== "results" && (state.attemptId !== null || state.answers.length > 0);
+}
+
+/* -------------------------------------------------------------------- review */
+
+/** Open a question of the results as answered. Only from the results, only a real one. */
+export function openReview(state: TakeState, questions: TakeQuestion[], index: number): TakeState {
+  if (state.phase !== "results") return state;
+  if (!Number.isInteger(index) || index < 0 || index >= questions.length) return state;
+  return { ...state, review: index };
+}
+
+/** Next in review: the next question, or — after the last — back to the results list. */
+export function reviewNext(state: TakeState, questions: TakeQuestion[]): TakeState {
+  if (state.phase !== "results" || state.review === null) return state;
+  return state.review >= questions.length - 1 ? { ...state, review: null } : { ...state, review: state.review + 1 };
+}
+
+export function closeReview(state: TakeState): TakeState {
+  return state.review === null ? state : { ...state, review: null };
 }

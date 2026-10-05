@@ -53,29 +53,40 @@ export function isCancellable(status: string): boolean {
 
 export const CANCELLED_CODE = "cancelled";
 
+/**
+ * The activity as the reader's older quiz describes it: complete is `ready`, fewer
+ * is `partial`, with its own counts. Null when there is no readable quiz behind
+ * `live_run_id` (the pointer is null, or its row is gone).
+ *
+ * Shared by Cancel and by a failed run, because both have the same job: a run that
+ * did not finish must not leave the reader unable to reach a quiz that still exists.
+ */
+export function restoreFromLive(
+  f: Pick<CancelFacts, "liveRunId" | "liveQuestionCount" | "liveSlotCount">,
+): { status: "ready" | "partial"; progress_done: number; progress_total: number } | null {
+  if (f.liveRunId === null || f.liveQuestionCount === null || f.liveSlotCount === null) return null;
+  const done = f.liveQuestionCount;
+  const total = f.liveSlotCount;
+  return { status: done >= total ? "ready" : "partial", progress_done: done, progress_total: total };
+}
+
 export function planCancel(f: CancelFacts): CancelPlan {
   if (!isCancellable(f.status)) return { kind: "not_running" };
 
   // Everything that is not the live quiz was written by the run being cancelled.
   const deleteQuizRunIds = f.quizRunIds.filter((id) => id !== f.liveRunId);
 
-  const hasLive =
-    f.liveRunId !== null && f.liveQuestionCount !== null && f.liveSlotCount !== null;
-
-  if (hasLive) {
-    // The older quiz is still there and readable. Put the activity back as it
-    // describes THAT quiz: complete is ready, anything less is partial.
-    const done = f.liveQuestionCount as number;
-    const total = f.liveSlotCount as number;
+  const restored = restoreFromLive(f);
+  if (restored) {
     return {
       kind: "cancel",
       deleteQuizRunIds,
       activity: {
-        status: done >= total ? "ready" : "partial",
+        status: restored.status,
         error_code: null,
         error_message: null,
-        progress_done: done,
-        progress_total: total,
+        progress_done: restored.progress_done,
+        progress_total: restored.progress_total,
         phase: null,
         phase_pages: null,
       },
@@ -93,6 +104,62 @@ export function planCancel(f: CancelFacts): CancelPlan {
       error_message: null,
       progress_done: 0,
       progress_total: 0,
+      phase: null,
+      phase_pages: null,
+    },
+  };
+}
+
+/**
+ * The code a RESTORED activity carries when the newest run failed but the reader's
+ * older quiz is still readable. The status is the older quiz's (ready or partial),
+ * so nothing is shown over a quiz they can still use; this code is how the screen
+ * learns that the replacement did not work, so it can say so once. The run's real
+ * reason stays on `generation_runs.error_code`.
+ */
+export const RUN_FAILED_CODE = "run_failed";
+
+export type FailureFacts = Pick<CancelFacts, "liveRunId" | "liveQuestionCount" | "liveSlotCount"> & {
+  /** This run's own quiz, which is only deleted when it is not the live one. */
+  quizRunId: string;
+  errorMessage: string;
+};
+
+export type FailurePlan =
+  | { kind: "failed" }
+  | {
+      kind: "restore";
+      /** The failed run's quiz row, or null when it IS the live quiz (a resume). */
+      deleteQuizRunId: string | null;
+      activity: {
+        status: "ready" | "partial";
+        error_code: typeof RUN_FAILED_CODE;
+        error_message: string;
+        progress_done: number;
+        progress_total: number;
+        phase: null;
+        phase_pages: null;
+      };
+    };
+
+/**
+ * What a run that ended `failed` does to the rows. With a readable older quiz it
+ * RESTORES the activity (Sam's ruling, 5 Oct 2026): leaving the reader unable to
+ * reach a quiz that still exists, because an unrelated attempt to replace it failed,
+ * is the product punishing them for its own error. With none, it is a plain failure.
+ */
+export function planFailure(f: FailureFacts): FailurePlan {
+  const restored = restoreFromLive(f);
+  if (!restored) return { kind: "failed" };
+  return {
+    kind: "restore",
+    deleteQuizRunId: f.liveRunId === f.quizRunId ? null : f.quizRunId,
+    activity: {
+      status: restored.status,
+      error_code: RUN_FAILED_CODE,
+      error_message: f.errorMessage.slice(0, 500),
+      progress_done: restored.progress_done,
+      progress_total: restored.progress_total,
       phase: null,
       phase_pages: null,
     },

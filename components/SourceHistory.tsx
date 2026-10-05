@@ -72,6 +72,7 @@ export function SourceHistory({
   state,
   pageCount,
   quiz = null,
+  quizResult = null,
   onOpenSummary,
   onNewSummary,
   onOpenQuiz,
@@ -81,6 +82,8 @@ export function SourceHistory({
   pageCount: number | null;
   /** The quiz activity, or null when there is none. */
   quiz?: QuizRowState | null;
+  /** The latest finished attempt's score, or null when the quiz has not been taken. */
+  quizResult?: { correct: number; total: number } | null;
   /** Omitted by the style guide, which is a Server Component and cannot pass
       a function across the boundary. The controls are then inert, which is
       what a gallery wants. */
@@ -199,7 +202,7 @@ export function SourceHistory({
           onClick={onOpenQuiz}
           className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
         >
-          <QuizRowBody meta={quizMeta(quiz)} />
+          <QuizRowBody meta={quizMeta(quiz, new Date(), quizResult)} />
           <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
         </button>
       ) : null}

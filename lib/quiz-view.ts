@@ -9,6 +9,7 @@
  */
 import { isStalled } from "./stall";
 import { formatSourceDate } from "./source-format";
+import { resultLine } from "./quiz-take";
 
 export type QuizStatus = "none" | "pending" | "processing" | "ready" | "partial" | "failed";
 
@@ -26,6 +27,25 @@ export type QuizScreen = "setup" | "generating" | "stalled" | "failed" | "finish
 
 /** The code a cancelled run leaves. Same value as `CANCELLED_CODE` in the function. */
 export const CANCELLED = "cancelled";
+
+/**
+ * The code a RESTORED activity carries when the newest run failed but the reader's
+ * older quiz is still readable (same value as `RUN_FAILED_CODE` in the function). The
+ * status is the older quiz's, so no failure screen is shown over a quiz they can still
+ * use; this code is how the screen learns the replacement did not work.
+ */
+export const RUN_FAILED = "run_failed";
+
+/** The row says its newest run failed, but there is a quiz to use. */
+export function isRestoredAfterFailure(row: QuizRowState | null): boolean {
+  return !!row && (row.status === "ready" || row.status === "partial") && row.errorCode === RUN_FAILED;
+}
+
+/** Sam's words (5 Oct 2026). Shown once, with Try again. */
+export const QUIZ_REPLACE_FAILED_COPY = {
+  note: "That didn't work. Your previous quiz is still here.",
+  retry: "Try again",
+} as const;
 
 /**
  * - nothing yet, or a cancelled run with nothing left: the setup form.
@@ -81,7 +101,12 @@ export const QUIZ_FAILED_COPY = {
  * ("Made 4 hours ago from all 192 pages"): what exists and nothing about what
  * does not. A partial quiz says how many of the asked-for questions it has.
  */
-export function quizMeta(row: QuizRowState, now = new Date()): string {
+export function quizMeta(
+  row: QuizRowState,
+  now = new Date(),
+  /** The latest finished attempt, or null/undefined when the quiz has not been taken. */
+  result?: { correct: number; total: number } | null,
+): string {
   if (row.status === "processing" || row.status === "pending") return "Writing now";
   if (row.status === "failed") return "Stopped before finishing";
   const when = formatSourceDate(row.updatedAt, now);
@@ -91,7 +116,8 @@ export function quizMeta(row: QuizRowState, now = new Date()): string {
     row.status === "partial" && row.progressTotal > n
       ? `${n} of ${row.progressTotal} questions`
       : `${n} ${n === 1 ? "question" : "questions"}`;
-  return `${made} · ${count}`;
+  const taken = result ? ` · ${resultLine(result.correct, result.total)}` : "";
+  return `${made} · ${count}${taken}`;
 }
 
 /** A row worth listing in History: something is running, broke, or is readable. */

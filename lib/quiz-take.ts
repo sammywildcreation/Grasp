@@ -33,6 +33,13 @@ export type QuizTakeData = {
   questions: TakeQuestion[];
   /** An unfinished attempt at THIS quiz, with the answers it holds. */
   attempt: { id: string; answers: TakeAnswer[] } | null;
+  /**
+   * The LATEST finished attempt, which reopening a taken quiz shows. Older finished
+   * attempts are kept in the database and not shown — showing attempt history ("you
+   * got 6, then 8") is a deliberate later choice, not an oversight, and deleting them
+   * would be unrecoverable.
+   */
+  finished: { id: string; finishedAt: string | null; answers: TakeAnswer[] } | null;
 };
 
 /** `chosen` is an option id. Correctness is always derived, never stored on the client. */
@@ -151,6 +158,8 @@ export function evidenceLines(q: TakeQuestion): string[] {
 /* ------------------------------------------------------------------ results */
 
 export type ResultItem = {
+  /** Its place in the quiz (0-based), which is what opening a review needs. */
+  index: number;
   position: number;
   stem: string;
   kind: TakeQuestion["kind"];
@@ -184,11 +193,12 @@ export type QuizResult = {
 export function quizResult(questions: TakeQuestion[], answers: TakeAnswer[]): QuizResult {
   const byQuestion = new Map(answers.map((a) => [a.questionId, a.chosen]));
   const items: ResultItem[] = [];
-  for (const q of questions) {
+  for (const [index, q] of questions.entries()) {
     const chosen = byQuestion.get(q.id);
     if (chosen === undefined) continue;
     const text = (id: string) => q.options.find((o) => o.id === id)?.text ?? "";
     items.push({
+      index,
       position: q.position,
       stem: q.stem,
       kind: q.kind,
@@ -247,4 +257,12 @@ export const QUIZ_RESULT_COPY = {
   multipleChoice: "Multiple choice",
   trueFalse: "True/false",
   correctAnswerIs: "Correct Answer:",
+  /** Sam's words (5 Oct 2026). */
+  retake: "Take it again",
+  newQuiz: "New quiz",
 } as const;
+
+/** What the History row says once a quiz has been taken: "6 of 10 correct". */
+export function resultLine(correct: number, total: number): string {
+  return QUIZ_RESULT_COPY.headline(correct, total);
+}

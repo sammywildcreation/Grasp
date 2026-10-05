@@ -38,6 +38,10 @@ export function QuizTaking({
   onChoose,
   onNext,
   onRetrySave,
+  onReview,
+  onReviewSelect,
+  onRetake,
+  onNewQuiz,
 }: {
   take: QuizTakeData;
   state: TakeState;
@@ -45,30 +49,51 @@ export function QuizTaking({
   onChoose?: (optionId: string) => void;
   onNext?: () => void;
   onRetrySave?: () => void;
+  /** Open a question of the results as answered. */
+  onReview?: (index: number) => void;
+  /** Jump to another question while reviewing. */
+  onReviewSelect?: (index: number) => void;
+  onRetake?: () => void;
+  onNewQuiz?: () => void;
 }) {
   const { questions } = take;
+  const reviewing = state.phase === "results" && state.review !== null;
 
-  if (state.phase === "results") {
-    return <QuizResults title={take.title} result={quizResult(questions, state.answers)} finishedAt={finishedAt} />;
+  if (state.phase === "results" && !reviewing) {
+    return (
+      <QuizResults
+        title={take.title}
+        result={quizResult(questions, state.answers)}
+        finishedAt={finishedAt}
+        onReview={onReview}
+        onRetake={onRetake}
+        onNewQuiz={onNewQuiz}
+      />
+    );
   }
   if (state.phase === "save-failed") {
     return <QuizSaveFailed busy={false} onRetry={onRetrySave} />;
   }
 
-  const q = currentQuestion(state, questions);
+  // A review is the same screen as taking, read-only: the question on screen is the
+  // one being reviewed, every answer is already in, and Next moves through them.
+  const view: TakeState = reviewing ? { ...state, phase: "taking", index: state.review as number } : state;
+  const q = currentQuestion(view, questions);
   if (!q) return null;
-  const chosen = answerFor(state, q);
+  const chosen = answerFor(view, q);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-3">
         <QuizRail
-          states={railStates(questions, state.answers, state.index)}
-          streak={currentStreak(questions, state.answers)}
+          states={railStates(questions, view.answers, view.index)}
+          // The streak is about the attempt as it happened; a review is not it.
+          streak={reviewing ? 0 : currentStreak(questions, view.answers)}
+          onSelect={reviewing ? onReviewSelect : undefined}
         />
 
         <div className="flex flex-col gap-2">
-          <h3 className="text-cal-2xl text-text-strong-950">{questionHeading(state.index, questions.length)}</h3>
+          <h3 className="text-cal-2xl text-text-strong-950">{questionHeading(view.index, questions.length)}</h3>
           <p className="text-body text-text-sub-600">{q.stem}</p>
         </div>
 
@@ -96,7 +121,7 @@ export function QuizTaking({
       <Button
         variant="surface"
         onClick={onNext}
-        disabled={!onNext || !canAdvance(state, questions)}
+        disabled={!onNext || !canAdvance(view, questions)}
         className="w-full shrink-0"
       >
         {QUIZ_TAKE_COPY.next}

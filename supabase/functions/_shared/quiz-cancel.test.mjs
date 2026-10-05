@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planCancel, isCancellable, CANCELLED_CODE } from "./quiz-cancel.ts";
+import { planCancel, planFailure, restoreFromLive, isCancellable, CANCELLED_CODE, RUN_FAILED_CODE } from "./quiz-cancel.ts";
 
 const base = { status: "processing", liveRunId: null, quizRunIds: ["q1"], liveQuestionCount: null, liveSlotCount: null };
 
@@ -55,4 +55,52 @@ test("a live run id with no quiz behind it is treated as nothing to restore", ()
   const p = planCancel({ ...base, liveRunId: "ghost", quizRunIds: ["new"], liveQuestionCount: null, liveSlotCount: null });
   assert.equal(p.activity.status, "failed");
   assert.deepEqual(p.deleteQuizRunIds, ["new"]);
+});
+
+const F = { liveRunId: "old", liveQuestionCount: 10, liveSlotCount: 10, quizRunId: "new", errorMessage: "model not found" };
+
+test("a failed replacement over a readable quiz RESTORES the activity, it does not fail it", () => {
+  const p = planFailure(F);
+  assert.equal(p.kind, "restore");
+  assert.equal(p.activity.status, "ready");
+  assert.equal(p.activity.error_code, RUN_FAILED_CODE);
+  assert.equal(p.activity.error_message, "model not found");
+  assert.deepEqual([p.activity.progress_done, p.activity.progress_total], [10, 10]);
+  assert.equal(p.deleteQuizRunId, "new", "the failed run's own quiz row goes");
+});
+
+test("a failed replacement over a PARTIAL quiz restores partial", () => {
+  const p = planFailure({ ...F, liveQuestionCount: 9 });
+  assert.equal(p.activity.status, "partial");
+  assert.deepEqual([p.activity.progress_done, p.activity.progress_total], [9, 10]);
+});
+
+test("a failed resume leaves the live quiz alone: it IS the run, so nothing is deleted", () => {
+  const p = planFailure({ ...F, quizRunId: "old", liveQuestionCount: 7 });
+  assert.equal(p.kind, "restore");
+  assert.equal(p.deleteQuizRunId, null);
+  assert.equal(p.activity.status, "partial");
+});
+
+test("a failure with nothing readable behind it is a plain failure", () => {
+  assert.deepEqual(planFailure({ ...F, liveRunId: null, liveQuestionCount: null, liveSlotCount: null }), { kind: "failed" });
+  assert.deepEqual(planFailure({ ...F, liveQuestionCount: null, liveSlotCount: null }), { kind: "failed" }, "a pointer with no quiz behind it");
+});
+
+test("the live quiz is never the one a failure deletes", () => {
+  for (const quizRunId of ["new", "old"]) {
+    const p = planFailure({ ...F, quizRunId });
+    assert.notEqual(p.deleteQuizRunId, "old", quizRunId);
+  }
+});
+
+test("the stored reason is cut to 500 characters", () => {
+  assert.equal(planFailure({ ...F, errorMessage: "x".repeat(900) }).activity.error_message.length, 500);
+});
+
+test("cancel and failure restore the same way: one definition", () => {
+  const r = restoreFromLive({ liveRunId: "old", liveQuestionCount: 8, liveSlotCount: 10 });
+  assert.deepEqual(r, { status: "partial", progress_done: 8, progress_total: 10 });
+  assert.equal(planCancel({ ...base, liveRunId: "old", quizRunIds: ["old", "new"], liveQuestionCount: 8, liveSlotCount: 10 }).activity.status, r.status);
+  assert.equal(restoreFromLive({ liveRunId: null, liveQuestionCount: 8, liveSlotCount: 10 }), null);
 });

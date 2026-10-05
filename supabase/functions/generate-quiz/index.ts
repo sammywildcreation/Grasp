@@ -26,7 +26,7 @@ import {
   MODEL,
   selfInvoke,
 } from "../_shared/generation.ts";
-import { planCancel, CANCELLED_CODE } from "../_shared/quiz-cancel.ts";
+import { planCancel, planFailure, CANCELLED_CODE } from "../_shared/quiz-cancel.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import {
@@ -237,10 +237,60 @@ function supabaseQuizStore(
       const idle = { phase: null, phase_pages: null };
 
       if (r.status === "failed") {
+        // The reader's older quiz, if there is one, was never touched: that is the
+        // point of writing a replacement beside it. So a failed run must not leave
+        // them unable to reach it (Sam's ruling, 5 Oct 2026): the activity is
+        // RESTORED to what that quiz is, carrying a code that says the newest run
+        // did not work, and the screen says so once. Only with nothing readable
+        // behind it is this a plain failure.
+        const liveRunId = (act?.live_run_id as string | null) ?? null;
+        let liveSlotCount: number | null = null;
+        let liveQuestionCount: number | null = null;
+        if (liveRunId) {
+          const { data: live } = await db
+            .from("quizzes")
+            .select("slot_count")
+            .eq("run_id", liveRunId)
+            .maybeSingle();
+          if (live) {
+            liveSlotCount = live.slot_count;
+            const { count } = await db
+              .from("quiz_questions")
+              .select("id", { count: "exact", head: true })
+              .eq("run_id", liveRunId);
+            liveQuestionCount = count ?? 0;
+          }
+        }
+        const plan = planFailure({
+          liveRunId,
+          liveQuestionCount,
+          liveSlotCount,
+          quizRunId,
+          errorMessage: r.errorMessage ?? r.errorCode ?? "",
+        });
+
+        if (plan.kind === "restore") {
+          // Flip first, conditionally (a cancel that landed since the check above
+          // must not be overwritten), and only then delete what this run wrote.
+          const { data: restored } = await db
+            .from("activities")
+            .update(plan.activity)
+            .eq("id", activityId)
+            .in("status", ["processing", "pending"])
+            .select("id");
+          if (!restored?.length) return;
+          if (plan.deleteQuizRunId) {
+            await db.from("quizzes").delete().eq("run_id", plan.deleteQuizRunId);
+          }
+          console.log(
+            `generate-quiz: run failed (${r.errorCode}), restored the older quiz as ${plan.activity.status}`,
+          );
+          await db.from("generation_runs").update({ error_code: r.errorCode }).eq("id", runId);
+          return;
+        }
+
         // Nothing worth keeping from this run. Delete it — the cascade takes
-        // anything under it — unless it is the quiz the reader can open. The
-        // old quiz, if there is one, was never touched: that is the point of
-        // writing a replacement beside it.
+        // anything under it — unless it is the quiz the reader can open.
         if (act?.live_run_id !== quizRunId) {
           await db.from("quizzes").delete().eq("run_id", quizRunId);
         }

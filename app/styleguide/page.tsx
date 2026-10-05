@@ -20,6 +20,7 @@ import { QuizFailed } from "@/components/QuizFailed";
 import { QuizTaking } from "@/components/QuizTaking";
 import { QuizAttemptInProgress } from "@/components/QuizAttemptInProgress";
 import { QuizSaveFailed } from "@/components/QuizSaveFailed";
+import { QUIZ_REPLACE_FAILED_COPY } from "@/lib/quiz-view";
 import type { QuizTakeData } from "@/lib/quiz-take";
 import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
@@ -988,12 +989,14 @@ const TAKE: QuizTakeData = {
   title: "Impact measurement basics",
   questions: [1, 2, 3, 4, 5, 6, 7].map((n) => TAKE_Q(n)),
   attempt: null,
+  finished: null,
 };
-const takeState = (answers: [number, string][], index: number, phase: TakeState["phase"] = "taking"): TakeState => ({
+const takeState = (answers: [number, string][], index: number, phase: TakeState["phase"] = "taking", review: number | null = null): TakeState => ({
   attemptId: "att",
   answers: answers.map(([n, chosen]) => ({ questionId: `q${n}`, chosen })),
   index,
   phase,
+  review,
 });
 const QUIZ_TAKE_FIXTURES = [
   { name: "question", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "b"], [3, "b"]], 3)} finishedAt={null} /> },
@@ -1014,6 +1017,20 @@ const QUIZ_TAKE_FIXTURES = [
     ),
   },
   { name: "results", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "a"], [3, "b"], [4, "b"], [5, "b"], [6, "a"], [7, "b"]], 6, "results")} finishedAt={new Date(LIBRARY_FIXTURE_NOW - 60_000).toISOString()} /> },
+  { name: "reviewing question 4 (wrong)", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "a"], [3, "b"], [4, "a"], [5, "b"], [6, "a"], [7, "b"]], 6, "results", 3)} finishedAt={null} /> },
+  {
+    name: "after a failed replacement",
+    node: (
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <Notice title={QUIZ_REPLACE_FAILED_COPY.note}>
+          <div className="pt-2">
+            <Button variant="secondary">{QUIZ_REPLACE_FAILED_COPY.retry}</Button>
+          </div>
+        </Notice>
+        <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "a"], [3, "b"], [4, "b"], [5, "b"], [6, "a"], [7, "b"]], 6, "results")} finishedAt={new Date(LIBRARY_FIXTURE_NOW - 3600_000).toISOString()} />
+      </div>
+    ),
+  },
   { name: "couldn't save", node: <QuizSaveFailed busy={false} /> },
   { name: "open attempt", node: <QuizAttemptInProgress answered={4} busy={false} /> },
 ];

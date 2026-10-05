@@ -106,7 +106,7 @@ export default async function SourcePage({
   // link — and having it here means switching to Document is instant instead
   // of a Lagos-to-London round trip to learn something the server already knew.
   const liveRunId = quizActivity?.live_run_id ?? null;
-  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }] = await Promise.all(
+  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }] = await Promise.all(
   [
     source.storage_path
       ? time(
@@ -158,6 +158,21 @@ export default async function SourcePage({
             .maybeSingle(),
         )
       : Promise.resolve({ data: null }),
+    // The LATEST finished attempt, which reopening a taken quiz shows. Older ones
+    // stay in the table and are not shown.
+    liveRunId
+      ? time(
+          "quiz_finished_attempt",
+          supabase
+            .from("quiz_attempts")
+            .select("id, finished_at, quiz_answers(question_id, chosen)")
+            .eq("run_id", liveRunId)
+            .not("finished_at", "is", null)
+            .order("finished_at", { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
   ]);
 
   if (process.env.NODE_ENV === "development") {
@@ -192,6 +207,15 @@ export default async function SourcePage({
             ? {
                 id: openAttempt.id as string,
                 answers: ((openAttempt.quiz_answers ?? []) as { question_id: string; chosen: string }[]).map(
+                  (a) => ({ questionId: a.question_id, chosen: a.chosen }),
+                ),
+              }
+            : null,
+          finished: finishedAttempt
+            ? {
+                id: finishedAttempt.id as string,
+                finishedAt: (finishedAttempt.finished_at as string | null) ?? null,
+                answers: ((finishedAttempt.quiz_answers ?? []) as { question_id: string; chosen: string }[]).map(
                   (a) => ({ questionId: a.question_id, chosen: a.chosen }),
                 ),
               }

@@ -1,3 +1,4 @@
+import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { QUIZ_RESULT_COPY, type QuizResult } from "@/lib/quiz-take";
@@ -35,15 +36,23 @@ export function QuizResults({
   title,
   result,
   finishedAt,
+  onReview,
+  onRetake,
+  onNewQuiz,
 }: {
   title: string;
   result: QuizResult;
   /** When the attempt was finished, for the date line. */
   finishedAt: string | null;
+  /** Opens a question as answered. `index` is its place in the quiz. */
+  onReview?: (index: number) => void;
+  onRetake?: () => void;
+  onNewQuiz?: () => void;
 }) {
   const when = formatSourceDate(finishedAt);
 
   return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
       <div className="flex flex-col gap-2 border-b border-stroke-soft-200 pb-4">
         <h3 className="text-cal-2xl text-text-strong-950 [word-break:break-word]">{title}</h3>
@@ -84,28 +93,54 @@ export function QuizResults({
 
       <ol className="flex flex-col gap-3">
         {result.items.map((item) => (
-          <li key={item.position} className="flex flex-col gap-3 rounded-14 bg-bg-weak-50 p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-onest-medium-sm text-text-sub-600">Question {item.position}</p>
-              <span
-                className={`inline-flex items-center gap-1 rounded-6 bg-bg-white-0 px-2 py-px text-caption ${
-                  item.correct ? "text-state-success-text" : "text-state-error-text"
-                }`}
-              >
-                <Icon name={item.correct ? "check" : "cancel-01"} className="size-3.5" />
-                {item.correct ? QUIZ_RESULT_COPY.correct : QUIZ_RESULT_COPY.wrong}
+          <li key={item.position}>
+            {/* A button, with a chevron, because it opens: the question as the reader
+                answered it, the document's own words and the page. A card that did
+                this without saying so would be the same defect as a row that says it
+                opens and does not. */}
+            <button
+              type="button"
+              onClick={onReview ? () => onReview(item.index) : undefined}
+              disabled={!onReview}
+              className="flex w-full items-start gap-3 rounded-14 bg-bg-weak-50 p-4 text-left transition-colors enabled:hover:bg-bg-soft-200 disabled:cursor-default"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-3">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-onest-medium-sm text-text-sub-600">Question {item.position}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-6 bg-bg-white-0 px-2 py-px text-caption ${
+                      item.correct ? "text-state-success-text" : "text-state-error-text"
+                    }`}
+                  >
+                    <Icon name={item.correct ? "check" : "cancel-01"} className="size-3.5" />
+                    {item.correct ? QUIZ_RESULT_COPY.correct : QUIZ_RESULT_COPY.wrong}
+                  </span>
+                  <span className="rounded-6 bg-bg-white-0 px-2 py-px text-caption text-text-sub-600">
+                    {item.kind === "true_false" ? QUIZ_RESULT_COPY.trueFalse : QUIZ_RESULT_COPY.multipleChoice}
+                  </span>
+                </span>
+                <span className="text-body text-text-strong-950">{item.stem}</span>
+                <span className="text-body text-text-sub-600">
+                  {item.correct ? item.chosenText : `${QUIZ_RESULT_COPY.correctAnswerIs} ${item.correctText}`}
+                </span>
               </span>
-              <span className="rounded-6 bg-bg-white-0 px-2 py-px text-caption text-text-sub-600">
-                {item.kind === "true_false" ? QUIZ_RESULT_COPY.trueFalse : QUIZ_RESULT_COPY.multipleChoice}
-              </span>
-            </div>
-            <p className="text-body text-text-strong-950">{item.stem}</p>
-            <p className="text-body text-text-sub-600">
-              {item.correct ? item.chosenText : `${QUIZ_RESULT_COPY.correctAnswerIs} ${item.correctText}`}
-            </p>
+              {onReview ? (
+                <Icon name="arrow-left" className="mt-1 size-5 shrink-0 rotate-180 text-text-soft-400" />
+              ) : null}
+            </button>
           </li>
         ))}
       </ol>
+    </div>
+
+    <div className="flex shrink-0 gap-2">
+      <Button onClick={onRetake} disabled={!onRetake} className="flex-1">
+        {QUIZ_RESULT_COPY.retake}
+      </Button>
+      <Button variant="secondary" onClick={onNewQuiz} disabled={!onNewQuiz} className="flex-1">
+        {QUIZ_RESULT_COPY.newQuiz}
+      </Button>
+    </div>
     </div>
   );
 }

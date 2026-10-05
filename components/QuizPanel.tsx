@@ -11,6 +11,8 @@ import {
   recordAnswer,
   startQuiz,
 } from "@/app/(app)/actions";
+import { Button } from "./Button";
+import { Notice } from "./Notice";
 import { QuizAttemptInProgress } from "./QuizAttemptInProgress";
 import { QuizFailed } from "./QuizFailed";
 import { QuizGenerating } from "./QuizGenerating";
@@ -25,15 +27,24 @@ import {
   type StartQuizResult,
   type TopicOption,
 } from "@/lib/quiz-setup";
-import { CANCELLED, quizScreen, type QuizRowState } from "@/lib/quiz-view";
-import type { QuizTakeData } from "@/lib/quiz-take";
+import {
+  CANCELLED,
+  QUIZ_REPLACE_FAILED_COPY,
+  RUN_FAILED,
+  quizScreen,
+  type QuizRowState,
+} from "@/lib/quiz-view";
+import { quizResult, type QuizTakeData } from "@/lib/quiz-take";
 import {
   advance,
   choose,
+  closeReview,
   freshTake,
   initialTake,
   isOpenAttempt,
+  openReview,
   retrySave,
+  reviewNext,
   saved,
   saveFailed,
   withAttemptId,
@@ -74,6 +85,7 @@ export function QuizPanel({
   active,
   onState,
   onFinished,
+  onResult,
 }: {
   sourceId: string;
   topics: TopicOption[];
@@ -88,6 +100,8 @@ export function QuizPanel({
   onState: (row: QuizRowState) => void;
   /** A run reached ready or partial while the reader was here: back to History. */
   onFinished: () => void;
+  /** An attempt was saved: History's row says "6 of 10 correct". */
+  onResult: (result: { runId: string; correct: number; total: number }) => void;
 }) {
   const router = useRouter();
 
@@ -104,9 +118,11 @@ export function QuizPanel({
   // panel again — adjusting state while rendering, not in an effect.
   const [takeRunId, setTakeRunId] = useState(take?.runId ?? null);
   const [takeState, setTakeState] = useState<TakeState>(() =>
-    take ? initialTake(take.questions, take.attempt) : freshTake(),
+    take ? initialTake(take.questions, take.attempt, take.finished) : freshTake(),
   );
-  const [finishedAt, setFinishedAt] = useState<string | null>(null);
+  const [finishedAt, setFinishedAt] = useState<string | null>(take?.finished?.finishedAt ?? null);
+  /** The newest run failed but the older quiz is still here: said once, with Try again. */
+  const [failureNote, setFailureNote] = useState(false);
   const [mode, setMode] = useState<QuizIntent>(intent);
   const [seenToken, setSeenToken] = useState(openToken);
   /** An open attempt the server told us about that this panel did not know. */
@@ -115,16 +131,17 @@ export function QuizPanel({
 
   if ((take?.runId ?? null) !== takeRunId) {
     setTakeRunId(take?.runId ?? null);
-    setTakeState(take ? initialTake(take.questions, take.attempt) : freshTake());
-    setFinishedAt(null);
+    setTakeState(take ? initialTake(take.questions, take.attempt, take.finished) : freshTake());
+    setFinishedAt(take?.finished?.finishedAt ?? null);
   }
   if (openToken !== seenToken) {
     setSeenToken(openToken);
     setMode(intent);
     setServerAttempt(null);
-    // A finished attempt is over: opening the quiz again starts a fresh one. One
-    // still open is kept — it is the reader's place.
-    if (takeState.phase === "results") setTakeState(freshTake());
+    // Reopening a taken quiz shows its results (Sam, 5 Oct 2026), so nothing is
+    // reset here but a review left open and a note that has been seen.
+    if (takeState.review !== null) setTakeState(closeReview(takeState));
+    setFailureNote(false);
   }
 
   const rowGate = useRef(createRowGate(initial.updatedAt));
@@ -178,7 +195,13 @@ export function QuizPanel({
       }));
       const wasGoing = previousStatus.current === "processing" || previousStatus.current === "pending";
       previousStatus.current = r.status;
-      if (wasGoing && (r.status === "ready" || r.status === "partial")) {
+      if (wasGoing && (r.status === "ready" || r.status === "partial") && r.error_code === RUN_FAILED) {
+        // The newest run failed and the function put the reader's older quiz back.
+        // Nothing is shown over a quiz they can still use: they are returned to it,
+        // and told, once, that the replacement did not work.
+        setMode("take");
+        setFailureNote(true);
+      } else if (wasGoing && (r.status === "ready" || r.status === "partial")) {
         // The new quiz's questions are on the server and not in this page: ask
         // the page to load them. The panel stays mounted, so nothing else resets.
         router.refresh();
@@ -213,6 +236,7 @@ export function QuizPanel({
   function markGoing(total: number) {
     previousStatus.current = "processing";
     setForceSetup(false);
+    setFailureNote(false);
     setRow((prev) => ({
       ...prev,
       status: "processing",
@@ -274,6 +298,17 @@ export function QuizPanel({
     const form = lastForm.current;
     if (!form) {
       setForceSetup(true);
+      return;
+    }
+    await begin(form);
+  }
+
+  /** Try again from the note: the same settings if we have them, else the form. */
+  async function retryReplacement() {
+    setFailureNote(false);
+    const form = lastForm.current;
+    if (!form) {
+      setMode("new");
       return;
     }
     await begin(form);
@@ -363,6 +398,8 @@ export function QuizPanel({
       attemptId.current = null;
       setFinishedAt(new Date().toISOString());
       setTakeState((s) => saved(s));
+      const result = quizResult(take.questions, state.answers);
+      onResult({ runId: take.runId, correct: result.correct, total: result.total });
     } catch {
       setTakeState((s) => saveFailed(s));
     }
@@ -381,6 +418,24 @@ export function QuizPanel({
     if (next === takeState) return;
     setTakeState(next);
     void finish(next);
+  }
+
+  function onReview(index: number) {
+    if (!take) return;
+    setTakeState((s) => openReview(s, take.questions, index));
+  }
+
+  function onReviewNext() {
+    if (!take) return;
+    setTakeState((s) => reviewNext(s, take.questions));
+  }
+
+  /** "Take it again": a fresh attempt, and nothing of the finished one is deleted. */
+  function onRetake() {
+    attemptId.current = null;
+    setTakeState(freshTake());
+    setFinishedAt(null);
+    setMode("take");
   }
 
   async function onDiscard() {
@@ -405,8 +460,20 @@ export function QuizPanel({
 
   if (!active) return null;
 
+  const showNote =
+    failureNote && (screen === "taking" || screen === "setup" || screen === "attempt");
+
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
+      {showNote ? (
+        <Notice title={QUIZ_REPLACE_FAILED_COPY.note}>
+          <div className="pt-2">
+            <Button variant="secondary" onClick={retryReplacement} disabled={starting}>
+              {QUIZ_REPLACE_FAILED_COPY.retry}
+            </Button>
+          </div>
+        </Notice>
+      ) : null}
       {screen === "generating" || screen === "stalled" ? (
         <QuizGenerating
           done={row.progressDone}
@@ -423,8 +490,12 @@ export function QuizPanel({
           state={takeState}
           finishedAt={finishedAt}
           onChoose={onChoose}
-          onNext={onNext}
+          onNext={takeState.phase === "results" ? onReviewNext : onNext}
           onRetrySave={onRetrySave}
+          onReview={onReview}
+          onReviewSelect={onReview}
+          onRetake={onRetake}
+          onNewQuiz={() => setMode("new")}
         />
       ) : screen === "attempt" && openAttempt ? (
         <QuizAttemptInProgress

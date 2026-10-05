@@ -20,10 +20,13 @@ import { QUIZ_TAKE_COPY, type RailState } from "@/lib/quiz-take";
 export function QuizRail({
   states,
   streak,
+  onSelect,
 }: {
   states: RailState[];
   /** Zero or one hides the badge; the caller passes the current run. */
   streak: number;
+  /** In a review the circles are how the reader moves between questions. */
+  onSelect?: (index: number) => void;
 }) {
   const scroller = useRef<HTMLOListElement>(null);
   const current = states.findIndex((s) => s === "current");
@@ -62,30 +65,46 @@ export function QuizRail({
                   className={`h-0.5 w-5 ${previousDone && done ? "bg-orange-500" : previousDone ? "bg-orange-500/40" : "bg-stroke-soft-200"}`}
                 />
               ) : null}
-              <span
-                aria-current={state === "current" ? "step" : undefined}
-                className={`flex size-9.25 items-center justify-center rounded-full text-ui-label ${
+              {(() => {
+                const circle = (
+                  <>
+                    {done ? (
+                      <>
+                        <Icon name={state === "correct" ? "check" : "cancel-01"} className="size-4.5" />
+                        <span className="sr-only">
+                          {`Question ${i + 1}: ${state === "correct" ? "correct" : "wrong"}`}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">{i + 1}</span>
+                        <span className="sr-only">{`Question ${i + 1}${state === "current" ? ", current" : ""}`}</span>
+                      </>
+                    )}
+                  </>
+                );
+                const look = `flex size-9.25 items-center justify-center rounded-full text-ui-label ${
                   done
                     ? "bg-orange-500 text-text-white-0"
                     : state === "current"
                       ? "border-2 border-orange-500 bg-bg-weak-50 text-text-strong-950"
                       : "bg-bg-weak-50 text-text-sub-600"
-                }`}
-              >
-                {done ? (
-                  <>
-                    <Icon name={state === "correct" ? "check" : "cancel-01"} className="size-4.5" />
-                    <span className="sr-only">
-                      {`Question ${i + 1}: ${state === "correct" ? "correct" : "wrong"}`}
-                    </span>
-                  </>
+                }`;
+                return onSelect ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(i)}
+                    aria-current={state === "current" ? "step" : undefined}
+                    className={`${look} transition-opacity hover:opacity-80`}
+                  >
+                    {circle}
+                  </button>
                 ) : (
-                  <>
-                    <span aria-hidden="true">{i + 1}</span>
-                    <span className="sr-only">{`Question ${i + 1}${state === "current" ? ", current" : ""}`}</span>
-                  </>
-                )}
-              </span>
+                  <span aria-current={state === "current" ? "step" : undefined} className={look}>
+                    {circle}
+                  </span>
+                );
+              })()}
             </li>
           );
         })}

@@ -13,6 +13,7 @@ import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
 import { QuizPanel, type QuizIntent } from "./QuizPanel";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
+import { quizResult } from "@/lib/quiz-take";
 import type { TopicOption } from "@/lib/quiz-setup";
 import type { QuizTakeData } from "@/lib/quiz-take";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
@@ -371,6 +372,14 @@ export function SummaryPanel({
   // The quiz view reports its row here, so History can list the quiz and the
   // pills can mark it without a second subscription.
   const [quiz, setQuiz] = useState<QuizRowState>(quizInitial);
+  // The latest finished attempt's score, for History's row. Keyed by the quiz it is
+  // for, so a replacement quiz does not inherit the old one's result.
+  const [quizScore, setQuizScore] = useState<{ runId: string; correct: number; total: number } | null>(() => {
+    if (!quizTake?.finished || quizTake.finished.answers.length === 0) return null;
+    const r = quizResult(quizTake.questions, quizTake.finished.answers);
+    return { runId: quizTake.runId, correct: r.correct, total: r.total };
+  });
+  const score = quizScore && quizTake && quizScore.runId === quizTake.runId ? quizScore : null;
   // What the reader opened the quiz view for, applied each time it is opened.
   const [quizIntent, setQuizIntent] = useState<QuizIntent>("new");
   const [quizOpenToken, setQuizOpenToken] = useState(0);
@@ -686,6 +695,7 @@ export function SummaryPanel({
               state={state}
               pageCount={pageCount}
               quiz={quiz}
+              quizResult={score}
               onOpenSummary={() => setView("activity")}
               onNewSummary={generate}
               onOpenQuiz={() => openQuiz("take")}
@@ -703,6 +713,7 @@ export function SummaryPanel({
           active={view === "quiz"}
           onState={setQuiz}
           onFinished={() => setView("history")}
+          onResult={setQuizScore}
         />
       </div>
     </div>

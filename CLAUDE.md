@@ -1925,6 +1925,75 @@ on top of a working result), the failure path for a quiz whose questions cannot 
 check — none of the mobile sheet's quiz states has been seen. **Not proved against a real
 session:** nothing in piece 3 is outstanding. (The mobile sheet's quiz states, the stalled screen and the failure screen are separate and still unseen.)
 
+### Quiz UI, piece 4: review, retake, and a failure that does not strand the reader (5 Oct 2026)
+
+**A failed run restores the older quiz** (Sam's ruling). If a replacement fails while the
+reader has a readable quiz, the activity used to read `failed` and the UI — which needs
+`ready` or `partial` to open a quiz — hid a quiz that was still in the database: the
+product punishing the reader for its own error. Now `finish` (failed branch) plans with
+`planFailure` (`_shared/quiz-cancel.ts`): the activity is RESTORED from the live quiz
+(`restoreFromLive`, the same function Cancel uses: complete is `ready`, fewer is
+`partial`, with its counts), carries `error_code` `run_failed` and the reason in
+`error_message`, and only the failed run's own `quizzes` row is deleted (a failed resume
+shares the live quiz and deletes nothing). The real reason stays on
+`generation_runs.error_code`. The flip is conditional on the run still going, as Cancel's
+is. With nothing readable behind `live_run_id` it is a plain failure, as before.
+
+- **The screen says so once**, in Sam's words: "That didn't work. Your previous quiz is
+  still here." with Try again, as a Notice over the quiz — **never a failure screen over a
+  quiz the reader can still use** (`quizScreen` reads `ready` with `run_failed` as
+  finished). It is shown when the failure is WITNESSED live and is cleared when the reader
+  next opens the panel or acts, so a reader who was elsewhere does not see it; the marker
+  on the row is harmless and the next success overwrites it. Try again re-sends the last
+  settings if the panel has them, else opens the form.
+- **Proved:** `planFailure` / `restoreFromLive` (7 tests, five mutations red) and the whole
+  sequence in PGlite against the real schema (restore to `ready` 10/10, live pointer intact,
+  marker and reason stored, failed quiz row gone, old quiz whole, a second finish cannot
+  overwrite it, a failed resume restores `partial` and deletes nothing). **Not proved: the
+  edge glue** (no runtime here; `deno check` passes) **until the forced failure below is
+  seen.**
+- **Adjacent finding, not changed:** a replacement that stops part-way with SOME questions
+  written finishes `partial`, and a partial finish SWAPS — so a run that wrote 3 of 10 before
+  the API died replaces a complete older quiz with a 3-question one. That is the existing
+  design (the reader was warned they were replacing), but it is the reverse of the care taken
+  for zero. Worth a ruling.
+
+**Reopening a taken quiz shows its results; a question opens as answered** (Sam's
+rulings). Opening the quiz resolves, in this order: an attempt still open (the reader's
+place; it blocks a replacement, so it wins), else the LATEST FINISHED attempt's results,
+else a fresh start (`initialTake`). A question of the results is a button with a chevron
+(it opens, and says so) that opens it as answered — the same screen as taking, read-only:
+every option in its final state, the result card with the evidence quoted and the page
+chip, the rail's circles as buttons to move between questions, no streak badge (that is
+about the attempt as it happened). **Next moves on and the last one returns to the
+results list.** The results screen has **"Take it again"** (a fresh attempt; nothing of the
+finished one is deleted) and **"New quiz"** (the setup form, with the replacement warning;
+the frame's "Create Another Quiz" was the one real thing in the congratulation popup, in
+the product's own words).
+
+- **The History row shows the result**: "Made 4 hours ago · 10 questions · 6 of 10
+  correct", dropped when the quiz has not been taken. It follows an attempt finished in
+  this session and is keyed to the quiz it is for, so a replacement does not inherit the
+  old one's result.
+- **Finished attempts are kept, never pruned** (Sam's ruling). They cost almost nothing,
+  they cannot be recovered once deleted, and "you got 6, then 8" is a real feature we may
+  want. **Only the latest is shown. Showing attempt history is a deliberate LATER choice,
+  not an oversight.**
+- **No congratulation popup, at all** (Sam's ruling; `380:15841`). The frame congratulates
+  a daily streak across days (the cross-session gamification declined on 3 Oct, needing
+  login-day tracking that does not exist), over a results screen, unconditionally, in
+  generic cheer ("You are on the right track") that would fire at 3 of 10 and tell someone
+  they are ready when they are not. Not even gated on a perfect score: a modal that
+  interrupts to announce what the screen behind it already says is noise — "10 of 10
+  correct" is the congratulation.
+- **Not built, by ruling:** `5644:7297` ("No quizzes yet"): it contradicts itself ("every
+  quiz you make is kept here" / "only your most recent one stays") and the ruling that the
+  Quiz pill opens the setup form when nothing exists, and an extra screen between the reader
+  and the form earns nothing. `5631:8102` is stale in three ways (a streak badge over a rail
+  ending in a ✕, "Question N °1", no quoted evidence); review is built on the screens we have.
+- **No way back to the list from the middle of a review** except Next to the end and the
+  panel's History button: a "back to results" control would need words nobody has chosen.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
