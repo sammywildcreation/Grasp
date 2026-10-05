@@ -1362,6 +1362,31 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   slot-10 lines (all four asserted still accepted by the tightened rule) and each
   rule was proved red by mutation (no exception, substring matching, floor
   removed, check removed, minimum of 1, and the lower-case-continuation guard).
+- **Fifth real run (5 Oct 2026): the first with the whole-line rule and its
+  guard live, raw figures.** Quiz 67a8974d…, same 14-chunk document, `replace:
+  true`, `thinking_mode` `default`. Finished `ready`, 10/10, 53820 ms, `error_code`
+  null. 11 returned / 1 rejected / 4 batches, 7362 in / 5479 out. **The whole-line
+  rule fired live:** slot 8 was accepted with `2 themes, one token set` and `226
+  screens in total` (both `exact`) — the slot that was lost in the previous run.
+  **The one rejection:** slot 4, first attempt, `[check]` `evidence_length`
+  (`evidence[1] 10 chars`), quoting `Flashcards` and a long sentence; recovered by
+  the retry. No rates are derived from one run.
+- **The whole-line test cannot see a line that follows a sentence end, because the
+  chunker welds it away (found 5 Oct 2026, from slot 4 above).** The quote
+  `Flashcards` is a heading line of the page, but in the stored chunk it reads
+  `…instead of assuring you it\ndid. Flashcards\nKeeps returning…`: `chunkPages`
+  splits on `SENTENCE_BREAK` (`/(?<=[.!?])\s+/`) and rejoins sentences with a single
+  space, so **a newline after `.`, `!` or `?` is lost inside a chunk**, and the line
+  that follows a finished sentence starts mid-line. `isWholeLine` works on chunk
+  text, so a short heading or label directly after a sentence end is not
+  recognisable as a line and keeps the 25 floor. Here the extra quote was a label
+  beside the real support, and the retry fixed it for one small call, so **nothing
+  was changed (one data point; recovered; the rule's safe direction is to
+  refuse)**. Options if it repeats, each a ruling: treat a position after
+  sentence-ending punctuation as a line start for the tail of a line (a broadening
+  of the exception beyond what was measured); or keep newlines when the chunker
+  rejoins (changes every chunk, so the summary's prompts and citations too — not a
+  small change). Watch for short `evidence_length` rejections of headings.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
