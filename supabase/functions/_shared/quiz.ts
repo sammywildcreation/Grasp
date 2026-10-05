@@ -400,7 +400,7 @@ export function reasonSentence(reason: RejectReason, values?: string[]): string 
     case "evidence_count":
       return `evidence must be one to ${EVIDENCE_MAX_SENTENCES} sentences.`;
     case "evidence_length":
-      return `each evidence sentence must be ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters.`;
+      return `each evidence sentence must be ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters, unless it is one whole line of the chunk (then ${EVIDENCE_MIN_WHOLE_LINE} or more).`;
     case "evidence_not_found":
       return "the evidence was not found word for word in the chunk you cited. Copy the sentence exactly.";
     case "numbers_not_in_text":
@@ -424,6 +424,31 @@ export function retryNote(
 /** Evidence is a sentence, not a paragraph and not a fragment. */
 export const EVIDENCE_MIN = 25;
 export const EVIDENCE_MAX = 300;
+
+/**
+ * The exception to EVIDENCE_MIN: a quote that is a WHOLE LINE of the cited chunk
+ * may be shorter, down to this. The floor exists so a short quote ("the") cannot
+ * match anywhere and prove nothing; a whole line starts at a line start and ends
+ * at a line end, so it cannot match by accident. It was needed because a document
+ * of one-line facts ("226 screens in total", 20 characters) lost a real question
+ * to the floor. See CLAUDE.md, "First confirmed false rejection".
+ */
+export const EVIDENCE_MIN_WHOLE_LINE = 8;
+
+/**
+ * Is this quote exactly one line of the chunk? Compared after the same
+ * typography folding the match uses, never by case or fuzzily. A quote that is
+ * part of a line, or spans two, is not a whole line.
+ *
+ * What it does NOT know is whether the line is a unit of meaning: in a prose PDF
+ * a line is where the text layer happened to wrap. That risk was measured, and
+ * only ever admits quotes under EVIDENCE_MIN that begin and end on a line edge.
+ */
+export function isWholeLine(quote: string, chunkText: string): boolean {
+  const q = fold(quote);
+  if (!q) return false;
+  return chunkText.split(/\r?\n/).some((line) => fold(line) === q);
+}
 
 /** Which normalisation let a match through, recorded on the question. */
 export type EvidenceMatch = "exact" | "whitespace" | "typography";
@@ -755,7 +780,11 @@ export function resolveQuestions(
     }
     const evidence: EvidenceItem[] = [];
     for (const [i, sentence] of sentences.entries()) {
-      if (sentence.length < EVIDENCE_MIN || sentence.length > EVIDENCE_MAX) {
+      const shortButWholeLine =
+        sentence.length >= EVIDENCE_MIN_WHOLE_LINE &&
+        sentence.length < EVIDENCE_MIN &&
+        isWholeLine(sentence, chunk.text);
+      if ((sentence.length < EVIDENCE_MIN && !shortButWholeLine) || sentence.length > EVIDENCE_MAX) {
         return reject("evidence_length", `evidence[${i + 1}] ${sentence.length} chars, needs ${EVIDENCE_MIN}-${EVIDENCE_MAX}`);
       }
       const match = matchEvidence(sentence, chunk.text);

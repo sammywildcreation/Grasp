@@ -5,7 +5,7 @@ import {
   askableChunks, hypotheticalMarker, isHypothetical, numbersNotInText, rejectedBy, reasonSentence, retryNote,
   allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
-  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX,
+  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX, EVIDENCE_MIN_WHOLE_LINE, isWholeLine,
 } from "./quiz.ts";
 
 let pass = 0, fail = 0;
@@ -673,6 +673,57 @@ t("the retry prompt says why the first attempt failed; the first does not", () =
   assert.match(questionsPrompt(true), /earlier pass wrote no valid question/);
   assert.doesNotMatch(questionsPrompt(false), /earlier pass/);
   assert.match(questionsPrompt(false), /word for word/);
+});
+
+console.log("a short quote that is a whole line");
+// The real lines of the real slot-8 chunk (run 5c3a594c, page 11), which lost a
+// legitimate question to the 25-character floor, and slot 10's heading line.
+const SLIDE = "T H E S TAT E O F T H E D E S I G N\nReady to build from\n113 screens, each theme\n2 themes, one token set\n226 screens in total\nThe type ramp, colour tokens and components are all documented,\nso a developer works from a specification instead of guessing. Dark mode is built from the same tokens as light, screen for screen. 11";
+const slideSlot = { slot: 8, chunkIds: ["c060"], kind: "multiple_choice", level: "hard" };
+const slideAsk = (evidence) => resolveQuestions({ questions: [{ slot: 8, question: {
+  stem: "According to the document, how many screens are there in total?", options: ["113", "226", "339", "452"], answer: 1,
+  explanation: "It says so.", evidence, chunk_id: "c060" } }] }, [slideSlot], [{ id: "c060", page: 11, text: SLIDE }], "seed")[0];
+t("the three lines slot 8 was refused for are accepted", () => {
+  const o = slideAsk(["113 screens, each theme", "2 themes, one token set", "226 screens in total"]);
+  assert.equal(o.rejected, undefined, o.detail);
+  assert.deepEqual(o.question.evidence.map((e) => [e.text, e.match]), [
+    ["113 screens, each theme", "exact"], ["2 themes, one token set", "exact"], ["226 screens in total", "exact"]]);
+});
+t("a whole line is recognised exactly, after typography folding", () => {
+  assert.equal(isWholeLine("226 screens in total", SLIDE), true);
+  assert.equal(isWholeLine("Ready to build from", SLIDE), true);
+  assert.equal(isWholeLine("It’s plain", "It's plain\nnext"), true);
+});
+t("part of a line, or two lines, is not a whole line", () => {
+  assert.equal(isWholeLine("screens in total", SLIDE), false);
+  assert.equal(isWholeLine("226 screens", SLIDE), false);
+  assert.equal(isWholeLine("2 themes, one token set\n226 screens in total", SLIDE), false);
+});
+t("a short quote that is NOT a whole line is still refused: the floor stands mid-line", () => {
+  const o = slideAsk(["screens in total"]);
+  assert.equal(o.rejected, "evidence_length");
+  assert.match(o.detail, /16 chars, needs 25-300/);
+});
+t("a whole line is still refused below the whole-line minimum", () => {
+  assert.equal(EVIDENCE_MIN_WHOLE_LINE, 8);
+  const o = resolveQuestions({ questions: [{ slot: 8, question: {
+    stem: "What number is the page?", options: ["1", "2", "3", "4"], answer: 0, explanation: "x", evidence: "11", chunk_id: "c061" } }] },
+    [{ ...slideSlot, chunkIds: ["c061"] }], [{ id: "c061", page: 11, text: "title\n11\nbody text" }], "seed")[0];
+  assert.equal(o.rejected, "evidence_length");
+});
+t("the length ceiling is unchanged for a whole line", () => {
+  const long = "x".repeat(EVIDENCE_MAX + 1);
+  const o = resolveQuestions({ questions: [{ slot: 8, question: {
+    stem: "What?", options: ["a", "b", "c", "d"], answer: 0, explanation: "x", evidence: long, chunk_id: "c062" } }] },
+    [{ ...slideSlot, chunkIds: ["c062"] }], [{ id: "c062", page: 1, text: long }], "seed")[0];
+  assert.equal(o.rejected, "evidence_length");
+});
+t("the four-sentence limit stands", () => {
+  const o = slideAsk(["113 screens, each theme", "2 themes, one token set", "226 screens in total", "Ready to build from"]);
+  assert.equal(o.rejected, "evidence_count");
+});
+t("the retry is told about the exception", () => {
+  assert.match(reasonSentence("evidence_length"), /whole line of the chunk/);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

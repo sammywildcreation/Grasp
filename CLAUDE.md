@@ -1307,6 +1307,53 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   `disabled`) is written on every run**, summaries included by default, so any run
   is comparable without guessing. Not proven: that Sonnet 5 accepts `disabled` on
   this account's API version — the first arm-B call will say.
+- **First confirmed false rejection of a quiz question (fourth real run, 5 Oct
+  2026, slot 8): the evidence length floor ate real support.** Quiz 5c3a594c…,
+  `partial` 9/10, 12 returned / 3 rejected / 4 batches, 7536 in / 6802 out,
+  64960 ms, `thinking_mode` `default`. The slot's first attempt quoted four
+  sentences (`evidence_count`, 4 against a limit of 3) and was told why. The retry
+  quoted these three, **each a whole, verbatim line of the cited chunk (page 11)**:
+  `113 screens, each theme` (23 characters), `2 themes, one token set` (23) and
+  `226 screens in total` (20). It was rejected `evidence_length`
+  (`evidence[1] 23 chars, needs 25-300`) and the slot was lost. The stem asked how
+  many screens exist across both themes and the answer was 226: the three lines are
+  exactly that support. Slot 10's first attempt was rejected the same way for
+  `Build the core` (14 characters, a heading line of its chunk); the retry saved
+  it. **Cause:** the 25-character floor was written for ONE quoted sentence, to
+  stop a short quote like "the" matching anywhere and proving nothing. With a list
+  the model quotes one line per fact, and a slide-style document has short lines.
+  This entry is why the floor has an exception for a quote that is a whole line of
+  the chunk (**Sam's ruling, 5 Oct 2026; built the same day**). The total-length
+  alternative was refused: it lets a fragment ride along beside a long sentence,
+  which is the vacuous match the floor exists to stop. The mid-line floor stays 25
+  and the 4-sentence limit stays.
+- **The whole-line exception (`isWholeLine`, `EVIDENCE_MIN_WHOLE_LINE = 8`).** A
+  quote under 25 characters is accepted only if it equals ONE line of the cited
+  chunk exactly (after the same typography folding; no case folding, no fuzzy
+  match) and is at least 8 characters. A substring of a line, or two lines, is
+  not a whole line and the 25 floor still applies; the 300 ceiling is unchanged.
+  **Its safety rests on a line being a unit of meaning, which is true of a slide
+  deck and not of a prose PDF, where a line is where the text layer happened to
+  wrap.** Measured before building (counts and lengths only, no text; 11 sources,
+  the three real slot lines and the known wrap example excepted): a line is
+  admitted newly only at 8–24 characters, and a wrap that continues in lower case
+  on the next line was rare in every source — `wrap_8_24_next_lower` was 0–5 per
+  source across 46–933 lines (e.g. 3 of 536, 5 of 394, 2 of 155), and the median
+  length of an unpunctuated mid-paragraph line was 24–101, so true wraps are mostly
+  long and already pass the existing floor. **What the measurement could not do:**
+  `wrap_8_24` (28 of 155 on the quiz probe source, 389 of 933 on the first) counts
+  every unpunctuated short line followed by text, which is mostly headings,
+  labels, list items and slide lines — it overstates wraps, so only the
+  lower-case-continuation column is evidence about them; and the six-chunk prose
+  source was not identified in the result. **Residual risk, accepted:** a short
+  wrapped fragment that starts and ends on a line edge can be accepted as support.
+  It is still verbatim in the chunk; what is not proved is that it supports the
+  question, which no evidence check proves. **An available, unbuilt tightening if
+  the rejection watch ever shows it:** refuse a whole-line quote whose next line in
+  the chunk starts in lower case. It costs none of the three real lines. The retry
+  is told about the exception (`reasonSentence`). Tests are built from the real
+  slot-8 and slot-10 lines and each rule was proved red by mutation (no exception,
+  substring matching, floor removed, check removed, minimum of 1).
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
