@@ -1900,12 +1900,20 @@ Where the frame asks for something the product cannot truthfully say, it was not
   (`orange/50` does not invert). The bar's two figures add to 100 when every question was
   answered, however they round (7 of 8 is 88% and 12%, not 88% and 13%).
 
+**Verified by a human against a real session (Sam, 5 Oct 2026):** he opened the quiz row
+and answered all ten; the results screen showed 6 of 10 at 60%, matching what he actually
+answered; reveal was instant with no lag; Next was disabled until he chose; and he could
+tell the quoted document text from Grasp's explanation at a glance — the left rule and
+the quotation marks are doing their job. **Still UNVERIFIED until he reports:** the page
+chip taking the document to the cited page, a mid-quiz reload resuming at the next
+unanswered question, and the open-attempt screen (continue and discard). The three
+run-state frames now read "Question 1 of 7".
+
 **Not built, none with a frame:** the congratulation popup `380:15841` (Sam: decoration
 on top of a working result), the failure path for a quiz whose questions cannot be read
 (a malformed question is dropped and the rail shows the quiz one short), and a handset
 check — none of the mobile sheet's quiz states has been seen. **Not proved against a real
-session:** all of piece 3; the style guide shows every state in both themes and the logic is
-tested, but nobody has taken a quiz in the product yet.
+session:** the three things listed as unverified above; everything else in piece 3 now is.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
