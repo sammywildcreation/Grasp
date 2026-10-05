@@ -1699,8 +1699,9 @@ nothing. That is the next piece, not an omission.
   are real radio inputs in the frame's pills (measured 86/108/86/94 x 46 against
   the drawn 87/109/86/95 x 46).
 - **The subtitle is `text/sub-600`**, not the frame's soft grey, for contrast
-  (the same call as everywhere else in this file). **Generate is the `surface`
-  button variant**, the frame's dark button, which inverts with the theme.
+  (the same call as everywhere else in this file). **Generate is the `primary`
+  button** (it was the frame's dark `surface` button until 5 Oct 2026; see "The primary
+  action is orange" below).
 - **The server side:** `getQuizCapacity` and `startQuiz` in `app/(app)/actions.ts`
   call `generate-quiz`; `interpretCapacity` and `interpretStart` (`lib/quiz-setup.ts`,
   tested) turn its answers into codes, so a run already going (409
@@ -2385,6 +2386,32 @@ destructive thing in the product.
 
   The script proves nothing about Storage, which no foreign key reaches, or
   about RLS, which the SQL Editor's role is not subject to.
+
+### The primary action is orange, by Sam's ruling (5 Oct 2026)
+
+**New source, Generate Quiz and Next Question are all the primary button**: `bg-fill-primary`
+with `text-white-0`, hover `hover-primary`. Not black. `bg/strong-950` / `bg/surface-800`
+(the `surface` variant) stays the **strong secondary**; `orange/500` keeps its place for
+non-text uses (chips, bars, icons, dots, the rail's circles, the tile). **The measured
+reason:** `orange/500` `#fa5d19` under white text is **3.16:1**, which fails AA for normal
+text; `orange/600` `#c83f04` — what `fill/primary` is in light — is **5.04:1**, which passes.
+
+- **Until 5 Oct 2026 only New source was primary.** Generate Quiz and Next Question were the
+  `surface` variant because the frames draw them near-black; both are `primary` now (one
+  line in `QuizSetup` and one in `QuizTaking`, no new token).
+- **The token already existed and the design file was stale — the reverse of the usual
+  direction.** `--fill-primary` has been in the code since 28 Sep (see below); **Figma had no
+  `fill/primary` at all, only `hover/primary`.** Sam created it on 5 Oct with the code's exact
+  values (`#c83f04` light, `#ff8447` dark) and rebound 112 white-label surfaces across the
+  Light Theme. So a screen drawn in Figma before then bound `orange/500` under white text and
+  the code, correctly, did not follow it.
+- **Dark hover was checked, because passing at rest and failing on hover is the thing nobody
+  tests.** Figma's `hover/primary` resolves to `#e97135` in dark, which is 3.05:1 against
+  WHITE — but the label on a primary button is `text/white-0`, which is `#0e121b` (dark ink)
+  in dark, not white. Measured: dark rest `#ff8447` + ink **7.71:1**, dark hover `#e97135` +
+  ink **6.14:1**; light rest `#c83f04` + white **5.04:1**, light hover (`fill/primary` darkened
+  12%, `#b03704`) + white **6.19:1**. Nothing fails at rest or on hover in either theme. The
+  3.05 figure would be true only for a white label in dark, which the design never uses.
 
 ### Filled controls carry their own contrast (28 Sep 2026)
 

@@ -248,7 +248,7 @@ export function QuizSetup({
             {message}
           </p>
         ) : null}
-        <Button type="submit" variant="surface" disabled={!live} className="w-full">
+        <Button type="submit" disabled={!live} className="w-full">
           Generate Quiz
         </Button>
       </div>

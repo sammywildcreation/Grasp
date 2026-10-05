@@ -119,7 +119,6 @@ export function QuizTaking({
       </div>
 
       <Button
-        variant="surface"
         onClick={onNext}
         disabled={!onNext || !canAdvance(view, questions)}
         className="w-full shrink-0"
