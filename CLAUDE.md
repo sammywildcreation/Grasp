@@ -1950,9 +1950,16 @@ is. With nothing readable behind `live_run_id` it is a plain failure, as before.
 - **Proved:** `planFailure` / `restoreFromLive` (7 tests, five mutations red) and the whole
   sequence in PGlite against the real schema (restore to `ready` 10/10, live pointer intact,
   marker and reason stored, failed quiz row gone, old quiz whole, a second finish cannot
-  overwrite it, a failed resume restores `partial` and deletes nothing). **Not proved: the
-  edge glue** (no runtime here; `deno check` passes) **until the forced failure below is
-  seen.**
+  overwrite it, a failed resume restores `partial` and deletes nothing). **VERIFIED BY A
+  HUMAN against a real session (Sam, 5 Oct 2026), by forcing a real failure:** with the
+  secret `GENERATION_MODEL` set to a model that does not exist, a replacement failed
+  immediately and cost nothing, and the reader was returned to the previous quiz with "That
+  didn't work. Your previous quiz is still here." and Try again — no failure screen. Try
+  again then succeeded with real credit, which proves the recovery path and that the bad
+  secret was removed. **The dedicated failure screen ("Quiz didn't generate") is STILL
+  UNSEEN, and by design a replacement failure never reaches it: it is reachable only on a
+  FIRST quiz, with nothing to fall back on.** Seeing it for real needs a first-quiz failure
+  (a source with no quiz), not another replacement.
 - **A partial replacement SWAPS IN, and the warning now says so (Sam's ruling, 5 Oct
   2026).** A replacement that stops part-way with some questions written finishes `partial`
   and replaces a complete older quiz with a smaller one: 3 of 10 for a 10. Discarding the
