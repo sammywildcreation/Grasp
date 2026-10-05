@@ -1412,12 +1412,23 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   | third `ae63c134` (10) | 14-chunk | ready 10/10 | numbers_not_in_text ×1, check, first; evidence_length ×1, check, first |
   | fourth `5c3a594c` (10) | 14-chunk | partial 9/10 | evidence_count ×1, check, first; evidence_length ×2, check, first + retry (slot 8 lost) |
   | fifth `67a8974d` (10) | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 4, a heading label) |
+  | sixth `e9e49ff9` (10), thinking arm A | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 1, `evidence[3]` 12 chars) |
 
   Runs one and two predate stored rejections, so those rows are from the logs and
   the run counts. **Every stored rejection so far is a `check`, and all but one of
   the check rejections is an `evidence_*` rule rather than the answer-in-text
   check; the only model declines were the stub chunk that capacity no longer
   offers.** That is a description of five runs on two documents, not a rate.
+- **Thinking experiment, arm A recorded (5 Oct 2026), raw figures.** Quiz run
+  `e9e49ff9…`, 14-chunk document, 10 mixed/mixed, `thinking_mode` `default`, prompt
+  `quiz-slotted-2026-10-05`, deployed code identical to run five. `ready` 10/10,
+  63292 ms, 11 returned / 1 rejected / 4 batches, **7676 in / 6571 out**. One
+  rejection (slot 1, first attempt, `check`, `evidence_length`, `evidence[3]` 12
+  chars), recovered by the retry. Evidence per question: sentence counts 2, 1, 1, 2,
+  2, 1, 1, 1, 3, 1 in slot order (q1 2, q2 1, q3 2, q4 2, q5 1, q6 1, q7 1, q8 3,
+  q9 1, q10 1); match steps exact ×15, whitespace ×2, typography ×0; pages 1, 3, 6,
+  7, 8, 9, 10, 11, 12, 13. Arm B is `thinking: "disabled"`, same call, run after
+  this capture because a replace deletes these rows.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
