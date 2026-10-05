@@ -1808,8 +1808,12 @@ cancel action, `isLive`, and the guarded `finish` are all in it.
   replace warning showed with its exact wording; a first attempt ran to completion
   because Cancel was not pressed (not a defect); on the second he pressed Cancel,
   the run stopped, and the panel returned to History with the previous quiz row
-  intact — not the failure screen, not the empty form. The database was then
-  checked against the screen with the query in the next entry's session. **Still not
+  intact — not the failure screen, not the empty form. **The database agrees with the
+  screen** (Sam's query, 5 Oct 2026): the activity is `ready` 10/10 with `live_run_id`
+  on the surviving quiz; exactly one `quizzes` row exists, `LIVE`, 10 slots with 10
+  questions; the cancelled run is recorded `cancelled` (4 returned, 1 batch, 2572 in /
+  2076 out, 18228 ms — the batch that finished before the cancel landed, and nothing
+  after it); and it left behind 0 questions, 0 quiz rows and 0 rejections. **Still not
   proved against a real session:** the stalled screen, Try again after a failed run,
   and the mobile sheet; none has been seen.
 
