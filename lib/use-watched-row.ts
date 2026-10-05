@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
+import { openWatchChannel } from "@/lib/watch-channel";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 
 /**
@@ -120,30 +121,18 @@ export function useWatchedRow<T extends Record<string, unknown>>({
         if (error) throw error;
         return data as T | null;
       },
-      subscribe: (deliver, subscribed) => {
-        const channel = supabase
-          .channel(`watch:${table}:${value}`)
-          // Realtime reports a table missing from the publication, and an
-          // unusable filter, as a system message — it is the only place that
-          // shows up, so the probe records every one.
-          .on("system", {}, (payload) => log("channel-system", { payload }))
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table, filter },
-            ({ new: row }) => deliver(row as T),
-          )
-          .subscribe((status, error) => {
-            log("channel-status", {
-              status,
-              error: error ? String(error.message ?? error) : undefined,
-              socketConnected: supabase.realtime.isConnected(),
-            });
-            if (status === "SUBSCRIBED") subscribed();
-          });
-        return () => {
-          void supabase.removeChannel(channel);
-        };
-      },
+      subscribe: (deliver, subscribed) =>
+        openWatchChannel<T>(supabase, {
+          table,
+          filter,
+          value,
+          // Unique per watcher: two watchers on one source must not share a
+          // channel. See lib/watch-channel.ts.
+          instance,
+          deliver,
+          subscribed,
+          log,
+        }),
     });
 
     watcherRef.current = watcher;

@@ -1936,6 +1936,53 @@ compile is **not established**. Needs the function's own log for that run
 (Invocations: execution time; `Booted`; the `generate-summary start:` line) to
 separate dev server from network from function.
 
+### Two watchers on one source: one channel each (5 Oct 2026)
+
+The source page crashed on load after quiz piece 2: "cannot add `postgres_changes`
+callbacks for realtime:watch:activities:<id> after `subscribe()`". The channel topic
+was `watch:<table>:<source id>`, and `@supabase/realtime-js` returns the EXISTING
+channel for a topic that is already registered, on which `.on("postgres_changes")`
+throws once it is joining. Before piece 2 a source page had one watcher; the quiz
+panel made two on the same table and source, and the second was handed the first's
+channel. **Reproduced against the real client with no network** (same topic: the same
+object, and the exact error; a topic with a suffix: a distinct channel), which is why
+no before-fix trace was taken.
+
+- **The fix: the topic ends in a per-watcher instance id**
+  (`watch:<table>:<id>:<instance>`), built in `lib/watch-channel.ts`
+  (`openWatchChannel`), which the hook now calls and which no longer builds a topic
+  itself (a test fails if it does). The probe logs `channel-open` with the topic before
+  anything can throw, so a watcher that refused is the one with a `channel-open` and no
+  `channel-status` after it.
+- **The `removeChannel` race was the better half of the finding.** `removeChannel` is
+  async and the topic stays registered until it finishes, so a watcher that
+  re-subscribed fast enough — React's double-invoked effects, a changed dependency —
+  could be handed back the channel that was being torn down. Nobody reproduced that on
+  purpose. A unique topic removes it; the hot re-subscribe case is in the test.
+- **The accepted cost, recorded so it is not a surprise: one subscription per watcher
+  per open source, each hearing the other watchers' events and discarding them** (a
+  Realtime filter takes one condition, so a watcher cannot ask for only its kind).
+  With four activity kinds that is **four channels on one source page**. Fine now, and
+  the kind of thing that becomes a limit without anyone noticing: **if a page ever
+  mounts many watchers, one shared channel with a ref-counted fan-out becomes worth
+  building.** It was not built now: it is more machinery with its own failure modes,
+  to save a cost nobody has measured.
+- **The general gap, not only the specific bug: every watcher test mounted exactly
+  one.** This is the third watcher bug to reach a browser past a green suite (the latch
+  that went deaf after a terminal row, the start-once guard that outlived its row, and
+  this), and each time the suite only ever exercised a single watcher. `lib/watch-channel.test.mjs`
+  opens two, then three, on the same source with the real client, the way the page does,
+  closes one and checks the other survives, and re-subscribes hot. Any future piece that
+  mounts a second watcher on a page is covered by it; any that adds a different kind of
+  watcher should add its case here.
+- **Proved red:** with the topic built without the instance (the original bug) six of
+  seven fail, including the two-watcher and hot-re-subscribe cases; removing every
+  channel on cleanup, dropping the `channel-open` line, and building a channel in the
+  hook each turn it red.
+- **After the fix, one trace is wanted from the browser** (`localStorage.setItem(
+  "grasp-watch-debug", "1")`, reload, `copy(JSON.stringify(window.__graspWatch, null,
+  1))`), showing both channels by name.
+
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
 Page 15 was reported as "had nothing to summarise" and it has real content.
