@@ -1803,8 +1803,15 @@ cancel action, `isLive`, and the guarded `finish` are all in it.
   mutations), the cancellation tests in `quiz-run.test.mjs` (six, five mutations),
   PGlite for the cancel sequence and the race, the three screens and the History
   row on the style guide in both themes, `check:overflow` clean, `deno check`.
-  **Not proved: any of it against a real session** — the page needs credentials
-  this machine does not have.
+  **The abort is now VERIFIED BY A HUMAN AGAINST A REAL SESSION, with real credit on
+  the line (Sam, 5 Oct 2026)** — the one thing this section could not prove. The
+  replace warning showed with its exact wording; a first attempt ran to completion
+  because Cancel was not pressed (not a defect); on the second he pressed Cancel,
+  the run stopped, and the panel returned to History with the previous quiz row
+  intact — not the failure screen, not the empty form. The database was then
+  checked against the screen with the query in the next entry's session. **Still not
+  proved against a real session:** the stalled screen, Try again after a failed run,
+  and the mobile sheet; none has been seen.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
