@@ -17,18 +17,16 @@ import { QUIZ_RESULT_COPY, type QuizResult } from "@/lib/quiz-take";
  *                 worse than none.
  *   Fill the blank  No such question type exists; the two kinds are multiple choice
  *                 and true/false.
- *   Accuracy and every percentage  Sam's ruling (5 Oct 2026): "Accuracy" is
- *                 test-prep vocabulary that implies a measurement of precision, and
- *                 60% is the same fact as 6 of 10 with a step of arithmetic between
- *                 the reader and the truth. The screen says one true thing, once —
- *                 "6 of 10 correct" — and the bar's legend reads in counts. (This
- *                 also settles the frame's contradictory "19/20 Answered" beside
- *                 "5 Questions".)
+ *   Accuracy      Sam's ruling: "Accuracy" is test-prep vocabulary that implies a
+ *                 measurement of precision, which is not what happened. The word is
+ *                 "score". (The percentage itself was dropped and then put back by Sam
+ *                 the same day: two tiles, "3 of 5 / correct" and "60% / score". The
+ *                 bar's legend stays in counts.)
  *   "Back to main feature"  The panel's header already has the History button — the
  *                 locked "always a way back" — so a second one, in words nobody
  *                 chose, is not drawn.
  *
- * The headline is on `bg/weak-50` with an orange border, not the frame's orange
+ * The two tiles are on `bg/weak-50` with an orange border, not the frame's orange
  * tint (`orange/50` does not invert). The bar's colours carry nothing alone: the
  * legend under it says every figure in words.
  */
@@ -87,9 +85,20 @@ export function QuizResults({
         </ul>
       </div>
 
-      <p className="rounded-14 border-2 border-orange-500 bg-bg-weak-50 py-4 text-center text-cal-2xl text-text-strong-950">
-        {QUIZ_RESULT_COPY.headline(result.correct, result.total)}
-      </p>
+      <div className="grid grid-cols-2 divide-x divide-stroke-soft-200 rounded-14 border-2 border-orange-500 bg-bg-weak-50 py-3">
+        <div className="flex flex-col items-center gap-0.5">
+          <p className="text-cal-lg text-text-strong-950">
+            {QUIZ_RESULT_COPY.tileCount(result.correct, result.total)}
+          </p>
+          <p className="text-small text-text-sub-600">{QUIZ_RESULT_COPY.tileCountLabel}</p>
+        </div>
+        <div className="flex flex-col items-center gap-0.5">
+          <p className="text-cal-lg text-text-strong-950">
+            {QUIZ_RESULT_COPY.tileScore(result.correctPercent)}
+          </p>
+          <p className="text-small text-text-sub-600">{QUIZ_RESULT_COPY.tileScoreLabel}</p>
+        </div>
+      </div>
 
       <ol className="flex flex-col gap-3">
         {result.items.map((item) => (

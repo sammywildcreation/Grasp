@@ -241,15 +241,21 @@ export const QUIZ_TAKE_COPY = {
 } as const;
 
 /**
- * What the results screen says (Sam's ruling, 5 Oct 2026). One true thing, once, in
- * the words a person would use about a quiz they just took: "6 of 10 correct". The
- * frame's "Accuracy" is test-prep vocabulary that implies a measurement of precision,
- * which is not what happened, and its percentages are the same fact with extra
- * arithmetic — so neither is drawn. The bar's legend reads in counts.
+ * What the results screen says. The headline is two tiles: "3 of 5" over "correct",
+ * and "60%" over "score" (Sam, 5 Oct 2026). **That REVERSES the same day's earlier
+ * ruling to drop the percentage**, which Sam took back: the percentage is back, as
+ * "score". "Accuracy" stays gone — it implies a measurement of precision, which is not
+ * what happened — and the bar's legend still reads in counts ("3 correct", "2 wrong").
  */
 export const QUIZ_RESULT_COPY = {
   questions: (n: number) => `${n} ${n === 1 ? "Question" : "Questions"}`,
+  /** "6 of 10 correct" — what History's row says after a quiz has been taken. */
   headline: (correct: number, total: number) => `${correct} of ${total} correct`,
+  /** The two tiles: the count and the score, each over its own label. */
+  tileCount: (correct: number, total: number) => `${correct} of ${total}`,
+  tileCountLabel: "correct",
+  tileScore: (percent: number) => `${percent}%`,
+  tileScoreLabel: "score",
   legendCorrect: (n: number) => `${n} correct`,
   legendWrong: (n: number) => `${n} wrong`,
   correct: "Correct",

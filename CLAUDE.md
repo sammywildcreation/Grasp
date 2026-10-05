@@ -1885,8 +1885,9 @@ takes the quiz that exists and opens the setup form when there is none.
 draws the screen that was built: the Accuracy tile gone, the legend in counts ("3 correct" /
 "2 wrong"), the headline "3 of 5 correct", no durations and no per-question times, Skipped
 badges replaced with Wrong, Fill-the-blank replaced with True/false, "Back to main feature"
-hidden. **What still differs, on purpose:** the headline is one line, where the frame stacks
-"3 of 5" over a small orange "correct" (orange text on `bg/weak-50` is about 3:1); the bar
+hidden. **What still differs, on purpose:** the two tiles' labels ("correct", "score") are
+`text/sub-600`, where the frame draws them in small orange (orange text on `bg/weak-50` is
+about 3:1); the bar
 and legend use `state/error` red and `state/success` green, where the frame uses brand orange
 and a pale mint for wrong and correct (orange already means "selected" and "current" here);
 the date is relative ("2 minutes ago"), as History's is, where the frame draws "Aug 03,
@@ -1906,17 +1907,17 @@ Where the frame asks for something the product cannot truthfully say, it was not
   a time that is wrong is worse than none.
 - **"Fill the blanc"**: no such question type. The two kinds are multiple choice and
   true/false.
-- **"Accuracy" and every percentage (Sam's ruling, 5 Oct 2026; the frame is being
-  corrected to match).** "Accuracy" is test-prep vocabulary that implies a measurement
-  of precision, which is not what happened: someone answered ten questions and got six
-  right. And on a ten-question quiz 60% is the same fact as 6 of 10 with a step of
-  arithmetic between the reader and the truth. **The screen says one true thing, once,
-  in the words a person would use: "6 of 10 correct"** — the headline, in the orange-
-  bordered box, where the frame drew two tiles. The bar keeps its red/green split and
-  its legend reads in counts ("6 correct", "4 wrong"), never percentages. Percents
-  still exist in the result object, but only to set the WIDTH of the bar, and a test
-  fails if any copy string carries a `%` or the word "accuracy". (This also settles
-  the frame's "19/20 Answered" beside "5 Questions", which contradicted itself.)
+- **"Accuracy" and the percentage — RULED, then REVERSED BY SAM the same day (5 Oct 2026).**
+  First ruling: drop "Accuracy" (test-prep vocabulary that implies a measurement of
+  precision, which is not what happened) and drop the percentages too, leaving one headline,
+  "6 of 10 correct" (built, `ee7cec8`). **Then Sam took the percentage back — his call,
+  overriding that ruling, recorded here so it reads as a reversal and not as drift:** the
+  headline is two tiles again, **"3 of 5" over "correct" and "60%" over "score"**, divider
+  between, in the orange-bordered box. **"Accuracy" stays gone; the word is "score".** The
+  bar's legend stays in counts ("3 correct", "2 wrong"). `correctPercent` is shown in the
+  score tile and still sets the bar's width. History's row still says "6 of 10 correct".
+  A test fails if any results copy says "accuracy" or if the legend carries a `%`. (This also
+  settles the frame's old "19/20 Answered" beside "5 Questions".)
 - **"Back to main feature"**: the panel header already has the History button, the locked
   "always a way back"; a second one in words nobody chose is not drawn.
 - **"Question N °1"** is a typo that survived into three frames; the build says "Question 1
@@ -1935,7 +1936,11 @@ going and the browser clock shifted six minutes (`Date.now`), the sentence "This
 longer than it should. You can wait, or cancel and start again." appeared under a
 still-moving count, and Cancel from the stalled state returned his previous quiz. **That
 proves the screen and Cancel from it, NOT that a killed worker leaves a stalled row** —
-that has never been observed. **Also verified by Sam (5 Oct 2026):** the page chip
+that has never been observed. **Review, retake and the History result line are VERIFIED against a real session (Sam,
+5 Oct 2026):** the row's score matched; reopening a taken quiz opened its results instead of
+a fresh attempt; a question opened as answered with the evidence and the page chip; Next
+returned to the results; "Take it again" started a clean attempt. **Also verified by Sam
+(5 Oct 2026):** the page chip
 takes the document to the cited page; a mid-quiz reload resumes at the next unanswered
 question; and the open-attempt screen shows the right count, with Continue and Discard
 both working. The three run-state frames now read "Question 1 of 7".
