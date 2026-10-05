@@ -1387,6 +1387,37 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   of the exception beyond what was measured); or keep newlines when the chunker
   rejoins (changes every chunk, so the summary's prompts and citations too — not a
   small change). Watch for short `evidence_length` rejections of headings.
+- **The chunker decision and its watch signal (Sam's ruling, 5 Oct 2026): leave
+  it, watch it.** Verified behaviour — the summary's prompts and citations on real
+  documents — is not touched for one case that cost a small retry and no slot.
+  Option 1 (a sentence end counts as a line start) widens the exception past what
+  was measured, which is how the first floor got it wrong. **The signal, so a
+  future session can act on it:** an `evidence_length` rejection whose quote is
+  under 25 characters AND looks like a heading or label (a short line that follows
+  a line ending in `.`, `!` or `?` on the page, so the chunk has welded it to the
+  sentence before it). **Two or three of those across DIFFERENT documents** make the
+  chunker fix (keep newlines when sentences are rejoined) worth its blast radius;
+  one is not. So far: one, slot 4 of run 5, on one document.
+- **The rejection ledger lives HERE, because the rows do not (Sam's ruling, 5 Oct
+  2026).** A replace deletes the previous run's `quiz_rejections` (correct for the
+  reader), so the history the rejection watch needs disappears every time a quiz is
+  rerun. **After every run, append its rejection summary below — run, document,
+  reason, count, who rejected, which attempt.** Counts only, no question text. Never
+  derive a rate from fewer than several runs on more than one document.
+
+  | quiz run | document | outcome | rejections (reason × count, by, attempt) |
+  |---|---|---|---|
+  | first (5 slots) | 6-chunk | ready 5/5 | evidence_not_found ×1, check, first |
+  | second (10) | 14-chunk | partial 9/10 | declined ×2, model, first + retry (slot 10, a 98-char stub chunk) |
+  | third `ae63c134` (10) | 14-chunk | ready 10/10 | numbers_not_in_text ×1, check, first; evidence_length ×1, check, first |
+  | fourth `5c3a594c` (10) | 14-chunk | partial 9/10 | evidence_count ×1, check, first; evidence_length ×2, check, first + retry (slot 8 lost) |
+  | fifth `67a8974d` (10) | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 4, a heading label) |
+
+  Runs one and two predate stored rejections, so those rows are from the logs and
+  the run counts. **Every stored rejection so far is a `check`, and all but one of
+  the check rejections is an `evidence_*` rule rather than the answer-in-text
+  check; the only model declines were the stub chunk that capacity no longer
+  offers.** That is a description of five runs on two documents, not a rate.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
