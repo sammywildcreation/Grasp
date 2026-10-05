@@ -20,6 +20,7 @@
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import {
   chunkPages,
+  EMPTY_PAGE_MAX_CHARS,
   groupSweepPages,
   pagesCovered,
   renderChunks,
@@ -489,18 +490,6 @@ async function run(job: Job) {
        explicitly, because a model with no way to say "nothing" can only
        comply by inventing something.
     --------------------------------------------------------------------- */
-    /**
-     * A page whose own extracted text is this short can credibly have nothing
-     * on it — a cover page, a title page. Above it, "nothing to summarise" is
-     * a claim about the reader's document that we have no evidence for, and
-     * the model saying so is not evidence: the sweep prompt offers that exit
-     * and the model takes it too readily.
-     *
-     * Deliberately conservative. Under-claiming costs a weaker sentence;
-     * over-claiming tells someone their page is empty when they can see that
-     * it is not.
-     */
-    const EMPTY_PAGE_MAX_CHARS = 200;
 
     const swept = new Set<number>();
     /** Pages the model found nothing on AND whose own text agrees. */

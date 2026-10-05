@@ -9,9 +9,12 @@ async function t(name, fn) {
   catch (e) { console.log("  FAIL", name, "\n        ", e.message); fail++; }
 }
 
+// Long enough to be askable (the floor is 200 characters); a shorter chunk is a
+// stub the quiz will, correctly, never slice.
+const FILLER = " This passage goes on to describe how a venture can show that the change it claims to create is really happening for the people it serves, and what it would take to be believed.";
 const chunks = Array.from({ length: 40 }, (_, i) => ({
   id: `c${String(i + 1).padStart(3, "0")}`, page: Math.floor(i / 2) + 1,
-  text: `Chunk ${i + 1} explains that an output is what you produce and an outcome is what changes for people.`,
+  text: `Chunk ${i + 1} explains that an output is what you produce and an outcome is what changes for people.${FILLER}`,
 }));
 
 /** What the model is shown, read back out of the prompt it was sent. */
@@ -32,13 +35,14 @@ function reply(user, behave) {
       if (how === "omit") return [];
       if (how === "null") return [{ slot: s.slot, question: null }];
       const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
-      const base = { stem: `Question ${s.slot}?`, explanation: `Because the text says so. ${MARKER}`, evidence, chunk_id: s.chunkId };
+      // No digits in the stem: a number the cited chunk does not give is rejected now.
+      const base = { stem: "What does the passage describe?", explanation: `Because the text says so. ${MARKER}`, evidence, chunk_id: s.chunkId };
       return [{ slot: s.slot, question: s.kind === "true_false" ? { ...base, answer: true } : { ...base, options: ["A", "B", "C", "D"], answer: 1 } }];
     }),
   });
 }
 
-function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t } = {}) {
+function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t, chunkSet = chunks, blocks } = {}) {
   let clock = 1_000;
   const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [] };
   const stored = new Map(filled.map((n) => [n, { slot: n }]));
@@ -52,7 +56,7 @@ function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_
       const n = parseSlots(user).length;
       log.calls.push({ system, user, slots: parseSlots(user).map((s) => s.slot), retry: /earlier pass/.test(system) });
       if (failOnCall === callNo) throw new GenerationError(failCode, "refused");
-      return { text: wrap(reply(user, (s, i) => behave(s, i, callNo))), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 } };
+      return { text: wrap(reply(user, (s, i) => behave(s, i, callNo))), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 }, ...(blocks ? { blocks } : {}) };
     },
     store: {
       filledSlots: async () => new Set(stored.keys()),
@@ -69,7 +73,7 @@ function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_
     },
     handover: async (next) => { log.handovers.push(next); if (handoverFails) throw new GenerationError("generation_handover_failed", "no"); },
   };
-  const input = { slots, chunks, seed: "seed", requested: requested ?? slots.length, batchSize: null };
+  const input = { slots, chunks: chunkSet, seed: "seed", requested: requested ?? slots.length, batchSize: null };
   return { deps, input, log, stored, run: () => runQuiz(input, deps), tick: (n) => { clock += n; } };
 }
 
@@ -368,6 +372,61 @@ await t("NO log line ever contains the reply text or the document's words", asyn
   assert.doesNotMatch(all, new RegExp(MARKER), "reply text reached the logs");
   assert.doesNotMatch(all, /Chunk \d+ explains/, "document text reached the logs");
   assert.doesNotMatch(all, /Because the text says so/, "reply text reached the logs");
+});
+
+console.log("the stub fix, and what it must not swallow");
+const STUB = { id: "c900", page: 14, text: "Prepared in Lagos, Nigeria. Version 1." };
+const withStub = [...chunks.slice(0, 13), STUB];
+
+await t("THE REAL CASE end to end: thirteen askable chunks and a stub last page. Ten questions is READY, and the stub is never sent to the model", async () => {
+  const slots = allocateSlots(withStub, 10, "mixed", "mixed", "seed");
+  const r = rig({ slots, chunkSet: withStub });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.equal(r.log.finish.delivered, 10);
+  assert.ok(r.log.calls.every((c) => !c.user.includes("[c900]") && !c.user.includes("Lagos")), "the stub reached the model");
+});
+
+await t("a model declining a slot on a LEGITIMATE chunk is still a real shortfall: partial, and counted — the capacity fix does not swallow it", async () => {
+  const slots = allocateSlots(withStub, 10, "mixed", "mixed", "seed");
+  const r = rig({ slots, chunkSet: withStub, behave: (s) => (s.slot === 10 ? "null" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.errorCode, "questions_not_written");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.match(r.log.finish.errorMessage, /slots: 10$/);
+  assert.equal(r.log.finish.rejections.declined, 2, "asked in the main pass and again in the retry");
+});
+
+await t("a question rejected for numbers not in the text costs its slot like any other rejection: partial, never a short quiz that claims to be complete", async () => {
+  const slots = allocateSlots(chunks, 5, "multiple_choice", "mixed", "seed");
+  const r = rig({ slots });
+  const real = r.deps.ask;
+  r.deps.ask = async (sys, user, max) => {
+    const out = await real(sys, user, max);
+    const parsed = JSON.parse(out.text);
+    // slot 3 always comes back with a derived answer, in the first call AND the retry
+    const q = parsed.questions.find((x) => x.slot === 3);
+    if (q?.question) { q.question.options = ["1", "2", "999", "4"]; q.question.answer = 2; }
+    return { ...out, text: JSON.stringify(parsed) };
+  };
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.ok(r.log.finish.rejections.numbers_not_in_text >= 1, JSON.stringify(r.log.finish.rejections));
+  assert.match(r.log.finish.errorMessage, /slots: 3$/);
+});
+
+console.log("block logging");
+await t("every call logs the kinds and sizes of the blocks it returned", async () => {
+  const r = rig({ slots: slots5, blocks: { thinking: { count: 1, chars: 4120 }, text: { count: 1, chars: 2432 } } });
+  await r.run();
+  const l = lines(r).find((x) => /generate-quiz call/.test(x));
+  assert.match(l, /blocks thinking×1 \(4120 chars\), text×1 \(2432 chars\)/, l);
+});
+await t("a reply with no block information says so rather than guessing", async () => {
+  const r = rig({ slots: slots5 });
+  await r.run();
+  assert.match(lines(r).find((x) => /generate-quiz call/.test(x)), /blocks none/);
 });
 
 await t("a retry on a partial quiz fills only the missing slots", async () => {

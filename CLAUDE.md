@@ -1104,6 +1104,80 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   only for one that is not ready. It used to say "incomplete" for any run that had
   rejected a slot, including a finished one — a log saying something the database
   does not.
+- **Second real run (4 Oct 2026): 10 questions on a 14-chunk document.** Finished
+  `partial`, 9/10, `questions_not_written`, in 36 s. Four calls (3 first-prompt of
+  4, 4 and 2 slots, then 1 retry): 5713 in / 3707 out tokens, matching
+  `generation_runs` exactly (6→11 returned, 2 rejected, 1 batch empty). No
+  truncation (the largest call used 1886 of 4000), no handover. Pages ascend with
+  position, positions 1–9, evidence matches exact ×6 / whitespace ×3 / typography
+  ×0. **Slot 10 owned exactly one chunk — the document's last page, 98
+  characters — and the model returned an explicit `null` for it twice.** That was
+  the system working: the loss was counted and nothing was called empty on the
+  model's word. The defect was that capacity said 14.
+- **Capacity means questions the document can actually support.** Capacity and
+  slicing run over *askable* chunks only: those with more than
+  `EMPTY_PAGE_MAX_CHARS` (200) of text, the floor the summary already uses for
+  "this page can credibly have nothing on it". It is **one definition**, in
+  `_shared/citations.ts`, imported by the summary and the quiz; a test fails if
+  either grows its own. The filter lives inside `allocateSlots`, so no caller can
+  forget it and capacity can never promise a slot that will not be cut. A stub is
+  a fact known without a model call, so it belongs in what the reader is told
+  before they spend, not in a `partial` afterwards.
+  **A model declining a slot on a legitimate chunk is still a real shortfall and
+  still reports `partial`**: a test runs the stub fix and a declined legitimate
+  slot together and asserts the quiz is partial with `questions_not_written`. The
+  fix removes the case where the shortfall was knowable; it does not hide the
+  case where it was not. The floor is one real data point (98 chars declined
+  twice) and a rule borrowed from the summary; it is not tuned.
+- **The answer must be findable in the cited chunk — a rule, not a note.** The
+  first 10-question run produced a "hard" question: "if the light theme instead
+  had 120 screens, how many in total?", answer 240, under a page chip reading
+  "page 11". 240 is on no page. **That is the product's central promise breaking**:
+  every line shows the page it came from so it can be checked, and a citation that
+  vouches for a number the page does not contain is worse than none, because it is
+  confidently wrong and looks right. The cause was the level wording — "hard asks
+  the reader to apply or tell apart ideas in a new case" — which the model read as
+  an invitation to invent one.
+  - **Difficulty now means harder to FIND or to ASSEMBLE, never whether the answer
+    is there.** easy: stated plainly in one sentence. medium: stated, but inside a
+    longer passage or to be told apart from similar things the text also says.
+    hard: spread across two or more things the chunk says, every part of the result
+    still written in the chunk. The prompt says outright that the answer, and every
+    number or name in it, is written in the cited chunk, and forbids hypotheticals,
+    "suppose / imagine / what if", changed premises and arithmetic on numbers the
+    text does not give. (`PROMPT_VERSION` is now `quiz-slotted-2026-10-04`.)
+  - **A prompt is a request, and this project does not trust requests where it can
+    check.** So two mechanical checks stand behind it, both rejecting the slot
+    (reasons `hypothetical`, `numbers_not_in_text`): a stem with an unmistakable
+    hypothetical phrasing (suppose, imagine, hypothetically, what if, "if … instead";
+    high precision on purpose); and every number in the stem and the correct answer
+    of a multiple choice question, and in the stem of a *true* statement, must be
+    given by the cited chunk (digits, thousands separators, decimals, and small
+    numbers written as words all compare). A *false* statement may alter a number:
+    that is what makes it false. Wrong options may carry any number.
+  - **What this does and does not catch.** It catches the failure that was seen. It
+    does *not* prove a question is supported by its chunk: a derived answer with no
+    number in it, or a wrong name, passes both checks. That remains the model's
+    claim, and the prompt and the reader's own look at the cited page are what stand
+    behind it. A rejection costs a slot like any other, so a false rejection makes a
+    quiz partial; on the nine real questions the new rules touch only the bad one.
+  - **Applied questions are a separate feature, not a difficulty level.** If we ever
+    want "what would happen if…", they need a presentation that does not claim a
+    page vouches for the answer.
+- **Block-type logging, because output tokens may not be what is read.** Every call
+  logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
+  chars), thinking×1 (…)`) — counts and types only, never content.
+  `callClaude` joins only the text blocks, so anything else the model wrote is
+  billed as output and counted against the 4000 ceiling without ever being seen.
+  **Why it was added:** in all four calls of the second run the reply text is far
+  shorter than its own output-token count would allow — 1.29, 1.55, 1.52 and 0.70
+  characters per output token, against roughly 3–4 for ordinary JSON. That is each
+  call compared with *itself*, so it is not the cross-prompt confound that was
+  withdrawn earlier. **It is a suspicion, not a finding:** hidden reasoning tokens
+  would explain it, and so might something else. The block log decides. If it is
+  true, the real ceiling and the real cost of every run are higher than the visible
+  reply suggests, and the 4-slot cap is more justified, not less. Decide nothing
+  about tuning until it has been read.
 - **The phase value `writing` is a database value, not UI text.** The words a
   reader sees are chosen in `lib/phase-copy.ts` only, which returns null for a
   quiz until the frame is transcribed. `phase_pages` holds question numbers for a

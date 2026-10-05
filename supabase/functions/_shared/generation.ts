@@ -41,6 +41,39 @@ export function classifyAnthropicError(status: number, body: string): Generation
 export type Usage = { inputTokens: number; outputTokens: number };
 
 /**
+ * What kinds of content block a reply held, and how many characters of each —
+ * counts and sizes only, never the content. `callClaude` joins only the text
+ * blocks, so anything else the model wrote (reasoning, tool use) is billed as
+ * output tokens and counted against `max_tokens` without ever being seen. This
+ * is how to find out whether that is happening.
+ */
+export type BlockSummary = Record<string, { count: number; chars: number }>;
+
+export function summariseBlocks(content: unknown): BlockSummary {
+  const out: BlockSummary = {};
+  for (const b of Array.isArray(content) ? content : []) {
+    const block = (b ?? {}) as Record<string, unknown>;
+    const type = typeof block.type === "string" ? block.type : "unknown";
+    // The size of whichever field carries the content; the content itself is
+    // never read out of this function.
+    const size = [block.text, block.thinking, block.data]
+      .map((v) => (typeof v === "string" ? v.length : 0))
+      .reduce((a, c) => a + c, 0);
+    const entry = (out[type] ??= { count: 0, chars: 0 });
+    entry.count += 1;
+    entry.chars += size;
+  }
+  return out;
+}
+
+/** For a log line: `text×1 (2432 chars), thinking×1 (4120 chars)`. */
+export function describeBlocks(blocks: BlockSummary | undefined): string {
+  const parts = Object.entries(blocks ?? {}).map(
+    ([type, v]) => `${type}×${v.count} (${v.chars} chars)`,
+  );
+  return parts.length > 0 ? parts.join(", ") : "none";
+}
+/**
  * A max_tokens cut comes back as HTTP 200 with a truncated body, so `res.ok`
  * says nothing about whether the model finished. stop_reason is the model
  * telling us it was cut off, and ignoring it is how a half-written answer
@@ -55,7 +88,7 @@ export async function callClaudeDetailed(
   system: string,
   user: string,
   maxTokens: number,
-): Promise<{ text: string; truncated: boolean; usage: Usage }> {
+): Promise<{ text: string; truncated: boolean; usage: Usage; blocks: BlockSummary }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -87,6 +120,7 @@ export async function callClaudeDetailed(
       inputTokens: Number(payload.usage?.input_tokens ?? 0),
       outputTokens: Number(payload.usage?.output_tokens ?? 0),
     },
+    blocks: summariseBlocks(payload.content),
   };
 }
 

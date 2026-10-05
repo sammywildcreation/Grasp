@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { EMPTY_PAGE_MAX_CHARS } from "./citations.ts";
 import {
+  askableChunks, isHypothetical, numbersNotInText,
   allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
   slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX,
@@ -11,10 +14,13 @@ function t(name, fn) {
   catch (e) { console.log("  FAIL", name, "\n        ", e.message); fail++; }
 }
 
+// Long enough to be askable: the floor is EMPTY_PAGE_MAX_CHARS (200), and a
+// fixture shorter than that is a stub the quiz will, correctly, never slice.
+const FILLER = " This passage goes on to describe how a venture can show that the change it claims to create is really happening for the people it serves, and what it would take to be believed.";
 const mkChunks = (n, page = (i) => Math.floor(i / 2) + 1) =>
   Array.from({ length: n }, (_, i) => ({
     id: `c${String(i + 1).padStart(3, "0")}`, page: page(i),
-    text: `Chunk ${i + 1} says that outputs are what you produce and outcomes are what changes for people.`,
+    text: `Chunk ${i + 1} says that outputs are what you produce and outcomes are what changes for people.${FILLER}`,
   }));
 
 console.log("dividing the document");
@@ -46,6 +52,54 @@ t("never more slices than chunks", () => {
 });
 t("no chunks, no slots", () => assert.deepEqual(allocateSlots([], 5, "mixed", "mixed", "s"), []));
 t("capacity is the chunk count", () => assert.equal(quizCapacity(mkChunks(9)), 9));
+
+console.log("the askable floor");
+const stub = (id, page, n) => ({ id, page, text: "x".repeat(n) });
+t("a chunk is askable only above 200 characters, trimmed; exactly 200 is a stub", () => {
+  assert.equal(askableChunks([stub("a", 1, 200)]).length, 0);
+  assert.equal(askableChunks([stub("a", 1, 201)]).length, 1);
+  assert.equal(askableChunks([{ id: "a", page: 1, text: `   ${"x".repeat(150)}   ` }]).length, 0, "whitespace must not count");
+});
+t("capacity counts only the chunks that can carry a question", () => {
+  const chunks = [...mkChunks(5), stub("s1", 6, 98), stub("s2", 6, 30)];
+  assert.equal(quizCapacity(chunks), 5);
+});
+t("THE REAL CASE: thirteen askable chunks and a 98-character last page: capacity 13, and no slot ever holds the stub", () => {
+  const chunks = [...mkChunks(13), stub("c014", 14, 98)];
+  assert.equal(quizCapacity(chunks), 13);
+  const slots = allocateSlots(chunks, 10, "mixed", "mixed", "s");
+  assert.equal(slots.length, 10);
+  assert.ok(slots.every((sl) => !sl.chunkIds.includes("c014")), "the stub was sliced");
+  assert.equal(slots.flatMap((sl) => sl.chunkIds).length, 13, "every askable chunk is still covered");
+});
+t("capacity never promises a slot allocateSlots will not cut, whatever mix of stubs and chunks", () => {
+  let seed = 4242;
+  const rand = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+  for (let trial = 0; trial < 200; trial++) {
+    const n = Math.floor(rand() * 30);
+    const chunks = Array.from({ length: n }, (_, i) => ({
+      id: `c${i + 1}`, page: i + 1, text: "y".repeat(rand() < 0.3 ? Math.floor(rand() * 200) : 201 + Math.floor(rand() * 900)),
+    }));
+    for (const count of [5, 10, 15, 20]) {
+      const slots = allocateSlots(chunks, count, "mixed", "mixed", "s");
+      assert.equal(slots.length, Math.min(count, quizCapacity(chunks)), `trial ${trial} count ${count}`);
+      assert.ok(slots.flatMap((sl) => sl.chunkIds).every((id) => askableChunks(chunks).some((c) => c.id === id)));
+    }
+  }
+});
+t("a document of nothing but stubs supports nothing", () => {
+  const chunks = [stub("a", 1, 50), stub("b", 2, 120)];
+  assert.equal(quizCapacity(chunks), 0);
+  assert.deepEqual(allocateSlots(chunks, 5, "mixed", "mixed", "s"), []);
+});
+t("the floor is the summary's: defined once, in citations, and imported by the summary", () => {
+  assert.equal(EMPTY_PAGE_MAX_CHARS, 200);
+  const summary = readFileSync(new URL("../generate-summary/index.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(summary, /(const|let) EMPTY_PAGE_MAX_CHARS/, "the summary has its own copy again");
+  assert.match(summary, /EMPTY_PAGE_MAX_CHARS,\n\s*groupSweepPages/);
+  const quiz = readFileSync(new URL("./quiz.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(quiz, /(const|let) (EMPTY_PAGE_MAX_CHARS|MIN_ASKABLE)\w* =/, "the quiz has its own floor");
+});
 
 console.log("kinds and levels");
 const count = (arr, v) => arr.filter((x) => x === v).length;
@@ -263,6 +317,96 @@ t("unasked slot numbers are ignored and a repeated slot takes its first entry", 
 t("a malformed reply answers nothing instead of throwing", () => {
   for (const bad of [{}, { questions: "x" }, { questions: [null, 3, "z"] }]) {
     assert.deepEqual(run(bad).map((o) => o.answered), [false, false]);
+  }
+});
+
+console.log("the answer must be in the text");
+// The chunk behind the question that broke the rule. Reconstructed from the
+// real reply's own premise sentence; the answer, 240, is nowhere in it.
+const SCREENS_CHUNK = { id: "c050", page: 11, text: "The design is finished. There are 113 screens per theme and two themes, 226 screens in all, and dark mode is built from the same tokens as light, screen for screen." };
+const screensSlot = { slot: 7, chunkIds: ["c050"], kind: "multiple_choice", level: "hard" };
+const q7 = (over = {}) => ({ questions: [{ slot: 7, question: {
+  stem: "The text states there are 113 screens per theme, 2 themes, and 226 screens total, with dark mode built from the same tokens as light, screen for screen. If the light theme instead had 120 screens, how many total screens would exist across both themes under this same mirroring pattern?",
+  options: ["226", "233", "240", "246"], answer: 2,
+  explanation: "Mirrored across two themes, 120 screens per theme gives 240.",
+  evidence: "There are 113 screens per theme and two themes, 226 screens in all", chunk_id: "c050", ...over } }] });
+const resolve7 = (reply) => resolveQuestions(reply, [screensSlot], [SCREENS_CHUNK], "seed")[0];
+
+t("THE REAL QUESTION 7 is rejected: a hypothetical whose answer the page does not contain", () => {
+  assert.equal(resolve7(q7()).rejected, "hypothetical");
+  assert.equal(resolve7(q7()).question, undefined);
+});
+t("the same question WITHOUT the telltale phrasing is still rejected: 240 is not in the cited chunk", () => {
+  const o = resolve7(q7({ stem: "With 120 screens per theme across both themes, how many screens exist in total?" }));
+  assert.equal(o.rejected, "numbers_not_in_text");
+});
+t("a correct answer that IS in the chunk is accepted, and the page it cites is the page it came from", () => {
+  const o = resolve7(q7({ stem: "According to the text, how many screens are there in all, across both themes?", options: ["113", "226", "240", "339"], answer: 1 }));
+  assert.ok(o.question, JSON.stringify(o));
+  assert.equal(o.question.cite.page, 11);
+});
+t("a WRONG option may carry any number: only the correct answer has to be in the text", () => {
+  const o = resolve7(q7({ stem: "According to the text, how many screens are there per theme?", options: ["113", "120", "240", "999"], answer: 0 }));
+  assert.ok(o.question);
+});
+t("a number in the STEM that the text never gives is an invented premise, even when the answer is in the text", () => {
+  const o = resolve7(q7({ stem: "A reader counts 500 screens in a prototype. According to the text, how many themes are there?", options: ["one", "two", "three", "four"], answer: 1 }));
+  assert.equal(o.rejected, "numbers_not_in_text");
+});
+t("a TRUE statement with an invented number is rejected", () => {
+  const slot = { ...screensSlot, kind: "true_false" };
+  const o = resolveQuestions({ questions: [{ slot: 7, question: { stem: "The design has 300 screens per theme.", answer: true, explanation: "e", evidence: "There are 113 screens per theme and two themes, 226 screens in all", chunk_id: "c050" } }] }, [slot], [SCREENS_CHUNK], "seed")[0];
+  assert.equal(o.rejected, "numbers_not_in_text");
+});
+t("a FALSE statement is allowed to alter a number: that is what makes it false", () => {
+  const slot = { ...screensSlot, kind: "true_false" };
+  const o = resolveQuestions({ questions: [{ slot: 7, question: { stem: "The design has 120 screens per theme.", answer: false, explanation: "It has 113.", evidence: "There are 113 screens per theme and two themes, 226 screens in all", chunk_id: "c050" } }] }, [slot], [SCREENS_CHUNK], "seed")[0];
+  assert.ok(o.question, JSON.stringify(o));
+  assert.equal(o.question.correct_option, "false");
+});
+t("small numbers written as words in the text support the digits in the question", () => {
+  assert.deepEqual(numbersNotInText(["the 3 steps"], "There are three steps in the plan."), []);
+  assert.deepEqual(numbersNotInText(["the 1st group"], "The first group is students."), []);
+  assert.deepEqual(numbersNotInText(["the 7 steps"], "There are three steps in the plan."), ["7"]);
+});
+t("thousands separators and decimals compare as the numbers they are", () => {
+  assert.deepEqual(numbersNotInText(["1200 books"], "A programme reports 1,200 books."), []);
+  assert.deepEqual(numbersNotInText(["3.5 points"], "scores rose 3.5 points"), []);
+  assert.deepEqual(numbersNotInText(["4 points"], "scores rose 3.5 points"), ["4"]);
+  assert.deepEqual(numbersNotInText(["34 percent"], "34% of people"), []);
+});
+t("text with no digits is never blocked by this check", () => {
+  assert.deepEqual(numbersNotInText(["Give up quietly", "What is an output?"], "Most people give up quietly."), []);
+});
+t("unmistakable hypothetical phrasings are caught", () => {
+  for (const stem of [
+    "Suppose the venture doubled its output. What changes?",
+    "Imagine a funder reads this. What do they see?",
+    "Hypothetically, how would outcomes change?",
+    "What if no one measured the outcome?",
+    "If the light theme instead had 120 screens, how many exist in total?",
+  ]) assert.equal(isHypothetical(stem), true, stem);
+});
+t("ordinary questions that merely contain 'if' or 'instead' are NOT caught", () => {
+  for (const stem of [
+    "According to the text, what happens if a recording fails?",
+    "What does the text show instead of a spinner?",
+    "Instead of a spinner, what does a failed upload get?",
+    "According to the text, which error state is shown if the mic is pointed the wrong way?",
+  ]) assert.equal(isHypothetical(stem), false, stem);
+});
+t("the prompt now says the answer must be in the text, and difficulty means harder to find or assemble", () => {
+  const p = questionsPrompt(false);
+  assert.match(p, /THE ANSWER MUST BE IN THE TEXT/);
+  assert.match(p, /no\s+hypotheticals/);
+  assert.match(p, /never whether it\s+is there/);
+  for (const level of ["easy ", "medium", "hard  "]) assert.ok(p.includes(level), level);
+  assert.match(p, /spread across two or more things the chunk says/);
+});
+t("the old wording that invited the hypothetical is gone, from both prompts", () => {
+  for (const retry of [false, true]) {
+    assert.doesNotMatch(questionsPrompt(retry), /apply or tell apart ideas\s+in a new case/);
+    assert.doesNotMatch(questionsPrompt(retry), /in a new case/);
   }
 });
 

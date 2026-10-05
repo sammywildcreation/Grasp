@@ -44,7 +44,7 @@ import {
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
-const PROMPT_VERSION = "quiz-slotted-2026-10-03";
+const PROMPT_VERSION = "quiz-slotted-2026-10-04";
 
 /**
  * Chunks of text per call. **A starting point, not a tuned number.** Output

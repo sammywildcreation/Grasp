@@ -12,7 +12,7 @@
  * produced no valid question is a counted loss that makes the quiz `partial`.
  */
 import type { Chunk } from "./citations.ts";
-import { renderChunks } from "./citations.ts";
+import { EMPTY_PAGE_MAX_CHARS, renderChunks } from "./citations.ts";
 
 export type QuizKind = "multiple_choice" | "true_false";
 export type Level = "easy" | "medium" | "hard";
@@ -74,16 +74,36 @@ export function shuffled<T>(items: T[], seed: string): T[] {
 /* ------------------------------------------------------------------- slots */
 
 /**
- * How many questions a scope can support. Known without a model call, so a
- * request for more is answered before a cent is spent: "this document is
- * shorter than that" is a fact about the document and not a failure, and
- * discovering it after generating is the worst place to find out.
+ * The chunks a question can honestly be asked about: those with more text than
+ * `EMPTY_PAGE_MAX_CHARS`, the same floor under which the summary will not claim
+ * a page has something on it. A shorter chunk is a stub — the 98 characters
+ * left on the last page of a real document, a heading, a footer — and the model
+ * declined it twice, correctly, when a slot landed on one.
  *
- * This is an upper bound — a chunk can be small — so a slot can still go
- * unfilled, and that is what `partial` is for.
+ * Known without a model call, which is the point: a chunk that cannot carry a
+ * question is a fact about the document, and it belongs in what the reader is
+ * told BEFORE they spend, not in a `partial` afterwards.
+ */
+export function askableChunks(chunks: Chunk[]): Chunk[] {
+  return chunks.filter((c) => c.text.trim().length > EMPTY_PAGE_MAX_CHARS);
+}
+
+/**
+ * How many questions a scope can support: the chunks long enough to carry one.
+ * Capacity is what the reader is shown before they spend anything, so it means
+ * "questions this document can actually support", not "chunks that exist".
+ *
+ * Known without a model call, so a request for more is answered up front:
+ * "this document is shorter than that" is a fact about the document and not a
+ * failure, and discovering it after generating is the worst place to find out.
+ *
+ * It is still an upper bound — a long chunk can hold nothing worth asking about
+ * — and a model declining a slot on a legitimate chunk is a real shortfall that
+ * reports `partial`. This fix removes the case where the shortfall was knowable;
+ * it does not hide the case where it was not.
  */
 export function quizCapacity(chunks: Chunk[]): number {
-  return chunks.length;
+  return askableChunks(chunks).length;
 }
 
 /** Equal parts of three levels; the remainder goes medium, easy, hard. */
@@ -106,15 +126,19 @@ function balancedLevels(n: number): Level[] {
  * so it earns the smaller share. Kind and level are shuffled from different
  * seeds so they are independent — otherwise every true/false would be hard.
  *
- * Never more slices than chunks: a slice with no text cannot be asked about.
+ * Slices are cut over the ASKABLE chunks only (see `askableChunks`), and never
+ * more of them than there are such chunks: a slice with no text, or only a stub,
+ * cannot be asked about. The filter is here and not left to callers, so none can
+ * forget it and capacity can never promise a slot this function will not cut.
  */
 export function allocateSlots(
-  chunks: Chunk[],
+  allChunks: Chunk[],
   count: number,
   type: QuestionType,
   difficulty: Difficulty,
   seed: string,
 ): Slot[] {
+  const chunks = askableChunks(allChunks);
   const n = Math.min(count, chunks.length);
   if (n <= 0) return [];
 
@@ -268,9 +292,24 @@ Rules:
 - True/false: the stem is a single statement. A false statement is a plausible
   alteration of what the text says, not something absurd or unrelated.
 - "explanation" is one or two sentences saying why the answer is right.
-- Levels: easy is a fact stated directly in the text; medium needs two ideas
-  from the passage connected; hard asks the reader to apply or tell apart ideas
-  in a new case, and is still answerable from the passage alone.
+- THE ANSWER MUST BE IN THE TEXT. The correct answer to every question, and
+  every number or name in it, is written in the chunk you cite. The reader is
+  shown the page it came from and will check it there; a page that does not
+  contain the answer makes the question a lie, however sensible it looks.
+- Never write a question that needs a case the text does not discuss: no
+  hypotheticals, no "suppose", "imagine", "what if", no "if X were instead Y",
+  no arithmetic on numbers the text does not give or on a changed premise, and
+  no answer you would have to work out or invent. If the correct answer, or any
+  number in the question or in it, is not written in the chunk, you may not
+  ask it.
+- Levels change how hard the answer is to FIND or to ASSEMBLE, never whether it
+  is there:
+    easy   the answer is stated plainly in one sentence;
+    medium the answer is stated, but sits inside a longer sentence or passage,
+           or has to be told apart from similar things the same text also says;
+    hard   the answer is spread across two or more things the chunk says, and
+           the reader has to put them together — and every part of the result is
+           still written in the chunk.
 - Ask about what the text says, never about the document itself: its title, its
   layout, its page numbers or who wrote it.
 - Use "question": null ONLY for a slot whose text holds nothing a question could
@@ -358,6 +397,71 @@ export function matchEvidence(evidence: string, chunkText: string): EvidenceMatc
   return null;
 }
 
+/* ------------------------------------------------------- answer in the text */
+
+/*
+ * The prompt tells the model the answer must be written in the cited chunk. A
+ * prompt is a request, and this project does not trust requests where it can
+ * check. What can be checked mechanically is narrow — numbers and a few
+ * unmistakable phrasings — and it is the failure that was seen: a "hard"
+ * question whose answer, 240, appeared nowhere in the document, under a page
+ * chip claiming page 11. These two checks catch that class. They do NOT prove a
+ * question is supported by its chunk (a derived answer with no number, or a
+ * wrong name, passes them); that remains the model's claim, and the prompt and
+ * the reader's own check on the page are what stand behind it.
+ */
+
+/** Phrasings that announce a case the text does not discuss. High precision on purpose. */
+const HYPOTHETICAL: RegExp[] = [
+  /\b(suppose|imagine|hypothetical(?:ly)?)\b/i,
+  /\bwhat if\b/i,
+  /\bif\b[^?.!]{0,120}\binstead\b/i,
+];
+
+export function isHypothetical(stem: string): boolean {
+  return HYPOTHETICAL.some((re) => re.test(stem));
+}
+
+const NUMBER_WORDS: Record<string, string> = {
+  zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6",
+  seven: "7", eight: "8", nine: "9", ten: "10",
+  first: "1", second: "2", third: "3", fourth: "4", fifth: "5", sixth: "6",
+  seventh: "7", eighth: "8", ninth: "9", tenth: "10",
+};
+
+/** Digit runs, with thousands separators removed: "1,200" is 1200. */
+function digitsIn(text: string): string[] {
+  return (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, "").replace(/\.$/, ""));
+}
+
+/**
+ * Every number the chunk gives, as digits: the ones written as digits and the
+ * small ones written as words, so "three" in the text supports "3" in a
+ * question. Permissive on purpose in that direction — a false rejection costs a
+ * slot and makes the quiz partial, and "one" in "no one" can only let a "1"
+ * through, never block a legitimate answer.
+ */
+function numbersGiven(chunkText: string): Set<string> {
+  const given = new Set(digitsIn(chunkText));
+  for (const word of chunkText.toLowerCase().match(/[a-z]+/g) ?? []) {
+    if (word in NUMBER_WORDS) given.add(NUMBER_WORDS[word]);
+  }
+  return given;
+}
+
+/**
+ * The numbers in `texts` that the chunk does not give. A question whose stem or
+ * correct answer carries a number the chunk never states is working with an
+ * invented premise or a worked-out result, and the page it cites cannot vouch
+ * for it.
+ */
+export function numbersNotInText(texts: string[], chunkText: string): string[] {
+  const given = numbersGiven(chunkText);
+  const missing = new Set<string>();
+  for (const t of texts) for (const n of digitsIn(t)) if (!given.has(n)) missing.add(n);
+  return [...missing];
+}
+
 /* ---------------------------------------------------------- reading a reply */
 
 export type Option = { id: string; text: string };
@@ -384,7 +488,9 @@ export type RejectReason =
   | "bad_explanation"
   | "unknown_chunk"
   | "evidence_length"
-  | "evidence_not_found";
+  | "evidence_not_found"
+  | "hypothetical"
+  | "numbers_not_in_text";
 
 export type QuestionOutcome = {
   slot: number;
@@ -443,6 +549,9 @@ export function resolveQuestions(
     });
 
     if (!nonEmpty(m.stem)) return reject("bad_stem");
+    // An unmistakable "suppose / what if / if … instead": a case the text does
+    // not discuss, whatever its numbers.
+    if (isHypothetical(m.stem)) return reject("hypothetical");
 
     let options: Option[];
     let correct: string;
@@ -484,6 +593,19 @@ export function resolveQuestions(
     }
     const evidenceMatch = matchEvidence(evidence, chunk.text);
     if (!evidenceMatch) return reject("evidence_not_found");
+
+    // The answer must be findable in the cited chunk. Checked where it can be:
+    // every number in the stem and in the correct answer of a multiple choice
+    // question, and in the stem of a TRUE statement. A FALSE statement is an
+    // alteration of the text, so its numbers are allowed to differ from it.
+    const correctText = options.find((o) => o.id === correct)?.text ?? "";
+    const claimed =
+      slot.kind === "multiple_choice"
+        ? [m.stem as string, correctText]
+        : correct === "true"
+          ? [m.stem as string]
+          : [];
+    if (numbersNotInText(claimed, chunk.text).length > 0) return reject("numbers_not_in_text");
 
     return {
       slot: slot.slot,

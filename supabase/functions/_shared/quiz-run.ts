@@ -20,6 +20,8 @@
 import type { Chunk } from "./citations.ts";
 import {
   askWithHalving,
+  type BlockSummary,
+  describeBlocks,
   GenerationError,
   parseJsonObject,
   type Usage,
@@ -83,7 +85,7 @@ export type QuizDeps = {
     system: string,
     user: string,
     maxTokens: number,
-  ): Promise<{ text: string; truncated: boolean; usage?: Usage }>;
+  ): Promise<{ text: string; truncated: boolean; usage?: Usage; blocks?: BlockSummary }>;
   store: QuizStore;
   /** Hands the rest to a fresh worker. Throws GenerationError if refused. */
   handover(next: { batchSize: number | null }): Promise<void>;
@@ -155,7 +157,10 @@ export async function runQuiz(
         `${deps.now() - t0}ms, ${result.usage?.inputTokens ?? "?"} in / ` +
         `${result.usage?.outputTokens ?? "?"} out${result.truncated ? ", TRUNCATED" : ""}; ` +
         `prompt ${system.length} + ${user.length} chars; ` +
-        `reply ${shape.chars} chars (JSON ${shape.jsonChars}, ${shape.before} before, ${shape.after} after)`,
+        `reply ${shape.chars} chars (JSON ${shape.jsonChars}, ${shape.before} before, ${shape.after} after); ` +
+        // Kinds and sizes of content block, never content: whether output tokens
+        // are being spent on anything other than the reply that is read.
+        `blocks ${describeBlocks(result.blocks)}`,
     );
     return result;
   };

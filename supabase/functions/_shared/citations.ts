@@ -271,3 +271,21 @@ export function resolveSweepReply(
     return { page, answered: true, accepted };
   });
 }
+
+/**
+ * A page whose own extracted text is this short can credibly have nothing on it
+ * — a cover page, a title page. Above it, "nothing to summarise" is a claim
+ * about the reader's document that we have no evidence for, and the model saying
+ * so is not evidence: the sweep prompt offers that exit and the model takes it
+ * too readily.
+ *
+ * Deliberately conservative. Under-claiming costs a weaker sentence;
+ * over-claiming tells someone their page is empty when they can see that it is
+ * not.
+ *
+ * Defined once, here. The summary uses it to decide when it may say a page had
+ * nothing in it; the quiz uses it to decide which chunks are long enough to be
+ * asked about at all. Two meanings of one number — "this text is too short to
+ * say much" — and a second copy would be the thing that drifts.
+ */
+export const EMPTY_PAGE_MAX_CHARS = 200;
