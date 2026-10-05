@@ -215,6 +215,171 @@ export async function cancelQuiz(
   return { ok: false, error: error.message };
 }
 
+/* -------------------------------------------------------------- taking a quiz */
+
+type AttemptResult<T> = ({ ok: true } & T) | { ok: false; error: string; locked?: boolean };
+
+/**
+ * Records one answer, creating the attempt on the first one.
+ *
+ * Called in the BACKGROUND: the screen reveals an answer the instant it is chosen
+ * and does not wait for this, which on mobile data would be a round trip before
+ * every reveal. The correctness stored is computed here from the stored right
+ * answer, never taken from the client. A failure is not shown — `finishAttempt`
+ * re-sends the whole list, so the record heals itself — but it must never be the
+ * only copy: nothing here is trusted to have arrived.
+ *
+ * The first answer wins. Choosing an option grades it, and an answer that has been
+ * recorded is not changed by a second call.
+ */
+export async function recordAnswer(input: {
+  activityId: string;
+  runId: string;
+  attemptId: string | null;
+  questionId: string;
+  chosen: string;
+}): Promise<AttemptResult<{ attemptId: string }>> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+
+  let attemptId = input.attemptId;
+  if (!attemptId) {
+    const { data: attempt, error } = await supabase
+      .from("quiz_attempts")
+      .insert({
+        activity_id: input.activityId,
+        user_id: String(claims.claims.sub),
+        run_id: input.runId,
+      })
+      .select("id")
+      .single();
+    if (error || !attempt) {
+      // 55000 is the database refusing an attempt while a run is being written.
+      return { ok: false, error: error?.message ?? "Could not start the attempt.", locked: error?.code === "55000" };
+    }
+    attemptId = attempt.id as string;
+  }
+
+  const { data: question } = await supabase
+    .from("quiz_questions")
+    .select("correct_option, options")
+    .eq("id", input.questionId)
+    .eq("run_id", input.runId)
+    .maybeSingle();
+  if (!question) return { ok: false, error: "That question is not in this quiz." };
+  const options = (question.options as { id: string }[]) ?? [];
+  if (!options.some((o) => o.id === input.chosen)) {
+    return { ok: false, error: "That is not one of the options." };
+  }
+
+  const { error } = await supabase.from("quiz_answers").upsert(
+    {
+      attempt_id: attemptId,
+      question_id: input.questionId,
+      chosen: input.chosen,
+      correct: input.chosen === question.correct_option,
+    },
+    { onConflict: "attempt_id,question_id", ignoreDuplicates: true },
+  );
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, attemptId };
+}
+
+/**
+ * Finishes the attempt, and says so only when it is true.
+ *
+ * It re-sends every answer (so a background write that failed earlier is repaired
+ * here), checks that every question of the quiz has one, reads the stored answers
+ * BACK and scores from them, and only then marks the attempt finished. **A failure
+ * here must never be silent**: the score is lost and the attempt stays open, and an
+ * open attempt blocks the next quiz at the database. The caller shows "Couldn't
+ * save your results." with a retry and does not show a score it has not saved.
+ */
+export async function finishAttempt(input: {
+  attemptId: string;
+  runId: string;
+  answers: { questionId: string; chosen: string }[];
+}): Promise<AttemptResult<{ correct: number; total: number }>> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+
+  const { data: questions, error: qError } = await supabase
+    .from("quiz_questions")
+    .select("id, correct_option, options")
+    .eq("run_id", input.runId);
+  if (qError || !questions?.length) return { ok: false, error: qError?.message ?? "No questions." };
+  const byId = new Map(questions.map((q) => [q.id as string, q]));
+
+  const rows = [];
+  for (const a of input.answers) {
+    const q = byId.get(a.questionId);
+    if (!q) continue;
+    const options = (q.options as { id: string }[]) ?? [];
+    if (!options.some((o) => o.id === a.chosen)) continue;
+    rows.push({
+      attempt_id: input.attemptId,
+      question_id: a.questionId,
+      chosen: a.chosen,
+      correct: a.chosen === q.correct_option,
+    });
+  }
+  if (rows.length > 0) {
+    const { error } = await supabase
+      .from("quiz_answers")
+      .upsert(rows, { onConflict: "attempt_id,question_id", ignoreDuplicates: true });
+    if (error) return { ok: false, error: error.message };
+  }
+
+  // Score from what the database now holds, not from what the client sent.
+  const { data: stored, error: readError } = await supabase
+    .from("quiz_answers")
+    .select("question_id, correct")
+    .eq("attempt_id", input.attemptId);
+  if (readError) return { ok: false, error: readError.message };
+  const answered = new Set((stored ?? []).map((r) => r.question_id as string));
+  if (![...byId.keys()].every((id) => answered.has(id))) {
+    return { ok: false, error: "Not every question has an answer." };
+  }
+  const correct = (stored ?? []).filter((r) => r.correct).length;
+
+  const { data: done, error: finishError } = await supabase
+    .from("quiz_attempts")
+    .update({ finished_at: new Date().toISOString(), score: correct })
+    .eq("id", input.attemptId)
+    .select("id");
+  if (finishError) return { ok: false, error: finishError.message };
+  if (!done?.length) return { ok: false, error: "That attempt is not yours to finish." };
+  return { ok: true, correct, total: byId.size };
+}
+
+/** Deletes the reader's own attempt, and its answers with it. Nothing else. */
+export async function discardAttempt(attemptId: string): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const { error, count } = await supabase
+    .from("quiz_attempts")
+    .delete({ count: "exact" })
+    .eq("id", attemptId);
+  if (error) return { ok: false, error: error.message };
+  if (!count) return { ok: false, error: "That attempt is not yours to discard." };
+  return { ok: true };
+}
+
+/** How many questions an open attempt has answered, for the open-attempt screen. */
+export async function getAttemptProgress(
+  attemptId: string,
+): Promise<{ ok: true; answered: number } | { ok: false }> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("quiz_answers")
+    .select("question_id", { count: "exact", head: true })
+    .eq("attempt_id", attemptId);
+  return error ? { ok: false } : { ok: true, answered: count ?? 0 };
+}
+
 /**
  * Deletes a source and everything made from it.
  *

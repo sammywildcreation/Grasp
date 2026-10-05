@@ -11,9 +11,10 @@ import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
-import { QuizPanel } from "./QuizPanel";
+import { QuizPanel, type QuizIntent } from "./QuizPanel";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import type { TopicOption } from "@/lib/quiz-setup";
+import type { QuizTakeData } from "@/lib/quiz-take";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
@@ -322,6 +323,7 @@ export function SummaryPanel({
   sourceKind,
   initial,
   quizInitial,
+  quizTake,
   topics,
 }: {
   sourceId: string;
@@ -335,6 +337,8 @@ export function SummaryPanel({
   initial: SummaryState;
   /** The quiz activity as the server saw it. The quiz view owns it from there. */
   quizInitial: QuizRowState;
+  /** The live quiz's questions and any open attempt, or null when there is no quiz. */
+  quizTake: QuizTakeData | null;
   /** "This document" and the document's own sections, for the setup form. */
   topics: TopicOption[];
 }) {
@@ -367,13 +371,35 @@ export function SummaryPanel({
   // The quiz view reports its row here, so History can list the quiz and the
   // pills can mark it without a second subscription.
   const [quiz, setQuiz] = useState<QuizRowState>(quizInitial);
+  // What the reader opened the quiz view for, applied each time it is opened.
+  const [quizIntent, setQuizIntent] = useState<QuizIntent>("new");
+  const [quizOpenToken, setQuizOpenToken] = useState(0);
+  const quizRef = useRef(quiz);
+  useEffect(() => {
+    quizRef.current = quiz;
+  }, [quiz]);
+
+  function openQuiz(intent: QuizIntent) {
+    setQuizIntent(intent);
+    setQuizOpenToken((n) => n + 1);
+    setView("quiz");
+  }
 
   // A mobile pill opens the activity directly; the pills stand in for the
   // History list on a phone. See SOURCE_ACTIVITY_EVENT.
   useEffect(() => {
     const open = (e: Event) => {
       const which = (e as CustomEvent<{ activity?: string }>).detail?.activity;
-      setView(which === "quiz" ? "quiz" : "activity");
+      if (which === "quiz") {
+        // The pill: take the quiz that exists, or make one when there is none.
+        const q = quizRef.current;
+        const exists = (q.status === "ready" || q.status === "partial") && q.liveRunId !== null;
+        setQuizIntent(exists ? "take" : "new");
+        setQuizOpenToken((n) => n + 1);
+        setView("quiz");
+      } else {
+        setView("activity");
+      }
     };
     window.addEventListener(SOURCE_ACTIVITY_EVENT, open);
     return () => window.removeEventListener(SOURCE_ACTIVITY_EVENT, open);
@@ -662,8 +688,8 @@ export function SummaryPanel({
               quiz={quiz}
               onOpenSummary={() => setView("activity")}
               onNewSummary={generate}
-              onOpenQuiz={() => setView("quiz")}
-              onNewQuiz={() => setView("quiz")}
+              onOpenQuiz={() => openQuiz("take")}
+              onNewQuiz={() => openQuiz("new")}
             />
           )
         )}
@@ -671,6 +697,9 @@ export function SummaryPanel({
           sourceId={sourceId}
           topics={topics}
           initial={quizInitial}
+          take={quizTake}
+          intent={quizIntent}
+          openToken={quizOpenToken}
           active={view === "quiz"}
           onState={setQuiz}
           onFinished={() => setView("history")}

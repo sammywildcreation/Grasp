@@ -1,10 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { cancelQuiz, getQuizCapacity, startQuiz } from "@/app/(app)/actions";
+import { useRouter } from "next/navigation";
+import {
+  cancelQuiz,
+  discardAttempt,
+  finishAttempt,
+  getAttemptProgress,
+  getQuizCapacity,
+  recordAnswer,
+  startQuiz,
+} from "@/app/(app)/actions";
+import { QuizAttemptInProgress } from "./QuizAttemptInProgress";
 import { QuizFailed } from "./QuizFailed";
 import { QuizGenerating } from "./QuizGenerating";
 import { QuizSetup } from "./QuizSetup";
+import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import {
@@ -15,28 +26,51 @@ import {
   type TopicOption,
 } from "@/lib/quiz-setup";
 import { CANCELLED, quizScreen, type QuizRowState } from "@/lib/quiz-view";
+import type { QuizTakeData } from "@/lib/quiz-take";
+import {
+  advance,
+  choose,
+  freshTake,
+  initialTake,
+  isOpenAttempt,
+  retrySave,
+  saved,
+  saveFailed,
+  withAttemptId,
+  type TakeState,
+} from "@/lib/quiz-take-state";
 
 type StartForm = QuizForm & { count: number; scope: QuizScope };
 
+/** What the reader came for: to take the quiz that exists, or to make a new one. */
+export type QuizIntent = "take" | "new";
+
 /**
- * The quiz view of the source panel: setup, then generating, with the failure
- * screen when it breaks. Always mounted, shown only while `active`, because the
- * watcher has to keep hearing the quiz activity whichever view the reader is on —
- * History lists it and the pills mark it from what this reports.
+ * The quiz view of the source panel: setup, generating, the failure screen, the
+ * open-attempt screen, and — once a quiz exists — taking it.
+ *
+ * Always mounted, shown only while `active`, because (1) the watcher has to keep
+ * hearing the quiz activity whichever view the reader is on, and (2) **an attempt
+ * in progress has to survive a trip to History and back**: it blocks a replacement
+ * at the database until it is finished or discarded, so its state lives here and not
+ * in the screen that draws it.
  *
  * It starts nothing on its own. Every run begins from the setup form, whose
  * Generate is live only once the capacity call has answered.
  *
- * **Cancel is real.** It asks the function to stop the run, which restores the
- * reader's older quiz if they have one and deletes only what this run wrote. The
- * row it comes back to decides what is shown: a cancelled first quiz is the setup
- * form again (never "Quiz didn't generate" — they pressed the button), and a
- * cancelled replacement goes back to History with the old quiz untouched.
+ * **Cancel is real** (see `cancelQuiz`). **Answers are revealed at once and written
+ * in the background**, one at a time in order so the first one can create the
+ * attempt; a failed write is silent because finishing re-sends every answer. **The
+ * finish write is never silent**: it shows "Couldn't save your results." with a retry
+ * and shows no score it has not saved.
  */
 export function QuizPanel({
   sourceId,
   topics,
   initial,
+  take,
+  intent,
+  openToken,
   active,
   onState,
   onFinished,
@@ -44,12 +78,19 @@ export function QuizPanel({
   sourceId: string;
   topics: TopicOption[];
   initial: QuizRowState;
+  /** The live quiz's questions, or null when there is none. */
+  take: QuizTakeData | null;
+  /** What the reader opened this for. Applied each time `openToken` changes. */
+  intent: QuizIntent;
+  openToken: number;
   active: boolean;
   /** Told whenever the row changes, so History and the pills can follow. */
   onState: (row: QuizRowState) => void;
   /** A run reached ready or partial while the reader was here: back to History. */
   onFinished: () => void;
 }) {
+  const router = useRouter();
+
   const [row, setRow] = useState<QuizRowState>(initial);
   const [starting, setStarting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -59,9 +100,39 @@ export function QuizPanel({
   const [forceSetup, setForceSetup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
+  // Taking. Reset when a different quiz arrives, and when the reader opens the
+  // panel again — adjusting state while rendering, not in an effect.
+  const [takeRunId, setTakeRunId] = useState(take?.runId ?? null);
+  const [takeState, setTakeState] = useState<TakeState>(() =>
+    take ? initialTake(take.questions, take.attempt) : freshTake(),
+  );
+  const [finishedAt, setFinishedAt] = useState<string | null>(null);
+  const [mode, setMode] = useState<QuizIntent>(intent);
+  const [seenToken, setSeenToken] = useState(openToken);
+  /** An open attempt the server told us about that this panel did not know. */
+  const [serverAttempt, setServerAttempt] = useState<{ id: string; answered: number } | null>(null);
+  const [discarding, setDiscarding] = useState(false);
+
+  if ((take?.runId ?? null) !== takeRunId) {
+    setTakeRunId(take?.runId ?? null);
+    setTakeState(take ? initialTake(take.questions, take.attempt) : freshTake());
+    setFinishedAt(null);
+  }
+  if (openToken !== seenToken) {
+    setSeenToken(openToken);
+    setMode(intent);
+    setServerAttempt(null);
+    // A finished attempt is over: opening the quiz again starts a fresh one. One
+    // still open is kept — it is the reader's place.
+    if (takeState.phase === "results") setTakeState(freshTake());
+  }
+
   const rowGate = useRef(createRowGate(initial.updatedAt));
   const lastForm = useRef<StartForm | null>(null);
   const previousStatus = useRef(initial.status);
+  /** Answers are written one at a time, in order: the first creates the attempt. */
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const attemptId = useRef<string | null>(take?.attempt?.id ?? null);
 
   useEffect(() => {
     onState(row);
@@ -107,16 +178,37 @@ export function QuizPanel({
       }));
       const wasGoing = previousStatus.current === "processing" || previousStatus.current === "pending";
       previousStatus.current = r.status;
-      if (wasGoing && (r.status === "ready" || r.status === "partial")) onFinished();
+      if (wasGoing && (r.status === "ready" || r.status === "partial")) {
+        // The new quiz's questions are on the server and not in this page: ask
+        // the page to load them. The panel stays mounted, so nothing else resets.
+        router.refresh();
+        onFinished();
+      }
     },
   });
 
   const replaces = row.liveRunId !== null || forceReplace;
   const screenNow = quizScreen(row, now);
-  // A finished quiz opens the form (to make a replacement, with the warning);
-  // History is where a finished quiz is shown.
-  const screen =
-    screenNow === "finished" || (screenNow === "failed" && forceSetup) ? "setup" : screenNow;
+  const canTake = !!take && take.questions.length > 0 && (row.status === "ready" || row.status === "partial");
+
+  /** The attempt that is open, from what this panel knows or what the server said. */
+  const openAttempt = isOpenAttempt(takeState)
+    ? { id: takeState.attemptId, answered: takeState.answers.length }
+    : serverAttempt;
+
+  type Screen =
+    | "generating"
+    | "stalled"
+    | "failed"
+    | "taking"
+    | "attempt"
+    | "setup";
+  let screen: Screen;
+  if (screenNow === "generating" || screenNow === "stalled") screen = screenNow;
+  else if (screenNow === "failed" && !forceSetup) screen = "failed";
+  else if (mode === "take" && canTake) screen = "taking";
+  else if (openAttempt) screen = "attempt";
+  else screen = "setup";
 
   function markGoing(total: number) {
     previousStatus.current = "processing";
@@ -165,10 +257,15 @@ export function QuizPanel({
     if (result.code === "exceeds_capacity") {
       return { ok: false, message: QUIZ_SETUP_COPY.supports(result.capacity) };
     }
-    // Anything else did not start. The failure screen is the honest place for it;
-    // an open attempt would be a different screen ("continue or discard"), which
-    // belongs to the screen that takes a quiz and cannot happen before that
-    // exists.
+    if (result.code === "attempt_in_progress") {
+      // An attempt this panel did not know was open (another tab). The screen is
+      // the warning; it needs the number.
+      const id = result.attemptId ?? null;
+      const progress = id ? await getAttemptProgress(id) : null;
+      if (id) setServerAttempt({ id, answered: progress && progress.ok ? progress.answered : 0 });
+      return { ok: true };
+    }
+    // Anything else did not start. The failure screen is the honest place for it.
     setRow((prev) => ({ ...prev, status: "failed", errorCode: result.code }));
     return { ok: true };
   }
@@ -210,6 +307,102 @@ export function QuizPanel({
     refresh();
   }
 
+  /* ----------------------------------------------------------------- taking */
+
+  /** Writes one answer in the background. A failure is silent: finishing repairs it. */
+  function record(questionId: string, chosen: string) {
+    if (!take) return;
+    chain.current = chain.current
+      .then(async () => {
+        const r = await recordAnswer({
+          activityId: take.activityId,
+          runId: take.runId,
+          attemptId: attemptId.current,
+          questionId,
+          chosen,
+        });
+        if (r.ok) {
+          attemptId.current = r.attemptId;
+          setTakeState((s) => withAttemptId(s, r.attemptId));
+        }
+      })
+      .catch(() => {});
+  }
+
+  function onChoose(optionId: string) {
+    if (!take) return;
+    const next = choose(takeState, take.questions, optionId);
+    if (next === takeState) return;
+    setTakeState(next);
+    const answer = next.answers[next.answers.length - 1];
+    record(answer.questionId, answer.chosen);
+  }
+
+  /** Finishes the attempt, and shows results only once the server has saved it. */
+  async function finish(state: TakeState) {
+    if (!take) return;
+    try {
+      await chain.current;
+      // Every background write may have failed, including the one that creates the
+      // attempt. Make sure there is one before finishing.
+      if (!attemptId.current && state.answers.length > 0) {
+        const first = state.answers[0];
+        const r = await recordAnswer({
+          activityId: take.activityId,
+          runId: take.runId,
+          attemptId: null,
+          questionId: first.questionId,
+          chosen: first.chosen,
+        });
+        if (r.ok) attemptId.current = r.attemptId;
+      }
+      const id = attemptId.current;
+      if (!id) throw new Error("no attempt");
+      const r = await finishAttempt({ attemptId: id, runId: take.runId, answers: state.answers });
+      if (!r.ok) throw new Error(r.error);
+      attemptId.current = null;
+      setFinishedAt(new Date().toISOString());
+      setTakeState((s) => saved(s));
+    } catch {
+      setTakeState((s) => saveFailed(s));
+    }
+  }
+
+  function onNext() {
+    if (!take) return;
+    const next = advance(takeState, take.questions);
+    if (next === takeState) return;
+    setTakeState(next);
+    if (next.phase === "saving") void finish(next);
+  }
+
+  function onRetrySave() {
+    const next = retrySave(takeState);
+    if (next === takeState) return;
+    setTakeState(next);
+    void finish(next);
+  }
+
+  async function onDiscard() {
+    setDiscarding(true);
+    const id = takeState.attemptId ?? serverAttempt?.id ?? null;
+    await chain.current;
+    const idNow = attemptId.current ?? id;
+    if (idNow) {
+      const r = await discardAttempt(idNow);
+      if (!r.ok) {
+        setDiscarding(false);
+        console.warn(`discard failed: ${r.error}`);
+        return;
+      }
+    }
+    attemptId.current = null;
+    setServerAttempt(null);
+    setTakeState(freshTake());
+    setMode("new");
+    setDiscarding(false);
+  }
+
   if (!active) return null;
 
   return (
@@ -224,6 +417,22 @@ export function QuizPanel({
         />
       ) : screen === "failed" ? (
         <QuizFailed busy={starting} onRetry={retry} />
+      ) : screen === "taking" && take ? (
+        <QuizTaking
+          take={take}
+          state={takeState}
+          finishedAt={finishedAt}
+          onChoose={onChoose}
+          onNext={onNext}
+          onRetrySave={onRetrySave}
+        />
+      ) : screen === "attempt" && openAttempt ? (
+        <QuizAttemptInProgress
+          answered={openAttempt.answered}
+          busy={discarding}
+          onContinue={take ? () => setMode("take") : undefined}
+          onDiscard={onDiscard}
+        />
       ) : (
         <QuizSetup
           topics={topics}

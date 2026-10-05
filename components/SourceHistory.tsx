@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
 import type { SummaryState } from "./SummaryPanel";
-import { opensQuizView, quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
+import { quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 
 /**
  * The panel's default view, from "File history — panel" (5631:7524) and
@@ -21,11 +21,10 @@ import { opensQuizView, quizMeta, showsInHistory, type QuizRowState } from "@/li
  * source could become. A disabled button that says why beats a button that
  * silently does nothing.
  *
- * **A quiz is listed, and a finished one is an information row.** It states what
- * exists — "Made 5 Oct 2026 · 10 questions" — and has no chevron, because there
- * is nothing to open yet: taking a quiz is a later piece. It says nothing about
- * what is coming. A quiz that is being written, or that failed, opens the quiz
- * view, which is where Cancel and Try again live.
+ * **A quiz is listed and opens.** The row states what exists — "Made 5 Oct 2026 ·
+ * 10 questions" — and takes the reader to it: a finished quiz to be taken, one being
+ * written to its progress and Cancel, one that failed to Try again. (It was a flat
+ * information row while a quiz could not be taken yet.)
  */
 const KIND_LABELS: Record<string, string> = {
   document: "Document",
@@ -87,6 +86,7 @@ export function SourceHistory({
       what a gallery wants. */
   onOpenSummary?: () => void;
   onNewSummary?: () => void;
+  /** Opens the quiz to take it, or its generating / failed screen. */
   onOpenQuiz?: () => void;
   onNewQuiz?: () => void;
 }) {
@@ -193,26 +193,15 @@ export function SourceHistory({
         </button>
       ) : null}
 
-      {/* A finished quiz is NOT a card. The openable rows are bordered white cards
-          with a chevron, and this one used to be the same card minus the chevron,
-          which is how a reader tried to click it. Flat — no border and no ground,
-          because the secondary buttons are weak-50 too and a grey band would read
-          as one. It carries no cursor, no hover and no tab stop. */}
       {hasQuiz && quiz ? (
-        opensQuizView(quiz) ? (
-          <button
-            type="button"
-            onClick={onOpenQuiz}
-            className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
-          >
-            <QuizRowBody meta={quizMeta(quiz)} />
-            <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
-          </button>
-        ) : (
-          <div className="flex items-center gap-3 px-4 py-1">
-            <QuizRowBody meta={quizMeta(quiz)} />
-          </div>
-        )
+        <button
+          type="button"
+          onClick={onOpenQuiz}
+          className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
+        >
+          <QuizRowBody meta={quizMeta(quiz)} />
+          <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+        </button>
       ) : null}
 
       <div className="flex flex-col gap-2">

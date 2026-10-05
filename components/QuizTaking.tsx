@@ -1,0 +1,106 @@
+"use client";
+
+import { Button } from "./Button";
+import { QuizOption } from "./QuizOption";
+import { QuizRail } from "./QuizRail";
+import { QuizResultCard } from "./QuizResultCard";
+import { QuizResults } from "./QuizResults";
+import { QuizSaveFailed } from "./QuizSaveFailed";
+import {
+  QUIZ_TAKE_COPY,
+  currentStreak,
+  evidenceLines,
+  isCorrect,
+  optionState,
+  questionHeading,
+  quizResult,
+  railStates,
+  type QuizTakeData,
+} from "@/lib/quiz-take";
+import { answerFor, canAdvance, currentQuestion, type TakeState } from "@/lib/quiz-take-state";
+
+/**
+ * One question at a time, from `422:3461` (question), `422:4411` (correct) and
+ * `422:4097` (wrong), and the results screen when the attempt is done.
+ *
+ * It owns nothing: the attempt lives in the panel (`lib/quiz-take-state.ts`), which
+ * stays mounted while the reader goes to History and back. This renders it.
+ *
+ * Choosing an option reveals the answer at once — no Submit, no waiting on the
+ * network — and the answer is final. Next is shut until the question on screen has
+ * one. On the last question it finishes the attempt, and the results appear only
+ * once the server has saved it; until then nothing is claimed.
+ */
+export function QuizTaking({
+  take,
+  state,
+  finishedAt,
+  onChoose,
+  onNext,
+  onRetrySave,
+}: {
+  take: QuizTakeData;
+  state: TakeState;
+  finishedAt: string | null;
+  onChoose?: (optionId: string) => void;
+  onNext?: () => void;
+  onRetrySave?: () => void;
+}) {
+  const { questions } = take;
+
+  if (state.phase === "results") {
+    return <QuizResults title={take.title} result={quizResult(questions, state.answers)} finishedAt={finishedAt} />;
+  }
+  if (state.phase === "save-failed") {
+    return <QuizSaveFailed busy={false} onRetry={onRetrySave} />;
+  }
+
+  const q = currentQuestion(state, questions);
+  if (!q) return null;
+  const chosen = answerFor(state, q);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pt-3">
+        <QuizRail
+          states={railStates(questions, state.answers, state.index)}
+          streak={currentStreak(questions, state.answers)}
+        />
+
+        <div className="flex flex-col gap-2">
+          <h3 className="text-cal-2xl text-text-strong-950">{questionHeading(state.index, questions.length)}</h3>
+          <p className="text-body text-text-sub-600">{q.stem}</p>
+        </div>
+
+        <div role="radiogroup" aria-label={q.stem} className="flex flex-col gap-3">
+          {q.options.map((o) => (
+            <QuizOption
+              key={o.id}
+              text={o.text}
+              state={optionState(o.id, chosen, q.correctOption)}
+              onChoose={onChoose ? () => onChoose(o.id) : undefined}
+            />
+          ))}
+        </div>
+
+        {chosen !== null ? (
+          <QuizResultCard
+            correct={isCorrect(q, chosen)}
+            page={q.page}
+            evidence={evidenceLines(q)}
+            explanation={q.explanation}
+          />
+        ) : null}
+      </div>
+
+      <Button
+        variant="surface"
+        onClick={onNext}
+        disabled={!onNext || !canAdvance(state, questions)}
+        className="w-full shrink-0"
+      >
+        {QUIZ_TAKE_COPY.next}
+      </Button>
+    </div>
+  );
+}

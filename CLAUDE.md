@@ -1817,6 +1817,96 @@ cancel action, `isLive`, and the guarded `finish` are all in it.
   proved against a real session:** the stalled screen, Try again after a failed run,
   and the mobile sheet; none has been seen.
 
+### Quiz UI, piece 3: taking a quiz, and its results (5 Oct 2026)
+
+From `422:3461` (question), `422:4411` (correct), `422:4097` (wrong) and `380:15464`
+(results), re-pulled and read against `QUIZ-UI.md`. The History row for a quiz now
+**opens it** (it was a flat information row while nothing could be taken); the Quiz pill
+takes the quiz that exists and opens the setup form when there is none.
+
+- **The flow.** Choosing an option reveals the answer at once — no Submit, no waiting on
+  the network — and **the answer is final**. Next is shut until the question on screen has
+  one, and on the last question it finishes the attempt. `lib/quiz-take-state.ts` holds
+  these rules as pure functions (14 tests, ten mutations red — the first pass left one
+  alive, "choose while saving", which a fixture with every answer already in could never
+  catch). The state lives in `QuizPanel`, not the screen, because **an attempt in
+  progress has to survive a trip to History and back**: it blocks a replacement at the
+  database until it is finished or discarded.
+- **The rail** (`QuizRail`): one circle per question, ✓ orange, ✕ orange for a miss, the
+  current one outlined, the rest numbered; it scrolls sideways (twenty circles do not fit
+  416px) and keeps the current one in view. **The streak badge is the current run, hidden
+  below two** (see the ruling above), `bg/fill-primary` rather than the frame's orange,
+  for contrast. Each circle carries its state in words for a screen reader.
+- **Options carry every state on a border and a mark, never on colour alone and never on
+  the frame's tinted fills** (`state/*/lighter` inverts to a saturated block in dark —
+  the trap this file has hit twice): chosen-correct solid green + ✓, chosen-wrong solid
+  red + ✕, **the right answer after a miss DASHED green + ✓** ("this was the answer", not
+  "you picked this"). Ground stays `bg/weak-50`. Radio semantics; once answered the
+  options stop reacting.
+- **The result card shows the evidence AS QUOTED.** One anatomy for both states: title
+  ("Correct Answer" / "Wrong Answer"), the page chip (the same control as the summary's
+  citation: it takes the reader to the page), **every evidence sentence as its own
+  blockquote — a 3px left rule, curly quotation marks, strong ink, whitespace collapsed at
+  display time and the stored text untouched** — and the explanation under it as plain
+  body copy with no rule. The reader can tell at a glance which words are the document's
+  and which are Grasp's; that distinction is the product. `role="status"` so the result is
+  announced.
+- **`--state-success-text` is PENDING** (Sam: derive it like the red and mark it). The
+  base darkened 40% with `color-mix`, 5.35:1 on `bg/weak-50`; dark uses the base (6.21:1).
+  Borders and icons stay on `state/success/base` (2.36:1 on white — fine for a border that
+  is not the only carrier, since the title, the icon and the words say the same thing).
+  The check glyph is exported from the frame (`public/icons/check.svg`, stroke →
+  `currentColor`, nothing else touched).
+- **Answers are written in the background, one at a time in order** (the first creates
+  the attempt), and **a failed mid-quiz write is silent on purpose** (Sam's ruling):
+  finishing re-sends every answer, so the record heals itself and a warning would be
+  noise. `recordAnswer` computes correctness from the stored right answer, never from the
+  client, and the first answer wins.
+- **The finish write is never silent** (Sam's ruling). `finishAttempt` re-sends every
+  answer, checks every question has one, reads the stored answers BACK, scores from them,
+  and only then marks the attempt finished. If it fails the panel shows "Couldn't save
+  your results." with a Try again and **no score** — a score that has not been saved is not
+  shown, and the attempt stays open (so it is still blocking the next quiz, which is the
+  reason this must not fail quietly).
+- **The open-attempt screen** (Sam's words): "You have a quiz in progress" / "You're N
+  questions into this quiz. Starting a new one discards it." / "Continue quiz" / "Discard
+  and start new". **This screen is the warning**: no second confirm, and Discard deletes
+  the reader's own attempt and nothing else. Shown before the setup form when this panel
+  knows an attempt is open, and after a 409 `attempt_in_progress` when it did not (another
+  tab), with the real number from the server.
+- **Proved in PGlite against the real schema** (the statements the actions issue): the
+  first answer wins and a second call is ignored; an open attempt blocks a new run
+  (`55000`); re-sending every answer fills gaps without changing a stored one; the score is
+  read back; a finished attempt stops blocking; an attempt is refused while a run is being
+  written; discarding deletes its answers and nothing else.
+
+**The results frame is a draft, and the build deliberately shows less than it draws.**
+Where the frame asks for something the product cannot truthfully say, it was not built:
+
+- **"Skipped"** (a bar segment, a legend entry, a status badge): there is no Skip. Next is
+  shut until an answer is chosen, so a finished quiz has every question answered.
+- **Time** (a total, "30 min 25 s", and "Time 32s" on every question): not recorded. The
+  gap between `started_at` and `finished_at` includes every minute a quiz was left open, and
+  a time that is wrong is worse than none.
+- **"Fill the blanc"**: no such question type. The two kinds are multiple choice and
+  true/false.
+- **"19/20 Answered" beside "5 Questions"**: the frame contradicts itself, and "Answered"
+  would read as the length of the quiz. The second tile reads "Correct" with `correct/total`.
+- **"Back to main feature"**: the panel header already has the History button, the locked
+  "always a way back"; a second one in words nobody chose is not drawn.
+- **"Question N °1"** is a typo that survived into three frames; the build says "Question 1
+  of 7". **"Quiz Title"** is the placeholder; the build shows the quiz's own title.
+- The accuracy tile is on `bg/weak-50` with an orange border, not the frame's orange tint
+  (`orange/50` does not invert). The bar's two figures add to 100 when every question was
+  answered, however they round (7 of 8 is 88% and 12%, not 88% and 13%).
+
+**Not built, none with a frame:** the congratulation popup `380:15841` (Sam: decoration
+on top of a working result), the failure path for a quiz whose questions cannot be read
+(a malformed question is dropped and the rail shows the quiz one short), and a handset
+check — none of the mobile sheet's quiz states has been seen. **Not proved against a real
+session:** all of piece 3; the style guide shows every state in both themes and the logic is
+tested, but nobody has taken a quiz in the product yet.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
@@ -2966,8 +3056,11 @@ intermediate mouse positions, so it cannot reproduce a real selection path.
 
 Frames and order are in `PHASE-3.md` (Downloads). Sam's rulings, before piece 1.
 
-- **Streak is the best run within this quiz, not the current one.** It does not
-  reset on a miss, which is why `422:4097` shows "3X" over ✓✓✓✕. Hidden below 2.
+- **Streak is the CURRENT run, hidden below 2 (Sam, 5 Oct 2026; this replaces the
+  3 Oct ruling, which kept the best run and did not reset on a miss).** A badge
+  reading "3X Streak" on a broken run is praise that was true of the past and is
+  false of the present — the thing this project keeps removing. The corrected
+  correct-answer frame still shows 3X because its rail reads ✓✓✓.
 - **Question types are multiple choice and true/false.** "Mixed" means both, at
   **2 multiple choice to 1 true/false**, assigned per slot in code
   (the build's choice, not drawn): true/false is guessable at 50%, so it earns

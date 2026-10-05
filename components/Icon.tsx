@@ -33,7 +33,8 @@ export type IconName =
   | "chevron-down-small"
   | "pause"
   | "play"
-  | "cancel-01";
+  | "cancel-01"
+  | "check";
 
 export function Icon({
   name,

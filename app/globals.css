@@ -73,6 +73,13 @@
      borders and icons stay on state/error/base. */
   --state-error-text: #d02533;
 
+  /* Text-weight green, PENDING (Sam, 5 Oct 2026: derive it like the red, mark it
+     pending). state/success/base is 2.36:1 on white and cannot carry text. This is
+     the base darkened by 40% with color-mix, so it is obviously derived and cannot
+     quietly become part of the palette: 5.35:1 on bg/weak-50. Borders and icons stay
+     on state/success/base. */
+  --state-success-text: color-mix(in srgb, var(--state-success-base) 60%, #000);
+
   /* Strong surfaces. bg/strong-950 is the toast ground and bg/surface-800 the
      control that sits on it. Both invert, so the toast is dark-on-light in
      light and light-on-dark in dark, carrying text/white-0 either way. */
@@ -193,6 +200,8 @@
   --purple-200: #cac0ff;
 
   --state-error-text: #fb3748;
+  /* PENDING. The dark base needs no darkening: 6.21:1 on bg/white-0. */
+  --state-success-text: var(--state-success-base);
 
   --bg-strong-950: #f9f8f6;
   --bg-surface-800: #e1e4ea;
@@ -244,6 +253,7 @@
   --color-surface-inverse: var(--surface-inverse);
   --color-surface-inverse-text: var(--surface-inverse-text);
   --color-state-error-text: var(--state-error-text);
+  --color-state-success-text: var(--state-success-text);
 
   --color-bg-strong-950: var(--bg-strong-950);
   --color-bg-surface-800: var(--bg-surface-800);

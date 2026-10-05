@@ -1,0 +1,239 @@
+/**
+ * Taking a quiz, as plain functions: grading, the rail, the streak, which state
+ * each option is in, where a reload resumes, and what the results say.
+ *
+ * From `422:3461` (question), `422:4411` (correct), `422:4097` (wrong) and
+ * `380:15464` (results). Everything here that could be silently wrong is pure so
+ * it can be tested without a browser: a streak that survives a miss, a rail that
+ * marks the wrong question, a score that counts a skipped one.
+ */
+import { displayEvidence } from "./evidence";
+
+export type TakeOption = { id: string; text: string };
+export type EvidenceLine = { text: string; match: string };
+
+export type TakeQuestion = {
+  id: string;
+  position: number;
+  kind: "multiple_choice" | "true_false";
+  stem: string;
+  options: TakeOption[];
+  correctOption: string;
+  explanation: string;
+  /** One to three sentences exactly as they matched the document. */
+  evidence: EvidenceLine[];
+  page: number | null;
+};
+
+/** What the page loads for a quiz that can be taken: its questions and any open attempt. */
+export type QuizTakeData = {
+  runId: string;
+  activityId: string;
+  title: string;
+  questions: TakeQuestion[];
+  /** An unfinished attempt at THIS quiz, with the answers it holds. */
+  attempt: { id: string; answers: TakeAnswer[] } | null;
+};
+
+/** `chosen` is an option id. Correctness is always derived, never stored on the client. */
+export type TakeAnswer = { questionId: string; chosen: string };
+
+/**
+ * A question row as the database stores it (`options`, `evidence` and `cite` are
+ * jsonb), or null if it is not shaped like one. A question that cannot be read is
+ * dropped rather than shown half-formed: a card with no options is worse than a
+ * quiz one question short, and the short quiz is visible in the rail.
+ */
+export function parseQuestion(row: Record<string, unknown>): TakeQuestion | null {
+  const options = Array.isArray(row.options)
+    ? (row.options as Record<string, unknown>[])
+        .filter((o) => o && typeof o.id === "string" && typeof o.text === "string")
+        .map((o) => ({ id: o.id as string, text: o.text as string }))
+    : [];
+  if (typeof row.id !== "string" || typeof row.stem !== "string") return null;
+  if (typeof row.correct_option !== "string" || typeof row.position !== "number") return null;
+  if (options.length < 2 || !options.some((o) => o.id === row.correct_option)) return null;
+
+  const evidence = Array.isArray(row.evidence)
+    ? (row.evidence as Record<string, unknown>[])
+        .filter((e) => e && typeof e.text === "string" && (e.text as string).trim())
+        .map((e) => ({ text: e.text as string, match: typeof e.match === "string" ? e.match : "exact" }))
+    : [];
+
+  const cite = (row.cite ?? {}) as Record<string, unknown>;
+  return {
+    id: row.id,
+    position: row.position,
+    kind: row.kind === "true_false" ? "true_false" : "multiple_choice",
+    stem: row.stem,
+    options,
+    correctOption: row.correct_option,
+    explanation: typeof row.explanation === "string" ? row.explanation : "",
+    evidence,
+    page: typeof cite.page === "number" ? cite.page : null,
+  };
+}
+
+export function isCorrect(q: TakeQuestion, chosen: string): boolean {
+  return chosen === q.correctOption;
+}
+
+/** "Question 1 of 7" — the frame's "Question N °1" was a typo (Sam, 5 Oct 2026). */
+export function questionHeading(index: number, total: number): string {
+  return `Question ${index + 1} of ${total}`;
+}
+
+/** The first question without an answer, or `questions.length` when all are answered. */
+export function resumeIndex(questions: TakeQuestion[], answers: TakeAnswer[]): number {
+  const answered = new Set(answers.map((a) => a.questionId));
+  const i = questions.findIndex((q) => !answered.has(q.id));
+  return i === -1 ? questions.length : i;
+}
+
+/**
+ * The CURRENT run of correct answers, counted back from the latest answered
+ * question. A miss ends it (Sam's ruling, 5 Oct 2026, over the 3 Oct one that kept
+ * the best run): a badge reading "3X" on a broken run is praise that was true of
+ * the past and is false of the present.
+ */
+export function currentStreak(questions: TakeQuestion[], answers: TakeAnswer[]): number {
+  const byQuestion = new Map(answers.map((a) => [a.questionId, a.chosen]));
+  let streak = 0;
+  for (let i = questions.length - 1; i >= 0; i--) {
+    const chosen = byQuestion.get(questions[i].id);
+    if (chosen === undefined) continue; // later, unanswered questions do not break it
+    if (!isCorrect(questions[i], chosen)) break;
+    streak += 1;
+  }
+  return streak;
+}
+
+/** Hidden below 2: a streak of one is just a correct answer. */
+export function showStreak(streak: number): boolean {
+  return streak >= 2;
+}
+
+export type RailState = "correct" | "wrong" | "current" | "upcoming";
+
+/** One state per question, in order. */
+export function railStates(
+  questions: TakeQuestion[],
+  answers: TakeAnswer[],
+  currentIndex: number,
+): RailState[] {
+  const byQuestion = new Map(answers.map((a) => [a.questionId, a.chosen]));
+  return questions.map((q, i) => {
+    const chosen = byQuestion.get(q.id);
+    if (chosen !== undefined) return isCorrect(q, chosen) ? "correct" : "wrong";
+    return i === currentIndex ? "current" : "upcoming";
+  });
+}
+
+export type OptionState = "idle" | "chosen-correct" | "chosen-wrong" | "missed-answer" | "inactive";
+
+/**
+ * Before an answer every option is idle. After one: the chosen option is correct
+ * or wrong, and when it was wrong the right one is marked `missed-answer` (dashed,
+ * "this was the answer" and not "you picked this"). Everything else is inactive.
+ */
+export function optionState(optionId: string, chosen: string | null, correct: string): OptionState {
+  if (chosen === null) return "idle";
+  if (optionId === chosen) return chosen === correct ? "chosen-correct" : "chosen-wrong";
+  if (optionId === correct) return "missed-answer";
+  return "inactive";
+}
+
+/** The evidence sentences as the reader sees them: whitespace collapsed, nothing else. */
+export function evidenceLines(q: TakeQuestion): string[] {
+  return q.evidence.map((e) => displayEvidence(e.text)).filter(Boolean);
+}
+
+/* ------------------------------------------------------------------ results */
+
+export type ResultItem = {
+  position: number;
+  stem: string;
+  kind: TakeQuestion["kind"];
+  correct: boolean;
+  /** What the reader chose, and the right answer, as text. */
+  chosenText: string;
+  correctText: string;
+};
+
+export type QuizResult = {
+  total: number;
+  correct: number;
+  wrong: number;
+  /** Whole percent of the quiz's questions, 0 when it has none. */
+  accuracy: number;
+  correctPercent: number;
+  wrongPercent: number;
+  items: ResultItem[];
+};
+
+/**
+ * What the results say, from the answers and nothing else. A question with no
+ * answer is not counted as wrong and not counted as right: it cannot happen
+ * through the screen (Next is disabled until an answer is chosen, so a quiz is
+ * finished only when every question is answered), and if it ever did, a score that
+ * quietly treated it as either would be a number nobody earned.
+ */
+export function quizResult(questions: TakeQuestion[], answers: TakeAnswer[]): QuizResult {
+  const byQuestion = new Map(answers.map((a) => [a.questionId, a.chosen]));
+  const items: ResultItem[] = [];
+  for (const q of questions) {
+    const chosen = byQuestion.get(q.id);
+    if (chosen === undefined) continue;
+    const text = (id: string) => q.options.find((o) => o.id === id)?.text ?? "";
+    items.push({
+      position: q.position,
+      stem: q.stem,
+      kind: q.kind,
+      correct: isCorrect(q, chosen),
+      chosenText: text(chosen),
+      correctText: text(q.correctOption),
+    });
+  }
+  const correct = items.filter((i) => i.correct).length;
+  const wrong = items.length - correct;
+  const total = questions.length;
+  const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+  const correctPercent = pct(correct);
+  // The two figures on the bar and its legend must add to 100 when every question
+  // was answered; rounding each on its own does not (7 of 8 is 88% and 1 of 8 is
+  // 13%), and a legend that reads 101% is a small lie about a number.
+  const wrongPercent = items.length === total ? Math.max(0, 100 - correctPercent) : pct(wrong);
+  return { total, correct, wrong, accuracy: correctPercent, correctPercent, wrongPercent, items };
+}
+
+/* ------------------------------------------------------------------- copy */
+
+/** Sam's words (5 Oct 2026). */
+export const QUIZ_ATTEMPT_COPY = {
+  title: "You have a quiz in progress",
+  body: (answered: number) =>
+    `You're ${answered} ${answered === 1 ? "question" : "questions"} into this quiz. Starting a new one discards it.`,
+  continue: "Continue quiz",
+  discard: "Discard and start new",
+  saveFailed: "Couldn't save your results.",
+  retry: "Try again",
+} as const;
+
+export const QUIZ_TAKE_COPY = {
+  next: "Next Question",
+  correctTitle: "Correct Answer",
+  wrongTitle: "Wrong Answer",
+  streak: (n: number) => `${n}X Streak`,
+  pageLabel: (page: number) => `Page ${page}`,
+} as const;
+
+/** The labels the results frame draws. */
+export const QUIZ_RESULT_COPY = {
+  questions: (n: number) => `${n} ${n === 1 ? "Question" : "Questions"}`,
+  correct: "Correct",
+  wrong: "Wrong",
+  accuracy: "Accuracy",
+  multipleChoice: "Multiple choice",
+  trueFalse: "True/false",
+  correctAnswerIs: "Correct Answer:",
+} as const;

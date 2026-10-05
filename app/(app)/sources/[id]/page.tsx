@@ -12,6 +12,7 @@ import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
 import { topicOptions } from "@/lib/quiz-setup";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
+import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
 
 export const dynamic = "force-dynamic";
 
@@ -104,7 +105,9 @@ export default async function SourcePage({
   // the file — signing costs one in-region call and nothing crosses the slow
   // link — and having it here means switching to Document is instant instead
   // of a Lagos-to-London round trip to learn something the server already knew.
-  const [{ data: signed }, { data: summary }] = await Promise.all([
+  const liveRunId = quizActivity?.live_run_id ?? null;
+  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }] = await Promise.all(
+  [
     source.storage_path
       ? time(
           "sign",
@@ -120,6 +123,38 @@ export default async function SourcePage({
             .from("summaries")
             .select("overview, sections")
             .eq("activity_id", activity.id)
+            .maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
+    // The quiz the reader can take, in the same round trip as the rest: questions
+    // for the live run, its title, and an unfinished attempt with its answers
+    // embedded. A reload mid-quiz resumes from these.
+    liveRunId
+      ? time(
+          "quiz_questions",
+          supabase
+            .from("quiz_questions")
+            .select("id, position, kind, stem, options, correct_option, explanation, evidence, cite")
+            .eq("run_id", liveRunId)
+            .order("position"),
+        )
+      : Promise.resolve({ data: null }),
+    liveRunId
+      ? time(
+          "quiz_title",
+          supabase.from("quizzes").select("title").eq("run_id", liveRunId).maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
+    liveRunId
+      ? time(
+          "quiz_attempt",
+          supabase
+            .from("quiz_attempts")
+            .select("id, quiz_answers(question_id, chosen)")
+            .eq("run_id", liveRunId)
+            .is("finished_at", null)
+            .order("started_at", { ascending: false })
+            .limit(1)
             .maybeSingle(),
         )
       : Promise.resolve({ data: null }),
@@ -143,6 +178,26 @@ export default async function SourcePage({
         liveRunId: quizActivity.live_run_id ?? null,
       }
     : { status: "none", errorCode: null, updatedAt: null, progressDone: 0, progressTotal: 0, liveRunId: null };
+
+  const quizTake: QuizTakeData | null =
+    liveRunId && quizActivity
+      ? {
+          runId: liveRunId,
+          activityId: quizActivity.id,
+          title: quizHead?.title ?? "",
+          questions: (quizRows ?? [])
+            .map((r) => parseQuestion(r as Record<string, unknown>))
+            .filter((q): q is NonNullable<typeof q> => q !== null),
+          attempt: openAttempt
+            ? {
+                id: openAttempt.id as string,
+                answers: ((openAttempt.quiz_answers ?? []) as { question_id: string; chosen: string }[]).map(
+                  (a) => ({ questionId: a.question_id, chosen: a.chosen }),
+                ),
+              }
+            : null,
+        }
+      : null;
 
   // "This document" and the document's own sections, from the same index the
   // reader shows. Computed here, where the pages already are, and sent as data.
@@ -175,6 +230,7 @@ export default async function SourcePage({
           pageCount={source.page_count}
           sourceKind={source.kind}
           quizInitial={quizInitial}
+          quizTake={quizTake}
           topics={topics}
           initial={{
             status: activity

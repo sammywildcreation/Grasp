@@ -17,6 +17,11 @@ import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { QuizGenerating } from "@/components/QuizGenerating";
 import { QuizFailed } from "@/components/QuizFailed";
+import { QuizTaking } from "@/components/QuizTaking";
+import { QuizAttemptInProgress } from "@/components/QuizAttemptInProgress";
+import { QuizSaveFailed } from "@/components/QuizSaveFailed";
+import type { QuizTakeData } from "@/lib/quiz-take";
+import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
@@ -505,6 +510,27 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
+      <Block title="Quiz — taking it">
+        <div className="flex flex-wrap gap-4">
+          {QUIZ_TAKE_FIXTURES.map((f) => (
+            <div
+              key={f.name}
+              className="flex h-224 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              {f.node}
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          422:3461, 422:4411, 422:4097 and 380:15464. Every state is a border and a
+          mark, never colour alone and never the frame&apos;s tinted fills. The quoted
+          evidence has a left rule and quotation marks; the explanation under it is
+          plain, so the document&apos;s words and Grasp&apos;s are told apart at a
+          glance. The streak is the current run and is hidden below two.
+        </p>
+      </Block>
+
       <Block title="File history — the panel's default view">
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
@@ -936,6 +962,61 @@ State the counterfactual and how confident you are in it.`}
     </div>
   );
 }
+
+
+const TAKE_Q = (n: number, over: Partial<QuizTakeData["questions"][number]> = {}): QuizTakeData["questions"][number] => ({
+  id: `q${n}`,
+  position: n,
+  kind: "multiple_choice",
+  stem: "What is the difference between an output and an outcome?",
+  options: [
+    { id: "a", text: "An output is what changes for people" },
+    { id: "b", text: "An outcome is what changes for people" },
+    { id: "c", text: "They mean the same thing" },
+  ],
+  correctOption: "b",
+  explanation: "An outcome is the change for the people you serve, not the thing you produced.",
+  evidence: [
+    { text: "An output is what you produce \u2014 500 people trained.\n  An outcome is what changes for them.", match: "whitespace" },
+  ],
+  page: 3,
+  ...over,
+});
+const TAKE: QuizTakeData = {
+  runId: "r",
+  activityId: "a",
+  title: "Impact measurement basics",
+  questions: [1, 2, 3, 4, 5, 6, 7].map((n) => TAKE_Q(n)),
+  attempt: null,
+};
+const takeState = (answers: [number, string][], index: number, phase: TakeState["phase"] = "taking"): TakeState => ({
+  attemptId: "att",
+  answers: answers.map(([n, chosen]) => ({ questionId: `q${n}`, chosen })),
+  index,
+  phase,
+});
+const QUIZ_TAKE_FIXTURES = [
+  { name: "question", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "b"], [3, "b"]], 3)} finishedAt={null} /> },
+  { name: "correct (streak 3)", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "b"], [3, "b"]], 2)} finishedAt={null} /> },
+  { name: "wrong (streak broken)", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "b"], [3, "b"], [4, "a"]], 3)} finishedAt={null} /> },
+  {
+    name: "three evidence sentences",
+    node: (
+      <QuizTaking
+        take={{ ...TAKE, questions: [TAKE_Q(1, { evidence: [
+          { text: "113 screens, each theme", match: "exact" },
+          { text: "2 themes, one token set", match: "exact" },
+          { text: "226 screens in total", match: "exact" },
+        ] }), ...TAKE.questions.slice(1)] }}
+        state={takeState([[1, "a"]], 0)}
+        finishedAt={null}
+      />
+    ),
+  },
+  { name: "results", node: <QuizTaking take={TAKE} state={takeState([[1, "b"], [2, "a"], [3, "b"], [4, "b"], [5, "b"], [6, "a"], [7, "b"]], 6, "results")} finishedAt={new Date(LIBRARY_FIXTURE_NOW - 60_000).toISOString()} /> },
+  { name: "couldn't save", node: <QuizSaveFailed busy={false} /> },
+  { name: "open attempt", node: <QuizAttemptInProgress answered={4} busy={false} /> },
+];
 
 export default function StyleGuidePage() {
   return (

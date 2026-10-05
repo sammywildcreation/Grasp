@@ -101,7 +101,11 @@ export function showsInHistory(row: QuizRowState | null): boolean {
   return true;
 }
 
-/** A row that opens the quiz view. A finished quiz opens nothing yet. */
+/**
+ * A row that opens the quiz view. Every listed row does now: one being written or
+ * failed opens Cancel / Try again, and a finished one opens the quiz to take. (It was
+ * an information row while a quiz could not be taken yet.)
+ */
 export function opensQuizView(row: QuizRowState | null): boolean {
-  return quizScreen(row) !== "finished" && showsInHistory(row);
+  return showsInHistory(row);
 }
