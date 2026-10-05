@@ -1397,7 +1397,16 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   a line ending in `.`, `!` or `?` on the page, so the chunk has welded it to the
   sentence before it). **Two or three of those across DIFFERENT documents** make the
   chunker fix (keep newlines when sentences are rejoined) worth its blast radius;
-  one is not. So far: one, slot 4 of run 5, on one document.
+  one is not. **The signal is wider than headings:** a short COMPLETE SENTENCE
+  (`No code yet.`, 12 characters) is refused for the same reason, because the chunk
+  has welded it into a longer line. So far, all on ONE document (the 14-chunk
+  deck): `Flashcards` (run 5, slot 4), and `No code yet.` (runs 6 and 7, slot 1,
+  page 1). Different documents are still zero. **A narrower option than either
+  earlier one, unbuilt and unruled:** accept a short quote that is a whole SENTENCE
+  of the chunk (bounded by a sentence end or the chunk edge at both sides, ending
+  in terminal punctuation) — a sentence is a unit of meaning in a way a wrapped
+  line is not, so the wrap hazard does not apply; it would not admit a bare heading
+  like `Flashcards`.
 - **The rejection ledger lives HERE, because the rows do not (Sam's ruling, 5 Oct
   2026).** A replace deletes the previous run's `quiz_rejections` (correct for the
   reader), so the history the rejection watch needs disappears every time a quiz is
@@ -1461,8 +1470,15 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   - **B's partial is recorded as it was:** 9 of 10, slot 1 lost to the same
     `evidence_length` rule (12-character quote, page 1) that arm A recovered from on
     its retry. **It is attributed to the document's page 1, not to thinking, and
-    that attribution is UNVERIFIED** — the quote had not been read when this was
-    written (Sam is running the slot-1 query).
+    that attribution is now VERIFIED (5 Oct 2026, from `quiz_rejections`):** the 12
+    characters are `No code yet.`, a complete sentence of the cited chunk (page 1),
+    which both arms' slot 1 tried to quote. In the stored chunk the three one-line
+    statements of that page read `Design finished: 226 screens across light and
+    dark. Two people have tested the prototype. No code yet.` on ONE line — the
+    chunker's newline loss again — so it is neither a whole line nor 25 characters.
+    Arm A's retry dropped it and recovered; arm B's retry kept it and lost the slot
+    (first attempt 3 sentences, retry 2, both with `No code yet.`). It was never
+    thinking.
   - **More runs would not settle it, because the design cannot.** Kind and level are
     seeded from the run id, so A and B generated different question sets that also
     differ in one setting; with rejections already varying 1 to 3 run to run on the
