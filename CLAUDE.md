@@ -1164,6 +1164,42 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   - **Applied questions are a separate feature, not a difficulty level.** If we ever
     want "what would happen if…", they need a presentation that does not claim a
     page vouches for the answer.
+- **A failed check retries once, told why, and then rejects.** Any rejected slot
+  — the model's `null`, or one of our checks (`evidence_*`, `hypothetical`,
+  `numbers_not_in_text`, malformed structure) — is left unfilled and asked again
+  once in the retry sweep; only a second failure loses it. Rejecting on the first
+  attempt would burn a slot for what may be a slip the model would fix if told.
+  What changed is that **the retry is now told the reason, per slot**: the retry
+  prompt carries a line for each slot being retried ("Slot 7: the number 240 is
+  not written in the chunk you cited…"), built from the last rejection of *that*
+  slot, so a grouped retry gives each slot its own. The first attempt is never told
+  about a failure that has not happened.
+- **Every rejection logs its reason, who rejected it, which prompt, and the
+  offending value** — `slot 7 produced no question — numbers_not_in_text [check,
+  first prompt]: numbers [240] not in the chunk; it gives 3 number(s)`. `[model]`
+  is the model giving up (`declined`); `[check]` is one of *our* checks refusing a
+  question the model wrote. **That distinction is the diagnosis**: a quiz that
+  comes out partial because a legitimate chunk was declined is a real shortfall,
+  and one that comes out partial because our numbers check ate legitimate
+  questions is a false rejection, and the status alone cannot say which. The
+  closing `incomplete` line lists every lost slot with its last reason and
+  attribution and totals "N to our checks, M model declines". A slot the model
+  never mentioned says so too, instead of vanishing from the log.
+  *What a "value" is:* a count, a length, a type, an opaque id, a numeric token, or
+  the label of the phrasing that matched. **Never the question's words, the
+  evidence or any document text** (tests plant words and fail if they reach a
+  log); the one thing that is the document's own is the numeric tokens, which are
+  logged because diagnosing a false rejection on a document full of dates,
+  percentages and currency needs to see which number was refused.
+- **OPEN, and not to be skipped: watch the rejection rate across the next few
+  runs before trusting the answer-in-text check.** One document and nine questions
+  showed it touching only the bad one, which cannot tell a check that catches real
+  problems from one that catches anything with a digit in it. Read, per run: the
+  `lost:` line, `generation_runs.items_rejected / items_returned` (retries count
+  again), and the `rejections {…}` totals by reason — and look specifically for
+  `numbers_not_in_text` on a question that was legitimate (a date, a percentage, a
+  price written differently in the question than in the text). The prompt version
+  is `quiz-slotted-2026-10-04` on every run, so rates compare.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.

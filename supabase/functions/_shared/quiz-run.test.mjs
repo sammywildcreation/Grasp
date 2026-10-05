@@ -37,6 +37,18 @@ function reply(user, behave) {
       const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
       // No digits in the stem: a number the cited chunk does not give is rejected now.
       const base = { stem: "What does the passage describe?", explanation: `Because the text says so. ${MARKER}`, evidence, chunk_id: s.chunkId };
+      // An invented number: not in any chunk, so our numbers check rejects it.
+      if (how === "badNumber") {
+        return [{ slot: s.slot, question: s.kind === "true_false"
+          ? { ...base, stem: "The passage covers 999 cases.", answer: true }
+          : { ...base, options: ["1", "2", "999", "4"], answer: 2 } }];
+      }
+      // An unmistakable hypothetical.
+      if (how === "hypo") {
+        return [{ slot: s.slot, question: s.kind === "true_false"
+          ? { ...base, stem: "Suppose the venture doubled its output.", answer: true }
+          : { ...base, stem: "Suppose the venture doubled its output. What changes?", options: ["a", "b", "c", "d"], answer: 1 } }];
+      }
       return [{ slot: s.slot, question: s.kind === "true_false" ? { ...base, answer: true } : { ...base, options: ["A", "B", "C", "D"], answer: 1 } }];
     }),
   });
@@ -427,6 +439,99 @@ await t("a reply with no block information says so rather than guessing", async 
   const r = rig({ slots: slots5 });
   await r.run();
   assert.match(lines(r).find((x) => /generate-quiz call/.test(x)), /blocks none/);
+});
+
+console.log("a failed check retries once with the reason, then rejects");
+const retryCalls = (r) => r.log.calls.filter((c) => c.retry);
+
+await t("a failed number check is RETRIED, not rejected outright: the slot is asked again, told the offending number, and a good second answer makes the quiz ready", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  const retry = retryCalls(r);
+  assert.deepEqual(retry.map((c) => c.slots), [[3]]);
+  assert.match(retry[0].system, /- Slot 3: the number 999 is not written in the chunk/, "the retry was not told why");
+  assert.match(lines(r).join("\n"), /recovered by retry/);
+});
+
+await t("the FIRST attempt is not told about a failure that has not happened", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  for (const c of r.log.calls.filter((x) => !x.retry)) assert.doesNotMatch(c.system, /Why each slot was rejected/);
+});
+
+await t("a number check that fails twice rejects: partial, the slot lost, and the log says it was OUR check and which number", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.equal(retryCalls(r).length, 1, "retried once, not forever");
+  const done = lines(r).find((l) => /incomplete:/.test(l));
+  assert.match(done, /lost: slot 3 numbers_not_in_text \[check\] \(numbers \[999\] not in the chunk; it gives \d+ number\(s\)\)/);
+  assert.match(done, /1 to our checks, 0 model declines/);
+});
+
+await t("a model declining a legitimate slot is attributed to the MODEL in the same line, so the two kinds of partial are told apart from the log alone", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "null" : "good") });
+  await r.run();
+  const done = lines(r).find((l) => /incomplete:/.test(l));
+  assert.match(done, /lost: slot 7 declined \[model\]/);
+  assert.match(done, /0 to our checks, 1 model declines/);
+});
+
+await t("both kinds in one run are both named, with their own counts", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : s.slot === 8 ? "null" : "good") });
+  await r.run();
+  const done = lines(r).find((l) => /incomplete:/.test(l));
+  assert.match(done, /slot 3 numbers_not_in_text \[check\]/);
+  assert.match(done, /slot 8 declined \[model\]/);
+  assert.match(done, /1 to our checks, 1 model declines/);
+});
+
+await t("EVERY rejection line carries the reason, who rejected it, which prompt, and the offending value", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
+  await r.run();
+  const rej = lines(r).filter((l) => /produced no question/.test(l));
+  assert.equal(rej.length, 2, "once in the first pass, once in the retry");
+  assert.match(rej[0], /slot 3 produced no question — numbers_not_in_text \[check, first prompt\]: numbers \[999\]/);
+  assert.match(rej[1], /\[check, retry prompt\]: numbers \[999\]/);
+});
+
+await t("a hypothetical is logged by the phrasing that matched, never by the question's words", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 4 ? "hypo" : "good") });
+  await r.run();
+  const all = lines(r).join("\n");
+  assert.match(all, /slot 4 produced no question — hypothetical \[check, first prompt\]: matched "suppose \/ imagine \/ hypothetical"/);
+  assert.doesNotMatch(all, /venture doubled|its output/, "the question's words reached a log");
+});
+
+await t("a hypothetical is retried too, with its reason", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 4 && call <= 2 ? "hypo" : "good") });
+  await r.run();
+  const retry = retryCalls(r);
+  assert.ok(retry.length >= 1);
+  assert.match(retry[0].system, /- Slot 4: the question was about a case the text does not discuss/);
+});
+
+await t("in a grouped retry each slot is told ITS OWN reason", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (call <= 4 && s.slot === 2 ? "badNumber" : call <= 4 && s.slot === 6 ? "null" : "good") });
+  await r.run();
+  const group = retryCalls(r).find((c) => c.slots.length > 1);
+  assert.ok(group, "expected the two unfilled slots to be retried in one call");
+  assert.match(group.system, /- Slot 2: the number 999/);
+  assert.match(group.system, /- Slot 6: you answered that nothing could be asked/);
+});
+
+await t("a slot the model never answered says so, instead of silently vanishing from the log", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 5 && call === 2 ? "omit" : "good") });
+  await r.run();
+  assert.match(lines(r).join("\n"), /slot 5 had no entry in the reply \[first prompt\]/);
+});
+
+await t("NO log line leaks the question's words when a number check fails", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
+  await r.run();
+  assert.doesNotMatch(lines(r).join("\n"), /covers 999 cases|passage covers/, "the stem reached a log");
 });
 
 await t("a retry on a partial quiz fills only the missing slots", async () => {

@@ -249,7 +249,7 @@ export function renderSlots(slots: Slot[], chunkById: Map<string, Chunk>): strin
  * and restates the evidence rule, because an unfilled slot is mostly a failed
  * evidence check, and "try again" without saying why repeats the failure.
  */
-export function questionsPrompt(retry: boolean): string {
+export function questionsPrompt(retry: boolean, notes: string[] = []): string {
   return `You write quiz questions for someone studying alone from their own document.
 
 You are given several slots. Each starts with a heading like
@@ -262,7 +262,14 @@ square brackets, like [c007].${
 An earlier pass wrote no valid question for these slots. The usual reason is
 the evidence: it must be copied from the chunk exactly, word for word, and
 nothing about it may be paraphrased, shortened with an ellipsis or wrapped in
-quotation marks.`
+quotation marks.${
+          notes.length > 0
+            ? `
+
+Why each slot was rejected:
+${notes.join("\n")}`
+            : ""
+        }`
       : ""
   }
 
@@ -351,6 +358,61 @@ export function replyShape(text: string): ReplyShape {
   };
 }
 
+/* ------------------------------------------------------ why a slot was lost */
+
+/**
+ * Who gave up on the slot. `declined` is the MODEL saying nothing could be asked;
+ * every other reason is OUR check refusing a question the model did write. The
+ * difference is the whole diagnosis when a quiz comes out partial: a model
+ * declining a legitimate chunk is a real shortfall, and a check refusing
+ * legitimate questions is a false rejection, and both look the same in a status.
+ */
+export function rejectedBy(reason: RejectReason | "not_stored"): "model" | "check" {
+  return reason === "declined" ? "model" : "check";
+}
+
+/**
+ * The reason as one sentence the model can act on, for the retry. A slot that is
+ * retried is told why it failed — rejecting on the first attempt burns a slot for
+ * what may be a slip the model would fix if told. Carries the offending NUMBERS
+ * (the model's own, short) and never the question's words.
+ */
+export function reasonSentence(reason: RejectReason, values?: string[]): string {
+  switch (reason) {
+    case "declined":
+      return "you answered that nothing could be asked about it. If the text says anything a question can honestly be asked about, ask about that.";
+    case "bad_stem":
+      return "the question was empty.";
+    case "hypothetical":
+      return "the question was about a case the text does not discuss (a hypothetical, a supposition, a changed premise). Ask only about what the text says.";
+    case "bad_options":
+      return "a multiple choice question needs exactly four non-empty options, all different.";
+    case "bad_answer":
+      return "the answer was not valid for that kind of question (0-3 for multiple choice, true or false for true/false).";
+    case "bad_explanation":
+      return "the explanation was empty.";
+    case "unknown_chunk":
+      return "chunk_id was not one of the chunks under that slot's heading.";
+    case "evidence_length":
+      return `the evidence was not one sentence of ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters.`;
+    case "evidence_not_found":
+      return "the evidence was not found word for word in the chunk you cited. Copy the sentence exactly.";
+    case "numbers_not_in_text":
+      return `the number${values && values.length > 1 ? "s" : ""} ${(values ?? []).join(", ") || "you used"} ${
+        values && values.length > 1 ? "are" : "is"
+      } not written in the chunk you cited. The correct answer and every number in the question must be written there; do not work anything out.`;
+  }
+}
+
+/** One line of the retry prompt. */
+export function retryNote(
+  slot: number,
+  reason: RejectReason,
+  values?: string[],
+): string {
+  return `- Slot ${slot}: ${reasonSentence(reason, values)}`;
+}
+
 /* ---------------------------------------------------------------- evidence */
 
 /** Evidence is a sentence, not a paragraph and not a fragment. */
@@ -412,14 +474,23 @@ export function matchEvidence(evidence: string, chunkText: string): EvidenceMatc
  */
 
 /** Phrasings that announce a case the text does not discuss. High precision on purpose. */
-const HYPOTHETICAL: RegExp[] = [
-  /\b(suppose|imagine|hypothetical(?:ly)?)\b/i,
-  /\bwhat if\b/i,
-  /\bif\b[^?.!]{0,120}\binstead\b/i,
+const HYPOTHETICAL: { label: string; re: RegExp }[] = [
+  { label: "suppose / imagine / hypothetical", re: /\b(suppose|imagine|hypothetical(?:ly)?)\b/i },
+  { label: "what if", re: /\bwhat if\b/i },
+  { label: "if … instead", re: /\bif\b[^?.!]{0,120}\binstead\b/i },
 ];
 
+/**
+ * Which of the phrasings matched, or null. The LABEL is what gets logged, never
+ * the stem: a rejection has to be diagnosable without the question's words
+ * reaching a log.
+ */
+export function hypotheticalMarker(stem: string): string | null {
+  return HYPOTHETICAL.find((h) => h.re.test(stem))?.label ?? null;
+}
+
 export function isHypothetical(stem: string): boolean {
-  return HYPOTHETICAL.some((re) => re.test(stem));
+  return hypotheticalMarker(stem) !== null;
 }
 
 const NUMBER_WORDS: Record<string, string> = {
@@ -447,6 +518,11 @@ function numbersGiven(chunkText: string): Set<string> {
     if (word in NUMBER_WORDS) given.add(NUMBER_WORDS[word]);
   }
   return given;
+}
+
+/** How many distinct numbers the chunk gives. Logged beside a rejection so "the chunk has none" is distinguishable from "the chunk has them in a form this did not read". */
+export function numbersGivenCount(chunkText: string): number {
+  return numbersGiven(chunkText).size;
 }
 
 /**
@@ -503,6 +579,16 @@ export type QuestionOutcome = {
   question?: ValidQuestion;
   /** Why an answered slot produced no question. Counted, never hidden. */
   rejected?: RejectReason;
+  /**
+   * The offending VALUE, in a form that is safe to log: a count, a length, a
+   * type, an opaque id, a numeric token, the label of the phrasing that matched.
+   * Never the question's words, the evidence or any document text — those can
+   * hold the reader's document. A false rejection and a real shortfall both
+   * end as `partial`, and this is how they are told apart from the logs alone.
+   */
+  detail?: string;
+  /** The offending numbers, when the reason is `numbers_not_in_text`. */
+  values?: string[];
 };
 
 const LETTERS = ["a", "b", "c", "d"];
@@ -542,35 +628,46 @@ export function resolveQuestions(
       return { slot: slot.slot, answered: true, rejected: "declined" };
     }
     const m = q as Record<string, unknown>;
-    const reject = (rejected: RejectReason): QuestionOutcome => ({
+    const reject = (
+      rejected: RejectReason,
+      detail?: string,
+      values?: string[],
+    ): QuestionOutcome => ({
       slot: slot.slot,
       answered: true,
       rejected,
+      ...(detail ? { detail } : {}),
+      ...(values ? { values } : {}),
     });
 
-    if (!nonEmpty(m.stem)) return reject("bad_stem");
+    if (!nonEmpty(m.stem)) return reject("bad_stem", "empty stem");
     // An unmistakable "suppose / what if / if … instead": a case the text does
     // not discuss, whatever its numbers.
-    if (isHypothetical(m.stem)) return reject("hypothetical");
+    const marker = hypotheticalMarker(m.stem);
+    if (marker) return reject("hypothetical", `matched "${marker}"`);
 
     let options: Option[];
     let correct: string;
     if (slot.kind === "multiple_choice") {
       const raw = m.options;
-      if (!Array.isArray(raw) || raw.length !== 4 || !raw.every(nonEmpty)) {
-        return reject("bad_options");
-      }
+      if (!Array.isArray(raw)) return reject("bad_options", `options is ${typeof raw}, not a list`);
+      if (raw.length !== 4) return reject("bad_options", `${raw.length} options, needs 4`);
+      if (!raw.every(nonEmpty)) return reject("bad_options", "a blank option");
       const texts = (raw as string[]).map((t) => t.trim());
-      if (new Set(texts.map((t) => t.toLowerCase())).size !== 4) return reject("bad_options");
+      if (new Set(texts.map((t) => t.toLowerCase())).size !== 4) {
+        return reject("bad_options", "duplicate options");
+      }
       const answer = m.answer;
       if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer > 3) {
-        return reject("bad_answer");
+        return reject("bad_answer", `answer ${String(answer).slice(0, 20)} (${typeof answer}), needs 0-3`);
       }
       const order = shuffled([0, 1, 2, 3], `${seed}:options:${slot.slot}`);
       options = order.map((from, i) => ({ id: LETTERS[i], text: texts[from] }));
       correct = LETTERS[order.indexOf(answer)];
     } else {
-      if (typeof m.answer !== "boolean") return reject("bad_answer");
+      if (typeof m.answer !== "boolean") {
+        return reject("bad_answer", `answer ${String(m.answer).slice(0, 20)} (${typeof m.answer}), needs true or false`);
+      }
       options = [
         { id: "true", text: "True" },
         { id: "false", text: "False" },
@@ -578,21 +675,28 @@ export function resolveQuestions(
       correct = m.answer ? "true" : "false";
     }
 
-    if (!nonEmpty(m.explanation)) return reject("bad_explanation");
+    if (!nonEmpty(m.explanation)) return reject("bad_explanation", "empty explanation");
 
     const chunkId = m.chunk_id;
     const chunk =
       typeof chunkId === "string" && slot.chunkIds.includes(chunkId)
         ? chunkById.get(chunkId)
         : undefined;
-    if (!chunk) return reject("unknown_chunk");
+    if (!chunk) {
+      return reject("unknown_chunk", `chunk_id ${String(chunkId).slice(0, 24)} is not one of this slot's chunks`);
+    }
 
     const evidence = typeof m.evidence === "string" ? m.evidence.trim() : "";
     if (evidence.length < EVIDENCE_MIN || evidence.length > EVIDENCE_MAX) {
-      return reject("evidence_length");
+      return reject("evidence_length", `${evidence.length} chars, needs ${EVIDENCE_MIN}-${EVIDENCE_MAX}`);
     }
     const evidenceMatch = matchEvidence(evidence, chunk.text);
-    if (!evidenceMatch) return reject("evidence_not_found");
+    if (!evidenceMatch) {
+      return reject(
+        "evidence_not_found",
+        `${evidence.length} chars, not in the chunk after exact, whitespace and typography matching`,
+      );
+    }
 
     // The answer must be findable in the cited chunk. Checked where it can be:
     // every number in the stem and in the correct answer of a multiple choice
@@ -605,7 +709,14 @@ export function resolveQuestions(
         : correct === "true"
           ? [m.stem as string]
           : [];
-    if (numbersNotInText(claimed, chunk.text).length > 0) return reject("numbers_not_in_text");
+    const missing = numbersNotInText(claimed, chunk.text);
+    if (missing.length > 0) {
+      return reject(
+        "numbers_not_in_text",
+        `numbers [${missing.join(", ")}] not in the chunk; it gives ${numbersGivenCount(chunk.text)} number(s)`,
+        missing,
+      );
+    }
 
     return {
       slot: slot.slot,

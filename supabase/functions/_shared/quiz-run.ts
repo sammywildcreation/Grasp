@@ -30,11 +30,14 @@ import {
   finishState,
   groupSlots,
   questionsPrompt,
+  rejectedBy,
   renderSlots,
   replyShape,
   resolveQuestions,
+  retryNote,
   slotsThatFit,
   type QuestionOutcome,
+  type RejectReason,
   type Slot,
   type ValidQuestion,
 } from "./quiz.ts";
@@ -131,6 +134,17 @@ export async function runQuiz(
   const rejections: Record<string, number> = {};
   /** Slots that were rejected at least once, so a recovery can be told from a loss. */
   const everRejected = new Set<number>();
+  /**
+   * Why each slot LAST failed, and with what offending value. It does two jobs:
+   * the retry is told the reason (rejecting on the first attempt burns a slot for
+   * what may be a slip the model would fix if told), and a slot that is still
+   * lost at the end can say exactly why — so a false rejection by one of our
+   * checks and a real shortfall are told apart from the logs alone.
+   */
+  const lastRejection = new Map<
+    number,
+    { reason: RejectReason | "not_stored"; detail?: string; values?: string[] }
+  >();
   const evidenceMatches: Record<string, number> = {};
   let usage = { input: 0, output: 0 };
   let batchStarted = deps.now();
@@ -140,7 +154,17 @@ export async function runQuiz(
   /** One model call, with its tokens counted whether or not it was kept. */
   const callModel = async (batch: Slot[], retry: boolean) => {
     const t0 = deps.now();
-    const system = questionsPrompt(retry);
+    // The retry says WHY each slot failed. A reason that is only a log line
+    // helps whoever reads the log; the model needs it too.
+    const notes = retry
+      ? batch.flatMap((s) => {
+          const last = lastRejection.get(s.slot);
+          return last && last.reason !== "not_stored"
+            ? [retryNote(s.slot, last.reason, last.values)]
+            : [];
+        })
+      : [];
+    const system = questionsPrompt(retry, notes);
     const user = renderSlots(batch, chunkById);
     const result = await deps.ask(system, user, deps.maxOutputTokens);
     usage.input += result.usage?.inputTokens ?? 0;
@@ -179,17 +203,29 @@ export async function runQuiz(
   };
 
   /** Store what validated, count what did not, and report the batch. */
-  const absorb = async (outcomes: QuestionOutcome[]): Promise<number> => {
+  const absorb = async (outcomes: QuestionOutcome[], retry: boolean): Promise<number> => {
+    const which = retry ? "retry" : "first";
     const accepted: ValidQuestion[] = [];
     for (const o of outcomes) {
       if (o.question) {
         accepted.push(o.question);
+        lastRejection.delete(o.slot);
         evidenceMatches[o.question.evidence_match] =
           (evidenceMatches[o.question.evidence_match] ?? 0) + 1;
       } else if (o.rejected) {
         everRejected.add(o.slot);
         rejections[o.rejected] = (rejections[o.rejected] ?? 0) + 1;
-        log.warn(`generate-quiz: slot ${o.slot} produced no question — ${o.rejected}`);
+        lastRejection.set(o.slot, { reason: o.rejected, detail: o.detail, values: o.values });
+        // The reason, the offending value and who rejected it. Values are counts,
+        // lengths, types, opaque ids, numeric tokens and the label of the
+        // phrasing that matched — never the question's words or the document's.
+        log.warn(
+          `generate-quiz: slot ${o.slot} produced no question — ${o.rejected} ` +
+            `[${rejectedBy(o.rejected)}, ${which} prompt]` +
+            (o.detail ? `: ${o.detail}` : ""),
+        );
+      } else if (!o.answered) {
+        log.warn(`generate-quiz: slot ${o.slot} had no entry in the reply [${which} prompt]`);
       }
     }
     let stored = 0;
@@ -202,7 +238,8 @@ export async function runQuiz(
         } else {
           everRejected.add(q.slot);
           rejections.not_stored = (rejections.not_stored ?? 0) + 1;
-          log.warn(`generate-quiz: slot ${q.slot} validated but was not stored`);
+          lastRejection.set(q.slot, { reason: "not_stored", detail: "validated, but the database did not store it" });
+          log.warn(`generate-quiz: slot ${q.slot} validated but was not stored [check, ${which} prompt]`);
         }
       }
     }
@@ -268,7 +305,7 @@ export async function runQuiz(
     // simply had fewer slots left must not shrink every call after it.
     if (attempt.size < size) cap = attempt.size;
 
-    await absorb(interpret(attempt.text, attempt.batch));
+    await absorb(interpret(attempt.text, attempt.batch), false);
     cursor += attempt.batch.length;
   }
 
@@ -292,7 +329,7 @@ export async function runQuiz(
       log.warn(`generate-quiz sweep: slot ${slot.slot} truncated`);
       return;
     }
-    await absorb(interpret(result.text, [slot]));
+    await absorb(interpret(result.text, [slot]), true);
   };
 
   /** Several unfilled slots in one call, then any the model ignored alone. */
@@ -324,7 +361,7 @@ export async function runQuiz(
     }
 
     const outcomes = interpret(result.text, group);
-    await absorb(outcomes);
+    await absorb(outcomes, true);
 
     // Silence is not an answer: a slot the model never mentioned is asked
     // about by itself.
@@ -379,10 +416,28 @@ export async function runQuiz(
         `; evidence matches ${JSON.stringify(evidenceMatches)}`,
     );
   } else {
+    // Each slot still missing, with why it LAST failed and who rejected it. A
+    // false rejection by one of our checks and a real shortfall both end as
+    // `partial`; this is the line that tells them apart.
+    const lost = missing.map((s) => {
+      const last = lastRejection.get(s);
+      if (!last) return `slot ${s} never answered`;
+      return (
+        `slot ${s} ${last.reason} [${rejectedBy(last.reason)}]` +
+        (last.detail ? ` (${last.detail})` : "")
+      );
+    });
+    const byCheck = missing.filter((s) => {
+      const r = lastRejection.get(s);
+      return r && rejectedBy(r.reason) === "check";
+    }).length;
+    const byModel = missing.filter((s) => lastRejection.get(s)?.reason === "declined").length;
     log.warn(
       `generate-quiz incomplete: ${delivered}/${slots.length} slots filled` +
         (recovered > 0 ? `, ${recovered} recovered by retry` : "") +
-        `, rejections ${JSON.stringify(rejections)}, ` +
+        `; lost: ${lost.length > 0 ? lost.join("; ") : "none"}` +
+        (lost.length > 0 ? ` — ${byCheck} to our checks, ${byModel} model declines` : "") +
+        `; rejections ${JSON.stringify(rejections)}, ` +
         `evidence matches ${JSON.stringify(evidenceMatches)}` +
         (stopped ? `, stopped: ${stopped.code}` : `, ${state.errorCode}`),
     );

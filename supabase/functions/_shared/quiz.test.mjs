@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EMPTY_PAGE_MAX_CHARS } from "./citations.ts";
 import {
-  askableChunks, isHypothetical, numbersNotInText,
+  askableChunks, hypotheticalMarker, isHypothetical, numbersNotInText, rejectedBy, reasonSentence, retryNote,
   allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
   slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX,
@@ -408,6 +408,85 @@ t("the old wording that invited the hypothetical is gone, from both prompts", ()
     assert.doesNotMatch(questionsPrompt(retry), /apply or tell apart ideas\s+in a new case/);
     assert.doesNotMatch(questionsPrompt(retry), /in a new case/);
   }
+});
+
+console.log("why a slot was lost");
+// One slot, one chunk. Each case breaks exactly one rule and reads off what the
+// outcome says about it. `detail` is the offending VALUE in a form safe to log.
+const WHY_CHUNK = { id: "c050", page: 11, text: "The design is finished. There are 113 screens per theme and two themes, 226 screens in all, and dark mode is built from the same tokens as light, screen for screen." };
+const whySlot = { slot: 7, chunkIds: ["c050"], kind: "multiple_choice", level: "easy" };
+const goodMc = (over = {}) => ({ stem: "According to the text, how many screens are there in all?", options: ["113", "226", "300", "339"], answer: 1, explanation: "It says so.", evidence: "There are 113 screens per theme and two themes, 226 screens in all", chunk_id: "c050", ...over });
+const why = (q, slot = whySlot) => resolveQuestions({ questions: [{ slot: slot.slot, question: q }] }, [slot], [WHY_CHUNK], "seed")[0];
+
+t("every rejection names its reason AND the offending value, in a form safe to log", () => {
+  const cases = [
+    [goodMc({ stem: "   " }), "bad_stem", /empty stem/],
+    [goodMc({ stem: "Suppose the venture doubled. What changes?" }), "hypothetical", /matched "suppose \/ imagine \/ hypothetical"/],
+    [goodMc({ options: "nope" }), "bad_options", /options is string/],
+    [goodMc({ options: ["a", "b", "c"] }), "bad_options", /3 options, needs 4/],
+    [goodMc({ options: ["a", "b", "c", ""] }), "bad_options", /blank option/],
+    [goodMc({ options: ["Same", "same", "c", "d"] }), "bad_options", /duplicate options/],
+    [goodMc({ answer: 7 }), "bad_answer", /answer 7 \(number\), needs 0-3/],
+    [goodMc({ explanation: "" }), "bad_explanation", /empty explanation/],
+    [goodMc({ chunk_id: "c999" }), "unknown_chunk", /chunk_id c999 is not one of this slot's chunks/],
+    [goodMc({ evidence: "too short" }), "evidence_length", /9 chars, needs 25-300/],
+    [goodMc({ evidence: "This sentence is nowhere in the chunk at all, however long it is." }), "evidence_not_found", /\d+ chars, not in the chunk after exact, whitespace and typography/],
+    [goodMc({ stem: "How many screens, if 500 were built?", options: ["113", "226", "300", "500"], answer: 3 }), "numbers_not_in_text", /numbers \[500\] not in the chunk; it gives \d+ number\(s\)/],
+  ];
+  for (const [q, reason, detail] of cases) {
+    const o = why(q);
+    assert.equal(o.rejected, reason, JSON.stringify(q).slice(0, 80));
+    assert.match(o.detail, detail, reason);
+  }
+});
+t("a true/false answer of the wrong type says what it was", () => {
+  const tfSlot = { ...whySlot, kind: "true_false" };
+  const o = why({ stem: "The design has 113 screens per theme.", answer: "yes", explanation: "e", evidence: "There are 113 screens per theme and two themes, 226 screens in all", chunk_id: "c050" }, tfSlot);
+  assert.equal(o.rejected, "bad_answer");
+  assert.match(o.detail, /answer yes \(string\), needs true or false/);
+});
+t("the offending numbers are returned as values, and only those", () => {
+  const o = why(goodMc({ stem: "Of 500 screens and 113 per theme, how many in all?", options: ["226", "300", "339", "400"], answer: 0 }));
+  assert.deepEqual(o.values, ["500"]);
+});
+t("NO rejection detail ever contains the question's words, the evidence or the chunk's text", () => {
+  const stem = "Zebra platypus quokka stem words";
+  const evidence = "Zebra platypus quokka evidence sentence that is nowhere in the chunk text";
+  for (const q of [goodMc({ stem: `Suppose ${stem}` }), goodMc({ stem, evidence }), goodMc({ stem: `${stem} 500`, options: ["113", "226", "300", "500"], answer: 3 }), goodMc({ stem, options: ["Zebra", "Zebra", "c", "d"] })]) {
+    const o = why(q);
+    assert.ok(o.rejected, "should be rejected");
+    assert.doesNotMatch(o.detail ?? "", /zebra|platypus|quokka|design is finished|screens per theme/i);
+  }
+});
+t("the hypothetical check returns WHICH phrasing matched, never the stem", () => {
+  assert.equal(hypotheticalMarker("What if no one measured it?"), "what if");
+  assert.equal(hypotheticalMarker("Imagine a funder reads this."), "suppose / imagine / hypothetical");
+  assert.equal(hypotheticalMarker("If the theme instead had 120 screens, how many?"), "if … instead");
+  assert.equal(hypotheticalMarker("According to the text, what happens if a recording fails?"), null);
+  assert.equal(isHypothetical("What if no one measured it?"), true);
+});
+t("a rejection is attributed: the model declining is the model's, every other reason is ours", () => {
+  assert.equal(rejectedBy("declined"), "model");
+  for (const r of ["bad_stem", "hypothetical", "bad_options", "bad_answer", "bad_explanation", "unknown_chunk", "evidence_length", "evidence_not_found", "numbers_not_in_text", "not_stored"]) {
+    assert.equal(rejectedBy(r), "check", r);
+  }
+});
+t("every reason has a sentence the model can act on, and the numbers one names them", () => {
+  for (const r of ["declined", "bad_stem", "hypothetical", "bad_options", "bad_answer", "bad_explanation", "unknown_chunk", "evidence_length", "evidence_not_found", "numbers_not_in_text"]) {
+    assert.ok(reasonSentence(r).length > 20, r);
+  }
+  assert.match(reasonSentence("numbers_not_in_text", ["240"]), /number 240 is not written in the chunk/);
+  assert.match(reasonSentence("numbers_not_in_text", ["240", "120"]), /numbers 240, 120 are not written in the chunk/);
+});
+t("the retry prompt carries each slot's own reason, and only the retry does", () => {
+  const notes = [retryNote(3, "numbers_not_in_text", ["999"]), retryNote(5, "declined")];
+  const retry = questionsPrompt(true, notes);
+  assert.match(retry, /Why each slot was rejected:/);
+  assert.match(retry, /- Slot 3: the number 999 is not written in the chunk/);
+  assert.match(retry, /- Slot 5: you answered that nothing could be asked/);
+  assert.doesNotMatch(questionsPrompt(false, notes), /Why each slot was rejected/, "the first attempt must not be told about a failure that has not happened");
+  assert.doesNotMatch(questionsPrompt(true, []), /Why each slot was rejected/);
+  assert.doesNotMatch(questionsPrompt(true), /Why each slot was rejected/);
 });
 
 console.log("finishing");
