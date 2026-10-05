@@ -1550,6 +1550,22 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   either from another page or not from the document; not established which), and
   the retry recovered the slot. That is the check doing the job it exists for: a
   quote the cited page does not contain. No rates are derived from one run.
+- **The model sometimes quotes a sentence the cited chunk does not contain, and
+  the evidence check is what stands between that and the reader (observed once, 5
+  Oct 2026, Sam's note).** Slot 1's first attempt in the eighth run quoted 63
+  characters that were not in the cited chunk. Without the check that question
+  would have shipped with a supporting quote the page does not contain and a page
+  chip vouching for it — the failure the whole citation scheme exists to prevent,
+  and the one rows 1 and 7 of the third run were wrongly suspected of (they were
+  verified, and were fine). Here it actually happened: caught, retried, recovered,
+  no slot lost, nothing wrong reaching the screen. **Whether the quote was invented
+  or taken from another page is unknown and changes nothing** — both are caught the
+  same way, by the same check. Do not weaken or tune `evidence_not_found` without
+  reading this entry.
+- **The whole-sentence rule is tests-only until a document offers one (Sam, 5 Oct
+  2026): reported as such, and no run is to be engineered to make it fire.** It
+  will be exercised when a real document gives the model a short sentence to quote
+  by itself.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
