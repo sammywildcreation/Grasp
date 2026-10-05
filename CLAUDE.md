@@ -1291,7 +1291,7 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   rejection rate is being watched for. Rows 2, 5 and 9 were checked earlier and
   were also supported; so every answer a person has opened so far was written in
   the document.
-- **The thinking experiment is approved, and not yet run (5 Oct 2026).** Arm A is
+- **The thinking experiment was approved and then stopped, see below (5 Oct 2026).** Arm A is
   the default (no `thinking` field sent); **arm B is `thinking: {type: "disabled"}`**
   (Sam: a null result there ends the question, and `effort: "low"` only means
   something if disabled means something first). One document, one count, one
@@ -1452,10 +1452,30 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   the default setting already varied from 1 to 3 rejections. The three hard
   questions in A all carried two evidence sentences; B's carried 1, 2 and 1 — an
   observation about nine questions, not a finding. **The default is unchanged.**
-  Decision wanted before the experiment is called finished: more runs per arm, or
-  stop. Billing reading, for whenever it is relevant: the output difference is
-  billed reasoning, and `callClaude` is shared, so the summary has the same
-  invisible share.
+
+  **The experiment is STOPPED (Sam's ruling, 5 Oct 2026).** What it delivered, and
+  all it could: **4254 more output tokens were billed on an identical prompt (same
+  7676 input) with thinking on than off — reasoning that is paid for and never
+  seen**, and `callClaude` is shared, so the summary carries the same invisible
+  share. That is a recorded fact. Nothing else is concluded.
+  - **B's partial is recorded as it was:** 9 of 10, slot 1 lost to the same
+    `evidence_length` rule (12-character quote, page 1) that arm A recovered from on
+    its retry. **It is attributed to the document's page 1, not to thinking, and
+    that attribution is UNVERIFIED** — the quote had not been read when this was
+    written (Sam is running the slot-1 query).
+  - **More runs would not settle it, because the design cannot.** Kind and level are
+    seeded from the run id, so A and B generated different question sets that also
+    differ in one setting; with rejections already varying 1 to 3 run to run on the
+    default alone, the quality signal is buried under the confound. More runs of
+    this design is more noise.
+  - **PRECONDITION, not a to-do: if cost ever makes thinking worth deciding, hold
+    the seed constant FIRST** — the same seed for both arms (so the same kind and
+    level assignment and the same slots), then two or three runs per arm means
+    something. Without that, do not rerun it.
+  - **State left behind:** the request field and `generation_runs.thinking_mode`
+    stay in the code and schema. The field is refused (400 `experiment_disabled`)
+    unless the function secret `QUIZ_THINKING_EXPERIMENT` is `1`, and Sam is
+    removing that secret in the dashboard, so the default path is the only live one.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
