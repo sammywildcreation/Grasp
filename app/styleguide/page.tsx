@@ -15,6 +15,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
+import { QuizGenerating } from "@/components/QuizGenerating";
+import { QuizFailed } from "@/components/QuizFailed";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
@@ -477,11 +479,38 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
+      <Block title="Quiz — generating, stalled and failed">
+        <div className="flex flex-wrap gap-4">
+          {[
+            { name: "generating", node: <QuizGenerating done={4} total={10} stalled={false} cancelling={false} /> },
+            { name: "stalled", node: <QuizGenerating done={4} total={10} stalled cancelling={false} /> },
+            { name: "failed", node: <QuizFailed busy={false} /> },
+          ].map((s) => (
+            <div
+              key={s.name}
+              className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
+              {s.node}
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          380:14164 with its progress count and Cancel, and 5624:7642. The bar is
+          questions written out of questions asked for; the line under it is the
+          same number in words. Stalled adds one sentence and nothing else — the
+          Cancel beside it is what makes that sentence something the reader can act
+          on. The failure frame&apos;s third line, about scanned pages, is not shown:
+          for a quiz it cannot be true.
+        </p>
+      </Block>
+
       <Block title="File history — the panel's default view">
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
             <SourceHistory
               pageCount={192}
+              quiz={{ status: "ready", errorCode: null, updatedAt: new Date(LIBRARY_FIXTURE_NOW - 4 * 3600_000).toISOString(), progressDone: 10, progressTotal: 10, liveRunId: "x" }}
               state={{
                 status: "ready",
                 errorCode: null,

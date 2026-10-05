@@ -13,9 +13,10 @@ import { Icon } from "./Icon";
  * and its fill unchanged. It is never marked by filling it grey, which reads
  * as disabled — the same trap the design calls out.
  *
- * Quiz and Flashcards are Phase 3. They are rendered because the row is drawn
- * with three, and disabled because pressing one would do nothing: the same
- * call as the two source boxes on Home and the social buttons on auth.
+ * Quiz opens the quiz view (the setup form when there is no quiz). Flashcards is
+ * Phase 3: rendered because the row is drawn with three, and disabled because
+ * pressing it would do nothing — the same call as the two source boxes on Home
+ * and the social buttons on auth.
  *
  * **A pill for something already made carries a dot.** Three identical pills
  * cannot tell a phone reader whether a summary is waiting or whether tapping
@@ -42,19 +43,31 @@ export function ActivityPills({
 
   return (
     <div className="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {(["quiz", "flashcards"] as const).map((kind) => (
-        <button
-          key={kind}
-          type="button"
-          disabled
-          title="Not available yet"
-          className={`${base} cursor-not-allowed border-stroke-soft-200 bg-bg-white-0 text-text-soft-400`}
-        >
-          <Icon name={kind === "quiz" ? "file-02" : "copy-link"} className="size-4" />
-          {kind === "quiz" ? "Quiz" : "Flashcards"}
-          {made.includes(kind) ? <Dot /> : null}
-        </button>
-      ))}
+      <button
+        type="button"
+        aria-pressed={selected === "quiz"}
+        onClick={() => onSelect?.("quiz")}
+        className={`${base} ${
+          selected === "quiz"
+            ? "border-orange-500 bg-bg-white-0 text-orange-500"
+            : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
+        }`}
+      >
+        <Icon name="file-02" className="size-4" />
+        Quiz
+        {made.includes("quiz") ? <Dot /> : null}
+      </button>
+
+      <button
+        type="button"
+        disabled
+        title="Not available yet"
+        className={`${base} cursor-not-allowed border-stroke-soft-200 bg-bg-white-0 text-text-soft-400`}
+      >
+        <Icon name="copy-link" className="size-4" />
+        Flashcards
+        {made.includes("flashcards") ? <Dot /> : null}
+      </button>
 
       <button
         type="button"

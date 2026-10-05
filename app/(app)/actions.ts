@@ -192,6 +192,30 @@ export async function startQuiz(
 }
 
 /**
+ * Stops a quiz that is being written, for real: the function flips the activity,
+ * restores the reader's older quiz if there is one and deletes only what this run
+ * wrote; the worker stops at its next call. `not_running` is not a failure — the
+ * run ended on its own a moment before the press — so it comes back as `ok` and
+ * the caller reads the row to see how it ended.
+ */
+export async function cancelQuiz(
+  sourceId: string,
+): Promise<{ ok: true; status?: "ready" | "partial" | "failed"; wasRunning: boolean } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("generate-quiz", {
+    body: { sourceId, action: "cancel" },
+  });
+  if (!error) {
+    const status =
+      data && typeof data.status === "string" ? (data.status as "ready" | "partial" | "failed") : undefined;
+    return { ok: true, status, wasRunning: true };
+  }
+  const response = (error as { context?: Response }).context;
+  if (response && response.status === 409) return { ok: true, wasRunning: false };
+  return { ok: false, error: error.message };
+}
+
+/**
  * Deletes a source and everything made from it.
  *
  * **The row goes first, then the object.** Weighed by what the reader sees

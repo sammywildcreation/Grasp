@@ -9,6 +9,9 @@ import {
 import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
+import { buildIndex } from "@/lib/outline";
+import { topicOptions } from "@/lib/quiz-setup";
+import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +49,7 @@ export default async function SourcePage({
   //
   // Region-pinning makes each round trip cheap, which is the larger fix, but
   // three trips is wrong at any latency.
-  const [{ data: source }, { data: pages }, { data: activity }] =
+  const [{ data: source }, { data: pages }, { data: activity }, { data: quizActivity }] =
     await Promise.all([
       time(
         "source",
@@ -75,6 +78,19 @@ export default async function SourcePage({
           )
           .eq("source_id", id)
           .eq("kind", "summary")
+          .maybeSingle(),
+      ),
+      // Beside the summary, not instead of it: the same query shape for the
+      // other kind, in the same round trip.
+      time(
+        "quiz_activity",
+        supabase
+          .from("activities")
+          .select(
+            "id, status, error_code, updated_at, progress_done, progress_total, live_run_id",
+          )
+          .eq("source_id", id)
+          .eq("kind", "quiz")
           .maybeSingle(),
       ),
     ]);
@@ -117,12 +133,33 @@ export default async function SourcePage({
     );
   }
 
+  const quizInitial: QuizRowState = quizActivity
+    ? {
+        status: quizActivity.status as QuizRowState["status"],
+        errorCode: quizActivity.error_code ?? null,
+        updatedAt: quizActivity.updated_at ?? null,
+        progressDone: quizActivity.progress_done ?? 0,
+        progressTotal: quizActivity.progress_total ?? 0,
+        liveRunId: quizActivity.live_run_id ?? null,
+      }
+    : { status: "none", errorCode: null, updatedAt: null, progressDone: 0, progressTotal: 0, liveRunId: null };
+
+  // "This document" and the document's own sections, from the same index the
+  // reader shows. Computed here, where the pages already are, and sent as data.
+  const topics = topicOptions(
+    buildIndex(
+      source.outline,
+      (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
+    ).entries,
+    source.page_count,
+  );
+
   return (
     <SourceBody
           title={source.title}
           pageCount={source.page_count}
           pdfUrl={signed?.signedUrl ?? null}
-          initialMade={activity ? ["summary"] : []}
+          initialMade={[...(activity ? ["summary" as const] : []), ...(showsInHistory(quizInitial) ? ["quiz" as const] : [])]}
           initialView={view}
       pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" }))}
       outline={source.outline}
@@ -137,6 +174,8 @@ export default async function SourcePage({
           sourceUpdatedAt={source.updated_at}
           pageCount={source.page_count}
           sourceKind={source.kind}
+          quizInitial={quizInitial}
+          topics={topics}
           initial={{
             status: activity
               ? (activity.status as SummaryState["status"])

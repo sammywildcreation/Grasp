@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
 import type { SummaryState } from "./SummaryPanel";
+import { opensQuizView, quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 
 /**
  * The panel's default view, from "File history — panel" (5631:7524) and
@@ -15,10 +16,16 @@ import type { SummaryState } from "./SummaryPanel";
  * — which is why the subtitle says so rather than leaving the reader to
  * discover it by losing something.
  *
- * Quiz and flashcards are Phase 3. They are rendered and disabled rather than
- * hidden, because the row of three is what the frame draws and what tells the
- * reader what this source could become. A disabled button that says why beats
- * a button that silently does nothing.
+ * Flashcards are Phase 3: rendered and disabled rather than hidden, because the
+ * row of three is what the frame draws and what tells the reader what this
+ * source could become. A disabled button that says why beats a button that
+ * silently does nothing.
+ *
+ * **A quiz is listed, and a finished one is an information row.** It states what
+ * exists — "Made 5 Oct 2026 · 10 questions" — and has no chevron, because there
+ * is nothing to open yet: taking a quiz is a later piece. It says nothing about
+ * what is coming. A quiz that is being written, or that failed, opens the quiz
+ * view, which is where Cancel and Try again live.
  */
 const KIND_LABELS: Record<string, string> = {
   document: "Document",
@@ -65,18 +72,26 @@ function summaryMeta(state: SummaryState, pageCount: number | null): string {
 export function SourceHistory({
   state,
   pageCount,
+  quiz = null,
   onOpenSummary,
   onNewSummary,
+  onOpenQuiz,
+  onNewQuiz,
 }: {
   state: SummaryState;
   pageCount: number | null;
+  /** The quiz activity, or null when there is none. */
+  quiz?: QuizRowState | null;
   /** Omitted by the style guide, which is a Server Component and cannot pass
       a function across the boundary. The controls are then inert, which is
       what a gallery wants. */
   onOpenSummary?: () => void;
   onNewSummary?: () => void;
+  onOpenQuiz?: () => void;
+  onNewQuiz?: () => void;
 }) {
   const hasSummary = state.status !== "none";
+  const hasQuiz = showsInHistory(quiz);
 
   /**
    * A run is going, so a second one cannot be started from here.
@@ -96,9 +111,21 @@ export function SourceHistory({
     (state.status === "processing" || state.status === "pending") &&
     !isStalled(state.status, state.updatedAt);
 
+  // Same rule as the summary's button: not while a run is going, and live again
+  // once it has been silent for as long as the server waits.
+  const quizRunning =
+    !!quiz &&
+    (quiz.status === "processing" || quiz.status === "pending") &&
+    !isStalled(quiz.status, quiz.updatedAt);
+
   const startSomethingNew = (
     <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" disabled title="Not available yet">
+      <Button
+        variant="secondary"
+        onClick={onNewQuiz}
+        disabled={quizRunning}
+        title={quizRunning && quiz ? quizMeta(quiz) : undefined}
+      >
         New quiz
       </Button>
       <Button variant="secondary" disabled title="Not available yet">
@@ -115,7 +142,7 @@ export function SourceHistory({
     </div>
   );
 
-  if (!hasSummary) {
+  if (!hasSummary && !hasQuiz) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-2 py-12 text-center">
         <span className="flex size-12 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400">
@@ -145,6 +172,7 @@ export function SourceHistory({
         </p>
       </div>
 
+      {hasSummary ? (
       <button
         type="button"
         onClick={onOpenSummary}
@@ -162,7 +190,25 @@ export function SourceHistory({
           </span>
         </span>
         <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
-      </button>
+        </button>
+      ) : null}
+
+      {hasQuiz && quiz ? (
+        opensQuizView(quiz) ? (
+          <button
+            type="button"
+            onClick={onOpenQuiz}
+            className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
+          >
+            <QuizRowBody meta={quizMeta(quiz)} />
+            <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+          </button>
+        ) : (
+          <div className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3">
+            <QuizRowBody meta={quizMeta(quiz)} />
+          </div>
+        )
+      ) : null}
 
       <div className="flex flex-col gap-2">
         <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
@@ -171,5 +217,19 @@ export function SourceHistory({
         {startSomethingNew}
       </div>
     </div>
+  );
+}
+
+function QuizRowBody({ meta }: { meta: string }) {
+  return (
+    <>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
+        <Icon name="file-02" className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-ui-label text-text-strong-950">Quiz</span>
+        <span className="block truncate text-caption text-text-sub-600">{meta}</span>
+      </span>
+    </>
   );
 }

@@ -1719,6 +1719,88 @@ nothing. That is the next piece, not an omission.
   capacity call from a real session), and the frame's panel chrome (header, pills)
   which is the panel's, not this form's.
 
+### Quiz UI, piece 2: generating, Cancel, failed, and the entry points (5 Oct 2026)
+
+From `380:14164` (with the progress count `5898:7756` and Cancel `5898:7757`) and
+`5624:7642`. **The entry is live** (Sam's ruling: Cancel is the first control that
+stops something costing real money, and a style-guide check of it is worth almost
+nothing — the latch passed twelve tests and failed in a browser). History's "New
+quiz" and the Quiz pill open the quiz view; the pill opens the setup form when no
+quiz exists. **The function must be redeployed before any of this is used**: the
+cancel action, `isLive`, and the guarded `finish` are all in it.
+
+- **The real abort** (Sam's ruling; `supabase/functions/_shared/quiz-cancel.ts`,
+  `generate-quiz` `action: "cancel"`). Cancel is a server change, not a
+  stop-watching button: a Cancel that leaves the run spending is a button that lies
+  about what it did. `planCancel` (pure, tested, seven mutations red) decides the
+  rows: the activity is flipped FIRST (conditional on the run still going, which is
+  also how a cancel that loses a race to a finishing run is told 409), then only
+  the run's own `quizzes` row is deleted — the cascade takes its questions and
+  rejections. **The reader's older quiz survives, and the activity's status is
+  RESTORED from it** (complete → `ready`, fewer → `partial`, with progress), never
+  left `failed` over a quiz they can still read. A cancelled resume leaves the live
+  quiz alone (it shares the run); a cancelled first quiz is `failed` with
+  `error_code` `cancelled` and nothing live. The generation run records
+  `cancelled`.
+- **How the worker stops.** `QuizStore.isLive()` (this run is still the activity's
+  `run_id` and the status is `processing`/`pending`) is asked before every model
+  call and again after, and before a handover. A reply that arrives for a
+  cancelled run is thrown away unread — **a cancel costs at most the one call
+  already in flight**, and that call's tokens are not recorded. `RunCancelled` is
+  deliberately not a `GenerationError` (those become a partial quiz).
+- **`finish` is a compare-and-set.** A worker that was mid-call when the cancel
+  landed would fail on its save (the quiz row is gone) and its failure path would
+  overwrite the restored status; worse, a finishing run's prune ("every run that
+  is not this one") would delete the old quiz the cancel just restored. So `finish`
+  returns at once when the run is no longer live, and its status flip is
+  conditional (`status in ('processing','pending')`) with the prune only if the
+  flip applied. **Proved in PGlite against the real schema**, including the race
+  (the check passes, THEN the cancel lands, THEN the swap tries: it applies to zero
+  rows and the old quiz is intact). **Not proved: the edge glue as a whole** — no
+  runtime here; `deno check` passes. Press Cancel once with real credit.
+- **Screens** (`lib/quiz-view.ts`, `quizScreen`): setup; generating; stalled;
+  failed; finished. **A cancelled run is the setup form, never "Quiz didn't
+  generate"** — they pressed the button. A finished quiz opens the setup form from
+  the entry (to make a replacement, with the warning) and is shown by History.
+- **Generating:** the bar is questions written out of questions asked for
+  (`progress_done / progress_total`), the line under it is the drawn "N of M
+  questions written", the subtitle is the drawn one ("This keeps going if you
+  leave the page" is true: the worker continues). Cancel is a quiet text button, 44
+  tall. **Stalled** (silent past the server's window, `RUNNING_WINDOW_MS`, the same
+  constant) adds Sam's sentence: "This is taking longer than it should. You can
+  wait, or cancel and start again." The blob is exported from the frame, light and
+  dark (the tile it sits on is part of the drawing, so a white square on a dark
+  panel needed the dark frame's own export), static on purpose.
+- **Failed:** the frame's title, first sentence and "Try again", verbatim.
+  **Its third line — "If it keeps failing, the file may be scanned pages rather
+  than text." — is NOT used**: it was written for the summary, and for a quiz it
+  cannot be true (a document with no readable text never reaches generation; the
+  capacity call says "too short" first), and it would send the reader to fix the
+  wrong thing. Try again re-sends the last settings if the panel remembers them,
+  and shows the setup form if it does not (after a reload).
+- **History lists the quiz.** A finished one is an information row — "Made 4 hours
+  ago · 10 questions", "9 of 10 questions" when partial — with no chevron, because
+  there is nothing to open until a quiz can be taken, and **no "coming soon"**: it
+  states what exists and nothing about what does not. A quiz that is being written
+  or that failed opens the quiz view, which is where Cancel and Try again live.
+  "New quiz" is disabled while a run is going and live again once it stalls, as the
+  summary's button is.
+- **The mobile sheet holds either activity:** pressing the other pill swaps what it
+  holds, its header and aria-labels follow, and the pill is marked while open.
+  **No quiz frame exists for mobile**; this reuses the summary sheet's shape and is
+  unverified on a handset like all mobile work.
+- **Known gaps, none with copy drawn:** a Cancel that fails (network) leaves the
+  screen as it was with the button live again and says nothing; `attempt_in_progress`
+  from a start (an open attempt) goes to the failure screen, which is untrue for
+  that case — unreachable until a quiz can be taken, and the screen that handles it
+  ("continue or discard") belongs to that piece.
+- **Proved:** `lib/quiz-view.test.mjs` (9), `quiz-cancel.test.mjs` (7, seven
+  mutations), the cancellation tests in `quiz-run.test.mjs` (six, five mutations),
+  PGlite for the cancel sequence and the race, the three screens and the History
+  row on the style guide in both themes, `check:overflow` clean, `deno check`.
+  **Not proved: any of it against a real session** — the page needs credentials
+  this machine does not have.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

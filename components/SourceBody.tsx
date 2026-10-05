@@ -119,6 +119,9 @@ export function SourceBody({
   const [pdfMounted, setPdfMounted] = useState(view === "document");
   const [sheet, setSheet] = useState<SheetHeight>("closed");
   const [made, setMade] = useState<Activity[]>(initialMade);
+  /** Which activity the mobile sheet is holding: its header and its pill follow. */
+  const [sheetActivity, setSheetActivity] = useState<"summary" | "quiz">("summary");
+  const sheetName = sheetActivity === "quiz" ? "Quiz" : "Summary";
   const [currentPage, setCurrentPage] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
   /** 100–200. Text size in the Text view, page zoom in the Document view. */
@@ -284,14 +287,18 @@ export function SourceBody({
   );
 
   function selectActivity(activity: Activity) {
-    if (activity !== "summary") return;
-    setSheet((s) => {
-      if (s !== "closed") return "closed";
-      // The sheet is opening onto an activity, not onto History — the pills
-      // are what the mobile frames use in place of the History list.
-      window.dispatchEvent(new CustomEvent(SOURCE_ACTIVITY_EVENT));
-      return "full";
-    });
+    if (activity === "flashcards") return;
+    // Pressing the pill of the sheet that is open closes it; pressing the other
+    // pill swaps what the sheet holds.
+    if (sheet !== "closed" && sheetActivity === activity) {
+      setSheet("closed");
+      return;
+    }
+    setSheetActivity(activity);
+    // The sheet is opening onto an activity, not onto History — the pills are
+    // what the mobile frames use in place of the History list.
+    window.dispatchEvent(new CustomEvent(SOURCE_ACTIVITY_EVENT, { detail: { activity } }));
+    setSheet("full");
   }
 
   /**
@@ -409,7 +416,7 @@ export function SourceBody({
           </header>
 
           <ActivityPills
-            selected={sheet === "closed" ? null : "summary"}
+            selected={sheet === "closed" ? null : sheetActivity}
             made={made}
             onSelect={selectActivity}
           />
@@ -549,7 +556,7 @@ export function SourceBody({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Close summary"
+          aria-label={`Close ${sheetName.toLowerCase()}`}
           onClick={() => setSheet("closed")}
           className={`fixed inset-x-0 bottom-0 z-30 xl:hidden ${
             sheet === "full" ? "bg-bg-overlay" : "bg-transparent"
@@ -591,7 +598,7 @@ export function SourceBody({
         <div className="shrink-0 xl:hidden">
           <button
             type="button"
-            aria-label={sheet === "half" ? "Expand summary" : "Collapse summary"}
+            aria-label={sheet === "half" ? `Expand ${sheetName.toLowerCase()}` : `Collapse ${sheetName.toLowerCase()}`}
             onClick={() => setSheet(sheet === "half" ? "full" : "half")}
             className="flex w-full items-center justify-center py-2.5"
           >
@@ -601,11 +608,11 @@ export function SourceBody({
           <div className="flex items-center gap-2 border-b border-stroke-soft-200 px-4 pb-3">
             {/* Cal Sans 20 in the frame — Cal Sans/LG. */}
             <p className="min-w-0 flex-1 truncate text-cal-lg font-display text-text-strong-950">
-              Summary
+              {sheetName}
             </p>
             <button
               type="button"
-              aria-label="Close summary"
+              aria-label={`Close ${sheetName.toLowerCase()}`}
               onClick={() => setSheet("closed")}
               className="flex size-8 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
             >

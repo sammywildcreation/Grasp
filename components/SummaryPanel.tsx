@@ -11,6 +11,9 @@ import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { SourceHistory, sourceKindLabel } from "./SourceHistory";
+import { QuizPanel } from "./QuizPanel";
+import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
+import type { TopicOption } from "@/lib/quiz-setup";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
 import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
@@ -318,6 +321,8 @@ export function SummaryPanel({
   pageCount,
   sourceKind,
   initial,
+  quizInitial,
+  topics,
 }: {
   sourceId: string;
   sourceStatus: string;
@@ -328,6 +333,10 @@ export function SummaryPanel({
   /** For the panel header: "History \u00b7 Document". */
   sourceKind: string;
   initial: SummaryState;
+  /** The quiz activity as the server saw it. The quiz view owns it from there. */
+  quizInitial: QuizRowState;
+  /** "This document" and the document's own sections, for the setup form. */
+  topics: TopicOption[];
 }) {
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
@@ -354,12 +363,18 @@ export function SummaryPanel({
    * nicety, which is why the back control is part of the header rather than
    * something each activity has to remember to render.
    */
-  const [view, setView] = useState<"history" | "activity">("history");
+  const [view, setView] = useState<"history" | "activity" | "quiz">("history");
+  // The quiz view reports its row here, so History can list the quiz and the
+  // pills can mark it without a second subscription.
+  const [quiz, setQuiz] = useState<QuizRowState>(quizInitial);
 
   // A mobile pill opens the activity directly; the pills stand in for the
   // History list on a phone. See SOURCE_ACTIVITY_EVENT.
   useEffect(() => {
-    const open = () => setView("activity");
+    const open = (e: Event) => {
+      const which = (e as CustomEvent<{ activity?: string }>).detail?.activity;
+      setView(which === "quiz" ? "quiz" : "activity");
+    };
     window.addEventListener(SOURCE_ACTIVITY_EVENT, open);
     return () => window.removeEventListener(SOURCE_ACTIVITY_EVENT, open);
   }, []);
@@ -382,10 +397,15 @@ export function SummaryPanel({
   useEffect(() => {
     window.dispatchEvent(
       new CustomEvent(SOURCE_MADE_EVENT, {
-        detail: { made: state.status === "none" ? [] : ["summary"] },
+        detail: {
+          made: [
+            ...(state.status === "none" ? [] : ["summary"]),
+            ...(showsInHistory(quiz) ? ["quiz"] : []),
+          ],
+        },
       }),
     );
-  }, [state.status]);
+  }, [state.status, quiz]);
 
   // Same discipline as the upload screen: the channel is live before anything
   // is triggered, the current row is fetched once it joins, and a slow poll
@@ -618,7 +638,7 @@ export function SummaryPanel({
           render one. "From a viewed activity there is always a back button to
           the default history view" is a locked decision. */}
       <div className="flex shrink-0 items-center gap-3">
-        {showing ? (
+        {showing || view === "quiz" ? (
           <button
             type="button"
             onClick={() => setView("history")}
@@ -629,19 +649,32 @@ export function SummaryPanel({
           </button>
         ) : null}
         <p className="min-w-0 flex-1 truncate text-ui-label text-text-sub-600">
-          {showing ? "Summary" : "History"} &middot; {kind}
+          {view === "quiz" ? "Quiz" : showing ? "Summary" : "History"} &middot; {kind}
         </p>
       </div>
 
-      <div className="min-h-0 flex-1">
-        {showing ?? (
-          <SourceHistory
-            state={state}
-            pageCount={pageCount}
-            onOpenSummary={() => setView("activity")}
-            onNewSummary={generate}
-          />
+      <div className={`min-h-0 flex-1 ${view === "quiz" ? "flex flex-col" : ""}`}>
+        {view === "quiz" ? null : (
+          showing ?? (
+            <SourceHistory
+              state={state}
+              pageCount={pageCount}
+              quiz={quiz}
+              onOpenSummary={() => setView("activity")}
+              onNewSummary={generate}
+              onOpenQuiz={() => setView("quiz")}
+              onNewQuiz={() => setView("quiz")}
+            />
+          )
         )}
+        <QuizPanel
+          sourceId={sourceId}
+          topics={topics}
+          initial={quizInitial}
+          active={view === "quiz"}
+          onState={setQuiz}
+          onFinished={() => setView("history")}
+        />
       </div>
     </div>
   );
