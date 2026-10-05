@@ -1661,7 +1661,8 @@ nothing. That is the next piece, not an omission.
   (`QUIZ_SETUP_COPY`): "This document supports N questions" (N from the capacity
   call), "This document is too short for a quiz", "Couldn't check how many
   questions this document supports." with a Try again, and "Generating a new quiz
-  replaces the one you have. The old one can't be brought back." **Two strings are
+  replaces the one you have, even if the new one comes out shorter. The old one can't be
+  brought back." (Changed 5 Oct 2026, below.) **Two strings are
   mine, flagged:** the type options "Multiple choice" and "True/false" (the frame
   draws only "Mixed"). **The error shown under the button if a start fails is the
   caller's**, and the form invents none.
@@ -1952,11 +1953,15 @@ is. With nothing readable behind `live_run_id` it is a plain failure, as before.
   overwrite it, a failed resume restores `partial` and deletes nothing). **Not proved: the
   edge glue** (no runtime here; `deno check` passes) **until the forced failure below is
   seen.**
-- **Adjacent finding, not changed:** a replacement that stops part-way with SOME questions
-  written finishes `partial`, and a partial finish SWAPS — so a run that wrote 3 of 10 before
-  the API died replaces a complete older quiz with a 3-question one. That is the existing
-  design (the reader was warned they were replacing), but it is the reverse of the care taken
-  for zero. Worth a ruling.
+- **A partial replacement SWAPS IN, and the warning now says so (Sam's ruling, 5 Oct
+  2026).** A replacement that stops part-way with some questions written finishes `partial`
+  and replaces a complete older quiz with a smaller one: 3 of 10 for a 10. Discarding the
+  3-question quiz to protect the 10-question one would throw away work the reader paid for,
+  and break the pattern the summary set — a partial is a legitimate result, reported honestly
+  ("3 of 10 questions" on the History row), not deleted. What was wrong was the warning, which
+  promised a replacement without saying it might be smaller. It now reads "Generating a new
+  quiz replaces the one you have, even if the new one comes out shorter. The old one can't be
+  brought back." — the trade stated at the moment the reader decides. Nothing else changed.
 
 **Reopening a taken quiz shows its results; a question opens as answered** (Sam's
 rulings). Opening the quiz resolves, in this order: an attempt still open (the reader's

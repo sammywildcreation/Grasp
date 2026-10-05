@@ -42,7 +42,7 @@ export const QUIZ_SETUP_COPY = {
   tooShort: "This document is too short for a quiz",
   supports: (n: number) => `This document supports ${n} questions`,
   capacityFailed: "Couldn't check how many questions this document supports.",
-  replaces: "Generating a new quiz replaces the one you have. The old one can't be brought back.",
+  replaces: "Generating a new quiz replaces the one you have, even if the new one comes out shorter. The old one can't be brought back.",
 } as const;
 
 /* ------------------------------------------------------------------ scope */
