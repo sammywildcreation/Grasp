@@ -2032,6 +2032,134 @@ the product's own words).
 - **No way back to the list from the middle of a review** except Next to the end and the
   panel's History button: a "back to results" control would need words nobody has chosen.
 
+### Flashcards: rulings, and the schema (5 Oct 2026)
+
+From `PHASE-3.md`, frames `380:17388`–`380:20263` and `5644:7583`, and Sam's rulings.
+**Piece 5 is the generator; nothing is deployed and the migration is not applied.**
+
+**Rulings (Sam):**
+
+- **Front is the question, back is the answer.** The frames had it backwards. The
+  bar reads "Show answer", then "Show question" (what tapping does, not the
+  state). The explanation toggle is "Show explanation" / "Hide explanation".
+- **Rating is built and does something today, and there is no scheduler.** Again
+  returns the card before the set ends, soonest; Hard returns later in the pass;
+  Good does not return this session; Easy does not return and is the strongest
+  signal once scheduling exists. The set ends when nothing is left to return, so
+  the result counts describe something that happened. **The rating is stored per
+  card on purpose: cross-session scheduling is a deliberate later feature, not an
+  oversight, and the data is being collected for it.**
+- **Dropped:** "Key concept" (no source; it read like an index entry we would have
+  to invent) and "Generate a card about.." (the Topics select scopes the set).
+  **Added:** a Title field, as the quiz has, because a set with no name is
+  unfindable in History.
+- **Counts are 5/10/15/20, the same capacity rule and the same askable-chunk
+  filter as the quiz.** The frame's "4 Cards" predates the capacity work.
+- **The pill opens the form when no set exists.** The "Get Started" empty step and
+  `5644:7583` are not built, exactly as with the quiz.
+- **Mobile reuses the quiz sheet pattern, unverified like the rest of mobile.**
+  No mobile flashcard layout was invented.
+- **"New Flashcard" on the result screen is "New set"**: it makes a set, not a
+  card. The repeated "Administrator Dashboard" question down the result rows is
+  frame debris from another document, not copy.
+- **Piece 7 build rules the frame cannot carry** (the run frame `380:18144` is
+  corrected: heading "Card 1 of 7", the face shows the question, four rating
+  buttons in the strong secondary, not primary): the rating buttons appear only
+  once the answer has been shown (rating a card whose answer you have not seen is
+  meaningless), and "Show explanation" belongs with the ANSWER, not the question.
+  Re-pull `380:18144` when building it. **Held until Sam has drawn the buttons.**
+- Already decided: Source is read-only in Manage; question, answer and explanation
+  are editable; edits are lost on regenerate and the replace warning must say so.
+
+**The schema (`20261006100000_flashcard_generation.sql`), and why:**
+
+- **Each kind has its own live pointer.** `activities.live_run_id` is a foreign key
+  to `quizzes`, so flashcards use `activities.live_set_run_id` →
+  `flashcard_sets(run_id)`. Weakening the quiz's key to save a column was refused
+  on a path a person has verified; the column is not renamed. **Both columns carry a
+  `comment on column`** saying which kind they serve, because `live_run_id` sitting
+  beside `live_set_run_id` reads as generic and is not.
+- **The first flashcard tables (22 Sep) were rebuilt, not migrated.** `front`,
+  `back`, `cite` become `question`, `answer`, `explanation`, `page` and a 1–3
+  sentence `evidence` list (the quiz's shape and check), with `run_id` and `slot`.
+  The migration raises if `flashcards` or `flashcard_reviews` has rows, so a wrong
+  "nothing has ever written here" fails loudly instead of destroying data.
+- **`flashcard_reviews` is dropped on purpose and is not a mistake.** It held SM-2
+  state (ease, interval, due date), one row per card, designed deliberately on 22
+  Sep. With no scheduler it was a table nobody writes, and one row per card cannot
+  say how a card was answered over time. **`flashcard_ratings` is an event log and a
+  superset: SM-2 state can be derived from it, and the reverse is not true.** One
+  row per rating event, no uniqueness on (session, card) because a card marked Again
+  is rated again and the sequence is the data; `rated_at` defaults to
+  `clock_timestamp()` so ratings inside one transaction still order. The insert
+  policy joins the session to the card's set, so a card from another set cannot be
+  rated into a session. No update policy: a rating is a record.
+- **`flashcard_sessions` mirrors `quiz_attempts`** (one pass through a set; cascades
+  from the set, so pruning a set takes its sessions and ratings). Sessions exist now
+  because ratings that cannot be told apart across passes cannot be read later, and
+  the whole point of storing them is that something reads them later. **The lock is
+  ruled at piece 7**; the database half is in this migration.
+- **The explanation is unchecked, and more exposed here than in the quiz.** In the
+  quiz it sits under a cited answer; on a flashcard it gets its own view. It is
+  stored apart from `evidence` so nothing can render it as a quotation. **The
+  prompt must say the explanation may only restate what the cited chunk supports,
+  and the UI must keep it visually distinct from the quoted evidence**, as the
+  quiz's is. It cannot be checked mechanically, which is exactly why it must not
+  look like a quotation.
+- **The lock runs both ways, for flashcards too.** `flashcards_locked` (a session
+  refused while a run is going) and `flashcards_session_in_progress` (a run refused
+  while a session is unfinished), SQLSTATE `55000`, nothing expires. The two shared
+  functions were extended rather than copied. **`refuse_attempt_while_generating()`
+  used to say "a quiz" whatever it refused**; it now names what it refused and the
+  code differs per kind (`quiz_locked` text and code are unchanged).
+- **`flashcard_rejections` mirrors `quiz_rejections`** and has the same lifetime: a
+  failed run deletes its own set, so a failed run's rejections go with it.
+
+**How the shared-function rewrite was proved, and what that found.** The run-side
+trigger function now carries both kinds, so a break in the quiz branch would be
+silent. The quiz lock scenarios (every locked status, a finished or discarded
+attempt not blocking, a year-old attempt still blocking, the heartbeat and
+pending/processing not treated as a start, the summary unaffected) were run against
+the schema before the migration and after, with identical results, in PGlite. Then
+the quiz branch was mutated four ways (never fires, wrong kind, finished_at
+ignored, start-edge removed) and the scenarios were required to go red.
+**One mutation stayed green on the first pass: removing `old.status not in
+('processing','pending')`.** The scenarios never moved a row from processing to
+pending, so that clause was unproved; the scenario was added and the mutation went
+red. The flashcards branch was mutated once and caught. That is the difference
+between "the proofs pass" and "the proofs would have noticed".
+
+- **The quiz lock proofs the repo was thought to hold are not in the repo.**
+  CLAUDE.md has said "proved in PGlite" since 3 Oct, but PGlite is not a dependency
+  and no script was committed; the only committed lock tests
+  (`lib/quiz-lock.test.mjs`) read `20261003200000` as text, and the function in
+  force now lives in the newer migration, so they cannot see a change to it at
+  all. The scenarios were therefore rewritten for this check, not rerun, and the
+  claim "the existing proofs pass unedited" was not literally possible.
+  `lib/flashcard-lock.test.mjs` now reads the function in force (statuses, no
+  expiry, the share lock, the three messages) and is a source test only.
+  **PGlite is still not a dependency** and the proof script lives in the session's
+  scratchpad: whether to add it as a devDependency and commit the proof is Sam's
+  call.
+- **Proved in PGlite against the real schema (105 checks):** every migration
+  applies; swap on success, prune, a failed run leaving the live set, the pointer
+  setting null; duplicate position and bad evidence refused; one card rated twice in
+  order; both locks and their messages; the rating policy's join, another user
+  reading nothing; a source delete cascading to all five tables; both guards.
+  **Not proved:** concurrency (PGlite has one connection) and the Edge Function.
+
+**The evidence lift (`fd29b7d`) and its two rules.**
+
+- **A verbatim move is verified by identity, not by mutation.** The checks moved from
+  `quiz.ts` to `_shared/evidence.ts` byte for byte (asserted by comparing the
+  original lines), with 377 tests passing unedited. Mutating code that did not
+  change would prove nothing a byte comparison does not.
+- **The re-exports from `quiz.ts` are a migration aid, not an API.** A module with
+  two front doors gets imported by whichever works. **New code imports from
+  `evidence.ts`.** The re-exports come out in the piece that proves the boundary,
+  once the flashcard generator imports the checks from `evidence.ts` and nothing
+  needs them.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
