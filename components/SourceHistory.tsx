@@ -193,6 +193,11 @@ export function SourceHistory({
         </button>
       ) : null}
 
+      {/* A finished quiz is NOT a card. The openable rows are bordered white cards
+          with a chevron, and this one used to be the same card minus the chevron,
+          which is how a reader tried to click it. Flat — no border and no ground,
+          because the secondary buttons are weak-50 too and a grey band would read
+          as one. It carries no cursor, no hover and no tab stop. */}
       {hasQuiz && quiz ? (
         opensQuizView(quiz) ? (
           <button
@@ -204,7 +209,7 @@ export function SourceHistory({
             <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
           </button>
         ) : (
-          <div className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3">
+          <div className="flex items-center gap-3 px-4 py-1">
             <QuizRowBody meta={quizMeta(quiz)} />
           </div>
         )

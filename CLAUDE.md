@@ -1779,8 +1779,13 @@ cancel action, `isLive`, and the guarded `finish` are all in it.
   wrong thing. Try again re-sends the last settings if the panel remembers them,
   and shows the setup form if it does not (after a reload).
 - **History lists the quiz.** A finished one is an information row — "Made 4 hours
-  ago · 10 questions", "9 of 10 questions" when partial — with no chevron, because
-  there is nothing to open until a quiz can be taken, and **no "coming soon"**: it
+  ago · 10 questions", "9 of 10 questions" when partial — **flat, with no card**,
+  because there is nothing to open until a quiz can be taken. (It was first the
+  summary's bordered white card minus the chevron, and Sam tried to click it in the
+  first real run: it had no pointer cursor, no hover and no tab stop, and still read
+  as a button, because the only difference was a chevron. A grey band was tried and
+  rejected: the secondary buttons are weak-50 too. Flat reads as a label.) **No
+  "coming soon"**: it
   states what exists and nothing about what does not. A quiz that is being written
   or that failed opens the quiz view, which is where Cancel and Try again live.
   "New quiz" is disabled while a run is going and live again once it stalls, as the
