@@ -14,6 +14,7 @@ import { ActivityPills } from "@/components/ActivityPills";
 import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
+import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { SourceBox } from "@/components/SourceBox";
@@ -450,6 +451,29 @@ State the counterfactual and how confident you are in it.`}
         <p className="text-small text-text-sub-600">
           The tabs and the search are absent here, not disabled: a filter over
           nothing is a control that cannot do anything.
+        </p>
+      </Block>
+
+      <Block title="Quiz setup form">
+        <div className="flex flex-wrap gap-4">
+          {(["limited", "replaces", "short", "failed", "roomy"] as const).map((scenario) => (
+            <div
+              key={scenario}
+              className="flex h-200 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">
+                {scenario}
+              </p>
+              <QuizSetupPreview scenario={scenario} />
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          380:13884, as corrected. The capacity call is asked first and Generate
+          waits for it; counts the document cannot support are disabled and the
+          reason sits under the field, so the 422 is never sent. Topics defaults to
+          this document and never offers other documents. The title starts empty and
+          Generate stays disabled until it is typed.
         </p>
       </Block>
 

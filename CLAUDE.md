@@ -1611,6 +1611,80 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
     each broken once (one mutation crashes the proof rather than failing a line,
     which is a catch too — check the exit code, not only the `FAIL` count).
 
+### Quiz UI, piece 1: the setup form (5 Oct 2026)
+
+From "Document - Quiz form - empty" (`380:13884`), as corrected in Figma the same
+day. **Built as a component, a server action pair and a style guide block; the
+panel does not open it yet.** The entry point (History's "New quiz") stays disabled
+until the generating state exists, because a live Generate with no screen to show
+the run would be a button that spends credit and leaves the reader looking at
+nothing. That is the next piece, not an omission.
+
+- **Copy, final (Sam):** labels `Topics`, `Title`, `How Many Questions?`, `Question
+  type`, `Question level`; placeholder "Name this quiz"; subtitle "Questions
+  written from this document, each one showing the page it came from."; the title
+  stays "Generate Quiz AI" as drawn. **The reasons and notices are Sam's strings**
+  (`QUIZ_SETUP_COPY`): "This document supports N questions" (N from the capacity
+  call), "This document is too short for a quiz", "Couldn't check how many
+  questions this document supports." with a Try again, and "Generating a new quiz
+  replaces the one you have. The old one can't be brought back." **Two strings are
+  mine, flagged:** the type options "Multiple choice" and "True/false" (the frame
+  draws only "Mixed"). **The error shown under the button if a start fails is the
+  caller's**, and the form invents none.
+- **The capacity call comes first and Generate waits for it.** Asked on arrival
+  and again on every Topics change (a section holds fewer questions than the
+  document). It is free: the function answers it without a model call. 5, 10, 15
+  and 20 are always offered and the ones above capacity are **disabled** — the
+  reason sits once under the field, not on every option — so the 422 is never sent
+  from this form. Below 5 every count is disabled and the line is "too short". A
+  count that stops being allowed after a topic change falls to the largest that is.
+  `no_text` from the function is capacity 0 (too short), not a failure to check.
+- **The answer is stored with the question it answered**, so "loading" is derived
+  and cannot stick, and a stale effect marks itself dead on cleanup so a slow
+  answer for the old topic cannot decide the count for the new one. (The first
+  version set state inside the effect; the project's lint rule refused it, and the
+  derived shape is better anyway.)
+- **Topics defaults to this document** (Sam's ruling, over the frame's "All
+  documents"; there are no cross-source quizzes). Other topics are the document's
+  own sections from the same index the reader shows (`buildIndex`: the PDF's
+  bookmarks, else headings found in the text). A section runs from its page to the
+  page before the next top-level entry; nested entries fold into their chapter; an
+  entry that shares its start page with the next has no range and is dropped; one
+  past the last page is dropped. With no index the only topic is the whole
+  document, never a list built from page numbers.
+- **The title is empty and never prefilled** (Sam), and Generate is disabled until
+  it is typed, not just whitespace. **Medium is preselected**, Mixed is the default
+  type, 5 the default count.
+- **Divergence from the frame, on purpose:** the frame draws the fields on a white
+  ground with a hairline border, which is about 1.2:1 against white — not a visible
+  edge. They are on `bg/weak-50` like `Input`, the ratified text field, so the
+  title field and the selects match. The new `Select` is a real `<select>` for the
+  reasons the page select is (type-ahead, keyboard paging, the native phone wheel,
+  and a native option can be `disabled`), with our own chevron. The level radios
+  are real radio inputs in the frame's pills (measured 86/108/86/94 x 46 against
+  the drawn 87/109/86/95 x 46).
+- **The subtitle is `text/sub-600`**, not the frame's soft grey, for contrast
+  (the same call as everywhere else in this file). **Generate is the `surface`
+  button variant**, the frame's dark button, which inverts with the theme.
+- **The server side:** `getQuizCapacity` and `startQuiz` in `app/(app)/actions.ts`
+  call `generate-quiz`; `interpretCapacity` and `interpretStart` (`lib/quiz-setup.ts`,
+  tested) turn its answers into codes, so a run already going (409
+  `already_running`) is something to attach to and not an error, `would_replace`,
+  `attempt_in_progress` and `exceeds_capacity` each have their own code. The
+  server-action file cannot export non-functions, hence the logic lives in `lib`.
+- **Not built yet, each its own piece or ruling:** the entry point, the generating
+  state with its Cancel, **the real abort** (Sam's ruling: mark the run failed,
+  delete its `quizzes` row so the old quiz survives, the worker stops at its next
+  call — built with the Cancel and not before), and the copy for
+  `attempt_in_progress` (the screen must offer continue AND discard).
+- **Proved:** `lib/quiz-setup.test.mjs`, 15 tests, thirteen mutations all red; the
+  form driven in the browser in both themes (disabled counts, the reason line, the
+  replace notice, too-short, the failed state with Try again, typing a title
+  enabling Generate, topic switching); `check:overflow` clean at 360 and 390 on
+  `/styleguide`. **Not proved:** the form against the real `generate-quiz` (the
+  capacity call from a real session), and the frame's panel chrome (header, pills)
+  which is the panel's, not this form's.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

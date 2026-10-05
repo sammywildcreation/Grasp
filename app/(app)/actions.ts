@@ -3,6 +3,15 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { ACCEPTED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload";
+import {
+  interpretCapacity,
+  interpretStart,
+  type CapacityResult,
+  type QuestionTypeChoice,
+  type LevelChoice,
+  type QuizScope,
+  type StartQuizResult,
+} from "@/lib/quiz-setup";
 
 // Nothing but async functions may be exported from this file. The limits it
 // enforces live in @/lib/upload for that reason — see the note there.
@@ -119,6 +128,67 @@ export async function startSummary(sourceId: string): Promise<{
     return { ok: true, alreadyRunning: true, activityId };
   }
   return { ok: false, error: error.message };
+}
+
+/**
+ * How many questions this source — or one section of it — can support. Free: the
+ * function answers it without a model call, which is what lets the form disable
+ * the counts the text cannot carry before anything is spent.
+ */
+export async function getQuizCapacity(
+  sourceId: string,
+  scope: QuizScope,
+): Promise<CapacityResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("generate-quiz", {
+    body: { sourceId, action: "capacity", scope },
+  });
+  if (!error) return interpretCapacity(200, data);
+
+  const response = (error as { context?: Response }).context;
+  if (response) {
+    const body = await response.json().catch(() => null);
+    return interpretCapacity(response.status, body);
+  }
+  return { ok: false, error: error.message };
+}
+
+/**
+ * Starts a quiz. The refusals about the reader's own state come back as codes,
+ * not as errors (see `interpretStart`): a run already going is a thing to attach
+ * to, and a quiz that would be replaced is a question for the reader.
+ */
+export async function startQuiz(
+  sourceId: string,
+  form: {
+    title: string;
+    count: number;
+    questionType: QuestionTypeChoice;
+    level: LevelChoice;
+    scope: QuizScope;
+  },
+  replace: boolean,
+): Promise<StartQuizResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("generate-quiz", {
+    body: {
+      sourceId,
+      title: form.title.trim(),
+      count: form.count,
+      questionType: form.questionType,
+      difficulty: form.level,
+      scope: form.scope,
+      replace,
+    },
+  });
+  if (!error) return interpretStart(202, data);
+
+  const response = (error as { context?: Response }).context;
+  if (response) {
+    const body = await response.json().catch(() => null);
+    return interpretStart(response.status, body);
+  }
+  return { ok: false, code: "failed", error: error.message };
 }
 
 /**
