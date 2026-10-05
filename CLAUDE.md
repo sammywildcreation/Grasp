@@ -1235,8 +1235,18 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   Edge Function writes with the service role; no insert/update/delete policy exists.
   Failing to record it is logged and never fails the run. **Logs still carry no
   question text** — the database may hold what a log may not.
-  Replacing a quiz does not delete its rejections (they hang off the run row, not
-  the quiz), so the audit trail outlives the quiz it audited.
+  **Rejections do not outlive the run they belong to (Sam's ruling, 5 Oct 2026).**
+  `quiz_rejections.quiz_run_id` references `quizzes(run_id) on delete cascade`, so
+  replacing a quiz (which prunes the old `quizzes` row) takes its rejections with
+  it — proved in PGlite: the old run's rejections go, the new run's stay, the
+  `generation_runs` row is untouched. **Consequence, stated plainly: a run that
+  FAILS deletes its own `quizzes` row (unless it is the live quiz), so a failed
+  run's rejections are deleted with it** — the failure case, where an audit would
+  matter most, keeps only the counts and the logs. A first attempt's rejections
+  are therefore only readable while that quiz exists. If that proves too
+  costly, the fix is a ruling to keep a failed run's rejections, not a quiet
+  change. (`quiz_run_id`, not `run_id`, because a resume shares the quiz across
+  attempts: `run_id` is the attempt, `quiz_run_id` is the quiz.)
 - **Evidence is a list of one to three sentences (5 Oct 2026, Sam's ruling).** A
   `hard` answer is assembled from several statements. Backed by ONE quoted sentence
   it shows the reader part of the support and implies it is all of it — a smaller
@@ -1269,8 +1279,34 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   the text is simply withheld; `thinking: {type: "adaptive", display: "summarized"}`
   returns a readable summary, and the raw chain of thought is never exposed. **The
   default was NOT changed**, in either direction: a cheaper quiz that rejects more
-  is not cheaper. See the proposed experiment in the working notes — one document,
-  one count, one prompt version, two runs.
+  is not cheaper. See the approved experiment below.
+- **Rows 1 and 7 of the third run are verified by a human (5 Oct 2026).** Both were
+  composite answers: a TRUE answer assembled from more than one clause, with one
+  quoted sentence beside it that carried only part of the support. Sam re-checked
+  the document: **every clause of both answers is written on its cited page.
+  Nothing was fabricated.** Both were a presentation problem — the stored evidence
+  showed part of the support — and the evidence list (1–3 sentences) is the fix.
+  **No word-level or content-word check is built, by ruling**: a mechanical check
+  that second-guessed a supported answer would be the false-rejection failure the
+  rejection rate is being watched for. Rows 2, 5 and 9 were checked earlier and
+  were also supported; so every answer a person has opened so far was written in
+  the document.
+- **The thinking experiment is approved, and not yet run (5 Oct 2026).** Arm A is
+  the default (no `thinking` field sent); **arm B is `thinking: {type: "disabled"}`**
+  (Sam: a null result there ends the question, and `effort: "low"` only means
+  something if disabled means something first). One document, one count, one
+  prompt version (`quiz-slotted-2026-10-05`), one run per arm, `replace: true`.
+  Compare: rejections by reason from `quiz_rejections`, slots lost after the retry,
+  evidence match steps and sentence counts per question, input and output tokens,
+  duration. **A cheaper quiz that rejects more is not cheaper.** **The default is
+  unchanged.** Plumbing, all experiment-only: the request field `thinking:
+  "disabled"` is honoured only while the function secret
+  `QUIZ_THINKING_EXPERIMENT` is `1` and is refused (400 `experiment_disabled`),
+  never silently ignored; the product never sends it; it rides on the job so a
+  handover stays on one arm. **`generation_runs.thinking_mode` (`default` |
+  `disabled`) is written on every run**, summaries included by default, so any run
+  is comparable without guessing. Not proven: that Sonnet 5 accepts `disabled` on
+  this account's API version — the first arm-B call will say.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.

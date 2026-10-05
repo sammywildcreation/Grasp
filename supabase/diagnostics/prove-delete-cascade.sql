@@ -97,9 +97,6 @@ begin
 
   -- A kept rejection: text derived from the reader's document, so it must go
   -- with the source, while the run row that counts it survives.
-  insert into quiz_rejections (run_id, source_id, user_id, slot, attempt, reason, rejected_by, stem)
-  values (run, src, owner, 1, 'first', 'numbers_not_in_text', 'check', 'proof stem');
-
   -- The quiz tree, two runs deep. Run 1 is the live quiz with a question, an
   -- attempt and an answer. Run 2 is a replacement written beside it, and its
   -- question is also position 1: that is the point, because the old
@@ -111,6 +108,14 @@ begin
   insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count, slot_count)
   values (qrun1, qact, 'proof', 'mixed', 'mixed', 5, 5),
          (qrun2, qact, 'proof', 'mixed', 'mixed', 5, 5);
+
+  -- Kept rejections: text derived from the reader's document. One belongs to the
+  -- old quiz (pruned by the swap below, and must go with it) and one to the new
+  -- (must survive the swap and go with the source). The run row that counts them
+  -- survives a source delete.
+  insert into quiz_rejections (run_id, quiz_run_id, source_id, user_id, slot, attempt, reason, rejected_by, stem)
+  values (run, qrun1, src, owner, 1, 'first', 'numbers_not_in_text', 'check', 'proof stem old'),
+         (run, qrun2, src, owner, 1, 'first', 'numbers_not_in_text', 'check', 'proof stem new');
 
   -- activities -> quizzes -> activities is a cycle. Deleting a source walks it.
   update activities set live_run_id = qrun1 where id = qact;
@@ -147,6 +152,10 @@ begin
   select 'old run: questions gone', count(*), 0 from quiz_questions where run_id = qrun1
   union all
   select 'old run: attempts gone', count(*), 0 from quiz_attempts where run_id = qrun1
+  union all
+  select 'old run: rejections gone', count(*), 0 from quiz_rejections where quiz_run_id = qrun1
+  union all
+  select 'new run: rejection kept', count(*), 1 from quiz_rejections where quiz_run_id = qrun2
   union all
   select 'old run: answers gone', count(*), 0 from quiz_answers where attempt_id = qatt
   union all

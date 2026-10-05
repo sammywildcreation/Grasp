@@ -40,8 +40,8 @@ alter table quiz_questions
 --
 -- It holds text derived from the reader's document, so it follows the locked
 -- rule that deleting a source deletes everything made from it: it cascades from
--- the source. It also cascades from its generation run, and lives no longer than
--- either. generation_runs itself survives a source delete (telemetry about OUR
+-- the source. It also cascades from its quiz (replace and failure prune that) and
+-- from its generation run, and lives no longer than any of them. generation_runs itself survives a source delete (telemetry about OUR
 -- process), so the counts outlive the text — which is the intended split.
 --
 -- There is no age-based pruning: "for the life of the run row" means exactly
@@ -52,6 +52,12 @@ alter table quiz_questions
 create table quiz_rejections (
   id             uuid primary key default gen_random_uuid(),
   run_id         uuid not null references generation_runs on delete cascade,
+  -- The quiz this rejection belongs to (quizzes.run_id; a resume shares it
+  -- across attempts, which is why this is not the same as run_id). Replacing a
+  -- quiz prunes its quizzes row, and the rejections go with it: they must not
+  -- outlive the run they belong to. So does a failed run, whose quizzes row is
+  -- deleted on failure.
+  quiz_run_id    uuid not null references quizzes (run_id) on delete cascade,
   source_id      uuid not null references sources on delete cascade,
   user_id        uuid not null references auth.users on delete cascade,
   slot           integer not null,
@@ -73,6 +79,7 @@ create table quiz_rejections (
 );
 
 create index quiz_rejections_run_idx on quiz_rejections (run_id, slot);
+create index quiz_rejections_quiz_idx on quiz_rejections (quiz_run_id);
 create index quiz_rejections_source_idx on quiz_rejections (source_id);
 
 alter table quiz_rejections enable row level security;
@@ -83,3 +90,14 @@ create policy "quiz rejections are readable by their owner"
 
 -- No insert, update or delete policy: written with the service role, which
 -- bypasses RLS, and a client has no business changing the audit trail.
+
+-- ---------------------------------------------------------------------------
+-- 3. Which thinking arm a run used, on every run.
+--
+-- 'default' sends no thinking field to the model (the behaviour every run so far
+-- had, so existing rows are correctly 'default'). 'disabled' exists only for the
+-- one comparison experiment. Recorded on every run, default ones included, so
+-- later runs are comparable without guessing.
+alter table generation_runs
+  add column thinking_mode text not null default 'default'
+  check (thinking_mode in ('default', 'disabled'));

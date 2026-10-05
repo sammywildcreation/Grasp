@@ -21,6 +21,7 @@ import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { chunkPages } from "../_shared/citations.ts";
 import {
   callClaudeDetailed,
+  type ThinkingMode,
   GenerationError,
   MODEL,
   selfInvoke,
@@ -85,6 +86,8 @@ type Job = {
   quizRunId: string;
   /** The call size a truncation settled on, carried across a handover. */
   batchSize?: number | null;
+  /** The thinking arm, carried across a handover so a run stays one arm. */
+  thinking?: ThinkingMode;
 };
 
 /** The chunks of the source that fall inside the scope, in order. */
@@ -153,6 +156,7 @@ function supabaseQuizStore(
       const { error } = await db.from("quiz_rejections").insert(
         rows.map((r) => ({
           run_id: runId,
+          quiz_run_id: job.quizRunId,
           source_id: job.sourceId,
           user_id: job.userId,
           ...r,
@@ -344,7 +348,9 @@ async function run(job: Job) {
           info: (m) => console.log(m),
           warn: (m) => console.warn(m),
         },
-        ask: (system, user, maxTokens) => callClaudeDetailed(apiKey, system, user, maxTokens),
+        ask: (system, user, maxTokens) => callClaudeDetailed(apiKey, system, user, maxTokens, {
+            thinking: job.thinking ?? "default",
+          }),
         handover: (next) =>
           selfInvoke("generate-quiz", { ...job, batchSize: next.batchSize }),
       },
@@ -388,6 +394,20 @@ Deno.serve(async (req) => {
 
   const sourceId = typeof body.sourceId === "string" ? body.sourceId : "";
   if (!sourceId) return json({ error: "Missing sourceId" }, 400);
+
+  // EXPERIMENT ONLY. `thinking: "disabled"` runs one quiz with the model's
+  // reasoning off so it can be compared with the default. It is honoured only
+  // while the function secret QUIZ_THINKING_EXPERIMENT is "1" and is refused
+  // otherwise — never silently ignored, because a run must not claim an arm it
+  // did not use. The product never sends it; the default path is untouched.
+  let thinking: ThinkingMode = "default";
+  if (body.thinking !== undefined && body.thinking !== "default") {
+    if (body.thinking !== "disabled") return json({ error: "thinking is not valid" }, 400);
+    if (Deno.env.get("QUIZ_THINKING_EXPERIMENT") !== "1") {
+      return json({ error: "experiment_disabled" }, 400);
+    }
+    thinking = "disabled";
+  }
 
   // RLS is the ownership check.
   const caller = callerClient(auth);
@@ -559,6 +579,7 @@ Deno.serve(async (req) => {
       model: MODEL,
       prompt_version: PROMPT_VERSION,
       activity_id: activityId,
+      thinking_mode: thinking,
     })
     .select("id")
     .single();
@@ -601,6 +622,7 @@ Deno.serve(async (req) => {
       activityId,
       runId: runRow.id,
       quizRunId: quizRunId!,
+      thinking,
     }),
   );
 

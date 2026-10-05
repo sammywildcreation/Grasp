@@ -38,6 +38,12 @@ export function classifyAnthropicError(status: number, body: string): Generation
   return new GenerationError("generation_failed", `Anthropic ${status}: ${body}`);
 }
 
+/**
+ * "default" sends no `thinking` field: whatever the model does by default. Only
+ * "disabled" is an override, and it exists for the one thinking experiment.
+ */
+export type ThinkingMode = "default" | "disabled";
+
 export type Usage = { inputTokens: number; outputTokens: number };
 
 /**
@@ -88,6 +94,7 @@ export async function callClaudeDetailed(
   system: string,
   user: string,
   maxTokens: number,
+  opts?: { thinking?: ThinkingMode },
 ): Promise<{ text: string; truncated: boolean; usage: Usage; blocks: BlockSummary }> {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
@@ -101,6 +108,9 @@ export async function callClaudeDetailed(
       max_tokens: maxTokens,
       system,
       messages: [{ role: "user", content: user }],
+      // Only ever sent for the experiment arm. The default path sends no
+      // `thinking` field at all, exactly as before.
+      ...(opts?.thinking === "disabled" ? { thinking: { type: "disabled" } } : {}),
     }),
   });
 
