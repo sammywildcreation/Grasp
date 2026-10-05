@@ -266,11 +266,11 @@ t("a valid true/false", () => {
   assert.equal(run(ask(null, tf({ answer: false })))[1].question.correct_option, "false");
 });
 t("the evidence step that let a match through is recorded", () => {
-  assert.equal(run(ask(mc(), null))[0].question.evidence_match, "exact");
+  assert.equal(run(ask(mc(), null))[0].question.evidence[0].match, "exact");
   const broken = chunks.map((c) => ({ ...c }));
   broken[0].text = "An output is what you produce,\nsuch as 500 people trained in a year.";
   const [o] = resolveQuestions(ask(mc(), null), slots, broken, "s");
-  assert.equal(o.question.evidence_match, "whitespace");
+  assert.equal(o.question.evidence[0].match, "whitespace");
 });
 t("a question citing another slot's chunk is rejected, not credited", () => {
   const [o] = run(ask(mc({ chunk_id: "c003", evidence: "Impact is the share of that change you can reasonably claim as yours." }), null));
@@ -282,7 +282,7 @@ t("evidence not in the chunk is rejected", () =>
 t("evidence outside 25..300 characters is rejected", () => {
   assert.equal(run(ask(mc({ evidence: "An output is what" }), null))[0].rejected, "evidence_length");
   assert.equal(run(ask(mc({ evidence: "x".repeat(EVIDENCE_MAX + 1) }), null))[0].rejected, "evidence_length");
-  assert.equal(run(ask(mc({ evidence: undefined }), null))[0].rejected, "evidence_length");
+  assert.equal(run(ask(mc({ evidence: undefined }), null))[0].rejected, "evidence_count");
 });
 t("every malformed multiple choice is rejected for the right reason", () => {
   const r = (over) => run(ask(mc(over), null))[0].rejected;
@@ -487,6 +487,103 @@ t("the retry prompt carries each slot's own reason, and only the retry does", ()
   assert.doesNotMatch(questionsPrompt(false, notes), /Why each slot was rejected/, "the first attempt must not be told about a failure that has not happened");
   assert.doesNotMatch(questionsPrompt(true, []), /Why each slot was rejected/);
   assert.doesNotMatch(questionsPrompt(true), /Why each slot was rejected/);
+});
+
+console.log("evidence is a list of one to three sentences");
+const E1 = "An output is what you produce, such as 500 people trained in a year.";
+const E2 = "An outcome is what changes for the people you produced it for.";
+const E3 = "Impact is the share of that change you can reasonably claim as yours.";
+const ELSEWHERE = "A separate sentence that lives only in the second chunk of this slot.";
+// All three sentences sit in the CITED chunk (c001); a fourth lives in c002.
+const multiChunks = chunks.map((c) => ({ ...c }));
+multiChunks[0].text = `${E1} ${E2} ${E3}`;
+multiChunks[1].text = ELSEWHERE;
+const multi = (evidence) =>
+  resolveQuestions({ questions: [{ slot: 1, question: mc({ evidence }) }, { slot: 2, question: null }] }, slots, multiChunks, "seed")[0];
+t("one sentence as a list, two, and three are all accepted, each with its own match step", () => {
+  for (const ev of [[E1], [E1, E2], [E1, E2, E3]]) {
+    const o = multi(ev);
+    assert.ok(o.question, JSON.stringify(ev));
+    assert.deepEqual(o.question.evidence.map((e) => e.text), ev);
+    assert.ok(o.question.evidence.every((e) => e.match === "exact"));
+  }
+});
+t("a bare string is accepted as a list of one, so the old reply shape is not penalised", () => {
+  assert.deepEqual(multi(E1).question.evidence, [{ text: E1, match: "exact" }]);
+});
+t("four sentences, or none, is evidence_count, and says how many", () => {
+  assert.equal(multi([E1, E2, E3, E1 + "!"]).rejected, "evidence_count");
+  assert.match(multi([E1, E2, E3, E1 + "!"]).detail, /4 evidence sentence\(s\), needs 1-3/);
+  assert.equal(multi([]).rejected, "evidence_count");
+  assert.equal(multi([E1, E1, E1]).rejected, undefined, "the same sentence three times is one sentence, and fine");
+});
+t("exact duplicates collapse to one sentence", () => {
+  assert.equal(multi([E1, E1]).question.evidence.length, 1);
+});
+t("EVERY sentence is checked: one that is not in the chunk rejects the question, and the detail says which", () => {
+  const o = multi([E1, "Outputs are produced by organisations that fund them, as a rule."]);
+  assert.equal(o.rejected, "evidence_not_found");
+  assert.match(o.detail, /^evidence\[2\] \d+ chars, not in the chunk/);
+});
+t("every sentence must be 25-300 characters, and the detail says which one is not", () => {
+  const o = multi([E1, "too short"]);
+  assert.equal(o.rejected, "evidence_length");
+  assert.match(o.detail, /^evidence\[2\] 9 chars, needs 25-300/);
+});
+t("a sentence cited from a DIFFERENT chunk than the one cited does not count", () => {
+  // ELSEWHERE is in c002, a chunk of this slot, but the question cites c001.
+  assert.equal(multi([E1, ELSEWHERE]).rejected, "evidence_not_found");
+});
+t("a hard answer assembled from several statements can now show all of them", () => {
+  const o = multi([E1, E2]);
+  assert.equal(o.question.evidence.length, 2, "the reader would see only half the support");
+});
+t("evidence is stored EXACTLY as it matched: line breaks kept, only the outer whitespace trimmed", () => {
+  const broken = chunks.map((c) => ({ ...c }));
+  broken[0].text = "An output is what you produce,\nsuch as 500 people trained in a year.";
+  const o = resolveQuestions(ask(mc({ evidence: ["  An output is what you produce,\nsuch as 500 people trained  "] }), null), slots, broken, "s")[0];
+  assert.equal(o.question.evidence[0].text, "An output is what you produce,\nsuch as 500 people trained");
+  assert.equal(o.question.evidence[0].match, "exact", "the stored string must be the one that matched");
+});
+t("the prompt asks for one to three sentences and tells the model the reader will take them for the whole support", () => {
+  const p = questionsPrompt(false);
+  assert.match(p, /ONE TO THREE sentences/);
+  assert.match(p, /EVERY statement it depends on/);
+  assert.match(p, /"evidence": \[string\]/);
+});
+
+console.log("what was rejected is kept");
+const rej = (q, slot = whySlot) => resolveQuestions({ questions: [{ slot: slot.slot, question: q }] }, [slot], [WHY_CHUNK], "seed")[0];
+t("a rejected question carries what the model wrote: stem, the answer it called correct, its evidence, the chunk it cited", () => {
+  const o = rej(goodMc({ stem: "How many screens, if 500 were built?", options: ["113", "226", "300", "500"], answer: 3, evidence: ["There are 113 screens per theme and two themes, 226 screens in all"] }));
+  assert.equal(o.rejected, "numbers_not_in_text");
+  assert.deepEqual(o.attempted, {
+    stem: "How many screens, if 500 were built?",
+    correct_answer: "500",
+    evidence: ["There are 113 screens per theme and two themes, 226 screens in all"],
+    chunk_id: "c050",
+  });
+});
+t("a true/false rejection records the answer as True or False", () => {
+  const tfSlot = { ...whySlot, kind: "true_false" };
+  const o = rej({ stem: "The design has 300 screens per theme.", answer: true, explanation: "e", evidence: ["There are 113 screens per theme and two themes, 226 screens in all"], chunk_id: "c050" }, tfSlot);
+  assert.equal(o.attempted.correct_answer, "True");
+});
+t("a model's declined has no question to keep", () => {
+  const o = resolveQuestions({ questions: [{ slot: 7, question: null }] }, [whySlot], [WHY_CHUNK], "s")[0];
+  assert.equal(o.rejected, "declined");
+  assert.equal(o.attempted, undefined);
+});
+t("a malformed rejection is still captured without throwing", () => {
+  const o = rej({ stem: "ok", options: "nope", answer: {}, evidence: [1, null, "text that is long enough to be kept as written"], chunk_id: 99 });
+  assert.equal(o.rejected, "bad_options");
+  assert.equal(o.attempted.correct_answer, null);
+  assert.deepEqual(o.attempted.evidence, ["text that is long enough to be kept as written"]);
+  assert.equal(o.attempted.chunk_id, null);
+});
+t("what is kept is bounded", () => {
+  const o = rej(goodMc({ stem: "x".repeat(5000), explanation: "" }));
+  assert.ok(o.attempted.stem.length <= 2000);
 });
 
 console.log("finishing");

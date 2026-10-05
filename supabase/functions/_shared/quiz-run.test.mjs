@@ -54,9 +54,9 @@ function reply(user, behave) {
   });
 }
 
-function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t, chunkSet = chunks, blocks } = {}) {
+function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t, chunkSet = chunks, blocks, failRecording = false } = {}) {
   let clock = 1_000;
-  const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [] };
+  const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [], rejections: [] };
   const stored = new Map(filled.map((n) => [n, { slot: n }]));
   let callNo = 0;
   const deps = {
@@ -71,6 +71,7 @@ function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_
       return { text: wrap(reply(user, (s, i) => behave(s, i, callNo))), truncated: n > truncateOver, usage: { inputTokens: 1000, outputTokens: 100 }, ...(blocks ? { blocks } : {}) };
     },
     store: {
+      recordRejections: async (rows) => { if (failRecording) throw new Error("db down"); log.rejections.push(...rows); },
       filledSlots: async () => new Set(stored.keys()),
       saveQuestions: async (qs) => {
         log.saves.push(qs.map((q) => q.slot));
@@ -532,6 +533,88 @@ await t("NO log line leaks the question's words when a number check fails", asyn
   const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
   await r.run();
   assert.doesNotMatch(lines(r).join("\n"), /covers 999 cases|passage covers/, "the stem reached a log");
+});
+
+console.log("rejected questions are kept");
+await t("a rejected question is stored with what the model wrote, the chunk it cited, the reason, who rejected it and the offending value", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.rejections.length, 1);
+  const row = r.log.rejections[0];
+  assert.equal(row.slot, 3);
+  assert.equal(row.attempt, "first");
+  assert.equal(row.reason, "numbers_not_in_text");
+  assert.equal(row.rejected_by, "check");
+  assert.deepEqual(row.offending, ["999"]);
+  assert.match(row.detail, /numbers \[999\]/);
+  assert.ok(row.stem && row.correct_answer, "the question that was rejected must be there to look at");
+  assert.equal(row.correct_answer === "999" || row.stem.includes("999"), true);
+  const slot = slots10.find((x) => x.slot === 3);
+  assert.equal(row.chunk_id, slot.chunkIds[0], "the cited chunk");
+  assert.equal(row.chunk_text, chunks.find((c) => c.id === slot.chunkIds[0]).text, "the chunk's text, so the rejection can be audited against it");
+  assert.equal(row.chunk_page, chunks.find((c) => c.id === slot.chunkIds[0]).page);
+});
+
+await t("a rejection in the retry is stored too, marked as the retry", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
+  await r.run();
+  assert.deepEqual(r.log.rejections.map((x) => [x.slot, x.attempt]), [[3, "first"], [3, "retry"]]);
+});
+
+await t("a model's declined is stored with no question, attributed to the model", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "null" : "good") });
+  await r.run();
+  const rows = r.log.rejections.filter((x) => x.slot === 7);
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.reason, "declined");
+    assert.equal(row.rejected_by, "model");
+    assert.equal(row.stem, null);
+    assert.equal(row.chunk_text, null);
+  }
+});
+
+await t("a recovered slot still leaves its first rejection on record: the audit trail is not only for losses", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.equal(r.log.rejections.length, 1);
+});
+
+await t("a citation to a chunk outside the slot is NOT stored as a chunk to show", async () => {
+  const r = rig({ slots: slots10 });
+  const real = r.deps.ask;
+  r.deps.ask = async (sys, user, max) => {
+    const out = await real(sys, user, max);
+    const parsed = JSON.parse(out.text);
+    const q = parsed.questions.find((x) => x.slot === 3 && x.question);
+    if (q && !sys.includes("earlier pass")) q.question.chunk_id = "c039";
+    return { ...out, text: JSON.stringify(parsed) };
+  };
+  await r.run();
+  const row = r.log.rejections.find((x) => x.slot === 3);
+  assert.equal(row.reason, "unknown_chunk");
+  assert.equal(row.chunk_text, null, "a chunk the slot does not own must not be shown as the cited one");
+});
+
+await t("failing to record the audit trail never fails the run", async () => {
+  const r = rig({ slots: slots10, failRecording: true, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  assert.match(lines(r).join("\n"), /could not record 1 rejection\(s\) — Error: db down/);
+});
+
+await t("a run with no rejections records none", async () => {
+  const r = rig({ slots: slots10 });
+  await r.run();
+  assert.equal(r.log.rejections.length, 0);
+});
+
+await t("what is stored may hold the question's words, but no LOG line ever does", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 3 ? "badNumber" : "good") });
+  await r.run();
+  assert.match(r.log.rejections[0].stem + r.log.rejections[0].correct_answer, /999/);
+  assert.doesNotMatch(lines(r).join("\n"), /covers 999 cases|passage covers/);
 });
 
 await t("a retry on a partial quiz fills only the missing slots", async () => {

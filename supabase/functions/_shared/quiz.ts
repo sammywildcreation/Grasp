@@ -278,10 +278,10 @@ Return JSON only, matching exactly:
 {"questions": [{"slot": number, "question": <question> | null}]}
 
 A multiple choice <question> is:
-{"stem": string, "options": [string, string, string, string], "answer": 0 | 1 | 2 | 3, "explanation": string, "evidence": string, "chunk_id": string}
+{"stem": string, "options": [string, string, string, string], "answer": 0 | 1 | 2 | 3, "explanation": string, "evidence": [string], "chunk_id": string}
 
 A true/false <question> is:
-{"stem": string, "answer": true | false, "explanation": string, "evidence": string, "chunk_id": string}
+{"stem": string, "answer": true | false, "explanation": string, "evidence": [string], "chunk_id": string}
 
 Rules:
 - Give EXACTLY ONE entry for EVERY slot listed, in order. Never skip a slot and
@@ -290,9 +290,13 @@ Rules:
   heading names. The kind in the heading is binding.
 - "chunk_id" is the id of a chunk that appears under THAT slot's heading, and
   only such an id. Never invent one.
-- "evidence" is ONE sentence copied word for word from that chunk: the sentence
-  that makes the answer correct. It is checked against the chunk, so do not
-  paraphrase it, and do not add quotation marks or an ellipsis.
+- "evidence" is ONE TO THREE sentences copied word for word from that chunk,
+  which together show where the answer comes from. Give one when a single
+  sentence states the answer. When the answer is put together from several
+  statements, give EVERY statement it depends on, up to three: the reader is shown
+  these and will take them to be the whole of the support. Each is checked
+  against the chunk, so do not paraphrase, and do not add quotation marks or an
+  ellipsis.
 - Multiple choice: four options, exactly one correct. The three wrong ones are
   plausible to someone who skimmed the text. Never "all of the above" or "none
   of the above".
@@ -393,8 +397,10 @@ export function reasonSentence(reason: RejectReason, values?: string[]): string 
       return "the explanation was empty.";
     case "unknown_chunk":
       return "chunk_id was not one of the chunks under that slot's heading.";
+    case "evidence_count":
+      return `evidence must be one to ${EVIDENCE_MAX_SENTENCES} sentences.`;
     case "evidence_length":
-      return `the evidence was not one sentence of ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters.`;
+      return `each evidence sentence must be ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters.`;
     case "evidence_not_found":
       return "the evidence was not found word for word in the chunk you cited. Copy the sentence exactly.";
     case "numbers_not_in_text":
@@ -542,6 +548,16 @@ export function numbersNotInText(texts: string[], chunkText: string): string[] {
 
 export type Option = { id: string; text: string };
 
+/**
+ * One quoted sentence and the step that matched it. `text` is stored EXACTLY as
+ * it matched — line breaks and all — because the stored string is what proves the
+ * match; collapsing whitespace is a display concern, not a storage one.
+ */
+export type EvidenceItem = { text: string; match: EvidenceMatch };
+
+/** One to three sentences. A hard answer is assembled from several statements. */
+export const EVIDENCE_MAX_SENTENCES = 3;
+
 export type ValidQuestion = {
   slot: number;
   kind: QuizKind;
@@ -550,10 +566,23 @@ export type ValidQuestion = {
   options: Option[];
   correct_option: string;
   explanation: string;
-  evidence: string;
-  evidence_match: EvidenceMatch;
+  evidence: EvidenceItem[];
   cite: { page: number };
   chunk_id: string;
+};
+
+/**
+ * What the model wrote for a question we rejected, kept so the rejection can be
+ * audited: a count of rejections with nothing to look at cannot be watched. It
+ * goes to the database, never to a log.
+ */
+export type AttemptedQuestion = {
+  stem: string;
+  /** The text of the answer the model called correct, when it can be told. */
+  correct_answer: string | null;
+  /** The sentences it quoted, as it wrote them. */
+  evidence: string[];
+  chunk_id: string | null;
 };
 
 export type RejectReason =
@@ -563,6 +592,7 @@ export type RejectReason =
   | "bad_answer"
   | "bad_explanation"
   | "unknown_chunk"
+  | "evidence_count"
   | "evidence_length"
   | "evidence_not_found"
   | "hypothetical"
@@ -589,11 +619,36 @@ export type QuestionOutcome = {
   detail?: string;
   /** The offending numbers, when the reason is `numbers_not_in_text`. */
   values?: string[];
+  /** The question as the model wrote it. Absent when it wrote none (`declined`). */
+  attempted?: AttemptedQuestion;
 };
 
 const LETTERS = ["a", "b", "c", "d"];
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
+
+const clip = (s: string) => (s.length > 2000 ? s.slice(0, 2000) : s);
+
+/** The question as written, for the audit trail. Defensive about every field: this is a rejection, so nothing can be assumed well formed. */
+function attemptedOf(m: Record<string, unknown>): AttemptedQuestion {
+  let correct: string | null = null;
+  if (Array.isArray(m.options) && typeof m.answer === "number" && Number.isInteger(m.answer)) {
+    const picked = m.options[m.answer];
+    correct = typeof picked === "string" ? clip(picked) : null;
+  } else if (typeof m.answer === "boolean") {
+    correct = m.answer ? "True" : "False";
+  }
+  const evidence = (Array.isArray(m.evidence) ? m.evidence : typeof m.evidence === "string" ? [m.evidence] : [])
+    .filter((e): e is string => typeof e === "string")
+    .slice(0, 6)
+    .map(clip);
+  return {
+    stem: typeof m.stem === "string" ? clip(m.stem) : "",
+    correct_answer: correct,
+    evidence,
+    chunk_id: typeof m.chunk_id === "string" ? m.chunk_id.slice(0, 40) : null,
+  };
+}
 
 /**
  * Read a reply into one outcome per slot that was asked about.
@@ -628,6 +683,7 @@ export function resolveQuestions(
       return { slot: slot.slot, answered: true, rejected: "declined" };
     }
     const m = q as Record<string, unknown>;
+    const attempted = attemptedOf(m);
     const reject = (
       rejected: RejectReason,
       detail?: string,
@@ -636,6 +692,7 @@ export function resolveQuestions(
       slot: slot.slot,
       answered: true,
       rejected,
+      attempted,
       ...(detail ? { detail } : {}),
       ...(values ? { values } : {}),
     });
@@ -686,16 +743,29 @@ export function resolveQuestions(
       return reject("unknown_chunk", `chunk_id ${String(chunkId).slice(0, 24)} is not one of this slot's chunks`);
     }
 
-    const evidence = typeof m.evidence === "string" ? m.evidence.trim() : "";
-    if (evidence.length < EVIDENCE_MIN || evidence.length > EVIDENCE_MAX) {
-      return reject("evidence_length", `${evidence.length} chars, needs ${EVIDENCE_MIN}-${EVIDENCE_MAX}`);
+    // One to three sentences, each copied from the cited chunk and each checked
+    // the way a single one was. A bare string is accepted as a list of one, so a
+    // model that answers in the old shape is not penalised for the format.
+    const written = (Array.isArray(m.evidence) ? m.evidence : typeof m.evidence === "string" ? [m.evidence] : [])
+      .map((e) => (typeof e === "string" ? e.trim() : ""));
+    // Exact duplicates are one sentence quoted twice.
+    const sentences = [...new Set(written)];
+    if (sentences.length === 0 || sentences.length > EVIDENCE_MAX_SENTENCES) {
+      return reject("evidence_count", `${sentences.length} evidence sentence(s), needs 1-${EVIDENCE_MAX_SENTENCES}`);
     }
-    const evidenceMatch = matchEvidence(evidence, chunk.text);
-    if (!evidenceMatch) {
-      return reject(
-        "evidence_not_found",
-        `${evidence.length} chars, not in the chunk after exact, whitespace and typography matching`,
-      );
+    const evidence: EvidenceItem[] = [];
+    for (const [i, sentence] of sentences.entries()) {
+      if (sentence.length < EVIDENCE_MIN || sentence.length > EVIDENCE_MAX) {
+        return reject("evidence_length", `evidence[${i + 1}] ${sentence.length} chars, needs ${EVIDENCE_MIN}-${EVIDENCE_MAX}`);
+      }
+      const match = matchEvidence(sentence, chunk.text);
+      if (!match) {
+        return reject(
+          "evidence_not_found",
+          `evidence[${i + 1}] ${sentence.length} chars, not in the chunk after exact, whitespace and typography matching`,
+        );
+      }
+      evidence.push({ text: sentence, match });
     }
 
     // The answer must be findable in the cited chunk. Checked where it can be:
@@ -730,7 +800,6 @@ export function resolveQuestions(
         correct_option: correct,
         explanation: (m.explanation as string).trim(),
         evidence,
-        evidence_match: evidenceMatch,
         cite: { page: chunk.page },
         chunk_id: chunk.id,
       },

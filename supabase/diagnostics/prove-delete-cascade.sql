@@ -95,6 +95,11 @@ begin
   values (act, src, owner, 'summary', 'proof', 'v0')
   returning id into run;
 
+  -- A kept rejection: text derived from the reader's document, so it must go
+  -- with the source, while the run row that counts it survives.
+  insert into quiz_rejections (run_id, source_id, user_id, slot, attempt, reason, rejected_by, stem)
+  values (run, src, owner, 1, 'first', 'numbers_not_in_text', 'check', 'proof stem');
+
   -- The quiz tree, two runs deep. Run 1 is the live quiz with a question, an
   -- attempt and an answer. Run 2 is a replacement written beside it, and its
   -- question is also position 1: that is the point, because the old
@@ -112,16 +117,16 @@ begin
 
   insert into quiz_questions
     (activity_id, run_id, position, slot, kind, difficulty, stem, options,
-     correct_option, explanation, evidence, evidence_match, cite)
+     correct_option, explanation, evidence, cite)
   values
-    (qact, qrun1, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', 'exact', '{"page":1}'::jsonb)
+    (qact, qrun1, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', '[{"text":"ev","match":"exact"}]'::jsonb, '{"page":1}'::jsonb)
   returning id into qq1;
 
   insert into quiz_questions
     (activity_id, run_id, position, slot, kind, difficulty, stem, options,
-     correct_option, explanation, evidence, evidence_match, cite)
+     correct_option, explanation, evidence, cite)
   values
-    (qact, qrun2, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', 'ev', 'exact', '{"page":1}'::jsonb)
+    (qact, qrun2, 1, 1, 'true_false', 'easy', 's', '[]'::jsonb, 'a', 'e', '[{"text":"ev","match":"exact"}]'::jsonb, '{"page":1}'::jsonb)
   returning id into qq2;
 
   insert into quiz_attempts (activity_id, user_id, run_id)
@@ -197,6 +202,8 @@ begin
   select 'sources',       count(*), 0 from sources where id = src
   union all
   -- The exception, asserted rather than assumed: the row stays, both ids null.
+  select 'quiz_rejections (text goes with the source)', count(*), 0 from quiz_rejections where source_id = src
+  union all
   select 'generation_runs (row kept)', count(*), 1 from generation_runs where id = run
   union all
   select 'generation_runs (source_id nulled)', count(*), 1

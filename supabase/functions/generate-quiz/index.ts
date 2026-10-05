@@ -44,7 +44,7 @@ import {
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
-const PROMPT_VERSION = "quiz-slotted-2026-10-04";
+const PROMPT_VERSION = "quiz-slotted-2026-10-05";
 
 /**
  * Chunks of text per call. **A starting point, not a tuned number.** Output
@@ -138,8 +138,8 @@ function supabaseQuizStore(
             options: q.options,
             correct_option: q.correct_option,
             explanation: q.explanation,
+            // [{text, match}, ...]: each sentence exactly as it matched.
             evidence: q.evidence,
-            evidence_match: q.evidence_match,
             cite: q.cite,
           })),
           { onConflict: "run_id,slot", ignoreDuplicates: true },
@@ -147,6 +147,18 @@ function supabaseQuizStore(
         .select("slot");
       if (error) throw new Error(`Could not store questions: ${error.message}`);
       return (data ?? []).map((r: { slot: number }) => r.slot);
+    },
+
+    async recordRejections(rows) {
+      const { error } = await db.from("quiz_rejections").insert(
+        rows.map((r) => ({
+          run_id: runId,
+          source_id: job.sourceId,
+          user_id: job.userId,
+          ...r,
+        })),
+      );
+      if (error) throw new Error(error.message);
     },
 
     async setProgress(done, total) {

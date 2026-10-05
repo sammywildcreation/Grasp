@@ -58,7 +58,29 @@ export type QuizFinish = {
   evidenceMatches: Record<string, number>;
 };
 
+/** One rejection, with the question that was rejected, for the audit trail. */
+export type RejectionRow = {
+  slot: number;
+  attempt: "first" | "retry";
+  reason: RejectReason;
+  rejected_by: "model" | "check";
+  detail: string | null;
+  offending: string[] | null;
+  stem: string | null;
+  correct_answer: string | null;
+  evidence: string[] | null;
+  chunk_id: string | null;
+  chunk_page: number | null;
+  chunk_text: string | null;
+};
+
 export type QuizStore = {
+  /**
+   * Keeps the questions that were rejected. "Watch the rejection rate" is a
+   * number with nothing to look at unless the rejected question survives. A
+   * failure here must never fail the run: this is the audit trail, not the quiz.
+   */
+  recordRejections(rows: RejectionRow[]): Promise<void>;
   /** The slots that already have a stored question. */
   filledSlots(): Promise<Set<number>>;
   /**
@@ -121,6 +143,7 @@ export async function runQuiz(
   const { slots, chunks, seed, requested } = input;
   const { store, log } = deps;
   const chunkById = new Map(chunks.map((c) => [c.id, c]));
+  const batchSlots = new Map(slots.map((s) => [s.slot, s]));
 
   const filled = await store.filledSlots();
   const pending = slots.filter((s) => !filled.has(s.slot));
@@ -206,16 +229,40 @@ export async function runQuiz(
   const absorb = async (outcomes: QuestionOutcome[], retry: boolean): Promise<number> => {
     const which = retry ? "retry" : "first";
     const accepted: ValidQuestion[] = [];
+    const audit: RejectionRow[] = [];
     for (const o of outcomes) {
       if (o.question) {
         accepted.push(o.question);
         lastRejection.delete(o.slot);
-        evidenceMatches[o.question.evidence_match] =
-          (evidenceMatches[o.question.evidence_match] ?? 0) + 1;
+        for (const item of o.question.evidence) {
+          evidenceMatches[item.match] = (evidenceMatches[item.match] ?? 0) + 1;
+        }
       } else if (o.rejected) {
         everRejected.add(o.slot);
         rejections[o.rejected] = (rejections[o.rejected] ?? 0) + 1;
         lastRejection.set(o.slot, { reason: o.rejected, detail: o.detail, values: o.values });
+        // What the model wrote, and the chunk it cited, so this rejection can be
+        // looked at and not only counted. The chunk is taken only if it really is
+        // one of this slot's: a citation to anything else is not a chunk to show.
+        const slot = batchSlots.get(o.slot);
+        const chunk =
+          o.attempted?.chunk_id && slot?.chunkIds.includes(o.attempted.chunk_id)
+            ? chunkById.get(o.attempted.chunk_id)
+            : undefined;
+        audit.push({
+          slot: o.slot,
+          attempt: which,
+          reason: o.rejected,
+          rejected_by: rejectedBy(o.rejected),
+          detail: o.detail ?? null,
+          offending: o.values ?? null,
+          stem: o.attempted?.stem ?? null,
+          correct_answer: o.attempted?.correct_answer ?? null,
+          evidence: o.attempted?.evidence ?? null,
+          chunk_id: o.attempted?.chunk_id ?? null,
+          chunk_page: chunk?.page ?? null,
+          chunk_text: chunk?.text ?? null,
+        });
         // The reason, the offending value and who rejected it. Values are counts,
         // lengths, types, opaque ids, numeric tokens and the label of the
         // phrasing that matched — never the question's words or the document's.
@@ -229,6 +276,14 @@ export async function runQuiz(
       }
     }
     let stored = 0;
+    if (audit.length > 0) {
+      try {
+        await store.recordRejections(audit);
+      } catch (e) {
+        // The audit trail is not the quiz. Losing it is logged, not fatal.
+        log.warn(`generate-quiz: could not record ${audit.length} rejection(s) — ${String(e)}`);
+      }
+    }
     if (accepted.length > 0) {
       const persisted = new Set(await store.saveQuestions(accepted));
       for (const q of accepted) {

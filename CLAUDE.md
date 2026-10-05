@@ -1200,6 +1200,77 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   `numbers_not_in_text` on a question that was legitimate (a date, a percentage, a
   price written differently in the question than in the text). The prompt version
   is `quiz-slotted-2026-10-04` on every run, so rates compare.
+- **Third real run (5 Oct 2026): the 10-question run after the capacity and
+  answer-in-text changes, raw figures.** Same 14-chunk document, `replace: true`.
+  Capacity read 13. Finished `ready`, 10/10, 66.4 s, `error_code` null. Four
+  calls — first prompt, slots 1–4: 7 chunks, 22.0 s, 2497 in / 2371 out; first
+  prompt, slots 5–8: 4 chunks, 10.3 s, 1668 in / 1087 out; first prompt, slots
+  9–10: 2 chunks, 6.3 s, 1486 in / 565 out; **retry prompt, slots 1 and 8**:
+  3 chunks, 26.8 s, 1891 in / 2783 out. Totals 7542 in / 6806 out, equal to
+  `generation_runs`. 12 answers returned, 2 rejected, 4 batches, 0 empty.
+  Evidence matches exact ×10. **Every call returned `thinking×1 (0 chars)` plus
+  `text×1`**: a reasoning block is present in every response and its contents are
+  omitted, so its size cannot be read. **The two rejections, both `[check]`, both
+  first prompt, both recovered by the one grouped retry:** slot 1
+  `numbers_not_in_text` `[2026]` (the chunk gives 5 numbers; 2026 is not one of
+  them); slot 8 `evidence_length` 20 chars (needs 25–300). Sam checked rows 2, 5
+  and 9 against the document: all three answers written on the cited pages. Whether
+  the slot-1 catch was a true or false rejection could not be told, because the
+  rejected question was not kept — which is why rejections are now stored (below).
+  No rates are derived from one run.
+- **Rejected questions are stored (5 Oct 2026, Sam's ruling).** "Watch the rejection
+  rate" is a number with no way to audit it unless the rejected question survives:
+  the first time a check eats a legitimate question there would be a count and
+  nothing to look at. `quiz_rejections` keeps, per rejection, the stem, the answer
+  the model called correct, the sentences it quoted, the chunk it cited **with its
+  text and page**, the reason, `rejected_by` (`model` | `check`), `attempt`
+  (`first` | `retry`), the detail and the offending values, against the generation
+  run. A model's `declined` has no question, so those columns are null. A citation
+  to a chunk outside the slot is not stored as a chunk to show. **It is the
+  reader's text, so it follows the locked cascade**: it is deleted with the source
+  (`source_id … on delete cascade`) and with its run row; `generation_runs` itself
+  survives a source delete, so the counts outlive the text — the intended split.
+  **There is no age-based pruning**: "for the life of the run row" means exactly
+  that, and a time bound would need a job nobody has asked for. Owner may read; the
+  Edge Function writes with the service role; no insert/update/delete policy exists.
+  Failing to record it is logged and never fails the run. **Logs still carry no
+  question text** — the database may hold what a log may not.
+  Replacing a quiz does not delete its rejections (they hang off the run row, not
+  the quiz), so the audit trail outlives the quiz it audited.
+- **Evidence is a list of one to three sentences (5 Oct 2026, Sam's ruling).** A
+  `hard` answer is assembled from several statements. Backed by ONE quoted sentence
+  it shows the reader part of the support and implies it is all of it — a smaller
+  version of the lie this whole scheme exists to prevent. Each sentence is copied
+  verbatim from the cited chunk and checked the way one used to be (25–300 chars,
+  matched exact → whitespace → typography; **any** sentence failing rejects the
+  question and the detail says which, `evidence[2] …`); more than three or none is
+  `evidence_count`; exact duplicates collapse; a bare string is accepted as a list
+  of one. Forcing hard answers to one sentence would just collapse hard back into
+  easy. `quiz_questions.evidence` is `jsonb` `[{text, match}]` and `evidence_match`
+  is gone (the step is per sentence); existing rows were converted, byte for byte,
+  with their match step — proved in PGlite against rows that already existed. The
+  UI shows **all** of them.
+- **Evidence is stored exactly as matched; whitespace is collapsed at display
+  time.** The stored string is what proves the match (a PDF's line breaks and all),
+  so it is never normalised on the way in — only the outer whitespace is trimmed.
+  `lib/evidence.ts#displayEvidence` collapses runs of whitespace for display and
+  nothing else; a test fails if the generator ever does.
+- **Thinking — investigated, nothing changed (5 Oct 2026).** From the API docs for
+  the model the code uses (`claude-sonnet-5`; `GENERATION_MODEL` can override it and
+  the response's `model` is not logged yet): (1) thinking is **on by default** —
+  omitting the `thinking` parameter runs adaptive, which is what the quiz and the
+  summary do; (2) it can be turned off with `thinking: {type: "disabled"}` (accepted
+  on Sonnet 5; on Sonnet 5.5 that is a 400 and `{type: "between_tools"}` is the
+  off-switch), and its depth is limited with `output_config: {effort: "low" |
+  "medium" | "high" | "xhigh" | "max"}` (default `high`; inside `output_config`,
+  not top level); `budget_tokens` and sampling parameters are removed and return a
+  400; (3) thinking is billed as output tokens under every display setting; (4) the
+  0-char block is the default `display: "omitted"` — thinking happens and is billed,
+  the text is simply withheld; `thinking: {type: "adaptive", display: "summarized"}`
+  returns a readable summary, and the raw chain of thought is never exposed. **The
+  default was NOT changed**, in either direction: a cheaper quiz that rejects more
+  is not cheaper. See the proposed experiment in the working notes — one document,
+  one count, one prompt version, two runs.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
@@ -2394,8 +2465,9 @@ Frames and order are in `PHASE-3.md` (Downloads). Sam's rulings, before piece 1.
   refuses to replace a ready quiz unless `replace: true` is sent.
   `activities.status` still describes the newest attempt, so a failed
   replacement can say so while the old quiz exists.
-- **Every question carries a verbatim `evidence` sentence**, checked against the
-  chunk it cites. A question the chunk does not support has nothing to point at.
+- **Every question carries verbatim `evidence`**, checked against the chunk it
+  cites. A question the chunk does not support has nothing to point at. (Since 5 Oct
+  2026 it is a list of one to three sentences — see the quiz generator section.)
 - **Coverage is by slot.** The chunk list is cut into N equal slices, one
   question each, assigned in code; delivered-versus-requested is the honest
   coverage claim, and a short quiz is `partial`. Never "the document has nothing
