@@ -1423,6 +1423,7 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   | fifth `67a8974d` (10) | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 4, a heading label) |
   | sixth `e9e49ff9` (10), thinking arm A | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 1, `evidence[3]` 12 chars) |
   | seventh `fea01a92` (10), thinking arm B (`disabled`) | 14-chunk | partial 9/10 | evidence_length ×2, check, first + retry (slot 1, 12 chars each time; slot lost) |
+  | eighth `8fa447a3` (10), first with both short-quote ways live | 14-chunk | ready 10/10 | evidence_not_found ×1, check, first (slot 1, a 63-char quote not in the cited chunk) |
 
   Runs one and two predate stored rejections, so those rows are from the logs and
   the run counts. **Every stored rejection so far is a `check`, and all but one of
@@ -1532,6 +1533,23 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   not need it, because it changes no chunk. Tests are built from the real page-1
   chunk and each rule, including the end-boundary one, was proved red by mutation
   (eleven mutations).
+- **Eighth real run (5 Oct 2026): the first with the whole-sentence rule deployed,
+  raw figures.** Quiz `8fa447a3…`, same 14-chunk document, `replace: true`,
+  `thinking_mode` `default`. `ready` 10/10, 66205 ms, 11 returned / 1 rejected / 4
+  batches, 7666 in / 6707 out. **Short quotes accepted (under 25 characters), all
+  `exact`:** q8 `113 screens, each theme` (23), `2 themes, one token set` (23) and
+  `226 screens in total` (20) — the slot-8 lines that were lost to the floor in
+  the fourth run — and q10 `Learn what I can’t see` (22, a heading line). **All
+  four are the whole-LINE way. The whole-SENTENCE way was NOT exercised live this
+  run**: slot 1 quoted `Design finished… No code yet.` as ONE 111-character
+  contiguous quote, so `No code yet.` was never offered on its own; it is proved by
+  its tests only until a run offers a short sentence by itself. **The one
+  rejection** was slot 1, first attempt, `check`, `evidence_not_found`:
+  `evidence[2]` (63 characters) was not in the cited chunk after exact, whitespace
+  and typography matching (it quotes a sentence about "page counts" — which is
+  either from another page or not from the document; not established which), and
+  the retry recovered the slot. That is the check doing the job it exists for: a
+  quote the cited page does not contain. No rates are derived from one run.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
