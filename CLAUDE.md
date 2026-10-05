@@ -1881,7 +1881,22 @@ takes the quiz that exists and opens the setup form when there is none.
   read back; a finished attempt stops blocking; an attempt is refused while a run is being
   written; discarding deletes its answers and nothing else.
 
-**The results frame is a draft, and the build deliberately shows less than it draws.**
+**The results frame was corrected to match (Sam, 5 Oct 2026; `380:15464`, re-pulled).** It now
+draws the screen that was built: the Accuracy tile gone, the legend in counts ("3 correct" /
+"2 wrong"), the headline "3 of 5 correct", no durations and no per-question times, Skipped
+badges replaced with Wrong, Fill-the-blank replaced with True/false, "Back to main feature"
+hidden. **What still differs, on purpose:** the headline is one line, where the frame stacks
+"3 of 5" over a small orange "correct" (orange text on `bg/weak-50` is about 3:1); the bar
+and legend use `state/error` red and `state/success` green, where the frame uses brand orange
+and a pale mint for wrong and correct (orange already means "selected" and "current" here);
+the date is relative ("2 minutes ago"), as History's is, where the frame draws "Aug 03,
+2025"; the "?" disc beside "5 Questions" is not built (the icon set has no such glyph and
+icons are never hand-drawn); the frame's Question 3 "Wrong" badge keeps a grey dot left over
+from Skipped, where the build shows the ✕ every Wrong badge has; and **"Take it again" and
+"New quiz" are in the build and not in the frame** (Sam's rulings). The list below is what
+the frame USED to draw and why it was not built:
+
+**(History) The results frame was a draft, and the build deliberately showed less than it drew.**
 Where the frame asks for something the product cannot truthfully say, it was not built:
 
 - **"Skipped"** (a bar segment, a legend entry, a status badge): there is no Skip. Next is
@@ -1915,7 +1930,12 @@ Where the frame asks for something the product cannot truthfully say, it was not
 and answered all ten; the results screen showed 6 of 10 at 60%, matching what he actually
 answered; reveal was instant with no lag; Next was disabled until he chose; and he could
 tell the quoted document text from Grasp's explanation at a glance — the left rule and
-the quotation marks are doing their job. **Also verified by Sam (5 Oct 2026):** the page chip
+the quotation marks are doing their job. **The stalled screen is VERIFIED against a real session (Sam, 5 Oct 2026):** with a real run
+going and the browser clock shifted six minutes (`Date.now`), the sentence "This is taking
+longer than it should. You can wait, or cancel and start again." appeared under a
+still-moving count, and Cancel from the stalled state returned his previous quiz. **That
+proves the screen and Cancel from it, NOT that a killed worker leaves a stalled row** —
+that has never been observed. **Also verified by Sam (5 Oct 2026):** the page chip
 takes the document to the cited page; a mid-quiz reload resumes at the next unanswered
 question; and the open-attempt screen shows the right count, with Continue and Discard
 both working. The three run-state frames now read "Question 1 of 7".
