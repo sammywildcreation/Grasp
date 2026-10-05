@@ -1413,6 +1413,7 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   | fourth `5c3a594c` (10) | 14-chunk | partial 9/10 | evidence_count ×1, check, first; evidence_length ×2, check, first + retry (slot 8 lost) |
   | fifth `67a8974d` (10) | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 4, a heading label) |
   | sixth `e9e49ff9` (10), thinking arm A | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 1, `evidence[3]` 12 chars) |
+  | seventh `fea01a92` (10), thinking arm B (`disabled`) | 14-chunk | partial 9/10 | evidence_length ×2, check, first + retry (slot 1, 12 chars each time; slot lost) |
 
   Runs one and two predate stored rejections, so those rows are from the logs and
   the run counts. **Every stored rejection so far is a `check`, and all but one of
@@ -1429,6 +1430,32 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   q9 1, q10 1); match steps exact ×15, whitespace ×2, typography ×0; pages 1, 3, 6,
   7, 8, 9, 10, 11, 12, 13. Arm B is `thinking: "disabled"`, same call, run after
   this capture because a replace deletes these rows.
+- **Thinking experiment, arm B recorded (5 Oct 2026), raw figures — NOT a
+  conclusion.** Quiz run `fea01a92…`, same document, same call, same prompt version
+  and deployed code, `thinking: "disabled"`, `thinking_mode` `disabled`. `partial`
+  9/10 (`questions_not_written`), 24972 ms, 11 returned / 2 rejected / 4 batches,
+  **7676 in / 2317 out**. Rejections: slot 1, `check`, `evidence_length`, first
+  attempt (`evidence[3]` 12 chars) and retry (`evidence[2]` 12 chars), both on page
+  1; slot 1 was lost. Evidence per question: 1 sentence ×6, 2 ×2, 3 ×1 across nine
+  questions; match steps exact ×11, whitespace ×2.
+
+  Side by side, raw: **input tokens identical (7676), output 6571 (A) against 2317
+  (B), duration 63292 ms against 24972 ms, ready 10/10 against partial 9/10,
+  rejections 1 against 2.** Arm A also lost slot 1's first attempt to a 12-character
+  quote on page 1 and recovered it on the retry; arm B met the same page-1 rule
+  twice. **That is one pair of runs and it does not decide anything**, and three
+  things confound it: (1) **kind and level are seeded from the quiz run's id, so
+  the two quizzes have different slot assignments and the questions are not the
+  same questions** (q2 is multiple choice/medium in A and true/false/hard in B);
+  (2) both arms' rejections are the same page-1 short-quote rule, which looks like
+  the document and not like thinking; (3) n = 1 per arm, and the earlier runs on
+  the default setting already varied from 1 to 3 rejections. The three hard
+  questions in A all carried two evidence sentences; B's carried 1, 2 and 1 — an
+  observation about nine questions, not a finding. **The default is unchanged.**
+  Decision wanted before the experiment is called finished: more runs per arm, or
+  stop. Billing reading, for whenever it is relevant: the output difference is
+  billed reasoning, and `callClaude` is shared, so the summary has the same
+  invisible share.
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.
