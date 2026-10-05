@@ -400,7 +400,7 @@ export function reasonSentence(reason: RejectReason, values?: string[]): string 
     case "evidence_count":
       return `evidence must be one to ${EVIDENCE_MAX_SENTENCES} sentences.`;
     case "evidence_length":
-      return `each evidence sentence must be ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters, unless it is one whole line of the chunk (then ${EVIDENCE_MIN_WHOLE_LINE} or more).`;
+      return `each evidence sentence must be ${EVIDENCE_MIN} to ${EVIDENCE_MAX} characters, unless it is one whole line or one whole sentence of the chunk (then ${EVIDENCE_MIN_WHOLE_LINE} or more).`;
     case "evidence_not_found":
       return "the evidence was not found word for word in the chunk you cited. Copy the sentence exactly.";
     case "numbers_not_in_text":
@@ -434,6 +434,7 @@ export const EVIDENCE_MAX = 300;
  * to the floor. See CLAUDE.md, "First confirmed false rejection".
  */
 export const EVIDENCE_MIN_WHOLE_LINE = 8;
+// (Applies to both ways of qualifying: a whole line, or a whole sentence.)
 
 /**
  * Is this quote exactly one line of the chunk, and a line that stands alone?
@@ -455,6 +456,63 @@ export function isWholeLine(quote: string, chunkText: string): boolean {
   return lines.some((line, i) => fold(line) === q && !/^\s*\p{Ll}/u.test(lines[i + 1] ?? ""));
 }
 
+/** A sentence ends in terminal punctuation, optionally closed by a quote or bracket. */
+const SENTENCE_END = /[.!?]["')\]]*$/;
+const SENTENCE_START = /^["'(\[]*[\p{Lu}\p{N}]/u;
+/**
+ * What may sit just before a sentence boundary without it being one. A full stop
+ * after an abbreviation or an initial does not end a sentence, and treating it as
+ * one would present the tail of a sentence ("Smith went home.") as a whole.
+ * Deliberately a list and not "any short word": "He did it." ends a sentence.
+ */
+const NOT_A_SENTENCE_END =
+  /(?:^|\s)(?:Mr|Mrs|Ms|Dr|Prof|St|Sr|Jr|vs|etc|e\.g|i\.e|No|Nos|Fig|Figs|Inc|Ltd|Co|approx|est|[\p{Lu}])\.["')\]]*\s+$/u;
+
+/**
+ * Is this quote exactly one SENTENCE of the chunk? Bounded on both sides — it
+ * starts at the chunk's start or just after a sentence end, and ends in terminal
+ * punctuation followed by whitespace or the chunk's end — and it stands on one
+ * line.
+ *
+ * It exists because the chunker welds a newline after a sentence end into a space
+ * (CLAUDE.md, "The whole-line test cannot see..."), so a short sentence such as
+ * "No code yet." is not a line of the chunk and isWholeLine cannot see it. A
+ * sentence is a unit of meaning where a wrapped line is not, which is why this
+ * needs no wrap guard. What it refuses, and why:
+ *  - a quote with a line break inside it: that is a heading welded to a sentence,
+ *    or a sentence the page wrapped, and the line way is the one for lines;
+ *  - one that begins after an abbreviation or initial, which only looks like a
+ *    boundary;
+ *  - one the following text carries on from in lower case.
+ * Typography is folded, case and whitespace are not.
+ */
+export function isWholeSentence(quote: string, chunkText: string): boolean {
+  const q = foldTypography(quote).trim();
+  if (!q || /\r|\n/.test(q)) return false;
+  if (!SENTENCE_END.test(q) || !SENTENCE_START.test(q)) return false;
+  const text = foldTypography(chunkText);
+  for (let at = text.indexOf(q); at !== -1; at = text.indexOf(q, at + 1)) {
+    const before = text.slice(0, at);
+    const after = text.slice(at + q.length);
+    const startsAtBoundary =
+      before === "" || (/[.!?]["')\]]*\s+$/.test(before) && !NOT_A_SENTENCE_END.test(before));
+    const endsAtBoundary = after === "" || /^\s/.test(after);
+    const carriesOn = /^\s*\p{Ll}/u.test(after);
+    if (startsAtBoundary && endsAtBoundary && !carriesOn) return true;
+  }
+  return false;
+}
+
+/**
+ * The one exception to EVIDENCE_MIN, with two ways to qualify. Neither contains
+ * the other: "226 screens in total" is a whole line with no terminal punctuation
+ * (so not a sentence), and "No code yet." is a whole sentence the chunker has
+ * welded into a longer line (so not a line).
+ */
+export function isStandalone(quote: string, chunkText: string): boolean {
+  return isWholeLine(quote, chunkText) || isWholeSentence(quote, chunkText);
+}
+
 /** Which normalisation let a match through, recorded on the question. */
 export type EvidenceMatch = "exact" | "whitespace" | "typography";
 
@@ -465,15 +523,17 @@ const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
  * drift between curly and straight quotes, en and em dashes and the ellipsis
  * character without either being wrong.
  */
+function foldTypography(s: string): string {
+  return s
+    .replace(/­/g, "")
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[‐‑‒–—―−]/g, "-")
+    .replace(/…/g, "...");
+}
+
 function fold(s: string): string {
-  return collapse(
-    s
-      .replace(/­/g, "")
-      .replace(/[‘’‚‛′]/g, "'")
-      .replace(/[“”„‟″]/g, '"')
-      .replace(/[‐‑‒–—―−]/g, "-")
-      .replace(/…/g, "..."),
-  );
+  return collapse(foldTypography(s));
 }
 
 /**
@@ -788,7 +848,7 @@ export function resolveQuestions(
       const shortButWholeLine =
         sentence.length >= EVIDENCE_MIN_WHOLE_LINE &&
         sentence.length < EVIDENCE_MIN &&
-        isWholeLine(sentence, chunk.text);
+        isStandalone(sentence, chunk.text);
       if ((sentence.length < EVIDENCE_MIN && !shortButWholeLine) || sentence.length > EVIDENCE_MAX) {
         return reject("evidence_length", `evidence[${i + 1}] ${sentence.length} chars, needs ${EVIDENCE_MIN}-${EVIDENCE_MAX}`);
       }

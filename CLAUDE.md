@@ -1492,6 +1492,46 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
     stay in the code and schema. The field is refused (400 `experiment_disabled`)
     unless the function secret `QUIZ_THINKING_EXPERIMENT` is `1`, and Sam is
     removing that secret in the dashboard, so the default path is the only live one.
+- **The sentence-bounded exception (Sam's ruling, 5 Oct 2026; built the same
+  day). One exception to the evidence floor, two ways to qualify, one predicate
+  (`isStandalone`, one 8-character minimum).** Measured as a cost in arm B: `No
+  code yet.` (12 characters, verbatim, the exact support) cost slot 1 outright.
+  **Neither way contains the other, which is why there are two and why one did not
+  replace the other:**
+
+  | way | what it admits | what only it catches | the example |
+  |---|---|---|---|
+  | whole line (`isWholeLine`) | a quote equal to ONE line of the chunk, 8–24 chars, unless the next line begins in lower case | a line with no terminal punctuation: headings, labels, slide facts | `226 screens in total` — a line, not a sentence |
+  | whole sentence (`isWholeSentence`) | a quote equal to ONE sentence, 8–24 chars, starting at the chunk start or after a sentence end, ending in terminal punctuation, followed by whitespace or the chunk end | a short sentence the chunker has welded into a longer line | `No code yet.` — a sentence, not a line |
+
+  A line is typographic and a sentence is semantic, so the line way needs the
+  lower-case-continuation guard and the sentence way does not. **Do not merge them
+  into one looser rule**: a rule loose enough to take both cases takes the wrapped
+  fragments the guard exists to refuse, which is how the first floor got it wrong.
+  **The sentence way refuses** (each tested and proved red): a quote that is only
+  part of a sentence; one the text carries on from at the end (including a full stop
+  inside a number, `Costs 3.` out of `Costs 3.5 dollars.`); one with no terminal
+  punctuation (so a bare `Flashcards` is still not admitted); one not starting with
+  a capital or digit; **one with a line break inside it** (a heading welded to a
+  sentence); **one that begins right after an abbreviation or an initial** (`Dr.`,
+  `J.`, `Fig.`, `No.`… a list, not "any short word", because `He did it.` really
+  ends a sentence); and one the following text continues in lower case. Case is
+  never folded; typography is.
+
+  **Measured before building** (counts only, 11 sources, 105 short sentences it
+  would admit): after an abbreviation-like token 7 of them (2 or fewer in any
+  source), which is why the guard is a list and not a rule; and with a line break
+  inside the piece 37, **15 of 16 in a single document** (a heading welded to a
+  short sentence), which is why that case is refused outright. Both conditions are
+  pure tightenings and cost none of the real cases (`No code yet.`, the slot-8
+  lines, `Build the core`). The query's abbreviation test was broader than the
+  list that shipped, so 7 is an upper bound on what the list touches. **Not
+  measured:** how often a real sentence is refused by the abbreviation list, or
+  that a sentence boundary found by punctuation is always a real one. **The chunker
+  fix is still gated on a second DOCUMENT** (see the watch signal above); this does
+  not need it, because it changes no chunk. Tests are built from the real page-1
+  chunk and each rule, including the end-boundary one, was proved red by mutation
+  (eleven mutations).
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.

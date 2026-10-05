@@ -5,7 +5,7 @@ import {
   askableChunks, hypotheticalMarker, isHypothetical, numbersNotInText, rejectedBy, reasonSentence, retryNote,
   allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
-  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX, EVIDENCE_MIN_WHOLE_LINE, isWholeLine,
+  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX, EVIDENCE_MIN_WHOLE_LINE, isWholeLine, isWholeSentence, isStandalone,
 } from "./quiz.ts";
 
 let pass = 0, fail = 0;
@@ -750,7 +750,70 @@ t("a wrapped short fragment is refused end to end, with the floor's reason", () 
   assert.equal(o.rejected, "evidence_length");
 });
 t("the retry is told about the exception", () => {
-  assert.match(reasonSentence("evidence_length"), /whole line of the chunk/);
+  assert.match(reasonSentence("evidence_length"), /whole line or one whole sentence of the chunk/);
+});
+
+console.log("a short quote that is a whole sentence");
+// Slot 1, page 1 of the real document (runs e9e49ff9 and fea01a92): the chunker
+// welded three one-line statements into one line, and `No code yet.` (12
+// characters, the exact support) was refused in both arms; in arm B it cost the slot.
+const PAGE1 = "Grasp\nP R O D U C T O V E R V I E W · S E P T E M B E R 2 0 2 6\nLearn from anything. Check everything. Bring in a PDF, a recording, a video, a YouTube link. Or press record while someone is teaching\nyou. Grasp turns it into a summary, a quiz and flashcards, and every one of them still points\nback to the page it came from. Samuel Balogun · Product designer, Lagos, Nigeria\nDesign finished: 226 screens across light and dark. Two people have tested the prototype. No code yet.";
+t("the real slot-1 sentence is a whole sentence, and is not a whole line", () => {
+  assert.equal(isWholeSentence("No code yet.", PAGE1), true);
+  assert.equal(isWholeLine("No code yet.", PAGE1), false);
+  assert.equal(isStandalone("No code yet.", PAGE1), true);
+});
+t("neither way contains the other: a line with no terminal punctuation is not a sentence", () => {
+  assert.equal(isWholeLine("226 screens in total", SLIDE), true);
+  assert.equal(isWholeSentence("226 screens in total", SLIDE), false);
+  assert.equal(isStandalone("226 screens in total", SLIDE), true);
+});
+t("a sentence in the middle of a chunk qualifies when a capital follows", () => {
+  assert.equal(isWholeSentence("No code yet.", "Two people tested it. No code yet. Then more work."), true);
+  assert.equal(isWholeSentence("No code yet.", "No code yet. Then more work."), true);
+});
+t("a sentence ending a short word is a boundary: 'it.' is not an abbreviation", () => {
+  assert.equal(isWholeSentence("No code yet.", "He did it. No code yet."), true);
+});
+t("part of a sentence is refused: the start must be a boundary", () => {
+  assert.equal(isWholeSentence("code yet.", PAGE1), false);
+  assert.equal(isWholeSentence("Two people have tested.", PAGE1), false);
+});
+t("a quote the text carries on from is refused: the end must be a boundary", () => {
+  assert.equal(isWholeSentence("No code.", "No code. yet more words follow here."), false);
+  assert.equal(isWholeSentence("No code", "No code yet."), false);
+  // A full stop inside a number is not a sentence end: the text goes straight on.
+  assert.equal(isWholeSentence("Costs 3.", "Costs 3.5 dollars."), false);
+});
+t("terminal punctuation and a capital or digit are required", () => {
+  assert.equal(isWholeSentence("Flashcards", "…assuring you it\ndid. Flashcards\nKeeps returning what you get wrong."), false);
+  assert.equal(isWholeSentence("no code yet.", "Done. no code yet."), false);
+  assert.equal(isWholeSentence("2 themes, one token set", "Done. 2 themes, one token set"), false);
+  assert.equal(isWholeSentence("5 screens exist.", "Done. 5 screens exist."), true);
+});
+t("a sentence after an abbreviation or an initial is not a whole sentence", () => {
+  assert.equal(isWholeSentence("Smith went home.", "We saw Dr. Smith went home."), false);
+  assert.equal(isWholeSentence("Smith went home.", "Written by J. Smith went home."), false);
+  assert.equal(isWholeSentence("Five were built.", "Cf. Fig. Five were built."), false);
+  assert.equal(isWholeSentence("Smith went home.", "We saw him. Smith went home."), true);
+});
+t("a quote with a line break inside it is refused: that is a heading welded to a sentence", () => {
+  assert.equal(isWholeSentence("Flashcards\nKeeps returning it.", "Flashcards\nKeeps returning it."), false);
+  assert.equal(isWholeSentence("A short sentence.", "A short\nsentence."), false);
+});
+t("typography is folded, case is not", () => {
+  assert.equal(isWholeSentence("It’s done.", "Ready. It's done."), true);
+  assert.equal(isWholeSentence("it's done.", "Ready. It's done."), false);
+});
+t("end to end: slot 1 is accepted with the real sentences, and the floor still stands", () => {
+  const slot1 = { slot: 1, chunkIds: ["c070"], kind: "multiple_choice", level: "hard" };
+  const q = (evidence) => resolveQuestions({ questions: [{ slot: 1, question: {
+    stem: "What is the state of the code?", options: ["None yet", "Finished", "In review", "Shipped"], answer: 0,
+    explanation: "It says so.", evidence, chunk_id: "c070" } }] }, [slot1], [{ id: "c070", page: 1, text: PAGE1 }], "seed")[0];
+  const ok = q(["Design finished: 226 screens across light and dark.", "No code yet."]);
+  assert.equal(ok.rejected, undefined, ok.detail);
+  assert.equal(ok.question.evidence[1].text, "No code yet.");
+  assert.equal(q(["Design finished: 226 screens across light and dark.", "code yet."]).rejected, "evidence_length");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
