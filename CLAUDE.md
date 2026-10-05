@@ -1348,12 +1348,20 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   source was not identified in the result. **Residual risk, accepted:** a short
   wrapped fragment that starts and ends on a line edge can be accepted as support.
   It is still verbatim in the chunk; what is not proved is that it supports the
-  question, which no evidence check proves. **An available, unbuilt tightening if
-  the rejection watch ever shows it:** refuse a whole-line quote whose next line in
-  the chunk starts in lower case. It costs none of the three real lines. The retry
-  is told about the exception (`reasonSentence`). Tests are built from the real
-  slot-8 and slot-10 lines and each rule was proved red by mutation (no exception,
-  substring matching, floor removed, check removed, minimum of 1).
+  question, which no evidence check proves. **The tightening was built, not
+  banked (Sam's ruling, 5 Oct 2026):** a whole-line quote is refused when the NEXT
+  line in the chunk starts in lower case (`/^\s*\p{Ll}/u`). It is a known hole with
+  a free fix and the evidence already in hand, and it touches only the risky
+  lines; a blank, capital or digit next line, or no next line, is not a
+  continuation. **Evidence breadth, stated so no later session reads it as
+  narrower or wider than it is:** the conclusion rests on all eleven sources in
+  Sam's database taken together; the one prose source it was meant to rest on (the
+  six-chunk document) was not identified in the result. The lower-case-continuation
+  counts are low everywhere, so it does not change the answer. The retry is told
+  about the exception (`reasonSentence`). Tests are built from the real slot-8 and
+  slot-10 lines (all four asserted still accepted by the tightened rule) and each
+  rule was proved red by mutation (no exception, substring matching, floor
+  removed, check removed, minimum of 1, and the lower-case-continuation guard).
 - **Block-type logging, because output tokens may not be what is read.** Every call
   logs the kinds and sizes of the content blocks the API returned (`text×1 (2432
   chars), thinking×1 (…)`) — counts and types only, never content.

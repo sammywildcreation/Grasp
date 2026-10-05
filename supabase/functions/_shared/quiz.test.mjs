@@ -692,7 +692,7 @@ t("the three lines slot 8 was refused for are accepted", () => {
 t("a whole line is recognised exactly, after typography folding", () => {
   assert.equal(isWholeLine("226 screens in total", SLIDE), true);
   assert.equal(isWholeLine("Ready to build from", SLIDE), true);
-  assert.equal(isWholeLine("It’s plain", "It's plain\nnext"), true);
+  assert.equal(isWholeLine("It’s plain", "It's plain\nNext"), true);
 });
 t("part of a line, or two lines, is not a whole line", () => {
   assert.equal(isWholeLine("screens in total", SLIDE), false);
@@ -721,6 +721,33 @@ t("the length ceiling is unchanged for a whole line", () => {
 t("the four-sentence limit stands", () => {
   const o = slideAsk(["113 screens, each theme", "2 themes, one token set", "226 screens in total", "Ready to build from"]);
   assert.equal(o.rejected, "evidence_count");
+});
+t("a whole line the next line carries on in lower case is a wrap, and is refused", () => {
+  const WRAP = "When a section doesn’t land there’s\nnobody to ask, and no way to check\nthey’ve understood it.\nA new paragraph starts here.";
+  assert.equal(isWholeLine("When a section doesn’t land there’s", WRAP), false);
+  assert.equal(isWholeLine("nobody to ask, and no way to check", WRAP), false);
+  // The last line of the sentence is followed by a capital: a statement edge.
+  assert.equal(isWholeLine("they’ve understood it.", WRAP), true);
+  // A blank line after it is a paragraph break, not a continuation.
+  assert.equal(isWholeLine("Heading line here", "Heading line here\n\nbody"), true);
+  assert.equal(isWholeLine("Heading line here", "Heading line here\nbody continues"), false);
+  // A digit or capital next line is not a continuation; the last line has none.
+  assert.equal(isWholeLine("Heading line here", "Heading line here\n2 themes"), true);
+  assert.equal(isWholeLine("Last line here", "first\nLast line here"), true);
+});
+t("the real slot-8 and slot-10 lines are still accepted by it", () => {
+  for (const line of ["113 screens, each theme", "2 themes, one token set", "226 screens in total", "Ready to build from"]) {
+    assert.equal(isWholeLine(line, SLIDE), true, line);
+  }
+  const NEXT = "W H AT H A P P E N S N E X T\nBuild it, then find out what’s wrong with it\n1\nBuild the core\nUpload, transcribe, generate, and the\nlibrary that holds it all together.";
+  assert.equal(isWholeLine("Build the core", NEXT), true);
+});
+t("a wrapped short fragment is refused end to end, with the floor's reason", () => {
+  const WR = "Intro line that is long enough to stand\nnobody to ask here\nand it carries on in lower case after this.";
+  const o = resolveQuestions({ questions: [{ slot: 8, question: {
+    stem: "Who is there to ask?", options: ["Nobody", "Everyone", "A tutor", "A friend"], answer: 0, explanation: "x", evidence: "nobody to ask here", chunk_id: "c063" } }] },
+    [{ ...slideSlot, chunkIds: ["c063"] }], [{ id: "c063", page: 3, text: WR }], "seed")[0];
+  assert.equal(o.rejected, "evidence_length");
 });
 t("the retry is told about the exception", () => {
   assert.match(reasonSentence("evidence_length"), /whole line of the chunk/);

@@ -436,9 +436,10 @@ export const EVIDENCE_MAX = 300;
 export const EVIDENCE_MIN_WHOLE_LINE = 8;
 
 /**
- * Is this quote exactly one line of the chunk? Compared after the same
- * typography folding the match uses, never by case or fuzzily. A quote that is
- * part of a line, or spans two, is not a whole line.
+ * Is this quote exactly one line of the chunk, and a line that stands alone?
+ * Compared after the same typography folding the match uses, never by case or
+ * fuzzily. A quote that is part of a line, or spans two, is not a whole line,
+ * and neither is a line whose NEXT line begins in lower case (a typographic wrap).
  *
  * What it does NOT know is whether the line is a unit of meaning: in a prose PDF
  * a line is where the text layer happened to wrap. That risk was measured, and
@@ -447,7 +448,11 @@ export const EVIDENCE_MIN_WHOLE_LINE = 8;
 export function isWholeLine(quote: string, chunkText: string): boolean {
   const q = fold(quote);
   if (!q) return false;
-  return chunkText.split(/\r?\n/).some((line) => fold(line) === q);
+  const lines = chunkText.split(/\r?\n/);
+  // A line that the next one carries on in lower case is a wrap, not a
+  // statement: "nobody to ask, and no way to check" / "they've understood it".
+  // Measured as rare, and exactly the risky case, so it is refused outright.
+  return lines.some((line, i) => fold(line) === q && !/^\s*\p{Ll}/u.test(lines[i + 1] ?? ""));
 }
 
 /** Which normalisation let a match through, recorded on the question. */
