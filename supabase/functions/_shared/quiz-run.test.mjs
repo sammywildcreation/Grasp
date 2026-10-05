@@ -54,17 +54,22 @@ function reply(user, behave) {
   });
 }
 
-function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t, chunkSet = chunks, blocks, failRecording = false } = {}) {
+function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_000, maxChunks = 15, truncateOver = Infinity, failOnCall = 0, failCode = "no_credit", handoverFails = false, filled = [], dropWrites = new Set(), maxSlots = Number.POSITIVE_INFINITY, wrap = (t) => t, chunkSet = chunks, blocks, failRecording = false, liveAfter = Infinity } = {}) {
   let clock = 1_000;
   const log = { calls: [], phases: [], progress: [], batches: [], saves: [], finish: null, handovers: [], logs: [], rejections: [] };
   const stored = new Map(filled.map((n) => [n, { slot: n }]));
   let callNo = 0;
+  // Cancelled once this many model calls have been MADE (0 = before the first).
+  // `live` is what the store's isLive reports; asking is counted so the tests can
+  // say the check really happens before and after each call.
+  const live = { checks: 0, cancelled: false };
   const deps = {
     startedAt: clock, budgetMs, maxChunksPerCall: maxChunks, maxSlotsPerCall: maxSlots, maxOutputTokens: 4000,
     now: () => (clock += tick),
     log: { info: (m) => log.logs.push(m), warn: (m) => log.logs.push("WARN " + m) },
     ask: async (system, user) => {
       callNo += 1;
+      if (callNo >= liveAfter) live.cancelled = true;
       const n = parseSlots(user).length;
       log.calls.push({ system, user, slots: parseSlots(user).map((s) => s.slot), retry: /earlier pass/.test(system) });
       if (failOnCall === callNo) throw new GenerationError(failCode, "refused");
@@ -83,11 +88,12 @@ function rig({ slots, behave = () => "good", requested, tick = 0, budgetMs = 90_
       setPhase: async (p, s) => { log.phases.push([p, s]); },
       recordBatch: async (d) => { log.batches.push(d); },
       finish: async (r) => { log.finish = r; },
+      isLive: async () => { live.checks += 1; return !live.cancelled; },
     },
     handover: async (next) => { log.handovers.push(next); if (handoverFails) throw new GenerationError("generation_handover_failed", "no"); },
   };
   const input = { slots, chunks: chunkSet, seed: "seed", requested: requested ?? slots.length, batchSize: null };
-  return { deps, input, log, stored, run: () => runQuiz(input, deps), tick: (n) => { clock += n; } };
+  return { deps, input, log, stored, live, run: () => runQuiz(input, deps), tick: (n) => { clock += n; } };
 }
 
 const slots10 = allocateSlots(chunks, 10, "mixed", "mixed", "seed"); // 4 chunks each
@@ -643,6 +649,73 @@ await t("nothing owed is finished without a single call", async () => {
   await r.run();
   assert.equal(r.log.calls.length, 0);
   assert.equal(r.log.finish.status, "ready");
+});
+
+console.log("a cancelled run");
+const SL = allocateSlots(chunks, 8, "mixed", "mixed", "seed");
+
+await t("a run cancelled before it starts asks the model nothing and writes nothing", async () => {
+  const r = rig({ slots: SL });
+  r.live.cancelled = true;
+  const out = await r.run();
+  assert.equal(out.cancelled, true);
+  assert.equal(r.log.calls.length, 0);
+  assert.equal(r.log.saves.length, 0);
+  assert.equal(r.log.progress.length, 0);
+  assert.equal(r.log.finish, null);
+});
+
+await t("a reply that arrives for a run cancelled mid-call is thrown away unsaved", async () => {
+  // Cancelled while the first call is in flight: the call is made and paid for,
+  // its reply is valid, and none of it may reach the quiz.
+  const r = rig({ slots: SL, liveAfter: 1 });
+  const out = await r.run();
+  assert.equal(out.cancelled, true);
+  assert.equal(r.log.calls.length, 1);
+  assert.equal(r.log.saves.length, 0);
+  assert.equal(r.stored.size, 0);
+  assert.equal(r.log.finish, null);
+});
+
+await t("cancelled between calls: no further call, no finish, and nothing after what was saved", async () => {
+  const r = rig({ slots: SL, maxSlots: 4, liveAfter: 2 });
+  const out = await r.run();
+  assert.equal(out.cancelled, true);
+  assert.equal(r.log.calls.length, 2, "the second call was already in flight when the cancel landed");
+  assert.equal(r.log.saves.length, 1, "only the first batch, saved before the cancel, was written");
+  assert.equal(r.log.finish, null);
+});
+
+await t("a cancelled run is not handed over to a fresh worker", async () => {
+  const r = rig({ slots: SL, maxSlots: 4, tick: 40_000, budgetMs: 50_000 });
+  // After the first batch the budget is spent and a handover is due; the run is
+  // cancelled by then, so it must not start another worker.
+  const real = r.deps.store.saveQuestions;
+  r.deps.store.saveQuestions = async (qs) => { const out = await real(qs); r.live.cancelled = true; return out; };
+  const out = await r.run();
+  assert.equal(out.cancelled, true);
+  assert.equal(r.log.handovers.length, 0);
+  assert.equal(r.log.finish, null);
+});
+
+await t("the retry sweep is stopped too", async () => {
+  // Every first-pass answer is omitted, so the sweep runs; cancel before it asks.
+  let n = 0;
+  const r = rig({ slots: SL.slice(0, 4), behave: () => "omit" });
+  const real = r.deps.ask;
+  r.deps.ask = async (s, u, m) => { n += 1; const out = await real(s, u, m); if (n === 1) r.live.cancelled = true; return out; };
+  const out = await r.run();
+  assert.equal(out.cancelled, true);
+  assert.ok(r.log.calls.length <= 2);
+  assert.equal(r.log.finish, null);
+});
+
+await t("a run that is NOT cancelled finishes exactly as before, and asks isLive around every call", async () => {
+  const r = rig({ slots: SL, maxSlots: 4 });
+  const out = await r.run();
+  assert.equal(out.cancelled, undefined);
+  assert.equal(r.log.finish?.status, "ready");
+  assert.ok(r.live.checks >= r.log.calls.length * 2, `${r.live.checks} checks for ${r.log.calls.length} calls`);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

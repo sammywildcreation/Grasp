@@ -103,7 +103,27 @@ export type QuizStore = {
   }): Promise<void>;
   /** The swap, the prune, or the failure. Called once, at the very end. */
   finish(result: QuizFinish): Promise<void>;
+  /**
+   * Is this run still the one the reader is waiting for? False once it has been
+   * cancelled (the activity is no longer `processing`, or belongs to another run).
+   * Asked before every model call and again after, so a cancel costs at most the
+   * one call already in flight.
+   */
+  isLive(): Promise<boolean>;
 };
+
+/**
+ * Thrown to unwind a run that was cancelled. Deliberately NOT a
+ * `GenerationError`: those mean "the model could not be reached" and are caught,
+ * counted and turned into a partial quiz. A cancelled run writes nothing more —
+ * not a save, not a progress count, and above all not a `finish`, which would
+ * overwrite the state the cancel just restored.
+ */
+export class RunCancelled extends Error {
+  constructor() {
+    super("run cancelled");
+  }
+}
 
 export type QuizDeps = {
   ask(
@@ -130,14 +150,31 @@ export type QuizDeps = {
 };
 
 export async function runQuiz(
-  input: {
+  input: RunInput,
+  deps: QuizDeps,
+): Promise<{ handedOver: boolean; cancelled?: boolean }> {
+  try {
+    return await runQuizInner(input, deps);
+  } catch (e) {
+    if (e instanceof RunCancelled) {
+      deps.log.info("generate-quiz: run was cancelled, stopping without writing anything more");
+      return { handedOver: false, cancelled: true };
+    }
+    throw e;
+  }
+}
+
+type RunInput = {
     slots: Slot[];
     chunks: Chunk[];
     seed: string;
     requested: number;
     /** The call size a previous invocation settled on after a truncation. */
     batchSize: number | null;
-  },
+};
+
+async function runQuizInner(
+  input: RunInput,
   deps: QuizDeps,
 ): Promise<{ handedOver: boolean }> {
   const { slots, chunks, seed, requested } = input;
@@ -176,6 +213,8 @@ export async function runQuiz(
 
   /** One model call, with its tokens counted whether or not it was kept. */
   const callModel = async (batch: Slot[], retry: boolean) => {
+    // Before the call: a cancelled run asks the model nothing more.
+    if (!(await store.isLive())) throw new RunCancelled();
     const t0 = deps.now();
     // The retry says WHY each slot failed. A reason that is only a log line
     // helps whoever reads the log; the model needs it too.
@@ -190,6 +229,10 @@ export async function runQuiz(
     const system = questionsPrompt(retry, notes);
     const user = renderSlots(batch, chunkById);
     const result = await deps.ask(system, user, deps.maxOutputTokens);
+    // After the call: a reply that arrives for a cancelled run is thrown away
+    // unread. It was already paid for; writing it would put questions into a quiz
+    // the reader cancelled.
+    if (!(await store.isLive())) throw new RunCancelled();
     usage.input += result.usage?.inputTokens ?? 0;
     usage.output += result.usage?.outputTokens ?? 0;
     // Counts only, never the reply: it can hold the reader's document. Which
@@ -318,6 +361,7 @@ export async function runQuiz(
   while (cursor < pending.length) {
     // Checked before starting a call, never in the middle of one.
     if (cursor > 0 && overBudget()) {
+      if (!(await store.isLive())) throw new RunCancelled();
       try {
         await deps.handover({ batchSize: Number.isFinite(cap) ? cap : null });
         return { handedOver: true };

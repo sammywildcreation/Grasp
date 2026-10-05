@@ -26,6 +26,7 @@ import {
   MODEL,
   selfInvoke,
 } from "../_shared/generation.ts";
+import { planCancel, CANCELLED_CODE } from "../_shared/quiz-cancel.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import {
@@ -112,7 +113,24 @@ function supabaseQuizStore(
   job: Job,
 ): QuizStore {
   const { activityId, quizRunId, runId } = job;
+
+  /**
+   * Is this run still the one the reader is waiting for? A cancel moves the
+   * activity out of `processing` (and a newer run replaces `run_id`), so either
+   * says "stop". One read, in the same region as the database.
+   */
+  const isLive = async () => {
+    const { data } = await db
+      .from("activities")
+      .select("status, run_id")
+      .eq("id", activityId)
+      .maybeSingle();
+    return !!data && data.run_id === runId && (data.status === "processing" || data.status === "pending");
+  };
+
   return {
+    isLive,
+
     async filledSlots() {
       const { data } = await db
         .from("quiz_questions")
@@ -204,6 +222,13 @@ function supabaseQuizStore(
     },
 
     async finish(r: QuizFinish) {
+      // A cancelled run does not finish. The cancel has already put the activity
+      // back and deleted what this run wrote; a late failure from a worker that
+      // was mid-call (its save hit a deleted row) must not overwrite that.
+      if (!(await isLive())) {
+        console.log("generate-quiz: finish skipped, the run is no longer live (cancelled)");
+        return;
+      }
       const { data: act } = await db
         .from("activities")
         .select("live_run_id")
@@ -219,7 +244,9 @@ function supabaseQuizStore(
         if (act?.live_run_id !== quizRunId) {
           await db.from("quizzes").delete().eq("run_id", quizRunId);
         }
-        await db
+        // Conditional on the run still being the one going: if a cancel landed
+        // since the check above, this must not overwrite what it restored.
+        const { data: flipped } = await db
           .from("activities")
           .update({
             status: "failed",
@@ -229,7 +256,10 @@ function supabaseQuizStore(
             progress_total: r.slotCount,
             ...idle,
           })
-          .eq("id", activityId);
+          .eq("id", activityId)
+          .in("status", ["processing", "pending"])
+          .select("id");
+        if (!flipped?.length) return;
       } else {
         // Number the questions 1..N in the order of the document: a quiz that
         // came up short should read 1, 2, 3, not 1, 2, 5. Applied one update at
@@ -244,7 +274,11 @@ function supabaseQuizStore(
 
         // The swap: this run becomes the one the reader opens, then the others
         // are pruned. Pruning is one delete and the cascade does the rest.
-        await db
+        // The swap is conditional, and the prune happens only if it applied. A
+        // cancel that landed in this window has already restored the old quiz;
+        // pruning "everything that is not this run" then would delete the quiz the
+        // reader still has, and leave them with none.
+        const { data: swapped } = await db
           .from("activities")
           .update({
             live_run_id: quizRunId,
@@ -255,7 +289,10 @@ function supabaseQuizStore(
             progress_total: r.slotCount,
             ...idle,
           })
-          .eq("id", activityId);
+          .eq("id", activityId)
+          .in("status", ["processing", "pending"])
+          .select("id");
+        if (!swapped?.length) return;
         await db
           .from("quizzes")
           .delete()
@@ -423,6 +460,71 @@ Deno.serve(async (req) => {
   }
 
   const db = serviceClient();
+
+  /* Cancel. The first control in the product that stops something costing real
+     money, so what it leaves is decided by `planCancel` (tested) and applied here
+     in an order that cannot strand the reader: the activity is flipped FIRST, so
+     the worker's next `isLive` check says stop; only then is the run's own quiz
+     deleted. The flip is conditional on the run still going, which is also how a
+     cancel that loses a race to a finishing run is told so (409) and does nothing. */
+  if (body.action === "cancel") {
+    const { data: act } = await db
+      .from("activities")
+      .select("id, status, live_run_id")
+      .eq("source_id", sourceId)
+      .eq("kind", "quiz")
+      .maybeSingle();
+    if (!act) return json({ error: "not_running" }, 409);
+
+    const { data: quizzes } = await db.from("quizzes").select("run_id").eq("activity_id", act.id);
+    let liveSlotCount: number | null = null;
+    let liveQuestionCount: number | null = null;
+    if (act.live_run_id) {
+      const { data: live } = await db
+        .from("quizzes")
+        .select("slot_count")
+        .eq("run_id", act.live_run_id)
+        .maybeSingle();
+      if (live) {
+        liveSlotCount = live.slot_count;
+        const { count } = await db
+          .from("quiz_questions")
+          .select("id", { count: "exact", head: true })
+          .eq("run_id", act.live_run_id);
+        liveQuestionCount = count ?? 0;
+      }
+    }
+
+    const plan = planCancel({
+      status: act.status,
+      liveRunId: act.live_run_id,
+      quizRunIds: (quizzes ?? []).map((q: { run_id: string }) => q.run_id),
+      liveQuestionCount,
+      liveSlotCount,
+    });
+    if (plan.kind === "not_running") return json({ error: "not_running" }, 409);
+
+    const { data: flipped } = await db
+      .from("activities")
+      .update(plan.activity)
+      .eq("id", act.id)
+      .in("status", ["processing", "pending"])
+      .select("run_id");
+    if (!flipped?.length) return json({ error: "not_running" }, 409);
+
+    if (plan.deleteQuizRunIds.length > 0) {
+      await db.from("quizzes").delete().in("run_id", plan.deleteQuizRunIds);
+    }
+    const cancelledRun = flipped[0].run_id;
+    if (cancelledRun) {
+      await db.from("generation_runs").update({ error_code: CANCELLED_CODE }).eq("id", cancelledRun);
+    }
+    console.log(
+      `generate-quiz cancelled: activity=${act.id} run=${cancelledRun} ` +
+        `restored=${plan.activity.status} deleted=${plan.deleteQuizRunIds.length}`,
+    );
+    return json({ status: plan.activity.status }, 200);
+  }
 
   /* A retry on a partial quiz resumes the SAME run and fills only the missing
      slots, using the settings that run was made with. Anything else is a new
