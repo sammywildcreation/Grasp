@@ -1904,16 +1904,16 @@ Where the frame asks for something the product cannot truthfully say, it was not
 and answered all ten; the results screen showed 6 of 10 at 60%, matching what he actually
 answered; reveal was instant with no lag; Next was disabled until he chose; and he could
 tell the quoted document text from Grasp's explanation at a glance — the left rule and
-the quotation marks are doing their job. **Still UNVERIFIED until he reports:** the page
-chip taking the document to the cited page, a mid-quiz reload resuming at the next
-unanswered question, and the open-attempt screen (continue and discard). The three
-run-state frames now read "Question 1 of 7".
+the quotation marks are doing their job. **Also verified by Sam (5 Oct 2026):** the page chip
+takes the document to the cited page; a mid-quiz reload resumes at the next unanswered
+question; and the open-attempt screen shows the right count, with Continue and Discard
+both working. The three run-state frames now read "Question 1 of 7".
 
 **Not built, none with a frame:** the congratulation popup `380:15841` (Sam: decoration
 on top of a working result), the failure path for a quiz whose questions cannot be read
 (a malformed question is dropped and the rail shows the quiz one short), and a handset
 check — none of the mobile sheet's quiz states has been seen. **Not proved against a real
-session:** the three things listed as unverified above; everything else in piece 3 now is.
+session:** nothing in piece 3 is outstanding. (The mobile sheet's quiz states, the stalled screen and the failure screen are separate and still unseen.)
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
