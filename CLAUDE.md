@@ -1979,9 +1979,17 @@ no before-fix trace was taken.
   seven fail, including the two-watcher and hot-re-subscribe cases; removing every
   channel on cleanup, dropping the `channel-open` line, and building a channel in the
   hook each turn it red.
-- **After the fix, one trace is wanted from the browser** (`localStorage.setItem(
-  "grasp-watch-debug", "1")`, reload, `copy(JSON.stringify(window.__graspWatch, null,
-  1))`), showing both channels by name.
+- **Verified in a browser (5 Oct 2026, Sam's trace, `localStorage.setItem(
+  "grasp-watch-debug", "1")`).** The page loads. Both watchers open on their own
+  channels by name (`watch:activities:<id>:5` for the quiz, `…:6` for the summary), both
+  reach `SUBSCRIBED`, and both get Realtime's "Subscribed to PostgreSQL … ok" (so
+  `activities` is in the publication and the filter is usable). Each fetched its own row
+  (the summary `partial`, the quiz `ready` 10/10), the summary's was skipped as a
+  `duplicate` of the version the server rendered, and both paused polling on their
+  terminal rows. **The hot re-subscribe case ran live, unprompted:** the trace opens
+  instances 3 (quiz) and 4 (summary), unmounts and closes both before they subscribed
+  (`CLOSED`) — React's development double-mount — and reopens as 5 and 6, which were not
+  handed the dying channels. That is exactly the race the test covers, seen once outside it.
 
 ### Never assert a page is empty without evidence (27 Sep 2026)
 
