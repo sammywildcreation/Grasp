@@ -16,16 +16,20 @@ import { QUIZ_RESULT_COPY, type QuizResult } from "@/lib/quiz-take";
  *                 worse than none.
  *   Fill the blank  No such question type exists; the two kinds are multiple choice
  *                 and true/false.
- *   "19/20 Answered" next to "5 Questions"  The frame's numbers contradict each
- *                 other, and "Answered" would read as the quiz's length. The second
- *                 tile says what was got right out of what was asked.
+ *   Accuracy and every percentage  Sam's ruling (5 Oct 2026): "Accuracy" is
+ *                 test-prep vocabulary that implies a measurement of precision, and
+ *                 60% is the same fact as 6 of 10 with a step of arithmetic between
+ *                 the reader and the truth. The screen says one true thing, once —
+ *                 "6 of 10 correct" — and the bar's legend reads in counts. (This
+ *                 also settles the frame's contradictory "19/20 Answered" beside
+ *                 "5 Questions".)
  *   "Back to main feature"  The panel's header already has the History button — the
  *                 locked "always a way back" — so a second one, in words nobody
  *                 chose, is not drawn.
  *
- * The accuracy tile is on `bg/weak-50` with an orange border, not the frame's
- * orange tint (`orange/50` does not invert). The bar's colours carry nothing alone:
- * the legend under it says every figure in words.
+ * The headline is on `bg/weak-50` with an orange border, not the frame's orange
+ * tint (`orange/50` does not invert). The bar's colours carry nothing alone: the
+ * legend under it says every figure in words.
  */
 export function QuizResults({
   title,
@@ -55,7 +59,7 @@ export function QuizResults({
 
         <div
           role="img"
-          aria-label={`${result.correctPercent}% ${QUIZ_RESULT_COPY.correct}, ${result.wrongPercent}% ${QUIZ_RESULT_COPY.wrong}`}
+          aria-label={`${QUIZ_RESULT_COPY.legendCorrect(result.correct)}, ${QUIZ_RESULT_COPY.legendWrong(result.wrong)}`}
           className="flex h-2 w-full overflow-hidden rounded-full bg-bg-weak-50"
         >
           <span className="h-full bg-state-error-base" style={{ width: `${result.wrongPercent}%` }} />
@@ -65,28 +69,18 @@ export function QuizResults({
         <ul className="flex flex-wrap gap-x-4 gap-y-1 text-caption text-text-sub-600">
           <li className="flex items-center gap-1.5">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-state-error-base" />
-            {result.wrongPercent}% {QUIZ_RESULT_COPY.wrong}
+            {QUIZ_RESULT_COPY.legendWrong(result.wrong)}
           </li>
           <li className="flex items-center gap-1.5">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-state-success-base" />
-            {result.correctPercent}% {QUIZ_RESULT_COPY.correct}
+            {QUIZ_RESULT_COPY.legendCorrect(result.correct)}
           </li>
         </ul>
       </div>
 
-      <div className="grid grid-cols-2 divide-x divide-stroke-soft-200 rounded-14 border-2 border-orange-500 bg-bg-weak-50 py-3">
-        <div className="flex flex-col items-center gap-0.5">
-          <p className="text-cal-lg text-text-strong-950">{result.accuracy}%</p>
-          <p className="text-small text-text-sub-600">{QUIZ_RESULT_COPY.accuracy}</p>
-        </div>
-        <div className="flex flex-col items-center gap-0.5">
-          <p className="text-cal-lg text-text-strong-950">
-            {result.correct}
-            <span className="text-text-sub-600">/{result.total}</span>
-          </p>
-          <p className="text-small text-text-sub-600">{QUIZ_RESULT_COPY.correct}</p>
-        </div>
-      </div>
+      <p className="rounded-14 border-2 border-orange-500 bg-bg-weak-50 py-4 text-center text-cal-2xl text-text-strong-950">
+        {QUIZ_RESULT_COPY.headline(result.correct, result.total)}
+      </p>
 
       <ol className="flex flex-col gap-3">
         {result.items.map((item) => (

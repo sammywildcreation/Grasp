@@ -1890,15 +1890,25 @@ Where the frame asks for something the product cannot truthfully say, it was not
   a time that is wrong is worse than none.
 - **"Fill the blanc"**: no such question type. The two kinds are multiple choice and
   true/false.
-- **"19/20 Answered" beside "5 Questions"**: the frame contradicts itself, and "Answered"
-  would read as the length of the quiz. The second tile reads "Correct" with `correct/total`.
+- **"Accuracy" and every percentage (Sam's ruling, 5 Oct 2026; the frame is being
+  corrected to match).** "Accuracy" is test-prep vocabulary that implies a measurement
+  of precision, which is not what happened: someone answered ten questions and got six
+  right. And on a ten-question quiz 60% is the same fact as 6 of 10 with a step of
+  arithmetic between the reader and the truth. **The screen says one true thing, once,
+  in the words a person would use: "6 of 10 correct"** — the headline, in the orange-
+  bordered box, where the frame drew two tiles. The bar keeps its red/green split and
+  its legend reads in counts ("6 correct", "4 wrong"), never percentages. Percents
+  still exist in the result object, but only to set the WIDTH of the bar, and a test
+  fails if any copy string carries a `%` or the word "accuracy". (This also settles
+  the frame's "19/20 Answered" beside "5 Questions", which contradicted itself.)
 - **"Back to main feature"**: the panel header already has the History button, the locked
   "always a way back"; a second one in words nobody chose is not drawn.
 - **"Question N °1"** is a typo that survived into three frames; the build says "Question 1
   of 7". **"Quiz Title"** is the placeholder; the build shows the quiz's own title.
-- The accuracy tile is on `bg/weak-50` with an orange border, not the frame's orange tint
-  (`orange/50` does not invert). The bar's two figures add to 100 when every question was
-  answered, however they round (7 of 8 is 88% and 12%, not 88% and 13%).
+- The headline box is on `bg/weak-50` with an orange border, not the frame's orange tint
+  (`orange/50` does not invert). The bar's two widths add to 100 when every question was
+  answered, however they round (7 of 8 is 88% and 12%, not 88% and 13%); an empty quiz is
+  0 and 0 (a test caught it reading 0 and 100).
 
 **Verified by a human against a real session (Sam, 5 Oct 2026):** he opened the quiz row
 and answered all ten; the results screen showed 6 of 10 at 60%, matching what he actually

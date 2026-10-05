@@ -164,8 +164,11 @@ export type QuizResult = {
   total: number;
   correct: number;
   wrong: number;
-  /** Whole percent of the quiz's questions, 0 when it has none. */
-  accuracy: number;
+  /**
+   * Whole percents of the quiz's questions, for the WIDTH of the bar only. They are
+   * never shown as words: "6 of 10 correct" is the fact, and 60% is the same fact
+   * with a step of arithmetic between the reader and it (Sam, 5 Oct 2026).
+   */
   correctPercent: number;
   wrongPercent: number;
   items: ResultItem[];
@@ -202,8 +205,8 @@ export function quizResult(questions: TakeQuestion[], answers: TakeAnswer[]): Qu
   // The two figures on the bar and its legend must add to 100 when every question
   // was answered; rounding each on its own does not (7 of 8 is 88% and 1 of 8 is
   // 13%), and a legend that reads 101% is a small lie about a number.
-  const wrongPercent = items.length === total ? Math.max(0, 100 - correctPercent) : pct(wrong);
-  return { total, correct, wrong, accuracy: correctPercent, correctPercent, wrongPercent, items };
+  const wrongPercent = total > 0 && items.length === total ? Math.max(0, 100 - correctPercent) : pct(wrong);
+  return { total, correct, wrong, correctPercent, wrongPercent, items };
 }
 
 /* ------------------------------------------------------------------- copy */
@@ -227,12 +230,20 @@ export const QUIZ_TAKE_COPY = {
   pageLabel: (page: number) => `Page ${page}`,
 } as const;
 
-/** The labels the results frame draws. */
+/**
+ * What the results screen says (Sam's ruling, 5 Oct 2026). One true thing, once, in
+ * the words a person would use about a quiz they just took: "6 of 10 correct". The
+ * frame's "Accuracy" is test-prep vocabulary that implies a measurement of precision,
+ * which is not what happened, and its percentages are the same fact with extra
+ * arithmetic — so neither is drawn. The bar's legend reads in counts.
+ */
 export const QUIZ_RESULT_COPY = {
   questions: (n: number) => `${n} ${n === 1 ? "Question" : "Questions"}`,
+  headline: (correct: number, total: number) => `${correct} of ${total} correct`,
+  legendCorrect: (n: number) => `${n} correct`,
+  legendWrong: (n: number) => `${n} wrong`,
   correct: "Correct",
   wrong: "Wrong",
-  accuracy: "Accuracy",
   multipleChoice: "Multiple choice",
   trueFalse: "True/false",
   correctAnswerIs: "Correct Answer:",
