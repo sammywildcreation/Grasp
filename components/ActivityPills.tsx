@@ -1,88 +1,79 @@
 "use client";
 
-import { Icon } from "./Icon";
+import { FeatureIcon, type Feature } from "./FeatureIcon";
 
 /**
- * The activity row under the mobile top bar, from "Source — Mobile · 1"
- * (5727:3802). Quiz, Flashcards, Summary.
+ * The activity row: Quiz, Flashcards, Summary. One row of three, no overflow
+ * chevron (Sam, 6 Oct 2026). It is the mobile top bar's row, from "Source — Mobile
+ * · 1" (5727:3802), and the desktop source panel's, from the Flash Card frames
+ * (380:17388 and the rest) — one component, so a change reaches both.
  *
  * **None is selected on arrival** and nothing is generated until one is
  * tapped — that is the locked behaviour, not a loading state.
  *
- * A selected pill takes an orange/500 outline with an orange icon and label
- * and its fill unchanged. It is never marked by filling it grey, which reads
- * as disabled — the same trap the design calls out.
+ * **A selected chip is `fill/primary` with `text/on-primary` ink, icon included**
+ * (Sam, 6 Oct 2026). It was an `orange/500` outline on the strength of a locked rule
+ * against marking selection with a grey fill, which reads as disabled. An orange
+ * outline beside grey-outlined chips turned out too weak to carry selection, so the
+ * ground is filled. The rule against grey still stands: grey means disabled.
  *
- * Quiz opens the quiz view (the setup form when there is no quiz). Flashcards is
- * Phase 3: rendered because the row is drawn with three, and disabled because
- * pressing it would do nothing — the same call as the two source boxes on Home
- * and the social buttons on auth.
- *
- * **A pill for something already made carries a dot.** Three identical pills
- * cannot tell a phone reader whether a summary is waiting or whether tapping
- * would start one — which is the question the Library row's chips answer
- * everywhere else. A dot rather than a fill: the locked rule is that a filled
- * pill reads as disabled, and that applies to "already made" for the same
- * reason it applies to "selected".
+ * **A chip for something already made carries a dot.** Three identical chips
+ * cannot tell a reader whether a summary is waiting or whether tapping would start
+ * one — which is the question the Library row's chips answer everywhere else. A
+ * dot rather than a fill, because a fill now means *selected*. On a selected chip
+ * the dot takes the ink colour, since orange on orange is no dot at all.
  */
-export type Activity = "quiz" | "flashcards" | "summary";
+export type Activity = Feature;
+
+const LABEL: Record<Activity, string> = {
+  quiz: "Quiz",
+  flashcards: "Flashcards",
+  summary: "Summary",
+};
+
+const ORDER: Activity[] = ["quiz", "flashcards", "summary"];
 
 export function ActivityPills({
   selected,
   made = [],
   onSelect,
+  className = "px-4 py-2",
 }: {
   selected: Activity | null;
   /** Activities that already exist for this source. */
   made?: Activity[];
   /** Optional so the style guide can render the row: it is a Server Component. */
   onSelect?: (activity: Activity) => void;
+  /** The row's own padding: the mobile bar insets it, the desktop panel does not. */
+  className?: string;
 }) {
   const base =
     "flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-ui-label transition-colors";
 
   return (
-    <div className="flex gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <button
-        type="button"
-        aria-pressed={selected === "quiz"}
-        onClick={() => onSelect?.("quiz")}
-        className={`${base} ${
-          selected === "quiz"
-            ? "border-orange-500 bg-bg-white-0 text-orange-500"
-            : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
-        }`}
-      >
-        <Icon name="file-02" className="size-4" />
-        Quiz
-        {made.includes("quiz") ? <Dot /> : null}
-      </button>
-
-      <button
-        type="button"
-        disabled
-        title="Not available yet"
-        className={`${base} cursor-not-allowed border-stroke-soft-200 bg-bg-white-0 text-text-soft-400`}
-      >
-        <Icon name="copy-link" className="size-4" />
-        Flashcards
-        {made.includes("flashcards") ? <Dot /> : null}
-      </button>
-
-      <button
-        type="button"
-        aria-pressed={selected === "summary"}
-        onClick={() => onSelect?.("summary")}
-        className={`${base} ${
-          selected === "summary"
-            ? "border-orange-500 bg-bg-white-0 text-orange-500"
-            : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
-        }`}
-      >
-        <Icon name="play-list" className="size-4" />
-        Summary
-        {made.includes("summary") ? <Dot /> : null}
-      </button>
+    <div
+      className={`flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+    >
+      {ORDER.map((activity) => {
+        const on = selected === activity;
+        return (
+          <button
+            key={activity}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onSelect?.(activity)}
+            className={`${base} ${
+              on
+                ? "border-fill-primary bg-fill-primary text-text-on-primary"
+                : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
+            }`}
+          >
+            <FeatureIcon feature={activity} className="size-4" />
+            {LABEL[activity]}
+            {made.includes(activity) ? <Dot on={on} /> : null}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -95,13 +86,13 @@ export function ActivityPills({
  * in text that joins the button's own accessible name, and the dot itself is
  * hidden from the a11y tree so it is not announced twice.
  */
-function Dot() {
+function Dot({ on }: { on: boolean }) {
   return (
     <>
       <span className="sr-only"> (already made)</span>
       <span
         aria-hidden="true"
-        className="size-1.5 shrink-0 rounded-full bg-orange-500"
+        className={`size-1.5 shrink-0 rounded-full ${on ? "bg-text-on-primary" : "bg-orange-500"}`}
       />
     </>
   );

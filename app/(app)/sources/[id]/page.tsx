@@ -11,6 +11,8 @@ import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
 import { topicOptions } from "@/lib/generation-setup";
+import { headingOptions } from "@/lib/flashcard-setup";
+import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
 
@@ -50,7 +52,13 @@ export default async function SourcePage({
   //
   // Region-pinning makes each round trip cheap, which is the larger fix, but
   // three trips is wrong at any latency.
-  const [{ data: source }, { data: pages }, { data: activity }, { data: quizActivity }] =
+  const [
+    { data: source },
+    { data: pages },
+    { data: activity },
+    { data: quizActivity },
+    { data: flashcardsActivity },
+  ] =
     await Promise.all([
       time(
         "source",
@@ -92,6 +100,19 @@ export default async function SourcePage({
           )
           .eq("source_id", id)
           .eq("kind", "quiz")
+          .maybeSingle(),
+      ),
+      // The third kind, same shape, same round trip. Its pointer is
+      // `live_set_run_id`: each kind has its own.
+      time(
+        "flashcards_activity",
+        supabase
+          .from("activities")
+          .select(
+            "id, status, error_code, updated_at, progress_done, progress_total, live_set_run_id",
+          )
+          .eq("source_id", id)
+          .eq("kind", "flashcards")
           .maybeSingle(),
       ),
     ]);
@@ -225,20 +246,35 @@ export default async function SourcePage({
 
   // "This document" and the document's own sections, from the same index the
   // reader shows. Computed here, where the pages already are, and sent as data.
-  const topics = topicOptions(
-    buildIndex(
-      source.outline,
-      (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
-    ).entries,
-    source.page_count,
-  );
+  const indexEntries = buildIndex(
+    source.outline,
+    (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
+  ).entries;
+  const topics = topicOptions(indexEntries, source.page_count);
+  // "Generate cards about": the same index, every level, "Whole document" first.
+  const headings = headingOptions(indexEntries, source.page_count);
+
+  const flashcardsInitial: FlashcardRowState = flashcardsActivity
+    ? {
+        status: flashcardsActivity.status as FlashcardRowState["status"],
+        errorCode: flashcardsActivity.error_code ?? null,
+        updatedAt: flashcardsActivity.updated_at ?? null,
+        progressDone: flashcardsActivity.progress_done ?? 0,
+        progressTotal: flashcardsActivity.progress_total ?? 0,
+        liveRunId: flashcardsActivity.live_set_run_id ?? null,
+      }
+    : { status: "none", errorCode: null, updatedAt: null, progressDone: 0, progressTotal: 0, liveRunId: null };
 
   return (
     <SourceBody
           title={source.title}
           pageCount={source.page_count}
           pdfUrl={signed?.signedUrl ?? null}
-          initialMade={[...(activity ? ["summary" as const] : []), ...(showsInHistory(quizInitial) ? ["quiz" as const] : [])]}
+          initialMade={[
+            ...(activity ? ["summary" as const] : []),
+            ...(showsInHistory(quizInitial) ? ["quiz" as const] : []),
+            ...(showsFlashcardsInHistory(flashcardsInitial) ? ["flashcards" as const] : []),
+          ]}
           initialView={view}
       pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" }))}
       outline={source.outline}
@@ -256,6 +292,8 @@ export default async function SourcePage({
           quizInitial={quizInitial}
           quizTake={quizTake}
           topics={topics}
+          headings={headings}
+          flashcardsInitial={flashcardsInitial}
           initial={{
             status: activity
               ? (activity.status as SummaryState["status"])

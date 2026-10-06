@@ -2496,6 +2496,104 @@ suggest. Raw figures; nothing tuned (see the note above).
 | third `fb56a1cb` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | evidence_length ×2 (slots 3, 4), evidence_count ×1 (slot 10), check, first, all recovered; no declined, no bad_shape |
 | second `ec4092f9` (10), prompt …06b | 14-chunk | partial 8/10 | declined ×6, model (slots 1–4 first, 5 and 10 retry; no model_reason on any) — SUSPECT; evidence_length ×1 (slot 5, first), evidence_count ×1 (slot 10, first), check |
 
+### Flashcards UI, piece 6: Get Started, the setup form and the generating screen (6 Oct 2026)
+
+From `380:17388`, `380:17895`, `380:17637`, `380:19701` and `380:17142`, **re-pulled after
+Sam's corrections** (the frames are current; **the repo's `FLASHCARDS-UI.md` is STALE: it
+still says the `>` chevron, a text input for "Generate cards about" and no Title, and
+contradicts the frames and these rulings. Trust the frames and this section.**). Built;
+**not yet seen in a real session** (this machine has no credentials): the screens render
+on the style guide in both themes and were driven there, and Sam is to confirm them against
+his session.
+
+**Rulings (Sam), all built:**
+
+- **The chip row is one row of three; the `>` chevron is gone.** One component
+  (`ActivityPills`) in the mobile top bar AND, new, the desktop panel (under the header,
+  `xl` and up only, so a phone does not get two).
+- **A selected chip is `fill/primary` ground with `text/on-primary` ink, icon included.**
+  NOT a grey fill (reads as disabled) and NOT an orange outline (too weak beside
+  grey-outlined chips). The "already made" dot takes the ink colour on a selected chip.
+  Because it is one component, the mobile pills changed with it.
+- **Title is restored: required, first, "Name this deck", never prefilled, never derived.**
+  Deriving gives every whole-document deck one name and makes History unreadable.
+- **"Generate cards about" is a SELECT** (not text): "Whole document" first and selected,
+  then the document's own headings (every level) resolving to the existing section scope.
+  No generator change. **With no headings it holds only "Whole document" and is DISABLED,
+  with the reason "No sections found in this document." (the index's own line); never live
+  and ignored.** `startBody` sends a title, a count, a scope and `replace`, and NOTHING
+  about a topic; a test fails if any key names one.
+- **How Topics and "about" combine (mine, flagged): a chosen heading wins, and left on
+  "Whole document" Topics decides** (`effectiveScope`). So "Whole document" while Topics is
+  a chapter means that chapter, which the fixed label does not say. Sam to rule if it
+  should read otherwise.
+- **No dialog.** The replace warning is the inline notice above Generate, plus the 409
+  `would_replace` backstop, exactly as the quiz does; the markdown's word "confirm" was
+  wrong. Sentence (Sam): "Generating a new deck replaces the one you have, even if the new
+  one comes out shorter. The old one can't be brought back." The page loads the flashcards
+  row in the existing query round trip, the panel derives `hasDeck` from it (kept current by
+  a watcher), and `replace: true` is sent only when the warning was shown.
+- **Counts are 5/10/15/20 gated by capacity** (the frame's "4 Cards" is not built); **the
+  count starts unchosen ("Select")**, as drawn, so Generate waits for a pick as well as for
+  capacity; Generate stays visible and disabled when capacity is too low.
+- **While the start request is in flight the button reads "Starting…"** (Sam: disabled with
+  no word is how a second press happens). Driven and confirmed.
+- **Failure screen: the quiz's, headed "Flashcards didn't generate"** (approved). The
+  restored-after-failure note ("That didn't work. Your previous deck is still here.") and the
+  capacity sentences ("This document supports N cards", "...too short for flashcards",
+  "Couldn't check how many cards...") are the quiz's with the noun changed: **MINE, flagged.**
+- **History subtitle is lowercase "flashcards"** (frame updated). The history card opens the
+  panel's History view for now; the History back button stays.
+- **Get Started opens the form and starts nothing**; it is the primary button (orange/500
+  with dark ink), not the frame's dark fill.
+- **The pill goes to Get Started for Flashcards** (the reversal recorded earlier). The Quiz
+  chip still takes the quiz that exists or opens the form: **the quiz's own Get Started
+  screen (`380:13604`) is not built**, though `GetStarted` is shared and ready for it.
+- **KNOWN ROUGH EDGE, accepted not liked (Sam): the generating screen sits at "0 of N cards
+  written" for 10-18 s** (the first batch, in the real runs). Cancel is live from the first
+  frame and the count names the target. **A bar at zero is the shape that made people reload
+  the summary; this is the FIRST THING TO REVISIT if Sam reports reloading.**
+- **THE PANEL'S MINIMISE CONTROL IS PIECE 9**, its own piece, after the generalisation of the
+  run/cancel/request siblings (which is the piece after 8). Not piece 6 and not floating.
+
+**What the generating screen shows in the first second.** After Generate the form button
+reads "Starting…" until the 202; the screen then switches at once (no waiting for a card):
+the blob, "Generating Your Flashcards", the subtitle, the bar at 0%, "0 of N cards written",
+Cancel enabled. Progress then moves in batches (0 to 4 to 8 to 10), not smoothly. After four
+silent minutes the existing stalled note appears.
+
+**Shared with the quiz, and the proof it did not unbind the quiz.** Two extractions, each
+its own commit, each with the quiz suite required to go red when a moved rule is broken:
+
+- `lib/generation-setup.ts` (counts, capacity copy and gating, topics, Generate's gate, the
+  server-reply interpretation; `interpretStart` takes the feature's words for "open" and
+  defaults to the quiz's). 18 of 21 mutations turned the QUIZ suite red; the three that did
+  not were one real hole (capacity exactly at the smallest count, now asserted) and two
+  equivalent mutants. `quiz-setup.test.mjs`: import lines plus that one assertion.
+- `components/GeneratingPanel.tsx` and `components/FailedPanel.tsx` (were `QuizGenerating`
+  and `QuizFailed`, now taking their words as `copy`) and `lib/generation-view.ts` (screen
+  derivation, stall, the bar's width, the cancelled and run-failed codes). 8 of 10 mutations
+  red; the two that did not were the two code VALUES drifting, which nothing compared with
+  what the Edge Functions write, and are now covered by `generation-view.test.mjs` against
+  both functions' constants. `quiz-view.test.mjs`: import lines only.
+- **Screenshots, before and after (Playwright against the style guide, byte-compared; the
+  capture was first shown stable by taking it twice):** the quiz setup form and the quiz
+  generating/stalled/failed screens are BYTE-IDENTICAL in light and dark, and so is the mobile
+  source chrome and summary sheet. What changed, on purpose: the activity chips (restyled), and
+  the History panel (the flashcards row and an enabled "New flashcards"; its "Made N hours ago"
+  text also moves with the clock, which is not a change).
+- **One action copy each:** capacity and cancel are `capacityFor` / `cancelFor`, wrapped per
+  feature; `cancelFlashcards` and `cancelQuiz` are one-line wrappers over one body.
+
+**Placeholders, with obvious import points, until Sam sends the exports:**
+`components/FeatureIcon.tsx` (one icon per feature; still the old glyphs, so nothing moves
+until the three SVGs arrive and three strings change) and the Get Started blob in
+`FlashcardPanel.tsx` (`START_ART`, currently the generating blob).
+
+**A finished deck has no door yet beyond its History row (flat, no chevron, as the quiz's was
+before it could be taken): studying one is piece 7.** A run that is going or failed opens the
+flashcards view, where Cancel and Try again live.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

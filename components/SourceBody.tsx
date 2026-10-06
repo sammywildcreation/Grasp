@@ -120,8 +120,9 @@ export function SourceBody({
   const [sheet, setSheet] = useState<SheetHeight>("closed");
   const [made, setMade] = useState<Activity[]>(initialMade);
   /** Which activity the mobile sheet is holding: its header and its pill follow. */
-  const [sheetActivity, setSheetActivity] = useState<"summary" | "quiz">("summary");
-  const sheetName = sheetActivity === "quiz" ? "Quiz" : "Summary";
+  const [sheetActivity, setSheetActivity] = useState<Activity>("summary");
+  const sheetName =
+    sheetActivity === "quiz" ? "Quiz" : sheetActivity === "flashcards" ? "Flashcards" : "Summary";
   const [currentPage, setCurrentPage] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
   /** 100–200. Text size in the Text view, page zoom in the Document view. */
@@ -287,7 +288,6 @@ export function SourceBody({
   );
 
   function selectActivity(activity: Activity) {
-    if (activity === "flashcards") return;
     // Pressing the pill of the sheet that is open closes it; pressing the other
     // pill swaps what the sheet holds.
     if (sheet !== "closed" && sheetActivity === activity) {

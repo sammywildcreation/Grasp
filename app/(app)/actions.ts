@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { ACCEPTED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload";
 import {
+  FLASHCARDS_START,
   interpretCapacity,
   interpretStart,
   type CapacityResult,
   type GenerationScope,
   type StartResult,
 } from "@/lib/generation-setup";
+import { startBody, type FlashcardForm } from "@/lib/flashcard-setup";
 import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
 
 // Nothing but async functions may be exported from this file. The limits it
@@ -129,17 +131,22 @@ export async function startSummary(sourceId: string): Promise<{
   return { ok: false, error: error.message };
 }
 
+/** The two generators, by the function that runs them. */
+type GeneratorFn = "generate-quiz" | "generate-flashcards";
+
 /**
- * How many questions this source — or one section of it — can support. Free: the
- * function answers it without a model call, which is what lets the form disable
- * the counts the text cannot carry before anything is spent.
+ * How many questions or cards this source — or one section of it — can support.
+ * Free: the function answers it without a model call, which is what lets the form
+ * disable the counts the text cannot carry before anything is spent. One copy for
+ * both generators.
  */
-export async function getQuizCapacity(
+async function capacityFor(
+  fn: GeneratorFn,
   sourceId: string,
   scope: GenerationScope,
 ): Promise<CapacityResult> {
   const supabase = await createClient();
-  const { data, error } = await supabase.functions.invoke("generate-quiz", {
+  const { data, error } = await supabase.functions.invoke(fn, {
     body: { sourceId, action: "capacity", scope },
   });
   if (!error) return interpretCapacity(200, data);
@@ -150,6 +157,20 @@ export async function getQuizCapacity(
     return interpretCapacity(response.status, body);
   }
   return { ok: false, error: error.message };
+}
+
+export async function getQuizCapacity(
+  sourceId: string,
+  scope: GenerationScope,
+): Promise<CapacityResult> {
+  return capacityFor("generate-quiz", sourceId, scope);
+}
+
+export async function getFlashcardsCapacity(
+  sourceId: string,
+  scope: GenerationScope,
+): Promise<CapacityResult> {
+  return capacityFor("generate-flashcards", sourceId, scope);
 }
 
 /**
@@ -191,17 +212,19 @@ export async function startQuiz(
 }
 
 /**
- * Stops a quiz that is being written, for real: the function flips the activity,
- * restores the reader's older quiz if there is one and deletes only what this run
- * wrote; the worker stops at its next call. `not_running` is not a failure — the
- * run ended on its own a moment before the press — so it comes back as `ok` and
- * the caller reads the row to see how it ended.
+ * Stops a run that is being written, for real: the function flips the activity,
+ * restores the reader's older quiz or deck if there is one and deletes only what
+ * this run wrote; the worker stops at its next call. `not_running` is not a
+ * failure — the run ended on its own a moment before the press — so it comes back
+ * as `ok` and the caller reads the row to see how it ended. One copy for both
+ * generators.
  */
-export async function cancelQuiz(
+async function cancelFor(
+  fn: GeneratorFn,
   sourceId: string,
 ): Promise<{ ok: true; status?: "ready" | "partial" | "failed"; wasRunning: boolean } | { ok: false; error: string }> {
   const supabase = await createClient();
-  const { data, error } = await supabase.functions.invoke("generate-quiz", {
+  const { data, error } = await supabase.functions.invoke(fn, {
     body: { sourceId, action: "cancel" },
   });
   if (!error) {
@@ -212,6 +235,39 @@ export async function cancelQuiz(
   const response = (error as { context?: Response }).context;
   if (response && response.status === 409) return { ok: true, wasRunning: false };
   return { ok: false, error: error.message };
+}
+
+export async function cancelQuiz(sourceId: string) {
+  return cancelFor("generate-quiz", sourceId);
+}
+
+export async function cancelFlashcards(sourceId: string) {
+  return cancelFor("generate-flashcards", sourceId);
+}
+
+/**
+ * Starts a flashcard deck. Same shape as `startQuiz`: the refusals about the
+ * reader's own state come back as codes, not errors. The request body is built by
+ * `startBody` (pure and tested): a title, a count, a scope and `replace`, and
+ * nothing about a topic — the generator takes none.
+ */
+export async function startFlashcards(
+  sourceId: string,
+  form: FlashcardForm,
+  replace: boolean,
+): Promise<StartResult> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("generate-flashcards", {
+    body: startBody(sourceId, form, replace),
+  });
+  if (!error) return interpretStart(202, data, FLASHCARDS_START);
+
+  const response = (error as { context?: Response }).context;
+  if (response) {
+    const body = await response.json().catch(() => null);
+    return interpretStart(response.status, body, FLASHCARDS_START);
+  }
+  return { ok: false, code: "failed", error: error.message };
 }
 
 /* -------------------------------------------------------------- taking a quiz */

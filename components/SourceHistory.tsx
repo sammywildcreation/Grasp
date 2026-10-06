@@ -1,11 +1,17 @@
 "use client";
 
 import { Button } from "./Button";
+import { FeatureIcon } from "./FeatureIcon";
 import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
 import type { SummaryState } from "./SummaryPanel";
 import { quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
+import {
+  flashcardsMeta,
+  showsFlashcardsInHistory,
+  type FlashcardRowState,
+} from "@/lib/flashcard-view";
 
 /**
  * The panel's default view, from "File history — panel" (5631:7524) and
@@ -73,10 +79,13 @@ export function SourceHistory({
   pageCount,
   quiz = null,
   quizResult = null,
+  flashcards = null,
   onOpenSummary,
   onNewSummary,
   onOpenQuiz,
   onNewQuiz,
+  onOpenFlashcards,
+  onNewFlashcards,
 }: {
   state: SummaryState;
   pageCount: number | null;
@@ -84,6 +93,8 @@ export function SourceHistory({
   quiz?: QuizRowState | null;
   /** The latest finished attempt's score, or null when the quiz has not been taken. */
   quizResult?: { correct: number; total: number } | null;
+  /** The flashcards activity, or null when there is none. */
+  flashcards?: FlashcardRowState | null;
   /** Omitted by the style guide, which is a Server Component and cannot pass
       a function across the boundary. The controls are then inert, which is
       what a gallery wants. */
@@ -92,9 +103,13 @@ export function SourceHistory({
   /** Opens the quiz to take it, or its generating / failed screen. */
   onOpenQuiz?: () => void;
   onNewQuiz?: () => void;
+  /** Opens a deck being written or one that failed (Cancel / Try again live there). */
+  onOpenFlashcards?: () => void;
+  onNewFlashcards?: () => void;
 }) {
   const hasSummary = state.status !== "none";
   const hasQuiz = showsInHistory(quiz);
+  const hasFlashcards = showsFlashcardsInHistory(flashcards);
 
   /**
    * A run is going, so a second one cannot be started from here.
@@ -121,6 +136,12 @@ export function SourceHistory({
     (quiz.status === "processing" || quiz.status === "pending") &&
     !isStalled(quiz.status, quiz.updatedAt);
 
+  // Same rule again: not while a run is going, live once it has gone quiet.
+  const flashcardsRunning =
+    !!flashcards &&
+    (flashcards.status === "processing" || flashcards.status === "pending") &&
+    !isStalled(flashcards.status, flashcards.updatedAt);
+
   const startSomethingNew = (
     <div className="flex flex-wrap gap-2">
       <Button
@@ -131,7 +152,12 @@ export function SourceHistory({
       >
         New quiz
       </Button>
-      <Button variant="secondary" disabled title="Not available yet">
+      <Button
+        variant="secondary"
+        onClick={onNewFlashcards}
+        disabled={flashcardsRunning}
+        title={flashcardsRunning && flashcards ? flashcardsMeta(flashcards) : undefined}
+      >
         New flashcards
       </Button>
       <Button
@@ -145,7 +171,7 @@ export function SourceHistory({
     </div>
   );
 
-  if (!hasSummary && !hasQuiz) {
+  if (!hasSummary && !hasQuiz && !hasFlashcards) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-2 py-12 text-center">
         <span className="flex size-12 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400">
@@ -182,7 +208,7 @@ export function SourceHistory({
         className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
       >
         <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
-          <Icon name="play-list" className="size-5" />
+          <FeatureIcon feature="summary" className="size-5" />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-ui-label text-text-strong-950">
@@ -207,6 +233,26 @@ export function SourceHistory({
         </button>
       ) : null}
 
+      {hasFlashcards && flashcards ? (
+        // A finished deck is information until it can be studied (piece 7), so it is
+        // flat, with no chevron, as the quiz's row was. One being written or that
+        // failed opens the flashcards view, where Cancel and Try again live.
+        flashcards.status === "ready" || flashcards.status === "partial" ? (
+          <div className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3">
+            <FlashcardsRowBody meta={flashcardsMeta(flashcards)} />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenFlashcards}
+            className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
+          >
+            <FlashcardsRowBody meta={flashcardsMeta(flashcards)} />
+            <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+          </button>
+        )
+      ) : null}
+
       <div className="flex flex-col gap-2">
         <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
           Start something new
@@ -221,10 +267,24 @@ function QuizRowBody({ meta }: { meta: string }) {
   return (
     <>
       <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
-        <Icon name="file-02" className="size-5" />
+        <FeatureIcon feature="quiz" className="size-5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-ui-label text-text-strong-950">Quiz</span>
+        <span className="block truncate text-caption text-text-sub-600">{meta}</span>
+      </span>
+    </>
+  );
+}
+
+function FlashcardsRowBody({ meta }: { meta: string }) {
+  return (
+    <>
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
+        <FeatureIcon feature="flashcards" className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-ui-label text-text-strong-950">Flashcards</span>
         <span className="block truncate text-caption text-text-sub-600">{meta}</span>
       </span>
     </>

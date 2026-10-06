@@ -16,8 +16,13 @@ import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { GeneratingPanel } from "@/components/GeneratingPanel";
-import { QUIZ_GENERATING_COPY } from "@/lib/quiz-view";
-import { QuizFailed } from "@/components/QuizFailed";
+import { GetStarted } from "@/components/GetStarted";
+import { ToolHistoryCard } from "@/components/ToolHistoryCard";
+import { FlashcardSetupPreview } from "@/components/FlashcardSetupPreview";
+import { QUIZ_FAILED_COPY, QUIZ_GENERATING_COPY } from "@/lib/quiz-view";
+import { FLASHCARDS_FAILED_COPY, FLASHCARDS_GENERATING_COPY } from "@/lib/flashcard-view";
+import { FLASHCARD_SETUP_COPY, FLASHCARDS_HISTORY_COPY } from "@/lib/flashcard-setup";
+import { FailedPanel } from "@/components/FailedPanel";
 import { QuizTaking } from "@/components/QuizTaking";
 import { QuizAttemptInProgress } from "@/components/QuizAttemptInProgress";
 import { QuizSaveFailed } from "@/components/QuizSaveFailed";
@@ -492,7 +497,7 @@ State the counterfactual and how confident you are in it.`}
           {[
             { name: "generating", node: <GeneratingPanel copy={QUIZ_GENERATING_COPY} done={4} total={10} stalled={false} cancelling={false} /> },
             { name: "stalled", node: <GeneratingPanel copy={QUIZ_GENERATING_COPY} done={4} total={10} stalled cancelling={false} /> },
-            { name: "failed", node: <QuizFailed busy={false} /> },
+            { name: "failed", node: <FailedPanel copy={QUIZ_FAILED_COPY} busy={false} /> },
           ].map((s) => (
             <div
               key={s.name}
@@ -510,6 +515,94 @@ State the counterfactual and how confident you are in it.`}
           Cancel beside it is what makes that sentence something the reader can act
           on. The failure frame&apos;s third line, about scanned pages, is not shown:
           for a quiz it cannot be true.
+        </p>
+      </Block>
+
+      <Block title="Flashcards — Get Started, with and without a deck">
+        <div className="flex flex-wrap gap-4">
+          {[
+            { name: "no deck", history: false },
+            { name: "a deck exists", history: true },
+          ].map((s) => (
+            <div
+              key={s.name}
+              className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
+              <GetStarted
+                art={{ light: "/illustrations/quiz-generating.png", dark: "/illustrations/quiz-generating-dark.png" }}
+                heading={FLASHCARD_SETUP_COPY.heading}
+                subtitle={FLASHCARD_SETUP_COPY.subtitle}
+                cta={FLASHCARD_SETUP_COPY.getStarted}
+                history={
+                  s.history ? (
+                    <ToolHistoryCard
+                      feature="flashcards"
+                      title={FLASHCARDS_HISTORY_COPY.title}
+                      subtitle={FLASHCARDS_HISTORY_COPY.subtitle}
+                    />
+                  ) : null
+                }
+              />
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          380:17388 and 380:17895. The history card appears only when a deck exists.
+          The blob is a PLACEHOLDER (the generating one) until the exports arrive.
+          Get Started opens the form and starts nothing; Get Started is the primary
+          button, not the frame&apos;s dark fill.
+        </p>
+      </Block>
+
+      <Block title="Flashcards — setup form">
+        <div className="flex flex-wrap gap-4">
+          {(["limited", "replaces", "short", "failed", "roomy", "noheadings", "starting"] as const).map((scenario) => (
+            <div
+              key={scenario}
+              className="flex h-216 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">
+                {scenario}
+              </p>
+              <FlashcardSetupPreview scenario={scenario} />
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          380:17637 and 380:19701, as corrected on 6 Oct. A required Title first
+          (&ldquo;Name this deck&rdquo;), Topics, &ldquo;Generate cards about&rdquo; as a
+          select with Whole document first (disabled, with the reason, when the
+          document has no headings), and a count that starts unchosen. Counts above
+          capacity are disabled with the reason under the field; below the smallest
+          every count is, and Generate stays visible and disabled. &ldquo;starting&rdquo;
+          is the button while the start request is in flight.
+        </p>
+      </Block>
+
+      <Block title="Flashcards — generating at zero, stalled and failed">
+        <div className="flex flex-wrap gap-4">
+          {[
+            { name: "generating, the first frame", node: <GeneratingPanel copy={FLASHCARDS_GENERATING_COPY} done={0} total={10} stalled={false} cancelling={false} /> },
+            { name: "generating, 4 of 10", node: <GeneratingPanel copy={FLASHCARDS_GENERATING_COPY} done={4} total={10} stalled={false} cancelling={false} /> },
+            { name: "stalled", node: <GeneratingPanel copy={FLASHCARDS_GENERATING_COPY} done={4} total={10} stalled cancelling={false} /> },
+            { name: "failed", node: <FailedPanel copy={FLASHCARDS_FAILED_COPY} busy={false} /> },
+          ].map((s) => (
+            <div
+              key={s.name}
+              className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
+              {s.node}
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          380:17142 with 5944:7332 and 5944:7333. The same component as the quiz&apos;s,
+          with the flashcards&apos; words. The first frame is &ldquo;0 of 10 cards
+          written&rdquo;: Cancel is live from it, and the count names the target. It
+          stays at zero for the length of the first batch (10-18 s in the real runs),
+          a known rough edge.
         </p>
       </Block>
 
@@ -655,16 +748,19 @@ State the counterfactual and how confident you are in it.`}
           <ActivityPills selected={null} made={[]} />
           <ActivityPills selected={null} made={["summary"]} />
           <ActivityPills selected="summary" made={["summary"]} />
+          <ActivityPills selected="flashcards" made={["quiz", "flashcards", "summary"]} />
+          <ActivityPills selected="quiz" made={[]} />
         </div>
         <p className="text-small text-text-sub-600">
-          Three rows: nothing made yet, a summary that exists, and that summary
-          open. On a phone the pills are the whole route to an activity, so they
+          Five rows: nothing made yet, a summary that exists, that summary
+          open, then Flashcards open with all three made, and Quiz open. A selected chip
+          is the primary ground with the on-primary ink, icon included. On a phone the pills are the whole route to an activity, so they
           also have to answer the question History answers everywhere else —
           whether tapping opens something or starts something. Three identical
           pills cannot. The dot is the Library row&rsquo;s chip in the space a
-          pill has: a fill would have read as disabled, which is the trap the
-          selected state already avoids. Quiz and Flashcards can carry it too
-          and never will until Phase 3 makes one.
+          pill has: a fill now means selected, so &ldquo;already made&rdquo; cannot be one. On a
+          selected chip the dot takes the ink colour, since orange on orange is
+          no dot at all.
         </p>
       </Block>
 

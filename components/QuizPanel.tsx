@@ -14,7 +14,7 @@ import {
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { QuizAttemptInProgress } from "./QuizAttemptInProgress";
-import { QuizFailed } from "./QuizFailed";
+import { FailedPanel } from "./FailedPanel";
 import { GeneratingPanel } from "./GeneratingPanel";
 import { QuizSetup } from "./QuizSetup";
 import { QuizTaking } from "./QuizTaking";
@@ -23,6 +23,7 @@ import { useWatchedRow } from "@/lib/use-watched-row";
 import { QUIZ_SETUP_COPY, type QuizForm } from "@/lib/quiz-setup";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
+  QUIZ_FAILED_COPY,
   QUIZ_GENERATING_COPY,
   QUIZ_REPLACE_FAILED_COPY,
   type QuizRowState,
@@ -478,7 +479,7 @@ export function QuizPanel({
           onCancel={cancel}
         />
       ) : screen === "failed" ? (
-        <QuizFailed busy={starting} onRetry={retry} />
+        <FailedPanel copy={QUIZ_FAILED_COPY} busy={starting} onRetry={retry} />
       ) : screen === "taking" && take ? (
         <QuizTaking
           take={take}
