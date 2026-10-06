@@ -34,6 +34,7 @@ function reply(user, behave) {
       const how = behave(s, i);
       if (how === "omit") return [];
       if (how === "null") return [{ slot: s.slot, card: null }];
+      if (how === "nullWhy") return [{ slot: s.slot, card: null, reason: `Nothing to ask here. ${MARKER}` }];
       const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
       // No digits in the card or the answer: a number the cited chunk does not give is rejected.
       const base = { question: "What does the passage describe?", answer: "How a venture shows its change is real.", explanation: `Because the text says so. ${MARKER}`, evidence, chunk_id: s.chunkId };
@@ -641,6 +642,39 @@ await t("nothing owed is finished without a single call", async () => {
   await r.run();
   assert.equal(r.log.calls.length, 0);
   assert.equal(r.log.finish.status, "ready");
+});
+
+console.log("the model's reason for declining");
+await t("a decline's stated reason is stored on the rejection row, in the first pass and in the retry", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "nullWhy" : "good") });
+  await r.run();
+  const rows = r.log.rejections.filter((x) => x.slot === 7);
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.reason, "declined");
+    assert.match(row.model_reason, /^Nothing to ask here\./);
+    assert.equal(row.detail, null, "the model's words belong in model_reason, never in detail (which is logged)");
+  }
+});
+
+await t("a decline that says nothing is stored with no reason, not an empty string", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "null" : "good") });
+  await r.run();
+  for (const row of r.log.rejections.filter((x) => x.slot === 7)) assert.equal(row.model_reason, null);
+});
+
+await t("a rejection by one of our checks has no model reason", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 3 && call === 1 ? "badNumber" : "good") });
+  await r.run();
+  assert.equal(r.log.rejections[0].model_reason, null);
+});
+
+await t("the model's reason is NEVER in a log line, though it is in what is stored", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "nullWhy" : "good"), wrap: (t) => t });
+  await r.run();
+  assert.match(r.log.rejections[0].model_reason, new RegExp(MARKER));
+  assert.doesNotMatch(lines(r).join("\n"), new RegExp(MARKER), "the model's words reached a log");
+  assert.doesNotMatch(lines(r).join("\n"), /Nothing to ask here/, "the model's words reached a log");
 });
 
 console.log("a cancelled run");

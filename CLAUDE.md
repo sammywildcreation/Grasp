@@ -2275,6 +2275,44 @@ many, is unconfirmed.)
   cards from two calls with cards in them is too few to close a risk that grows with the
   number of calls. Keep looking on a larger set.
 
+**Prompt `flashcards-slotted-2026-10-06b` and the model's stated reason (6 Oct 2026).**
+Sam checked the pages: page 14 (closing and contacts) is the stub, excluded by the
+capacity filter, which is why capacity was 13 and not 14; **the two declined slots are
+real content pages**, and the quiz wrote a question from page 13 of this same document
+("Who does the document say will make up the 'first group'…", exact evidence). **The
+candidate "the chunks hold nothing card-worthy" is dead.** The cause is in the
+flashcard prompt, and one line of it is the leading suspect, and it was written by Sam's
+own gap: "no two cards in a call may ask the same thing", in a schema where null is a
+legal answer. **A model told not to duplicate and handed a null will null the
+duplicate**, and two slots declining together in both passes fits that.
+
+- **Changed, and nothing else (Sam's ruling):** that line now reads "If two slots would
+  produce the same question, write a different question for one of them from other
+  material in its slot. Do not return null to avoid a repeat. Return null only when a
+  slot's text holds nothing worth a card at all." — forbidding the duplicate without
+  licensing the null, so null means one thing. The old line is asserted absent. The last
+  prompt bullet ("If a slot's text holds nothing worth a card, return null") is
+  unchanged, so the null condition is stated twice; harmless, left as ruled.
+- **The reply schema gained `"reason": string`, asked for when `card` is null.** It is
+  stored as `flashcard_rejections.model_reason` (migration
+  `20261006120000_flashcard_rejection_reason.sql`, additive; the applied migration is not
+  edited), clipped to 500 characters, null when the model gave none or gave something
+  that is not a string.
+- **It is a separate column and not `detail`, on purpose: `detail` is logged on every
+  rejection line.** The model's words may quote the document, so they live in the
+  database and never reach a log. Tests plant a marker in the reason and require it in
+  the stored row and absent from every log line; a mutation that routed it through
+  `detail` turned them red (the first attempt at that mutation did not touch the logged
+  path and stayed green, so the test for `detail` staying null was added).
+- **Deploy order: apply the migration, then deploy the function.** Reversed, the audit
+  insert fails (non-fatal, logged) and those rejections are lost.
+- **How to read the next run (Sam):** if the reasons say "nothing to ask", that is the
+  chunks; if they say anything about repetition, it was the old line. Prompt rates
+  compare only within a version.
+- **STANDING RULE (Sam): a decline is only acceptable after a real attempt.** A generator
+  that gives up easily and reports `partial` is honest and useless at the same time. If
+  the reasons show the model declining readily, **tighten the prompt until it has to try.**
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) |

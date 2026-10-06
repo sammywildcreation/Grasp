@@ -45,7 +45,7 @@ import {
 import { runFlashcards, type FlashcardsFinish, type FlashcardStore } from "../_shared/flashcard-run.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
-const PROMPT_VERSION = "flashcards-slotted-2026-10-06";
+const PROMPT_VERSION = "flashcards-slotted-2026-10-06b";
 
 /**
  * Chunks of text per call. **A starting point, not a tuned number.** Output

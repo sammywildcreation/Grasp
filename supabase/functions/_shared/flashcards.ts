@@ -45,6 +45,13 @@ export {
   type ReplyShape,
 } from "./quiz.ts";
 
+/**
+ * The model's stated reason for a null card is kept, clipped to this. It is the
+ * model's own words and may quote the document, so it goes to the database and
+ * NEVER to a log.
+ */
+export const REASON_MAX = 500;
+
 /** The counts the form offers: the quiz's, by ruling. */
 export const COUNTS = [5, 10, 15, 20] as const;
 
@@ -136,7 +143,7 @@ ${notes.join("\n")}`
 
 Return JSON only, matching exactly:
 
-{"cards": [{"slot": number, "card": <card> | null}]}
+{"cards": [{"slot": number, "card": <card> | null, "reason": string}]}
 
 A <card> is:
 {"question": string, "answer": string, "explanation": string, "evidence": [string], "chunk_id": string}
@@ -146,8 +153,9 @@ Rules:
   never merge two slots into one entry.
 - Write each card from its own slot's text only. "chunk_id" is the id of a chunk
   that appears under THAT slot's heading, and only such an id. Never invent one.
-- No two cards in this reply may ask the same thing. If two slots repeat each
-  other, ask about a different part of each, or return null for one.
+- If two slots would produce the same question, write a different question for
+  one of them from other material in its slot. Do not return null to avoid a
+  repeat. Return null only when a slot's text holds nothing worth a card at all.
 - The question stands on its own: it makes sense with the document closed. Never
   write "according to the text", "in the passage", "on this page" or "the
   author". Ask one thing.
@@ -175,7 +183,9 @@ Rules:
   quoted evidence and must be able to tell that it is your wording and not the
   document's.
 - If a slot's text holds nothing worth a card, return null for it. Do not invent
-  one.`;
+  one.
+- When "card" is null, add "reason": one sentence saying why nothing could be
+  asked. Leave "reason" out otherwise.`;
 }
 
 /* ------------------------------------------------------ why a slot was lost */
@@ -286,6 +296,12 @@ export type CardOutcome = {
   values?: string[];
   /** The card as the model wrote it. Absent when it wrote none (`declined`). */
   attempted?: AttemptedCard;
+  /**
+   * What the model said when it declined (`reason` beside a null card), clipped.
+   * Kept so a decline can be read and not only counted. The model's words: stored,
+   * never logged.
+   */
+  modelReason?: string;
 };
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
@@ -333,7 +349,13 @@ export function resolveCards(
 
     const c = entry.card;
     if (!c || typeof c !== "object") {
-      return { slot: slot.slot, answered: true, rejected: "declined" };
+      const said = typeof entry.reason === "string" ? entry.reason.trim().slice(0, REASON_MAX) : "";
+      return {
+        slot: slot.slot,
+        answered: true,
+        rejected: "declined",
+        ...(said ? { modelReason: said } : {}),
+      };
     }
     const m = c as Record<string, unknown>;
     const attempted = attemptedOf(m);

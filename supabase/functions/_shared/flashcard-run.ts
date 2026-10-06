@@ -74,6 +74,8 @@ export type RejectionRow = {
   chunk_id: string | null;
   chunk_page: number | null;
   chunk_text: string | null;
+  /** The model's stated reason for declining, when it gave one. Never logged. */
+  model_reason: string | null;
 };
 
 export type FlashcardStore = {
@@ -306,6 +308,7 @@ async function runFlashcardsInner(
           chunk_id: o.attempted?.chunk_id ?? null,
           chunk_page: chunk?.page ?? null,
           chunk_text: chunk?.text ?? null,
+          model_reason: o.modelReason ?? null,
         });
         // The reason, the offending value and who rejected it. Values are counts,
         // lengths, types, opaque ids, numeric tokens and the label of the

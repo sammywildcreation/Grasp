@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   allocateSlots, flashcardCapacity, cardsPrompt, resolveCards, rejectedBy, reasonSentence, retryNote,
-  finishState, renderSlots, slotHeading, COUNTS, QUESTION_MAX, ANSWER_MAX, EXPLANATION_MAX,
+  finishState, renderSlots, slotHeading, COUNTS, QUESTION_MAX, ANSWER_MAX, EXPLANATION_MAX, REASON_MAX,
 } from "./flashcards.ts";
 
 const FILLER = " This passage goes on to describe how a venture can show that the change it claims to create is really happening for the people it serves.";
@@ -58,10 +58,14 @@ test("a slot is shown as a heading and its own chunks only", () => {
 
 test("the prompt: JSON shape, stand-alone question, answer in the text, no duplicates in a call, explanation may only restate", () => {
   const p = cardsPrompt(false);
-  assert.match(p, /\{"cards": \[\{"slot": number, "card": <card> \| null\}\]\}/);
+  assert.match(p, /\{"cards": \[\{"slot": number, "card": <card> \| null, "reason": string\}\]\}/);
+  assert.match(p, /When "card" is null, add "reason": one sentence saying why nothing could be\s+asked\. Leave "reason" out otherwise\./);
   assert.match(p, /The question stands on its own: it makes sense with the document closed/);
   assert.match(p, /THE ANSWER MUST BE IN THE TEXT/);
-  assert.match(p, /No two cards in this reply may ask the same thing/);
+  // Repetition is forbidden WITHOUT licensing the null: null must mean one thing.
+  assert.match(p, /If two slots would produce the same question, write a different question for\s+one of them from other material in its slot\. Do not return null to avoid a\s+repeat\. Return null only when a slot's text holds nothing worth a card at all\./);
+  assert.doesNotMatch(p, /or return null for one/, "the line that licensed declining a duplicate is back");
+  assert.doesNotMatch(p, /No two cards in this reply may ask the same thing/);
   assert.match(p, /It may only restate or connect what the\s+cited chunk says/);
   assert.match(p, /Add no fact, example, number or name the chunk does not\s+contain/);
   assert.match(p, /ONE TO THREE sentences copied word for word/);
@@ -208,4 +212,28 @@ test("the slicing is the shared one", () => {
   const src = readFileSync(new URL("./flashcards.ts", import.meta.url), "utf8");
   assert.match(src, /from "\.\/slots\.ts"/);
   assert.doesNotMatch(src, /const base = Math\.floor/, "the slicing loop was copied instead of imported");
+});
+
+test("a decline keeps what the model said: the reason, trimmed and clipped", () => {
+  const slots = slotsOf(12).slice(0, 1);
+  const o = resolveCards({ cards: [{ slot: 1, card: null, reason: "  This slot repeats the previous one.  " }] }, slots, chunks)[0];
+  assert.deepEqual([o.rejected, o.modelReason], ["declined", "This slot repeats the previous one."]);
+  const long = resolveCards({ cards: [{ slot: 1, card: null, reason: "x".repeat(REASON_MAX + 300) }] }, slots, chunks)[0];
+  assert.equal(long.modelReason.length, REASON_MAX);
+});
+
+test("a decline with no usable reason has none: absent, blank or not a string", () => {
+  const slots = slotsOf(12).slice(0, 1);
+  for (const reason of [undefined, "", "   ", 7, { a: 1 }, null]) {
+    const o = resolveCards({ cards: [{ slot: 1, card: null, ...(reason === undefined ? {} : { reason }) }] }, slots, chunks)[0];
+    assert.equal(o.rejected, "declined");
+    assert.equal(o.modelReason, undefined, String(JSON.stringify(reason)));
+  }
+});
+
+test("only a decline carries a reason: a card the checks rejected, or accepted, does not", () => {
+  assert.equal(one(good({ answer: "999 people" })).modelReason, undefined);
+  const accepted = resolveCards({ cards: [{ slot: 1, card: good(), reason: "ignored" }] }, slotsOf(12).slice(0, 1), chunks)[0];
+  assert.equal(accepted.modelReason, undefined);
+  assert.ok(accepted.card);
 });
