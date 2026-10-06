@@ -2319,9 +2319,49 @@ duplicate**, and two slots declining together in both passes fits that.
   that gives up easily and reports `partial` is honest and useless at the same time. If
   the reasons show the model declining readily, **tighten the prompt until it has to try.**
 
+**Second real run (6 Oct 2026), prompt `…06b`, raw figures. It did NOT confirm the
+repetition hypothesis, and may contradict it.** Set `ec4092f9…`, same document, 10 cards,
+`replace: true`. **Finished `partial`, 8/10, `cards_not_written`**, 40 s. Five calls:
+first prompt slots 1–4 (7 chunks) 10030 ms, 2369 in / 1017 out; first prompt slots 5–8
+(4 chunks) 9913 ms, 1536 in / 1082 out; first prompt slots 9–10 (2 chunks) 5001 ms, 1372
+in / 413 out; retry slots 1–4 7683 ms, 2635 in / 848 out; retry slots 5 and 10 5138 ms,
+1536 in / 465 out. Totals 9448 in / 3825 out. Evidence matches exact ×10, typography ×1,
+whitespace ×1. **Rejections (stored): slots 1, 2, 3, 4 `declined` [model] in the first
+pass, all four recovered by the retry; slot 5 `evidence_length` (`evidence[2]` 23 chars)
+then `declined` on the retry; slot 10 `evidence_count` (five sentences) then `declined` on
+the retry; and slot 9, declined in run 1, was accepted. `model_reason` is NULL on every
+decline.**
+
+- **Evidence that the "declines" are not declines.** (1) **No decline carried a reason**,
+  though the prompt now asks for one beside every null. (2) **The output sizes are
+  card-sized, not null-sized**: the first call, whose four slots were ALL "declined", wrote
+  1676 chars / 1017 output tokens, about the same as the call that produced three accepted
+  cards and one evidence rejection (1828 chars / 1082 tokens); four `"card": null` entries
+  are well under a hundred characters. The retry that "declined" slots 5 and 10 wrote 647
+  chars / 465 tokens. (3) **The same slots flipped between runs**: slots 1–4 were accepted
+  on the first pass in run 1 and "declined" in run 2; slot 9 the reverse. A document
+  cannot make the same chunk card-worthy one run and not the next; a reply SHAPE can be
+  unstable. (4) In run 1 the "declined" slots 9 and 10 call wrote 1019 chars / 392 tokens
+  for two entries, where this run's same call wrote 1033 chars / 413 tokens and one of
+  them was accepted.
+- **The code path:** `resolveCards` calls anything that is not an object in `card` a
+  `declined` — null, but also a missing key, a string or a number. So a model that writes
+  a card FLAT (question and answer beside `slot`, no `card` wrapper) or as a JSON string
+  is recorded as having declined, attributed to the MODEL, with no reason. **That is a
+  suspicion consistent with every number above; it is not established, because no reply
+  text is logged and nothing structural was kept.** The quiz's `resolveQuestions` has the
+  same classification.
+- **Consequence for the earlier diagnosis.** The first run's "the model declined both"
+  and the hypothesis that the no-duplicates line licensed a null are now doubtful: the
+  reasons are empty and the replies are card-sized. The prompt change is harmless and
+  stays (it did remove a real ambiguity), but it was not shown to be the cause.
+- **Do not read `declined` counts on flashcards as model refusals until this is settled.**
+  `rejectedBy("declined")` attributes them to the model.
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
-| first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) |
+| first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |
+| second `ec4092f9` (10), prompt …06b | 14-chunk | partial 8/10 | declined ×6, model (slots 1–4 first, 5 and 10 retry; no model_reason on any) — SUSPECT; evidence_length ×1 (slot 5, first), evidence_count ×1 (slot 10, first), check |
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
