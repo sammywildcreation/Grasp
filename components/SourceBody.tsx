@@ -409,7 +409,7 @@ export function SourceBody({
             <Link
               href="/upload"
               aria-label="New source"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-white-0"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-on-primary"
             >
               <Icon name="cloud-upload" className="size-4" />
             </Link>
@@ -448,7 +448,7 @@ export function SourceBody({
             <div className="flex shrink-0 items-center gap-3">
               <Link
                 href="/upload"
-                className="flex h-10 items-center gap-2 rounded-12 bg-fill-primary px-3 py-2 text-onest-regular-xs text-text-white-0 transition-colors hover:bg-hover-primary"
+                className="flex h-10 items-center gap-2 rounded-12 bg-fill-primary px-3 py-2 text-onest-regular-xs text-text-on-primary transition-colors hover:bg-hover-primary"
               >
                 <Icon name="add-circle" className="size-5" />
                 New source

@@ -43,7 +43,7 @@ export function QuizRail({
   return (
     <div className="relative rounded-14 bg-bg-weak-50 p-1.5 pt-4">
       {streak >= 2 ? (
-        <span className="absolute -top-3 left-4 z-10 inline-flex items-center gap-1 rounded-full bg-fill-primary px-3 py-1 text-ui-label text-text-white-0">
+        <span className="absolute -top-3 left-4 z-10 inline-flex items-center gap-1 rounded-full bg-fill-primary px-3 py-1 text-ui-label text-text-on-primary">
           {QUIZ_TAKE_COPY.streak(streak)}
           <span aria-hidden="true">🔥</span>
         </span>
@@ -85,7 +85,7 @@ export function QuizRail({
                 );
                 const look = `flex size-9.25 items-center justify-center rounded-full text-ui-label ${
                   done
-                    ? "bg-orange-500 text-text-white-0"
+                    ? "bg-fill-primary text-text-on-primary"
                     : state === "current"
                       ? "border-2 border-orange-500 bg-bg-weak-50 text-text-strong-950"
                       : "bg-bg-weak-50 text-text-sub-600"

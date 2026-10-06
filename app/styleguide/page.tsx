@@ -59,6 +59,7 @@ const colourTokens = [
   ["stroke/sub-300", "bg-stroke-sub-300"],
   ["orange/500", "bg-orange-500"],
   ["fill/primary", "bg-fill-primary"],
+  ["text/on-primary", "bg-text-on-primary"],
   ["orange/50", "bg-orange-50"],
   ["state/error/base", "bg-state-error-base"],
   ["fill/error", "bg-fill-error"],

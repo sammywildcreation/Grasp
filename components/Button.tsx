@@ -42,7 +42,7 @@ const base =
   "disabled:border-transparent";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-fill-primary text-text-white-0 enabled:hover:bg-hover-primary",
+  primary: "bg-fill-primary text-text-on-primary enabled:hover:bg-hover-primary",
   secondary: "bg-bg-weak-50 text-text-strong-950 enabled:hover:bg-hover-weak",
   destructive:
     "bg-fill-error text-text-white-0 enabled:hover:bg-hover-error",

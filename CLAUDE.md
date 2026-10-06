@@ -2515,6 +2515,83 @@ destructive thing in the product.
   The script proves nothing about Storage, which no foreign key reaches, or
   about RLS, which the SQL Editor's role is not subject to.
 
+### The primary action is orange/500 with dark ink (6 Oct 2026, REVERSES 5 Oct)
+
+**Reversal, not drift.** Sam's brand orange wins over yesterday's orange/600. Everything
+in the 5 Oct section below that says `fill/primary` is `#c83f04` in light, that its
+label is `text/white-0`, or that the hover darkens, is superseded. The reasoning about
+contrast stands; only the way it is met has changed.
+
+- **`fill/primary` is `orange/500` (`#fa5d19`) in both themes**, and **the label and
+  icon on it are the new `text/on-primary`, `#0e121b` in both themes** (declared once,
+  not overridden in `.dark`; in dark it is the same ink `text/white-0` already was).
+  Figma has both tokens (re-pulled on `380:17637` and `5590:13604`).
+- **Measured, with the formula in the script that checked it:** `#0e121b` on `#fa5d19`
+  is **5.93:1**; white on it was **3.16:1**. Dark rest `#ff8447` with the ink is
+  **7.71:1**, unchanged.
+- **NOTHING WHITE SITS ON ORANGE/500, EVER.** Dark ink, or a different ground. Any new
+  surface on `fill/primary` or `orange/500` that carries text or an icon takes
+  `text/on-primary`. The call sites moved: `Button` primary, `AuthSubmit`, the Library
+  CTA, the source page FAB and "New source", the quiz streak badge and the answered
+  circles, the selection menu's lead item, the landing CTA, and the find-current
+  highlight. The selection menu's other items keep `text/white-0` because their ground
+  is `bg/strong-950`, not orange; **the ink is now per item, not in the shared class**
+  (two text utilities on one element resolve by stylesheet order). The mobile page
+  chip's selected state (orange/500 with white text) is not built; when it is, its text
+  is `text/on-primary`.
+  **One recorded exception still stands: the auth panel's marketing copy is white on
+  orange/500 (3.16:1, accepted 28 Sep on copy where nothing is lost by not reading it).
+  That predates this rule and conflicts with it; it has NOT been changed. Sam to rule.**
+- **Hover lightens, not darkens**, because the label is dark ink and a darker fill costs
+  it contrast. Light hover is `orange/400` (`#fb7237`, from Figma) — **6.75:1** with the
+  ink, where the old 12%-darker hover would have been **4.69:1**. **Dark hover is
+  PENDING**: `color-mix(fill 85%, white)` = `#ff9663`, **8.74:1**, derived off the fill
+  because dark has no orange/400 in the file; the ratified `#e97135` (6.14:1) darkened
+  it and was replaced. Rest-to-hover is 1.14:1 in light and 1.13:1 in dark: a small,
+  deliberate step, visible as a change and not as a different colour.
+  Error hover is unchanged and still darkens, because its label is white.
+
+### Panel, tool screens and icons: rulings, not yet built (6 Oct 2026)
+
+From `5590:13604` ("Document upload — file", the pre-source panel and the three-tab
+source page), `380:13604` and `380:14966` (the Quiz start screen, with and without the
+history card), `380:17895` (Flashcards start with the card) and the card itself,
+`417:10104` (302 × 46).
+
+- **REVERSAL: the activity pill now goes to the tool's own start screen** ("Generate
+  Quiz AI" with Get Started), for Quiz and Flashcards, and no longer opens the setup form
+  directly when nothing exists. This reverses two earlier rulings: the Quiz pill opening
+  the form, and skipping the Flashcards "Get Started" step. Sam's design has the step.
+  The empty-History frames (`5644:7297`, `5644:7583`) stay unbuilt: the card only appears
+  when a previous set exists.
+- **A per-tool history card, pinned to the bottom of the start screen:** the tool's icon
+  in a rounded tile, "Quiz History" / "View your previously generated quizzes" (and the
+  Flashcards and Summary equivalents), a chevron (arrow-left rotated, never hand-drawn).
+  Only when a previous one exists. It opens the last one: its results if taken, the quiz
+  if not (the History row's path).
+- **Two doors, no third:** the History row (the panel's default view) and this card.
+  Mobile has no History list, so there the card is the only way in.
+- **Get Started and Generate are primary** (orange/500, dark ink), not the frames' dark
+  fill. Get Started while an attempt is open shows the existing "You have a quiz in
+  progress" screen.
+- **The chip row is three chips: Quiz, Flashcards, Summary.** Search and Videos are
+  removed, not disabled: they are not features. The chips and the ask input are disabled
+  until a source exists; after an upload they are live and the panel stays put until a
+  tool is pressed.
+- **The ask input has only its send button, right-aligned**: no attachment, no Quick, no
+  Beta badge, no dropdown, no microphone, anywhere. It stays disabled, with a line saying
+  what it will do, until there is something to send to. A send button is never wired to
+  nothing.
+- **"New source" always opens the three-tab page** (Document / Audio & video / Record),
+  from wherever it is pressed. The two unbuilt tabs render **disabled with "Not available
+  yet"**, as the home tiles do: hiding them hides the shape of the product, and showing
+  them live would lie.
+- **One icon per feature, used everywhere that feature is named.** Quiz, Flashcards and
+  Summary icons are exported from `5590:13604` as `quiz`, `flashcards` and `summary`.
+  Today `file-02` means Quiz, the document toggle, the empty state and source files, and
+  `copy-link` means Flashcards and the page chip: an icon meaning two things is how a
+  reader learns the wrong thing. What changes will be reported once they are in.
+
 ### The primary action is orange, by Sam's ruling (5 Oct 2026)
 
 **New source, Generate Quiz and Next Question are all the primary button**: `bg-fill-primary`

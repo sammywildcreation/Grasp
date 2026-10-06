@@ -50,8 +50,10 @@ import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
  * a long way from there. `position: fixed` is not clipped by the pane.
  */
 
+// Text colour is per item, not here: a variant owns its ground AND its ink, and
+// two text-* utilities on one element resolve by stylesheet order.
 const ITEM =
-  "rounded-8 px-[11px] py-[7px] text-onest-medium-xs whitespace-nowrap text-text-white-0 transition-colors";
+  "rounded-8 px-[11px] py-[7px] text-onest-medium-xs whitespace-nowrap transition-colors";
 
 /** The drawn gap between the first line of the selection and the menu. */
 const GAP = 8;
@@ -99,7 +101,7 @@ export function SelectionMenuView({
             disabled={!speechSupported}
             title={speechSupported ? undefined : noSpeech}
             onClick={onReadFromHere}
-            className={`${ITEM} bg-fill-primary hover:bg-hover-primary disabled:cursor-not-allowed disabled:opacity-60`}
+            className={`${ITEM} bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:cursor-not-allowed disabled:opacity-60`}
           >
             Read from here
           </button>
@@ -108,7 +110,7 @@ export function SelectionMenuView({
             disabled={!speechSupported}
             title={speechSupported ? undefined : noSpeech}
             onClick={onReadSelection}
-            className={`${ITEM} hover:bg-hover-strong disabled:cursor-not-allowed disabled:opacity-60`}
+            className={`${ITEM} text-text-white-0 hover:bg-hover-strong disabled:cursor-not-allowed disabled:opacity-60`}
           >
             Read selection
           </button>
@@ -117,7 +119,7 @@ export function SelectionMenuView({
       <button
         type="button"
         onClick={onCopy}
-        className={`${ITEM} hover:bg-hover-strong`}
+        className={`${ITEM} text-text-white-0 hover:bg-hover-strong`}
       >
         Copy
       </button>
