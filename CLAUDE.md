@@ -2395,9 +2395,45 @@ NOT read as a card: no leniency until the evidence says what the shape is (Sam).
   this was inferred and not observed.** The `bad_shape` rows hold the evidence.
 - The quiz still has the old classification and its ledger stays marked unreliable.
 
+**Third real run (6 Oct 2026), with `bad_shape` deployed, raw figures. It finished READY,
+10/10, and produced NO shape problem and NO decline.** Set `fb56a1cb…`, same document,
+10 cards, `replace: true`, prompt `…06b`, 54 s. Four calls: first prompt slots 1–4 (7
+chunks) 11147 ms, 2369 in / 1120 out; first prompt slots 5–8 (4 chunks) 6373 ms, 1536 in
+/ 637 out; first prompt slots 9–10 (2 chunks) 5172 ms, 1372 in / 456 out; **retry slots 3,
+4, 10 (4 chunks) 29351 ms, 1863 in / 3197 out**. Totals 7140 in / 5410 out. Evidence
+matches exact ×18, whitespace ×2. **Rejections (stored): three, all our checks, all on the
+first attempt, all recovered by the retry** — slot 3 `evidence_length` (`evidence[3]` 20
+chars), slot 4 `evidence_length` (`evidence[2]` 22 chars), slot 10 `evidence_count` (five
+sentences).
+
+- **WHICH OF THE THREE WAS IT? NONE OBSERVED. The failure did not reproduce.** There is
+  not one `bad_shape` row and not one `declined` row, so we saw neither flat cards, nor
+  stringified cards, nor anything else. **This is not evidence that the change fixed it:**
+  the classification change cannot make the model write differently, and the prompt is
+  the same `…06b` as the second run. The same prompt on the same chunks produced six
+  "declines" in run 2, four in run 1 and none in run 3, so whatever it was is
+  INTERMITTENT, or on the model's side, and it will recur. The instrumentation is now
+  armed to name it; the diagnosis is still open. **The shape suspicion is still a
+  suspicion.**
+- **The three first-attempt rejections are one pattern: the model quoted wrapped lines as
+  separate "sentences".** Slot 3's evidence was three fragments ending "…instead of" /
+  "after a long upload."; slot 4's was two ending "what you already know."; slot 10's was
+  five fragments of one passage ("Build the core", "Upload, transcribe, generate, and
+  the", "library that holds it all together. The design", …). The PDF's line breaks fell
+  mid-sentence and each line was given as its own evidence item, so a tail under 25
+  characters failed the length rule and five fragments failed the count. The retry joined
+  them (`whitespace` matches ×2) and recovered all three. **These are legitimate
+  rejections (a fragment is not a sentence), not false ones.** No change on one run.
+- **The cost of those three recoveries is the thing to watch**: one retry call for three
+  slots wrote **3197 output tokens against a 4000 ceiling, in 29 s**, for 2189 characters
+  of reply (about 1.5 characters per output token, the invisible-reasoning signature the
+  quiz showed; `thinking×1 (0 chars)` again). A grouped retry of four slots on a dense
+  document could truncate. Raw figure, nothing tuned; halving is the backstop.
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |
+| third `fb56a1cb` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | evidence_length ×2 (slots 3, 4), evidence_count ×1 (slot 10), check, first, all recovered; no declined, no bad_shape |
 | second `ec4092f9` (10), prompt …06b | 14-chunk | partial 8/10 | declined ×6, model (slots 1–4 first, 5 and 10 retry; no model_reason on any) — SUSPECT; evidence_length ×1 (slot 5, first), evidence_count ×1 (slot 10, first), check |
 
 ### The 4-minute window is defined once (3 Oct 2026)
