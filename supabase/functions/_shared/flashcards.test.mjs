@@ -66,6 +66,9 @@ test("the prompt: JSON shape, stand-alone question, answer in the text, no dupli
   assert.match(p, /If two slots would produce the same question, write a different question for\s+one of them from other material in its slot\. Do not return null to avoid a\s+repeat\. Return null only when a slot's text holds nothing worth a card at all\./);
   assert.doesNotMatch(p, /or return null for one/, "the line that licensed declining a duplicate is back");
   assert.doesNotMatch(p, /No two cards in this reply may ask the same thing/);
+  // ONE statement of when null is allowed: two would be the ambiguity being removed.
+  assert.equal((p.match(/return null/gi) ?? []).length, 2, "the null condition is stated more than once");
+  assert.doesNotMatch(p, /return null for it/);
   assert.match(p, /It may only restate or connect what the\s+cited chunk says/);
   assert.match(p, /Add no fact, example, number or name the chunk does not\s+contain/);
   assert.match(p, /ONE TO THREE sentences copied word for word/);

@@ -182,8 +182,6 @@ Rules:
   contain, and never use outside knowledge. The reader will see it beside the
   quoted evidence and must be able to tell that it is your wording and not the
   document's.
-- If a slot's text holds nothing worth a card, return null for it. Do not invent
-  one.
 - When "card" is null, add "reason": one sentence saying why nothing could be
   asked. Leave "reason" out otherwise.`;
 }

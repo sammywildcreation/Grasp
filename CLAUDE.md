@@ -2290,9 +2290,13 @@ duplicate**, and two slots declining together in both passes fits that.
   produce the same question, write a different question for one of them from other
   material in its slot. Do not return null to avoid a repeat. Return null only when a
   slot's text holds nothing worth a card at all." — forbidding the duplicate without
-  licensing the null, so null means one thing. The old line is asserted absent. The last
-  prompt bullet ("If a slot's text holds nothing worth a card, return null") is
-  unchanged, so the null condition is stated twice; harmless, left as ruled.
+  licensing the null, so null means one thing. The old line is asserted absent. The old
+  last bullet ("If a slot's text holds nothing worth a card, return null for it. Do not
+  invent one.") is REMOVED (Sam: "don't touch anything else" meant other behaviour, not
+  the sentence being replaced): two statements of when null is allowed is the ambiguity
+  being removed, so there is one, the new line's. "Do not invent one" went with it; it
+  is covered by "THE ANSWER MUST BE IN THE TEXT". The prompt version stays `…06b`
+  because nothing was ever run under the intermediate text.
 - **The reply schema gained `"reason": string`, asked for when `card` is null.** It is
   stored as `flashcard_rejections.model_reason` (migration
   `20261006120000_flashcard_rejection_reason.sql`, additive; the applied migration is not
@@ -2300,7 +2304,9 @@ duplicate**, and two slots declining together in both passes fits that.
   that is not a string.
 - **It is a separate column and not `detail`, on purpose: `detail` is logged on every
   rejection line.** The model's words may quote the document, so they live in the
-  database and never reach a log. Tests plant a marker in the reason and require it in
+  database and never reach a log. **The reasoning, not only the decision (Sam): a log that can carry the document's words is a
+  log we would have to audit forever; keeping the model's words to the database is the
+  cheaper rule to hold.** Tests plant a marker in the reason and require it in
   the stored row and absent from every log line; a mutation that routed it through
   `detail` turned them red (the first attempt at that mutation did not touch the logged
   path and stayed green, so the test for `detail` staying null was added).
