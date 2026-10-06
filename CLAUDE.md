@@ -2452,9 +2452,18 @@ never seen is a large and variable share of the real output. If a call ever trun
 a cap that visible size said was safe, this is why. Looked at again when a run truncates
 or when per-call sizes are next tuned, not before.
 
+**Fourth real run (6 Oct 2026), the first of the two bounded runs, raw figures. READY
+10/10 with NO rejections of any kind** (the rejections query returned no rows): no
+`declined`, no `bad_shape`, no check, no retry call. Set `350a9128…`, prompt `…06b`, 31 s,
+three calls: first prompt slots 1–4 (7 chunks) 11866 ms, 2369 in / 1279 out; slots 5–8 (4
+chunks) 12361 ms, 1536 in / 639 out; slots 9–10 (2 chunks) 4707 ms, 1372 in / 364 out.
+Totals 5277 in / 2282 out. Evidence matches exact ×8, whitespace ×4. **The shape failure
+did not appear. One bounded run remains (the rule above).**
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |
+| fourth `350a9128` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | none |
 | third `fb56a1cb` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | evidence_length ×2 (slots 3, 4), evidence_count ×1 (slot 10), check, first, all recovered; no declined, no bad_shape |
 | second `ec4092f9` (10), prompt …06b | 14-chunk | partial 8/10 | declined ×6, model (slots 1–4 first, 5 and 10 retry; no model_reason on any) — SUSPECT; evidence_length ×1 (slot 5, first), evidence_count ×1 (slot 10, first), check |
 
