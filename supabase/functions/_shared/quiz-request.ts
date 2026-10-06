@@ -16,6 +16,9 @@
  *   5. go
  * Capacity itself is answered before any of this (see the function), because it
  * costs nothing and the form needs it to offer a number.
+ *
+ * MIRRORED. quiz-request.ts is a copy of flashcard-request.ts on purpose (CLAUDE.md, "Flashcard
+ * generator"): a fix to either MUST be made in both until they are generalised.
  */
 import { COUNTS, type Difficulty, type QuestionType } from "./quiz.ts";
 import { isRunning } from "./claim.ts";

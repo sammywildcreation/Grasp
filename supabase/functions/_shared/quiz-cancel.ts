@@ -14,6 +14,9 @@
  * **The live quiz is never deleted by a cancel.** A resume shares the live quiz
  * (it fills the missing slots of the same run), so cancelling one must leave
  * that quiz alone.
+ *
+ * MIRRORED. quiz-cancel.ts is a copy of flashcard-cancel.ts on purpose (CLAUDE.md, "Flashcard
+ * generator"): a fix to either MUST be made in both until they are generalised.
  */
 
 export type CancelFacts = {

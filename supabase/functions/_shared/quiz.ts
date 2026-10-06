@@ -14,9 +14,6 @@
 import type { Chunk } from "./citations.ts";
 import { renderChunks } from "./citations.ts";
 import { askableChunks, cutSlices } from "./slots.ts";
-// Moved to slots.ts; re-exported until the flashcard generator imports them from
-// there (the same migration aid as the evidence names above).
-export { askableChunks, groupSlots, slotsThatFit } from "./slots.ts";
 import {
   EVIDENCE_MAX,
   EVIDENCE_MAX_SENTENCES,
@@ -29,23 +26,7 @@ import {
   numbersNotInText,
   type EvidenceItem,
 } from "./evidence.ts";
-// The checks live in evidence.ts; re-exported so nothing that imports them from
-// here has to know they moved.
-export {
-  EVIDENCE_MAX,
-  EVIDENCE_MAX_SENTENCES,
-  EVIDENCE_MIN,
-  EVIDENCE_MIN_WHOLE_LINE,
-  hypotheticalMarker,
-  isHypothetical,
-  isStandalone,
-  isWholeLine,
-  isWholeSentence,
-  matchEvidence,
-  numbersGivenCount,
-  numbersNotInText,
-} from "./evidence.ts";
-export type { EvidenceItem, EvidenceMatch } from "./evidence.ts";
+
 
 export type QuizKind = "multiple_choice" | "true_false";
 export type Level = "easy" | "medium" | "hard";

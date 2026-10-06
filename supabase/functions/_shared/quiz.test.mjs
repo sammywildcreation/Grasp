@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { EMPTY_PAGE_MAX_CHARS } from "./citations.ts";
 import {
-  askableChunks, hypotheticalMarker, isHypothetical, numbersNotInText, rejectedBy, reasonSentence, retryNote,
-  allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions, groupSlots, matchEvidence,
+  rejectedBy, reasonSentence, retryNote,
+  allocateSlots, finishState, inFlightPosition, IN_FLIGHT_BASE, planPositions,
   questionsPrompt, quizCapacity, renderSlots, resolveQuestions, shuffled,
-  slotHeading, slotsThatFit, replyShape, EVIDENCE_MAX, EVIDENCE_MIN_WHOLE_LINE, isWholeLine, isWholeSentence, isStandalone,
+  slotHeading, replyShape,
 } from "./quiz.ts";
+import {
+  hypotheticalMarker, isHypothetical, numbersNotInText, matchEvidence,
+  EVIDENCE_MAX, EVIDENCE_MIN_WHOLE_LINE, isWholeLine, isWholeSentence, isStandalone,
+} from "./evidence.ts";
+import { askableChunks, groupSlots, slotsThatFit } from "./slots.ts";
 
 let pass = 0, fail = 0;
 function t(name, fn) {

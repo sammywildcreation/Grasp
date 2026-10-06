@@ -2160,6 +2160,88 @@ between "the proofs pass" and "the proofs would have noticed".
   once the flashcard generator imports the checks from `evidence.ts` and nothing
   needs them.
 
+### The flashcard generator (6 Oct 2026)
+
+`generate-flashcards`, piece 5, **no UI, not deployed, migration not applied.** A sibling
+of the quiz generator: `_shared/flashcards.ts` (slots, prompt, reply checks, finish
+state), `flashcard-run.ts` (the loop), `flashcard-cancel.ts`, `flashcard-request.ts`,
+and the Edge Function around them. The prompt version is `flashcards-slotted-2026-10-06`.
+
+- **One card per equal slice, no kind, no level.** The slot is a slice; capacity is the
+  quiz's askable-chunk count; counts are 5/10/15/20.
+- **A card is a question, an answer, an explanation and one to three verbatim evidence
+  sentences, checked by the shared checks in `evidence.ts`.** The page comes from the
+  cited chunk, never from the model. Rejections: `declined` (the model), and our
+  checks `bad_question`, `bad_answer`, `bad_explanation`, `too_long`, `hypothetical`,
+  `unknown_chunk`, `evidence_count`, `evidence_length`, `evidence_not_found`,
+  `numbers_not_in_text`. **The answer-in-text check runs on the question AND the
+  answer**: a card has no "false statement" whose numbers may differ.
+- **The prompt says: the question stands on its own ("it makes sense with the document
+  closed", never "according to the text"); no two cards in a call may ask the same
+  thing; the answer must be in the text; and the explanation may only restate or connect
+  what the cited chunk says.** The stand-alone rule is a request, not a check: nothing
+  verifies it mechanically. Sam's note: the quiz might borrow that wording later; the
+  quiz has NOT been changed.
+- **The explanation is unchecked**, and the UI must keep it visibly distinct from the
+  quoted evidence (see the schema section).
+- **KNOWN UNCHECKED RISK, recorded on purpose: duplicate cards across calls.** "No two
+  cards may ask the same thing" only works within one call. At 4 slots per call a
+  20-card set is five calls that cannot see each other, and nothing catches a repeat
+  between them. **No dedupe was built, on no evidence. In the first real run, look for
+  two cards asking the same thing and tell Sam** — a quiz with a repeat is untidy; a
+  twenty-card set with three repeats is obviously broken, and the first thing he will
+  notice.
+- **Per-call sizes are UNTUNED: 4 slots and 15 chunks, the quiz's, started there on
+  purpose** (a card is shorter than a question, so this is conservative and costs more
+  calls). Raise only from a real run's `generation_runs.output_tokens` and the logged
+  reply shape. The length caps (`QUESTION_MAX` 300, `ANSWER_MAX` 500, `EXPLANATION_MAX`
+  600) are untuned guards against a runaway reply, not a shaping rule.
+- **No thinking experiment arm**: the request field and its secret are not carried over;
+  flashcards run on the default. `generation_runs.thinking_mode` stays `default`.
+- **Found while writing the second caller: the schema omitted `flashcard_sets.slot_count`.**
+  The quiz added it in a later migration (`20261003160000`) and the flashcard migration
+  was written from the first one. The restore of an older set and the finish both read
+  it. Fixed in the flashcard migration before it was applied.
+
+**TEMPORARY DUPLICATION, assigned.** `quiz-run.ts` / `flashcard-run.ts`,
+`quiz-cancel.ts` / `flashcard-cancel.ts`, `quiz-request.ts` / `flashcard-request.ts`
+and the two Edge Functions are copies on purpose (Sam's ruling: sibling first,
+generalise once both exist, so the second caller proves the boundary).
+
+- **It is generalised in a named piece: the one that follows piece 8 (result, manage and
+  history), before any third generator is written.** Not "someday". That piece also
+  moves the generic helpers the flashcard path still imports from `quiz.ts`
+  (`planPositions`, `inFlightPosition`, `IN_FLIGHT_BASE`, `replyShape`) and gives
+  `RunCancelled` one definition.
+- **While both exist, a fix to one MUST be mirrored in the other.** Each file's header
+  says so. Divergent copies of one piece of logic is how a bug is fixed once and ships
+  twice. If you change `quiz-run.ts`, `quiz-cancel.ts`, `quiz-request.ts` or
+  `generate-quiz`, change its sibling in the same commit, and its test.
+
+**The two lifts, and what finished them.** `evidence.ts` (`fd29b7d`) and `slots.ts`
+(`5fb0bf4`) are shared. **The `quiz.ts` re-exports were a migration aid and are removed**:
+new code imports from `evidence.ts` and `slots.ts`, and `flashcards.ts` imports the checks
+from there. Removing them meant editing import lines in `quiz.test.mjs` and `quiz-run.ts`;
+**the diff on `quiz.test.mjs` is import lines only** (no assertion changed). The slicing
+lift was verified by a differential against the pre-lift file (14,400 allocations) and
+two mutations of `cutSlices`, because `cutSlices` is extracted and not a verbatim move.
+
+**Proof.** 28 mutations of the pure rules in `flashcards.ts` and 14 of the loop in
+`flashcard-run.ts`, each required to turn a test red (none stayed green). 24 pure tests,
+68 loop tests (the quiz's, adapted: truncation halving and the sticky size, the grouped
+sweep, an API stop keeping what is written, handover, a card the database did not store
+not counted, cancel before, during and between calls, the logs never carrying the reply
+or the document), 14 cancel/failure tests and 27 request-order tests. 18 checks of the
+finish sequence against the real schema in PGlite (compaction without a unique
+violation, a resume filling a gap, swap and prune, a failed run restoring the older set
+and deleting only its own, a late swap applying to zero rows after a cancel). **Not
+proved:** the Edge Function glue (`deno check` only; no runtime here), the prompt
+against the real model, and the real token counts. **The first real run, read from
+`generation_runs` and the logs, comes before anything is built on it.**
+
+**Deploy order, for Sam:** apply `20261006100000_flashcard_generation.sql`, then deploy
+`generate-flashcards`. Nothing calls it yet.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

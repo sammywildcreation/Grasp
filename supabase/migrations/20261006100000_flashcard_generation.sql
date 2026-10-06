@@ -33,6 +33,11 @@ create table flashcard_sets (
   activity_id     uuid not null references activities on delete cascade,
   title           text not null,
   requested_count integer not null check (requested_count > 0),
+  -- How many cards were actually owed: the count asked for, clamped to what the
+  -- text supports. Delivered-versus-owed is the honest coverage claim, and a
+  -- failed run's restore of an older set needs it. (The quiz added this in a
+  -- later migration; a set is born with it.)
+  slot_count      integer not null check (slot_count > 0),
   -- {"kind": "document"} or
   -- {"kind": "section", "title": text, "from_page": int, "to_page": int}
   -- Scopes within this source only. There are no cross-source sets.

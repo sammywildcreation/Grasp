@@ -16,6 +16,9 @@
  *
  * Progress is stateless: what has been written is what is stored, so a handover
  * or a resume recomputes what is still owed instead of carrying a cursor.
+ *
+ * MIRRORED. quiz-run.ts is a copy of flashcard-run.ts on purpose (CLAUDE.md, "Flashcard
+ * generator"): a fix to either MUST be made in both until they are generalised.
  */
 import type { Chunk } from "./citations.ts";
 import {
@@ -28,19 +31,18 @@ import {
 } from "./generation.ts";
 import {
   finishState,
-  groupSlots,
   questionsPrompt,
   rejectedBy,
   renderSlots,
   replyShape,
   resolveQuestions,
   retryNote,
-  slotsThatFit,
   type QuestionOutcome,
   type RejectReason,
   type Slot,
   type ValidQuestion,
 } from "./quiz.ts";
+import { groupSlots, slotsThatFit } from "./slots.ts";
 
 export type QuizPhase = "writing" | "covering" | "finishing";
 
