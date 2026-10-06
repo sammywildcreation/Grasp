@@ -2252,8 +2252,10 @@ chunks) 10557 ms, 2327 in / 955 out; first prompt slots 5–8 (4 chunks) 9357 ms
 4000. No truncation, no handover. Every call returned `thinking×1 (0 chars)` plus `text×1`.
 Evidence matches exact ×13 across the 8 cards. **Rejections: four, all `declined`
 [model]: slots 9 and 10, in the first pass and again in the retry. Zero rejections by our
-checks.** Sam checked the cards: the answers he opened were in the document, and no two
-questions repeat.
+checks.** **Verified by a human (Sam, 6 Oct 2026): rows 2 and 5 were checked against the
+document and both answers were on the pages they named; no two questions repeat.** (His
+message said he read ten questions; the run delivered eight, so what he read, and how
+many, is unconfirmed.)
 
 - **Slots 9 and 10 each own one chunk** (13 askable chunks over 10 slots: slots 1–3 take
   two, slots 4–10 take one), the last two askable chunks. **The quiz generated 10/10 on
