@@ -2367,6 +2367,34 @@ decline.**
 - **Do not read `declined` counts on flashcards as model refusals until this is settled.**
   `rejectedBy("declined")` attributes them to the model.
 
+**`bad_shape`: only an explicit null is a decline (6 Oct 2026, built; Sam's ruling, Option A).**
+`resolveCards` now treats `"card": null`, literally present, as `declined`, and reads
+`reason` only there. A missing key, a string, a number, a boolean, an array, or fields
+sitting flat beside `slot` is `bad_shape`, a check rejection attributed to OUR side, retried
+once with the exact shape stated, and lost as `partial` if it persists. **A flat entry is
+NOT read as a card: no leniency until the evidence says what the shape is (Sam).**
+
+- **What is stored vs what is logged.** The database keeps what the model actually wrote
+  (read out of a stringified card, or off the flat entry; an unparseable string is kept
+  clipped in `question`), in the existing `question`, `answer`, `evidence` and `chunk_id`
+  columns. The log carries structure only: `card is string (412 chars); keys [slot, card]`.
+- **The key-name allowlist, and why (Sam).** Only keys in OUR vocabulary (`slot`, `card`,
+  `reason`, `question`, `answer`, `explanation`, `evidence`, `chunk_id`, `cards`) are ever
+  written to a log; any other key is counted as "+N other". **A model-invented key is model
+  output, and model output can quote the document.** Counting keeps the log structural
+  without losing the signal that something unexpected arrived. It looks like over-caution
+  until the one time it is not.
+- **Proved:** 14 mutations of the classification and the detail, each required to turn a
+  test red. Two stayed green on the first pass and both were the proof's fault, not the
+  code's: the "accept flat entries" mutation replaced the first `const c = entry.card;`,
+  which is in a different function (a mutation can hit the wrong line and "stay green" for
+  that reason), and no test put a `reason` beside a malformed entry, so one was added.
+- **WHEN THE NEXT RUN REPORTS, SAY PLAINLY WHICH IT WAS:** the model writing flat cards,
+  stringified cards, or something none of us guessed. **If it is the third, say so first:
+  it means the shape problem was never in anyone's candidate list, which says how much of
+  this was inferred and not observed.** The `bad_shape` rows hold the evidence.
+- The quiz still has the old classification and its ledger stays marked unreliable.
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |

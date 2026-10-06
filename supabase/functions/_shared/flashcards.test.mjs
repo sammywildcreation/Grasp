@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   allocateSlots, flashcardCapacity, cardsPrompt, resolveCards, rejectedBy, reasonSentence, retryNote,
-  finishState, renderSlots, slotHeading, COUNTS, QUESTION_MAX, ANSWER_MAX, EXPLANATION_MAX, REASON_MAX,
+  finishState, renderSlots, slotHeading, COUNTS, QUESTION_MAX, ANSWER_MAX, EXPLANATION_MAX, REASON_MAX, shapeDetail,
 } from "./flashcards.ts";
 
 const FILLER = " This passage goes on to describe how a venture can show that the change it claims to create is really happening for the people it serves.";
@@ -239,4 +239,88 @@ test("only a decline carries a reason: a card the checks rejected, or accepted, 
   const accepted = resolveCards({ cards: [{ slot: 1, card: good(), reason: "ignored" }] }, slotsOf(12).slice(0, 1), chunks)[0];
   assert.equal(accepted.modelReason, undefined);
   assert.ok(accepted.card);
+});
+
+console.log("never infer intent from the absence of structure");
+const slot1 = () => slotsOf(12).slice(0, 1);
+const entryOf = (entry) => resolveCards({ cards: [{ slot: 1, ...entry }] }, slot1(), chunks)[0];
+const MARK = "PRIVATE-DOCUMENT-WORDS-8842";
+
+test("only an explicit null is a decline", () => {
+  const o = entryOf({ card: null });
+  assert.deepEqual([o.answered, o.rejected], [true, "declined"]);
+  assert.equal(rejectedBy("declined"), "model");
+});
+
+test("anything else that is not an object is a shape problem, never a decline", () => {
+  const flat = { question: "What is an output?", answer: "What you produce.", explanation: "e", evidence: [SENT], chunk_id: first.id };
+  const cases = {
+    "missing key, fields flat": flat,
+    "missing key, nothing else": {},
+    "a JSON string": { card: JSON.stringify(good()) },
+    "a plain string": { card: "What is an output? What you produce." },
+    "an empty string": { card: "" },
+    "a number": { card: 0 },
+    "a boolean": { card: false },
+    "an array": { card: [good()] },
+    "flat, with a reason beside it": { ...flat, reason: "Nothing to ask here." },
+    "a string card, with a reason beside it": { card: "text", reason: "Nothing to ask here." },
+  };
+  for (const [name, entry] of Object.entries(cases)) {
+    const o = entryOf(entry);
+    assert.equal(o.rejected, "bad_shape", name);
+    assert.equal(o.answered, true, name);
+    assert.equal(o.card, undefined, `${name}: a malformed entry must not be accepted as a card`);
+    assert.equal(rejectedBy(o.rejected), "check", name);
+    assert.equal(o.modelReason, undefined, `${name}: a reason is read only beside an explicit null`);
+  }
+});
+
+test("NO LENIENCY: a flat entry is not read as a card, however obviously it is one", () => {
+  const o = entryOf({ ...good() });
+  assert.equal(o.card, undefined);
+  assert.equal(o.rejected, "bad_shape");
+});
+
+test("what the model wrote is kept for the audit trail: flat, stringified, or an unparseable string", () => {
+  const flat = entryOf({ ...good() });
+  assert.deepEqual([flat.attempted.question, flat.attempted.answer, flat.attempted.chunk_id], ["What is an output?", "What you produce.", first.id]);
+  assert.deepEqual(flat.attempted.evidence, [SENT]);
+  const str = entryOf({ card: JSON.stringify(good()) });
+  assert.deepEqual([str.attempted.question, str.attempted.answer], ["What is an output?", "What you produce."]);
+  const raw = entryOf({ card: "just some words the model wrote" });
+  assert.equal(raw.attempted.question, "just some words the model wrote");
+  const nothing = entryOf({});
+  assert.equal(nothing.attempted.question, "");
+});
+
+test("the logged detail is STRUCTURE ONLY: what card was, and our own keys, with unknown keys counted not named", () => {
+  assert.equal(entryOf({ ...good() }).detail, "card is missing; keys [slot, question, answer, explanation, evidence, chunk_id]");
+  assert.equal(entryOf({ card: JSON.stringify(good()) }).detail, `card is string (${JSON.stringify(good()).length} chars); keys [slot, card]`);
+  assert.equal(entryOf({ card: [1, 2] }).detail, "card is array (2 items); keys [slot, card]");
+  assert.equal(entryOf({ card: 7 }).detail, "card is number; keys [slot, card]");
+  const odd = entryOf({ [MARK]: "x", another_key: "y", question: "q" }).detail;
+  assert.equal(odd, "card is missing; keys [slot, question, +2 other]");
+  assert.doesNotMatch(odd, new RegExp(MARK), "a model-invented key reached the detail");
+});
+
+test("no VALUE ever reaches the detail", () => {
+  const d = entryOf({ question: MARK, answer: MARK, explanation: MARK, evidence: [MARK], chunk_id: MARK }).detail;
+  assert.doesNotMatch(d, new RegExp(MARK));
+  assert.doesNotMatch(shapeDetail({ card: MARK, slot: 1 }), new RegExp(MARK));
+});
+
+test("the retry is told the exact shape", () => {
+  const s = reasonSentence("bad_shape");
+  assert.match(s, /\{"slot": number, "card": \{\.\.\.\}\} or \{"slot": number, "card": null, "reason": string\}/);
+  assert.match(s, /never a string, never missing/);
+  assert.match(retryNote(3, "bad_shape"), /^- Slot 3: each entry must be exactly/);
+});
+
+test("an explicit null with an object card of its own is not a decline: the object is judged", () => {
+  assert.equal(entryOf({ card: good(), reason: "ignored" }).card?.slot, 1);
+});
+
+test("an empty object is a card with an empty question, not a shape problem and not a decline", () => {
+  assert.equal(entryOf({ card: {} }).rejected, "bad_question");
 });

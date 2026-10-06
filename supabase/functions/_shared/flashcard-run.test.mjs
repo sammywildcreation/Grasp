@@ -34,6 +34,8 @@ function reply(user, behave) {
       const how = behave(s, i);
       if (how === "omit") return [];
       if (how === "null") return [{ slot: s.slot, card: null }];
+      if (how === "flat") return [{ slot: s.slot, question: "What does the passage describe?", answer: "How a venture shows its change is real.", explanation: `Because the text says so. ${MARKER}`, evidence: s.text.slice(0, 60), chunk_id: s.chunkId, [MARKER]: "x" }];
+      if (how === "stringified") return [{ slot: s.slot, card: JSON.stringify({ question: "What does the passage describe?", answer: "How a venture shows its change is real.", explanation: `Because the text says so. ${MARKER}`, evidence: s.text.slice(0, 60), chunk_id: s.chunkId }) }];
       if (how === "nullWhy") return [{ slot: s.slot, card: null, reason: `Nothing to ask here. ${MARKER}` }];
       const evidence = how === "badEvidence" ? "This sentence appears nowhere in the document at all." : s.text.slice(0, 60);
       // No digits in the card or the answer: a number the cited chunk does not give is rejected.
@@ -675,6 +677,58 @@ await t("the model's reason is NEVER in a log line, though it is in what is stor
   assert.match(r.log.rejections[0].model_reason, new RegExp(MARKER));
   assert.doesNotMatch(lines(r).join("\n"), new RegExp(MARKER), "the model's words reached a log");
   assert.doesNotMatch(lines(r).join("\n"), /Nothing to ask here/, "the model's words reached a log");
+});
+
+console.log("a reply that is not in the shape asked for");
+await t("a FLAT reply is a shape problem, attributed to OUR checks and not to the model, and it costs the slot like any other", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 4 ? "flat" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "partial");
+  assert.equal(r.log.finish.delivered, 9);
+  assert.equal(r.log.finish.rejections.bad_shape, 2, "first pass and retry");
+  assert.equal(r.log.finish.rejections.declined, undefined, "a malformed entry was recorded as a refusal");
+  const done = lines(r).find((l) => /incomplete:/.test(l));
+  assert.match(done, /lost: slot 4 bad_shape \[check\]/);
+  assert.match(done, /1 to our checks, 0 model declines/);
+});
+
+await t("a stringified reply is the same: a shape problem, with the content kept in the row", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 4 ? "stringified" : "good") });
+  await r.run();
+  const rows = r.log.rejections.filter((x) => x.slot === 4);
+  assert.deepEqual(rows.map((x) => [x.reason, x.rejected_by, x.attempt]), [["bad_shape", "check", "first"], ["bad_shape", "check", "retry"]]);
+  assert.equal(rows[0].question, "What does the passage describe?");
+  assert.match(rows[0].answer, /How a venture shows/);
+  assert.equal(rows[0].model_reason, null);
+});
+
+await t("a flat reply's content is stored for reading, but the LOG carries only structure", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 4 ? "flat" : "good") });
+  await r.run();
+  const row = r.log.rejections.find((x) => x.slot === 4);
+  assert.equal(row.question, "What does the passage describe?");
+  assert.match(row.detail, /^card is missing; keys \[slot, question, answer, explanation, evidence, chunk_id, \+1 other\]$/);
+  const all = lines(r).join("\n");
+  assert.match(all, /slot 4 produced no card — bad_shape \[check, first prompt\]: card is missing; keys \[/);
+  assert.doesNotMatch(all, new RegExp(MARKER), "a model-invented key or value reached a log");
+  assert.doesNotMatch(all, /What does the passage describe|How a venture shows/, "the card's words reached a log");
+});
+
+await t("a shape problem on the first pass is retried, told the shape, and recovers", async () => {
+  const r = rig({ slots: slots10, behave: (s, i, call) => (s.slot === 4 && call === 2 ? "flat" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.status, "ready");
+  const retry = r.log.calls.filter((c) => c.retry);
+  assert.deepEqual(retry.map((c) => c.slots), [[4]]);
+  assert.match(retry[0].system, /- Slot 4: each entry must be exactly \{"slot": number, "card": \{\.\.\.\}\}/);
+});
+
+await t("an explicit null is still a decline, attributed to the model", async () => {
+  const r = rig({ slots: slots10, behave: (s) => (s.slot === 7 ? "nullWhy" : "good") });
+  await r.run();
+  assert.equal(r.log.finish.rejections.declined, 2);
+  assert.equal(r.log.finish.rejections.bad_shape, undefined);
+  assert.match(lines(r).find((l) => /incomplete:/.test(l)), /0 to our checks, 1 model declines/);
 });
 
 console.log("a cancelled run");

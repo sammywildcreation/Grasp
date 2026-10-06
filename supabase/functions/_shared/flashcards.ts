@@ -190,6 +190,7 @@ Rules:
 
 export type RejectReason =
   | "declined"
+  | "bad_shape"
   | "bad_question"
   | "bad_answer"
   | "bad_explanation"
@@ -218,6 +219,8 @@ export function reasonSentence(reason: RejectReason, values?: string[]): string 
   switch (reason) {
     case "declined":
       return "you answered that nothing could be asked about it. If the text says anything a card can honestly be written about, write about that.";
+    case "bad_shape":
+      return 'each entry must be exactly {"slot": number, "card": {...}} or {"slot": number, "card": null, "reason": string}. "card" must be an object or null: never a string, never missing, and its fields never beside "slot".';
     case "bad_question":
       return "the question was empty.";
     case "bad_answer":
@@ -302,6 +305,37 @@ export type CardOutcome = {
   modelReason?: string;
 };
 
+/**
+ * The keys of a reply entry that may be NAMED in a log. A key the model invented
+ * is model output, and model output can quote the document, so only OUR
+ * vocabulary is ever written down; anything else is counted ("+N other") so the
+ * log stays structural without losing the signal that something unexpected came.
+ */
+const KNOWN_KEYS = new Set([
+  "slot", "card", "reason", "question", "answer", "explanation", "evidence", "chunk_id", "cards",
+]);
+
+/** What `card` was, as a type and a size and never a value. */
+function describeCard(entry: Record<string, unknown>): string {
+  if (!Object.prototype.hasOwnProperty.call(entry, "card")) return "missing";
+  const c = entry.card;
+  if (typeof c === "string") return `string (${c.length} chars)`;
+  if (Array.isArray(c)) return `array (${c.length} items)`;
+  if (c === null) return "null";
+  return typeof c;
+}
+
+/**
+ * The SHAPE of an entry whose `card` was not an object: what `card` was and which
+ * of our own keys were present. Safe to log. Never a value, never an unknown key.
+ */
+export function shapeDetail(entry: Record<string, unknown>): string {
+  const keys = Object.keys(entry);
+  const known = keys.filter((k) => KNOWN_KEYS.has(k));
+  const other = keys.length - known.length;
+  return `card is ${describeCard(entry)}; keys [${known.join(", ")}${other > 0 ? `${known.length ? ", " : ""}+${other} other` : ""}]`;
+}
+
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 
 const clip = (s: string) => (s.length > 2000 ? s.slice(0, 2000) : s);
@@ -346,13 +380,40 @@ export function resolveCards(
     if (!entry) return { slot: slot.slot, answered: false };
 
     const c = entry.card;
-    if (!c || typeof c !== "object") {
+    // NEVER INFER INTENT FROM THE ABSENCE OF STRUCTURE. Only an explicit
+    // `"card": null` is the model declining. A missing key, a string, a number or an
+    // array is a different event, and calling it a refusal invents a motive for what
+    // may be a parser failure.
+    if (Object.prototype.hasOwnProperty.call(entry, "card") && c === null) {
       const said = typeof entry.reason === "string" ? entry.reason.trim().slice(0, REASON_MAX) : "";
       return {
         slot: slot.slot,
         answered: true,
         rejected: "declined",
         ...(said ? { modelReason: said } : {}),
+      };
+    }
+    if (!c || typeof c !== "object" || Array.isArray(c)) {
+      // Keep what the model actually wrote, where it can be read (the database,
+      // never a log): a card sent as a JSON string is read out of the string, a card
+      // sent flat is read off the entry itself. What is LOGGED is structure only.
+      let written: Record<string, unknown> = entry;
+      if (typeof c === "string") {
+        try {
+          const parsed = JSON.parse(c);
+          written = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : { question: c };
+        } catch {
+          written = { question: c };
+        }
+      }
+      return {
+        slot: slot.slot,
+        answered: true,
+        rejected: "bad_shape",
+        detail: shapeDetail(entry),
+        attempted: attemptedOf(written),
       };
     }
     const m = c as Record<string, unknown>;
