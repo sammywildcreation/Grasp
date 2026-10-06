@@ -2430,6 +2430,24 @@ sentences).
   quiz showed; `thinking×1 (0 chars)` again). A grouped retry of four slots on a dense
   document could truncate. Raw figure, nothing tuned; halving is the backstop.
 
+**The investigation rule (Sam, 6 Oct 2026), set before starting so it cannot drift.** The
+failure appeared in 2 of 3 runs. **Two more runs, then stop regardless.** If it appears:
+diagnose, report plainly which of the three shapes it was (flat, stringified, or
+something none of us guessed), and fix it properly. **If it appears in neither: stop.
+Record it as an intermittent fault the instrumentation is armed for, let it surface in
+normal use, and do NOT run a third.** At roughly ten cents a run (an estimate, not
+priced) that is a cheap answer to a question that makes every flashcard `partial`
+ambiguous, and an ambiguous partial is the thing this project exists not to ship.
+
+**Hidden reasoning, measured a second time (6 Oct 2026).** The third-run retry wrote
+**3197 output tokens for 2189 characters of reply, 1.46 characters per token, 80% of the
+4000 ceiling on a THREE-slot retry**, with `thinking×1 (0 chars)`. The quiz showed the
+same ratio (1.3–1.5). Not actionable yet. It matters because **the slots-per-call cap was
+set against VISIBLE reply size on both generators**, and the reasoning that is billed and
+never seen is a large and variable share of the real output. If a call ever truncates at
+a cap that visible size said was safe, this is why. Looked at again when a run truncates
+or when per-call sizes are next tuned, not before.
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |
