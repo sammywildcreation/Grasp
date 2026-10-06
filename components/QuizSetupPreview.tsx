@@ -1,7 +1,7 @@
 "use client";
 
 import { QuizSetup } from "./QuizSetup";
-import { topicOptions, type CapacityResult } from "@/lib/quiz-setup";
+import { topicOptions, type CapacityResult } from "@/lib/generation-setup";
 
 /**
  * The style guide's copy of the quiz setup form. The guide is a Server

@@ -7,11 +7,10 @@ import {
   interpretCapacity,
   interpretStart,
   type CapacityResult,
-  type QuestionTypeChoice,
-  type LevelChoice,
-  type QuizScope,
-  type StartQuizResult,
-} from "@/lib/quiz-setup";
+  type GenerationScope,
+  type StartResult,
+} from "@/lib/generation-setup";
+import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
 
 // Nothing but async functions may be exported from this file. The limits it
 // enforces live in @/lib/upload for that reason — see the note there.
@@ -137,7 +136,7 @@ export async function startSummary(sourceId: string): Promise<{
  */
 export async function getQuizCapacity(
   sourceId: string,
-  scope: QuizScope,
+  scope: GenerationScope,
 ): Promise<CapacityResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.functions.invoke("generate-quiz", {
@@ -165,10 +164,10 @@ export async function startQuiz(
     count: number;
     questionType: QuestionTypeChoice;
     level: LevelChoice;
-    scope: QuizScope;
+    scope: GenerationScope;
   },
   replace: boolean,
-): Promise<StartQuizResult> {
+): Promise<StartResult> {
   const supabase = await createClient();
   const { data, error } = await supabase.functions.invoke("generate-quiz", {
     body: {

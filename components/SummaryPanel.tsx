@@ -14,7 +14,7 @@ import { SourceHistory, sourceKindLabel } from "./SourceHistory";
 import { QuizPanel, type QuizIntent } from "./QuizPanel";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { quizResult } from "@/lib/quiz-take";
-import type { TopicOption } from "@/lib/quiz-setup";
+import type { TopicOption } from "@/lib/generation-setup";
 import type { QuizTakeData } from "@/lib/quiz-take";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";

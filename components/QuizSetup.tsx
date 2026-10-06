@@ -11,18 +11,20 @@ import {
   LEVEL_OPTIONS,
   QUIZ_SETUP_COPY,
   TYPE_OPTIONS,
-  canGenerate,
   capacityLine,
+  type LevelChoice,
+  type QuestionTypeChoice,
+  type QuizForm,
+} from "@/lib/quiz-setup";
+import {
+  canGenerate,
   countOptions,
   reconcileCount,
   type CapacityResult,
   type CapacityState,
-  type LevelChoice,
-  type QuestionTypeChoice,
-  type QuizForm,
-  type QuizScope,
+  type GenerationScope,
   type TopicOption,
-} from "@/lib/quiz-setup";
+} from "@/lib/generation-setup";
 
 /**
  * The quiz setup form, from "Document - Quiz form - empty" (380:13884),
@@ -56,9 +58,9 @@ export function QuizSetup({
   topics: TopicOption[];
   /** A quiz already exists, so generating replaces it. Said before, not after. */
   replaces: boolean;
-  loadCapacity: (scope: QuizScope) => Promise<CapacityResult>;
+  loadCapacity: (scope: GenerationScope) => Promise<CapacityResult>;
   onGenerate: (
-    form: QuizForm & { count: number; scope: QuizScope },
+    form: QuizForm & { count: number; scope: GenerationScope },
   ) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
   const ids = {

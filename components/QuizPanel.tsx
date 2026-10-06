@@ -20,13 +20,8 @@ import { QuizSetup } from "./QuizSetup";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import {
-  QUIZ_SETUP_COPY,
-  type QuizForm,
-  type QuizScope,
-  type StartQuizResult,
-  type TopicOption,
-} from "@/lib/quiz-setup";
+import { QUIZ_SETUP_COPY, type QuizForm } from "@/lib/quiz-setup";
+import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
   CANCELLED,
   QUIZ_REPLACE_FAILED_COPY,
@@ -51,7 +46,7 @@ import {
   type TakeState,
 } from "@/lib/quiz-take-state";
 
-type StartForm = QuizForm & { count: number; scope: QuizScope };
+type StartForm = QuizForm & { count: number; scope: GenerationScope };
 
 /** What the reader came for: to take the quiz that exists, or to make a new one. */
 export type QuizIntent = "take" | "new";
@@ -250,7 +245,7 @@ export function QuizPanel({
 
   async function begin(form: StartForm): Promise<{ ok: true } | { ok: false; message: string }> {
     setStarting(true);
-    let result: StartQuizResult;
+    let result: StartResult;
     try {
       result = await startQuiz(
         sourceId,

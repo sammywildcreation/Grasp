@@ -10,7 +10,7 @@ import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
-import { topicOptions } from "@/lib/quiz-setup";
+import { topicOptions } from "@/lib/generation-setup";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
 
