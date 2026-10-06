@@ -1114,6 +1114,13 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   characters — and the model returned an explicit `null` for it twice.** That was
   the system working: the loss was counted and nothing was called empty on the
   model's word. The defect was that capacity said 14.
+  **UNRELIABLE (6 Oct 2026, pending the flashcard investigation): "an explicit `null`"
+  was an inference. `resolveQuestions` records anything in `question` that is not an
+  object — null, but also a missing key, a string or a number — as `declined`, so this
+  slot-10 "decline" (and the two recorded under it) may have been a reply the parser
+  could not read, not a refusal. The 98-character stub is still excluded by the
+  summary's floor, which stands on its own; it is the attribution to the model that is
+  not trusted.**
 - **Capacity means questions the document can actually support.** Capacity and
   slicing run over *askable* chunks only: those with more than
   `EMPTY_PAGE_MAX_CHARS` (200) of text, the floor the summary already uses for
@@ -1128,7 +1135,8 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   slot together and asserts the quiz is partial with `questions_not_written`. The
   fix removes the case where the shortfall was knowable; it does not hide the
   case where it was not. The floor is one real data point (98 chars declined
-  twice) and a rule borrowed from the summary; it is not tuned.
+  twice — **that data point is UNRELIABLE, see the second-run note above**) and a rule
+  borrowed from the summary; it is not tuned.
 - **The answer must be findable in the cited chunk — a rule, not a note.** The
   first 10-question run produced a "hard" question: "if the light theme instead
   had 120 screens, how many in total?", answer 240, under a page chip reading
@@ -1177,7 +1185,7 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
 - **Every rejection logs its reason, who rejected it, which prompt, and the
   offending value** — `slot 7 produced no question — numbers_not_in_text [check,
   first prompt]: numbers [240] not in the chunk; it gives 3 number(s)`. `[model]`
-  is the model giving up (`declined`); `[check]` is one of *our* checks refusing a
+  is the model giving up (`declined` — **UNRELIABLE as a statement about intent, 6 Oct 2026: it means only that `question` was not an object; see "Never infer intent from the absence of structure"**); `[check]` is one of *our* checks refusing a
   question the model wrote. **That distinction is the diagnosis**: a quiz that
   comes out partial because a legitimate chunk was declined is a real shortfall,
   and one that comes out partial because our numbers check ate legitimate
@@ -1417,7 +1425,7 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   | quiz run | document | outcome | rejections (reason × count, by, attempt) |
   |---|---|---|---|
   | first (5 slots) | 6-chunk | ready 5/5 | evidence_not_found ×1, check, first |
-  | second (10) | 14-chunk | partial 9/10 | declined ×2, model, first + retry (slot 10, a 98-char stub chunk) |
+  | second (10) | 14-chunk | partial 9/10 | declined ×2, model, first + retry (slot 10, a 98-char stub chunk) — **UNRELIABLE: "declined" here means "`question` was not an object", not a refusal** |
   | third `ae63c134` (10) | 14-chunk | ready 10/10 | numbers_not_in_text ×1, check, first; evidence_length ×1, check, first |
   | fourth `5c3a594c` (10) | 14-chunk | partial 9/10 | evidence_count ×1, check, first; evidence_length ×2, check, first + retry (slot 8 lost) |
   | fifth `67a8974d` (10) | 14-chunk | ready 10/10 | evidence_length ×1, check, first (slot 4, a heading label) |
@@ -1429,7 +1437,8 @@ frame and not from prose. **Not deployed, and the migrations are not applied.**
   the run counts. **Every stored rejection so far is a `check`, and all but one of
   the check rejections is an `evidence_*` rule rather than the answer-in-text
   check; the only model declines were the stub chunk that capacity no longer
-  offers.** That is a description of five runs on two documents, not a rate.
+  offers** (**UNRELIABLE, as marked in the table: those "declines" may be shape
+  problems; the statement that every `check` row is a real check stands**). That is a description of five runs on two documents, not a rate.
 - **Thinking experiment, arm A recorded (5 Oct 2026), raw figures.** Quiz run
   `e9e49ff9…`, 14-chunk document, 10 mixed/mixed, `thinking_mode` `default`, prompt
   `quiz-slotted-2026-10-05`, deployed code identical to run five. `ready` 10/10,
@@ -2171,7 +2180,7 @@ and the Edge Function around them. The prompt version is `flashcards-slotted-202
   quiz's askable-chunk count; counts are 5/10/15/20.
 - **A card is a question, an answer, an explanation and one to three verbatim evidence
   sentences, checked by the shared checks in `evidence.ts`.** The page comes from the
-  cited chunk, never from the model. Rejections: `declined` (the model), and our
+  cited chunk, never from the model. Rejections: `declined` (**SUSPECT, see the second run: it currently means any non-object `card`, not only an explicit null; being replaced by `bad_shape` + a true `declined`**), and our
   checks `bad_question`, `bad_answer`, `bad_explanation`, `too_long`, `hypothetical`,
   `unknown_chunk`, `evidence_count`, `evidence_length`, `evidence_not_found`,
   `numbers_not_in_text`. **The answer-in-text check runs on the question AND the
@@ -4163,6 +4172,22 @@ a licence to invent one.
   uncommitted work, and only the permission prompt stopped it. That was luck, not
   a system, so it is a rule. The same goes for `git stash`, `git reset --hard`
   and `git clean`.
+
+- **Never infer intent from the absence of structure (6 Oct 2026, Sam).** A missing
+  key, a wrong type and a deliberate null are three different events. Collapsing them
+  into "the model refused" invents a motive for what may be a parser failure. **Only an
+  explicit, unambiguous signal counts as intent; everything else is a shape problem and is
+  named as one** (`bad_shape`), with what was actually seen kept where it can be read. It
+  is a class of mistake, not a one-off: `resolveQuestions` and `resolveCards` both called
+  any non-object `declined`, and a whole ledger of "model declined" figures, and a long
+  piece of reasoning about why, rested on it. **A number we no longer trust is marked
+  unreliable where it sits**, so a wrong figure is not cited six weeks later. It is the
+  same family as a spinner that lies and a button that does nothing: the system telling a
+  confident story about something it does not actually know.
+- **Do not make a parser lenient before the evidence says what to be lenient about
+  (Sam, 6 Oct 2026).** Accepting a malformed shape "because it is obviously a card"
+  guesses at a shape nobody has seen, and stops us finding out what the model is
+  actually doing.
 
 - **Run it before saying it works.** Start the dev server, open the page, check the
   console. "Should work" is not a status.
