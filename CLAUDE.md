@@ -2460,9 +2460,38 @@ chunks) 12361 ms, 1536 in / 639 out; slots 9–10 (2 chunks) 4707 ms, 1372 in / 
 Totals 5277 in / 2282 out. Evidence matches exact ×8, whitespace ×4. **The shape failure
 did not appear. One bounded run remains (the rule above).**
 
+**Fifth real run (6 Oct 2026), the second and last bounded run, raw figures. READY 10/10,
+NO rejections of any kind** (the query returned no rows). Set `02959c9e…`, prompt `…06b`,
+34 s, three calls: slots 1–4 (7 chunks) 17666 ms, 2369 in / **1925 out**, reply 1764 chars;
+slots 5–8 (4 chunks) 6925 ms, 1536 in / 643 out, 1533 chars; slots 9–10 (2 chunks) 7886 ms,
+1372 in / 721 out, 1019 chars. Totals 5277 in / 3289 out. Evidence exact ×9, whitespace ×5.
+
+**THE INVESTIGATION IS CLOSED, BY THE RULE SET BEFORE IT STARTED (Sam).** The shape failure
+did not appear in either bounded run. **Recorded as an INTERMITTENT FAULT, UNEXPLAINED,
+that the instrumentation is armed for.** Runs 1 and 2 showed `declined` rows (four and six,
+all with no `model_reason`, in card-sized replies); runs 3, 4 and 5 showed none, on the
+same prompt, document and chunks. We never observed what the model wrote in runs 1 and 2,
+so the flat-card and stringified-card suspicions stay suspicions, and "something none of us
+guessed" is still open. **Nothing was fixed that is known to have fixed it, and no sixth
+run is made.** It surfaces in normal use: **a flashcard `partial` that carries `bad_shape`
+rows shows the shape; a `partial` that carries `declined` rows with a `model_reason` shows
+the model's own reason; a `declined` row with no reason, in a reply that was the size of a
+card, is the original fault again** and the cue to look at that row's `question`/`answer`.
+**Do not read an old or new `declined` count as a model refusal without a reason beside
+it.**
+
+**Hidden reasoning, a third measurement.** Run 5's first call wrote **1925 output tokens
+for 1764 characters (0.92 characters per token)** where the same four slots on the same
+chunks wrote 955, 1017, 1120 and 1279 in runs 1–4, and the slots 9–10 call wrote 721
+tokens for 1019 characters where run 4 wrote 364 for 918. **The reasoning that is billed
+and never seen varies about twofold on identical input**, so per-call output cannot be
+predicted from the visible reply, and the 4000 ceiling is closer than the visible sizes
+suggest. Raw figures; nothing tuned (see the note above).
+
 | flashcard run | document | outcome | rejections (reason × count, by, attempt) |
 |---|---|---|---|
 | first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) — SUSPECT, see the second run |
+| fifth `02959c9e` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | none |
 | fourth `350a9128` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | none |
 | third `fb56a1cb` (10), prompt …06b, `bad_shape` live | 14-chunk | ready 10/10 | evidence_length ×2 (slots 3, 4), evidence_count ×1 (slot 10), check, first, all recovered; no declined, no bad_shape |
 | second `ec4092f9` (10), prompt …06b | 14-chunk | partial 8/10 | declined ×6, model (slots 1–4 first, 5 and 10 retry; no model_reason on any) — SUSPECT; evidence_length ×1 (slot 5, first), evidence_count ×1 (slot 10, first), check |
