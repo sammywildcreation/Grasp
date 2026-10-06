@@ -2242,6 +2242,41 @@ against the real model, and the real token counts. **The first real run, read fr
 **Deploy order, for Sam:** apply `20261006100000_flashcard_generation.sql`, then deploy
 `generate-flashcards`. Nothing calls it yet.
 
+**First real run (6 Oct 2026), raw figures, no rates derived.** Set `86c12207…`, the
+14-chunk deck (capacity 13), 10 cards, `generate-flashcards` deployed, prompt
+`flashcards-slotted-2026-10-06`. **Finished `partial`, 8/10, `cards_not_written`**, about
+34 s from the start line to the closing line. Four calls: first prompt slots 1–4 (7
+chunks) 10557 ms, 2327 in / 955 out; first prompt slots 5–8 (4 chunks) 9357 ms, 1494 in /
+975 out; first prompt slots 9–10 (2 chunks) 4467 ms, 1330 in / 392 out; retry prompt slots
+9–10 6442 ms, 1512 in / 583 out. Totals 6663 in / 2905 out; the largest call used 975 of
+4000. No truncation, no handover. Every call returned `thinking×1 (0 chars)` plus `text×1`.
+Evidence matches exact ×13 across the 8 cards. **Rejections: four, all `declined`
+[model]: slots 9 and 10, in the first pass and again in the retry. Zero rejections by our
+checks.** Sam checked the cards: the answers he opened were in the document, and no two
+questions repeat.
+
+- **Slots 9 and 10 each own one chunk** (13 askable chunks over 10 slots: slots 1–3 take
+  two, slots 4–10 take one), the last two askable chunks. **The quiz generated 10/10 on
+  this same document (third quiz run) with the same slicing, so the same chunks produced
+  questions there.** The two prompts differ, so this is a comparison and not a
+  controlled one. The chunks are ordinary in size: the call for slots 9–10 carried 1074
+  characters of chunk text, about the same per chunk as slots 5–8.
+- **Open, not diagnosed: why the model declined both, twice.** The reply for the two
+  declined slots was 1019 chars (first) and 1010 chars (retry) of JSON, where two
+  `"card": null` entries are well under a hundred. That is a suspicion that the model
+  writes something beside the null (a reason, say) which `resolveCards` discards, and it
+  is NOT established: no reply text is ever logged, by rule. Candidates, none tested: the
+  chunks genuinely hold nothing card-worthy; the "no two cards may ask the same thing…
+  or return null" instruction pushing a model to decline both of two near-repeating
+  slots; the stand-alone-question rule. **Nothing was changed on one run.**
+- **Duplicate cards across calls: not shown by this run, and not settled by it.** Eight
+  cards from two calls with cards in them is too few to close a risk that grows with the
+  number of calls. Keep looking on a larger set.
+
+| flashcard run | document | outcome | rejections (reason × count, by, attempt) |
+|---|---|---|---|
+| first `86c12207` (10) | 14-chunk | partial 8/10 | declined ×4, model, first + retry (slots 9, 10) |
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
