@@ -2283,6 +2283,10 @@ many, is unconfirmed.)
 - **Duplicate cards across calls: not shown by this run, and not settled by it.** Eight
   cards from two calls with cards in them is too few to close a risk that grows with the
   number of calls. Keep looking on a larger set.
+  **Evidence, not settled (6 Oct 2026): Sam read all ten cards of the third run and no two
+  ask the same thing.** Three separate first-pass calls wrote cards without seeing each
+  other's output, so this is the best test so far, and the risk looks smaller than it did.
+  It is one set on one document, so it stays on the watch list for larger sets.
 
 **Prompt `flashcards-slotted-2026-10-06b` and the model's stated reason (6 Oct 2026).**
 Sam checked the pages: page 14 (closing and contacts) is the stub, excluded by the
