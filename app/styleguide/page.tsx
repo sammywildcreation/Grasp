@@ -15,7 +15,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
-import { QuizGenerating } from "@/components/QuizGenerating";
+import { GeneratingPanel } from "@/components/GeneratingPanel";
+import { QUIZ_GENERATING_COPY } from "@/lib/quiz-view";
 import { QuizFailed } from "@/components/QuizFailed";
 import { QuizTaking } from "@/components/QuizTaking";
 import { QuizAttemptInProgress } from "@/components/QuizAttemptInProgress";
@@ -489,8 +490,8 @@ State the counterfactual and how confident you are in it.`}
       <Block title="Quiz — generating, stalled and failed">
         <div className="flex flex-wrap gap-4">
           {[
-            { name: "generating", node: <QuizGenerating done={4} total={10} stalled={false} cancelling={false} /> },
-            { name: "stalled", node: <QuizGenerating done={4} total={10} stalled cancelling={false} /> },
+            { name: "generating", node: <GeneratingPanel copy={QUIZ_GENERATING_COPY} done={4} total={10} stalled={false} cancelling={false} /> },
+            { name: "stalled", node: <GeneratingPanel copy={QUIZ_GENERATING_COPY} done={4} total={10} stalled cancelling={false} /> },
             { name: "failed", node: <QuizFailed busy={false} /> },
           ].map((s) => (
             <div

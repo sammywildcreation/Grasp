@@ -15,7 +15,7 @@ import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { QuizAttemptInProgress } from "./QuizAttemptInProgress";
 import { QuizFailed } from "./QuizFailed";
-import { QuizGenerating } from "./QuizGenerating";
+import { GeneratingPanel } from "./GeneratingPanel";
 import { QuizSetup } from "./QuizSetup";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
@@ -23,12 +23,11 @@ import { useWatchedRow } from "@/lib/use-watched-row";
 import { QUIZ_SETUP_COPY, type QuizForm } from "@/lib/quiz-setup";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
-  CANCELLED,
+  QUIZ_GENERATING_COPY,
   QUIZ_REPLACE_FAILED_COPY,
-  RUN_FAILED,
-  quizScreen,
   type QuizRowState,
 } from "@/lib/quiz-view";
+import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
 import { quizResult, type QuizTakeData } from "@/lib/quiz-take";
 import {
   advance,
@@ -206,7 +205,7 @@ export function QuizPanel({
   });
 
   const replaces = row.liveRunId !== null || forceReplace;
-  const screenNow = quizScreen(row, now);
+  const screenNow = generationScreen(row, now);
   const canTake = !!take && take.questions.length > 0 && (row.status === "ready" || row.status === "partial");
 
   /** The attempt that is open, from what this panel knows or what the server said. */
@@ -470,7 +469,8 @@ export function QuizPanel({
         </Notice>
       ) : null}
       {screen === "generating" || screen === "stalled" ? (
-        <QuizGenerating
+        <GeneratingPanel
+          copy={QUIZ_GENERATING_COPY}
           done={row.progressDone}
           total={row.progressTotal}
           stalled={screen === "stalled"}

@@ -7,69 +7,18 @@
  * stalled, when a cancelled run is a failure, what a finished one says about
  * itself — are here so they can be tested without a browser.
  */
-import { isStalled } from "./stall";
+import { CANCELLED, type GenerationRowState } from "./generation-view";
 import { formatSourceDate } from "./source-format";
 import { resultLine } from "./quiz-take";
 
-export type QuizStatus = "none" | "pending" | "processing" | "ready" | "partial" | "failed";
-
-export type QuizRowState = {
-  status: QuizStatus;
-  errorCode: string | null;
-  updatedAt: string | null;
-  progressDone: number;
-  progressTotal: number;
-  /** `activities.live_run_id`: the quiz the reader can open. Null when none. */
-  liveRunId: string | null;
-};
-
-export type QuizScreen = "setup" | "generating" | "stalled" | "failed" | "finished";
-
-/** The code a cancelled run leaves. Same value as `CANCELLED_CODE` in the function. */
-export const CANCELLED = "cancelled";
-
-/**
- * The code a RESTORED activity carries when the newest run failed but the reader's
- * older quiz is still readable (same value as `RUN_FAILED_CODE` in the function). The
- * status is the older quiz's, so no failure screen is shown over a quiz they can still
- * use; this code is how the screen learns the replacement did not work.
- */
-export const RUN_FAILED = "run_failed";
-
-/** The row says its newest run failed, but there is a quiz to use. */
-export function isRestoredAfterFailure(row: QuizRowState | null): boolean {
-  return !!row && (row.status === "ready" || row.status === "partial") && row.errorCode === RUN_FAILED;
-}
+/** The generic row state and screens live in `generation-view.ts`. */
+export type QuizRowState = GenerationRowState;
 
 /** Sam's words (5 Oct 2026). Shown once, with Try again. */
 export const QUIZ_REPLACE_FAILED_COPY = {
   note: "That didn't work. Your previous quiz is still here.",
   retry: "Try again",
 } as const;
-
-/**
- * - nothing yet, or a cancelled run with nothing left: the setup form.
- * - a run going: generating; the same screen with a note once it has been silent
- *   for as long as the server waits before it will take a new request.
- * - failed for any other reason: the failure screen. A run the reader cancelled
- *   is NOT a failure, and telling them "Quiz didn't generate" after they pressed
- *   Cancel would say something untrue about what they did.
- * - ready or partial: finished. Nothing in this view; the History row speaks.
- */
-export function quizScreen(row: QuizRowState | null, now = Date.now()): QuizScreen {
-  if (!row || row.status === "none") return "setup";
-  if (row.status === "processing" || row.status === "pending") {
-    return isStalled(row.status, row.updatedAt, now) ? "stalled" : "generating";
-  }
-  if (row.status === "failed") return row.errorCode === CANCELLED ? "setup" : "failed";
-  return "finished";
-}
-
-/** Questions written out of questions asked for, as a width. Never past the ends. */
-export function progressPercent(done: number, total: number): number {
-  if (!(total > 0)) return 0;
-  return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
-}
 
 /** Drawn on the frames, except where noted. */
 export const QUIZ_GENERATING_COPY = {
