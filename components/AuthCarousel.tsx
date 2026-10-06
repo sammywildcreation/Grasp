@@ -100,11 +100,11 @@ export function AuthCarousel() {
             <p className="text-section font-sans font-semibold text-text-white-0">
               {slide.headline}
             </p>
-            {/* 16px at full opacity. White on orange/500 is 3.16:1, which is
-                under AA — a deliberate exception on marketing copy, recorded
-                in CLAUDE.md. It was 90% opacity, which composited to 2.82:1
-                and was needlessly softer than the exception requires. */}
-            <p className="mt-3 text-body font-sans text-text-white-0">
+            {/* Body size, so it takes text/on-primary: white on orange/500 is
+                3.16:1, which fails AA for normal text. The 24px headline above
+                stays white: at 24px it is large text, where AA asks for 3:1.
+                See "The primary action is orange/500" in CLAUDE.md. */}
+            <p className="mt-3 text-body font-sans text-text-on-primary">
               {slide.body}
             </p>
           </div>

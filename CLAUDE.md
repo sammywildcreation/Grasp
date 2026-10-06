@@ -2529,25 +2529,33 @@ contrast stands; only the way it is met has changed.
 - **Measured, with the formula in the script that checked it:** `#0e121b` on `#fa5d19`
   is **5.93:1**; white on it was **3.16:1**. Dark rest `#ff8447` with the ink is
   **7.71:1**, unchanged.
-- **NOTHING WHITE SITS ON ORANGE/500, EVER.** Dark ink, or a different ground. Any new
-  surface on `fill/primary` or `orange/500` that carries text or an icon takes
+- **NOTHING WHITE SITS ON ORANGE/500 AT BODY SIZE.** White on it is 3.16:1: that fails
+  AA for normal text (4.5:1) and passes it for large text (3:1: at least 24px regular, or
+  18.66px bold). Dark ink, or a different ground, for anything smaller. Any new surface
+  on `fill/primary` or `orange/500` that carries body-size text or an icon takes
   `text/on-primary`. The call sites moved: `Button` primary, `AuthSubmit`, the Library
-  CTA, the source page FAB and "New source", the quiz streak badge and the answered
-  circles, the selection menu's lead item, the landing CTA, and the find-current
-  highlight. The selection menu's other items keep `text/white-0` because their ground
-  is `bg/strong-950`, not orange; **the ink is now per item, not in the shared class**
-  (two text utilities on one element resolve by stylesheet order). The mobile page
-  chip's selected state (orange/500 with white text) is not built; when it is, its text
-  is `text/on-primary`.
-  **One recorded exception still stands: the auth panel's marketing copy is white on
-  orange/500 (3.16:1, accepted 28 Sep on copy where nothing is lost by not reading it).
-  That predates this rule and conflicts with it; it has NOT been changed. Sam to rule.**
+  CTA, the source page FAB and "New source", the quiz streak badge and answered circles,
+  the selection menu's lead item, the landing CTA, the find-current highlight, and the
+  auth panel's body copy. The selection menu's other items keep `text/white-0` because
+  their ground is `bg/strong-950`, not orange; **the ink is now per item, not in the
+  shared class** (two text utilities on one element resolve by stylesheet order). The
+  mobile page chip's selected state (orange/500 with white text) is not built; when it is,
+  its text is `text/on-primary`.
+  **The auth panel was measured, not assumed (computed styles at 1024): the three
+  headlines are 24px / weight 600, which is large text and compliant at 3.16:1, so they
+  stay white and are not an exception; the three body paragraphs are 16px / 400, which
+  is not, so they moved to `text/on-primary`.** This retires the 28 Sep "recorded
+  exception" below for the body copy: "nothing is lost by not reading it" was a weak
+  defence for the copy that explains what the product is, on the first screen anyone
+  sees. The carousel's dots are a 3:1 UI component and unchanged.
 - **Hover lightens, not darkens**, because the label is dark ink and a darker fill costs
   it contrast. Light hover is `orange/400` (`#fb7237`, from Figma) — **6.75:1** with the
   ink, where the old 12%-darker hover would have been **4.69:1**. **Dark hover is
-  PENDING**: `color-mix(fill 85%, white)` = `#ff9663`, **8.74:1**, derived off the fill
-  because dark has no orange/400 in the file; the ratified `#e97135` (6.14:1) darkened
-  it and was replaced. Rest-to-hover is 1.14:1 in light and 1.13:1 in dark: a small,
+  `color-mix`, kept by ruling, not ratified as a hex**: `color-mix(fill 85%, white)` = `#ff9663`, **8.74:1**, derived off the fill
+  because dark has no orange/400 in the file. **`#e97135` (6.14:1), ratified earlier, is
+  replaced, and Sam confirmed the derived value (6 Oct): it was ratified when the label
+  was white and hover went downward; a value ratified under different assumptions is not
+  binding, and with a dark label lightening is the consistent direction.** Rest-to-hover is 1.14:1 in light and 1.13:1 in dark: a small,
   deliberate step, visible as a change and not as a different colour.
   Error hover is unchanged and still darkens, because its label is white.
 
@@ -2642,8 +2650,10 @@ text; `orange/600` `#c83f04` — what `fill/primary` is in light — is **5.04:1
   no text; the brand hue is the point there. Four call sites outside `Button`
   did carry 14px white and moved: `AuthSubmit`, the Library empty-state CTA,
   the landing CTA, and the source page's `+` FAB.
-- **The auth panel's copy is 16px at full opacity, and its contrast is a
-  recorded exception** (28 Sep 2026). White on `orange/500` is **3.16:1**,
+- **SUPERSEDED 6 Oct 2026: the body copy below is no longer an exception; it is
+  `text/on-primary`. The headline stays white (24px, large text). See "The primary
+  action is orange/500".** **The auth panel's copy is 16px at full opacity, and its
+  contrast was a recorded exception** (28 Sep 2026). White on `orange/500` is **3.16:1**,
   under AA's 4.5 — accepted deliberately on marketing copy, which is the one
   place in the product where nothing is lost by not reading it. It was
   white at 90%, which composited to **2.82:1** and was needlessly softer than
