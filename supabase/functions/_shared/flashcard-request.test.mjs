@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { classifyClaimError, decideStart, parseScope } from "./flashcard-request.ts";
+import { decideStart, parseScope } from "./flashcard-request.ts";
 
 let pass = 0, fail = 0;
 function t(name, fn) {
@@ -11,7 +11,7 @@ const W = 4 * 60_000, NOW = 1_800_000_000_000;
 const ago = (ms) => new Date(NOW - ms).toISOString();
 const GOOD = { title: "Impact", count: 10 };
 const decide = (over = {}) =>
-  decideStart({ body: GOOD, scope: { kind: "document" }, capacity: 40, prior: null, liveTitle: null, session: null, windowMs: W, now: NOW, ...over });
+  decideStart({ body: GOOD, scope: { kind: "document" }, capacity: 40, prior: null, liveTitle: null, windowMs: W, now: NOW, ...over });
 const refusal = (d) => (d.kind === "refuse" ? [d.status, d.body.error] : [d.kind]);
 const liveSet = (over = {}) => ({ id: "A", status: "ready", updated_at: ago(60 * 60_000), live_set_run_id: "R", ...over });
 
@@ -47,31 +47,18 @@ t("every count the form offers is accepted", () => {
   for (const count of [5, 10, 15, 20]) assert.equal(decide({ body: { ...GOOD, count } }).kind, "new");
 });
 
-console.log("a session in progress");
-const OPEN = { id: "att-1" };
-t("a run is refused while a session is in progress, naming the session so the reader can finish or discard it", () => {
-  const d = decide({ prior: liveSet(), session: OPEN, body: { ...GOOD, replace: true } });
-  assert.deepEqual(refusal(d), [409, "session_in_progress"]);
-  assert.equal(d.body.sessionId, "att-1");
+console.log("an open session no longer matters (Sam, 8 Oct 2026)");
+t("decideStart takes no session: a replacement is decided on the request alone", () => {
+  assert.equal(decide({ prior: liveSet(), body: { ...GOOD, replace: true } }).kind, "new");
+  assert.deepEqual(refusal(decide({ prior: liveSet() })), [409, "would_replace"]);
 });
-t("so is a resume, which would renumber the set under the reader", () => {
-  assert.deepEqual(refusal(decide({ prior: liveSet({ status: "partial" }), session: OPEN, body: { resume: true } })), [409, "session_in_progress"]);
+t("a stray session field changes nothing: there is no such refusal to reach", () => {
+  assert.equal(decide({ prior: liveSet(), session: { id: "x" }, body: { ...GOOD, replace: true } }).kind, "new");
+  assert.equal(decide({ prior: liveSet({ status: "partial" }), session: { id: "x" }, body: { resume: true } }).kind, "resume");
 });
-t("it is said before the body is validated: it is a fact about the set, not the request", () => {
-  assert.deepEqual(refusal(decide({ prior: liveSet(), session: OPEN, body: {} })), [409, "session_in_progress"]);
-  assert.deepEqual(refusal(decide({ prior: liveSet(), session: OPEN, body: { ...GOOD, count: 20 }, capacity: 6 })), [409, "session_in_progress"]);
-});
-t("already_running still beats it", () => {
+t("already_running still beats everything", () => {
   const running = liveSet({ status: "processing", updated_at: ago(5000) });
-  assert.deepEqual(refusal(decide({ prior: running, session: OPEN })), [409, "already_running"]);
-});
-t("with no session in progress everything proceeds as before", () => {
-  assert.equal(decide({ prior: liveSet(), session: null, body: { ...GOOD, replace: true } }).kind, "new");
-});
-t("a database refusal that arrives after the check is the same answer, not a 500", () => {
-  assert.deepEqual(classifyClaimError("flashcards_session_in_progress: a set cannot be rewritten while a session at it is in progress"), { status: 409, body: { error: "session_in_progress" } });
-  assert.equal(classifyClaimError("connection reset"), null);
-  assert.equal(classifyClaimError(""), null);
+  assert.deepEqual(refusal(decide({ prior: running })), [409, "already_running"]);
 });
 
 console.log("capacity is decided before anything is spent");

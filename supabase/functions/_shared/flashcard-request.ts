@@ -8,12 +8,15 @@
  *
  * The order is:
  *   1. already running        — attach to it, whatever else was asked
- *   2. session in progress    — 409, naming the session: a run would delete it
- *                               (a replacement) or renumber it (a resume)
- *   3. invalid request        — 400, nothing to do with the document
+ *   2. invalid request        — 400, nothing to do with the document
  *   3. asked for too many     — 422, with the number the text supports
  *   4. a set exists          — 409, until `replace: true`
  *   5. go
+ *
+ * There is no "session in progress" refusal any more (Sam, 8 Oct 2026): a daily-
+ * review product has abandoned sessions constantly, so an open session must not
+ * stop anyone making new cards. A replacement deletes the reader's sessions
+ * explicitly instead (`planSwap`), and the replace warning already says the cards go.
  * Capacity itself is answered before any of this (see the function), because it
  * costs nothing and the form needs it to offer a number.
  *
@@ -76,13 +79,6 @@ export function decideStart(a: {
   prior: Prior | null;
   /** The title of the set that would be replaced, if one exists. */
   liveTitle: string | null;
-  /**
-   * A session at this set that has not finished, if there is one. The
-   * database refuses the run too (flashcards_session_in_progress); this is the same
-   * rule said BEFORE the claim, with the session's id so the reader can be
-   * offered the two things they can do about it: finish it, or discard it.
-   */
-  session: { id: string } | null;
   windowMs: number;
   now?: number;
 }): Decision {
@@ -95,13 +91,6 @@ export function decideStart(a: {
 
   if (prior && isRunning(prior, a.windowMs, a.now)) {
     return refuse(409, { error: "already_running", status: "processing", activityId: prior.id });
-  }
-
-  // The same rule as the database's, and the reason is the reader's to act on:
-  // a replacement deletes the session with its run, so someone three cards
-  // in would lose it mid-answer. Refusing, and saying why, is the honest version.
-  if (a.session) {
-    return refuse(409, { error: "session_in_progress", sessionId: a.session.id });
   }
 
   if (body.resume === true) {
@@ -138,19 +127,4 @@ export function decideStart(a: {
       slot_count: Math.min(count, a.capacity),
     },
   };
-}
-
-/**
- * The database refuses a run start while a session is in progress, and that
- * can happen AFTER the check above if a session began in between. The refusal
- * arrives as an error from the claim; this turns it back into the same answer
- * the pre-check would have given, instead of a 500 that says nothing.
- */
-export function classifyClaimError(
-  message: string,
-): { status: number; body: Record<string, unknown> } | null {
-  if (/flashcards_session_in_progress/.test(message)) {
-    return { status: 409, body: { error: "session_in_progress" } };
-  }
-  return null;
 }

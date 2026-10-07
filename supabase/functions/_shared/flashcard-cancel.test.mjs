@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planCancel, planFailure, restoreFromLive, isCancellable, CANCELLED_CODE, RUN_FAILED_CODE } from "./flashcard-cancel.ts";
+import { planCancel, planFailure, planSwap, restoreFromLive, isCancellable, CANCELLED_CODE, RUN_FAILED_CODE } from "./flashcard-cancel.ts";
 
 const base = { status: "processing", liveRunId: null, setRunIds: ["q1"], liveCardCount: null, liveSlotCount: null };
 
@@ -103,4 +103,10 @@ test("cancel and failure restore the same way: one definition", () => {
   assert.deepEqual(r, { status: "partial", progress_done: 8, progress_total: 10 });
   assert.equal(planCancel({ ...base, liveRunId: "old", setRunIds: ["old", "new"], liveCardCount: 8, liveSlotCount: 10 }).activity.status, r.status);
   assert.equal(restoreFromLive({ liveRunId: null, liveCardCount: 8, liveSlotCount: 10 }), null);
+});
+
+test("a replacement deletes the reader's sessions; a first set and a resume do not", () => {
+  assert.deepEqual(planSwap({ liveRunId: "old", setRunId: "new" }), { deleteSessions: true, pruneOthers: true });
+  assert.equal(planSwap({ liveRunId: null, setRunId: "new" }).deleteSessions, false, "nothing to delete on a first set");
+  assert.equal(planSwap({ liveRunId: "same", setRunId: "same" }).deleteSessions, false, "a resume fills the same set and must not wipe review progress");
 });

@@ -168,3 +168,25 @@ export function planFailure(f: FailureFacts): FailurePlan {
     },
   };
 }
+
+/**
+ * What a successful finish does to the reader's study sessions (8 Oct 2026).
+ *
+ * A REPLACEMENT (the live set changes) deletes every session of the deck, explicitly:
+ * the "session in progress" lock is gone, so someone may have a session open when a
+ * new deck lands, and sessions no longer hang off a run, so nothing cascades to them
+ * from the old set being pruned. Leaving them would leave a session about cards that
+ * no longer exist. A first set has no sessions to delete, and a RESUME fills the
+ * missing cards of the SAME set (the live set does not change), so it must not touch
+ * a reader's review progress at all.
+ *
+ * Proved against the real schema in PGlite (the delete is the only thing that removes
+ * them; a mutation that omits it leaves them behind).
+ */
+export function planSwap(f: { liveRunId: string | null; setRunId: string }): {
+  deleteSessions: boolean;
+  pruneOthers: boolean;
+} {
+  const replacing = f.liveRunId !== null && f.liveRunId !== f.setRunId;
+  return { deleteSessions: replacing, pruneOthers: true };
+}

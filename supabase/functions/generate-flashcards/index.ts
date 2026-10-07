@@ -25,7 +25,7 @@ import {
   MODEL,
   selfInvoke,
 } from "../_shared/generation.ts";
-import { planCancel, planFailure, CANCELLED_CODE } from "../_shared/flashcard-cancel.ts";
+import { planCancel, planFailure, planSwap, CANCELLED_CODE } from "../_shared/flashcard-cancel.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import {
@@ -36,7 +36,6 @@ import {
   flashcardCapacity,
 } from "../_shared/flashcards.ts";
 import {
-  classifyClaimError,
   decideStart,
   parseScope,
   type FlashcardConfig,
@@ -337,6 +336,20 @@ function supabaseFlashcardStore(
           .in("status", ["processing", "pending"])
           .select("id");
         if (!swapped?.length) return;
+        // A replacement ends the reader's sessions with the old deck, EXPLICITLY:
+        // nothing cascades to them from the set (they belong to the activity), and the
+        // "session in progress" lock that used to refuse this run is gone. A resume
+        // keeps the same live set and keeps its sessions (planSwap).
+        const swap = planSwap({ liveRunId: (act?.live_set_run_id as string | null) ?? null, setRunId });
+        if (swap.deleteSessions) {
+          const { error: sessionError } = await db
+            .from("flashcard_sessions")
+            .delete()
+            .eq("activity_id", activityId);
+          if (sessionError) {
+            console.error(`generate-flashcards: could not delete sessions: ${sessionError.message}`);
+          }
+        }
         await db
           .from("flashcard_sets")
           .delete()
@@ -587,20 +600,6 @@ Deno.serve(async (req) => {
     liveTitle = live?.title ?? null;
   }
 
-  // A session that has not finished. A run would delete it (a replacement) or
-  // renumber it (a resume), so the run is refused and the reader told why.
-  let session: { id: string } | null = null;
-  if (prior) {
-    const { data: open } = await db
-      .from("flashcard_sessions")
-      .select("id")
-      .eq("activity_id", prior.id)
-      .is("finished_at", null)
-      .limit(1)
-      .maybeSingle();
-    session = open ?? null;
-  }
-
   // The order of the answers is the behaviour; see _shared/flashcard-request.ts.
   const decision = decideStart({
     body,
@@ -608,7 +607,6 @@ Deno.serve(async (req) => {
     capacity,
     prior,
     liveTitle,
-    session,
     windowMs: RUNNING_WINDOW_MS,
   });
   if (decision.kind === "refuse") {
@@ -664,13 +662,7 @@ Deno.serve(async (req) => {
     windowMs: RUNNING_WINDOW_MS,
   });
   if (!claimed.ok) {
-    if (claimed.reason === "error") {
-      // A session may have begun between the check and the claim; the database
-      // refuses, and that is the same answer, not a 500.
-      const refusal = classifyClaimError(claimed.message);
-      if (refusal) return json(refusal.body, refusal.status);
-      return json({ error: claimed.message }, 500);
-    }
+    if (claimed.reason === "error") return json({ error: claimed.message }, 500);
     console.log(
       claimed.via === "update"
         ? `generate-flashcards refused: ${claimed.activityId} claimed by another request`

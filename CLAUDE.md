@@ -2767,6 +2767,68 @@ that blocks us. **Do NOT invent error copy for it.** If the build hits one of th
 the design exists, fail visibly and tell Sam rather than writing a message. (Links are Phase 7;
 nothing fetches one yet.)
 
+### Flashcards as spaced repetition: the schema (8 Oct 2026)
+
+`20261008100000_flashcard_review_state.sql`, `FLASHCARDS-UI.md` (corrected 8 Oct) and Sam's
+rulings. **The migration is written and proved; it is NOT applied, and `generate-flashcards`
+is not redeployed.** No screen is built yet.
+
+- **Replace-only; what persists is each card's REVIEW STATE.** The spec's first draft said a deck
+  "accumulates"; it does not, because no screen adds cards. The duplicate filter is shelved, not
+  cancelled: it returns if an "add cards" entry is ever designed.
+- **`flashcard_card_state`** (card_id, user_id, due_at, interval_minutes, reps, last_rated_at). A
+  card with **no row is new and is due now**, so the generator and a resume needed no change. The
+  owner may read it and nothing else; it goes with its card (replacing the deck replaces state).
+- **The ladder, one SQL function (`flashcard_interval_minutes`)**, Sam approved: got it by
+  consecutive got-its 1, 3, 7, 14, 30, 60, 120 days (stays at 120); bring it back **resets the
+  count to 0** and sets due_at = now + the chosen delay (1 min, 10 min, 1 day, 2 days). **Known**
+  is 4+ in a row; **learning** is rated and not known. Tunable in that one function.
+- **`rate_flashcard(session, card, 'got_it'|'bring_back', delay)`** is the only way a rating is
+  written (security definer, ownership checked against `auth.uid()`: session theirs and
+  unfinished, card in the LIVE deck). Ratings have two verdicts now (`got_it`, `bring_back` with
+  `delay_minutes`); the table was empty, and the migration raises if it is not. Direct inserts to
+  ratings and state are denied.
+- **Cards are read-only for their owner.** The original policy was FOR ALL, so an owner could
+  rewrite a question and keep its page reference (the quiet break the design rules out). Found
+  while planning. Generation writes with the service role, which bypasses RLS.
+- **"Due" is on the reader's calendar**, so the two read functions take the reader's time zone
+  (`flashcard_deck_summary`, `flashcard_review_queue`). A card is due when new or its local due
+  date is today or earlier (nothing expires). **Review early pulls exactly the cards due on the
+  next day the deck has anything due**, which is the number the deck home shows ("Your next 6
+  cards are due tomorrow"): both come from ONE definition (`flashcard_deck_days`), and the proof
+  asserts the counts equal the queue lengths in four time zones.
+- **Counter and queue (client state, not built):** 1 min and 10 min re-enter the session queue and
+  the counter HOLDS; 1 day and 2 days settle the card for today and the counter DROPS; it never
+  goes up. **"Cleared"** means settled for this session (Got it, or brought back in minutes and
+  then got it); cards brought back a day or two show their date.
+- **Sessions belong to the deck (the activity), not to a run.** `flashcard_sessions.run_id` is
+  dropped, so nothing cascades to a session from a set being pruned.
+- **The "session in progress" run lock is DROPPED; `flashcards_locked` stays** (a session is still
+  refused while a run is going). Daily review leaves abandoned sessions constantly, and nothing
+  expires, so the lock would have meant a reader who closed a tab could not make new cards.
+  **Sam's condition: a replacement must delete open sessions explicitly, with its own proof.**
+  `planSwap` (in `flashcard-cancel.ts`) decides it and the function issues the delete after the
+  swap and before the prune. **A RESUME keeps the same live set and must NOT delete sessions**
+  (it would wipe review progress); a first set has none. We removed a latch once before and got
+  seven duplicate runs, so this was proved rather than reasoned: in PGlite the delete is the only
+  thing that removes the sessions (a mutant that omits it leaves them behind and is caught), and
+  four source/unit mutations of `planSwap` and the function are caught.
+- **PROOF, 16 mutants all caught** (`supabase/diagnostics/prove-flashcard-review.mjs`; needs
+  `npm i --no-save @electric-sql/pglite`, which is deliberately not a dependency): the ladder, the
+  reset, the count, the time zone, early vs next-day, tomorrow, the known threshold, ownership,
+  the live-deck check, a finished session, cards staying writable, the old run lock, and direct
+  writes to ratings and state. Two survived at first and were the PROOF's fault (no card at
+  exactly 3 reps; an unguarded statement that crashed instead of asserting): fixed and re-run.
+- **KEY CONCEPT: nothing writes it.** There is no such field on a card, so it is deleted from the
+  all-cards screen rather than invented (Sam: "if nothing writes that field, delete it and tell
+  me"). The generator would have to produce it; that is a separate ruling, not made here.
+- **Deploy order, for Sam:** apply the migration, THEN deploy `generate-flashcards` (the new
+  function no longer reads or refuses on an open session; the old one would query a column the
+  migration did not remove, so either order works, but the migration first keeps the lock gone
+  before the function stops guarding it).
+- **Not proved:** concurrency (PGlite has one connection; `rate_flashcard` takes a row lock on
+  the state before rewriting it), and the Edge Function as a whole (`deno check` only).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
