@@ -2709,8 +2709,9 @@ routing and chrome only; no generation, scoring or schema changed.**
   screen and the welcome once per flow, so six frames are one build.
 - **Header** is `<tool> · <source type>`, or just the source type on welcome (`lib/panel-view.ts`,
   tested, mutation-proved). Source half: Document, **Audio/Video**, **Record** (a recording is
-  "Record" whether or not its transcript is on screen), and "Link" for a link, which is **not
-  drawn and is mine, flagged**.
+  "Record" whether or not its transcript is on screen), and **Link**. Those four are the whole
+  set (a design canvas note, 7 Oct): the label follows what was picked on the new-source screen
+  and never changes, so a pasted link reads "Link" even if it turns out to contain a video.
 - **The `← History` button on tool screens is gone.** The chips are the navigation. The back
   control inside a viewed past activity (quiz review) stays; it is a different control.
 - **Flashcards carry no history card** (a persistent deck makes a flashcard history a list of
@@ -2719,8 +2720,9 @@ routing and chrome only; no generation, scoring or schema changed.**
   **A reader who presses Get Started on a summary that exists replaces it with no warning** (the
   ruling says generate immediately; the history line carries the only notice). Flagged for Sam.
 - **The ask box is not built, and is not rendered on quiz, flashcards or history even inert.**
-  The welcome frame draws none either, though its line reads "Ask about this source, or pick a
-  tool to generate from it": **that copy is the frame's and is not yet true**. The ask-thread
+  The welcome frame draws none either; its line was changed on 7 Oct to "Pick a tool to generate
+  from this source." (same line, "source", on the audio, video and record welcomes) and the
+  "Ask about this source…" line returns when the box is built. The ask-thread
   table (answers under the summary, kept as long as that summary, no date dividers, the word
   "MCP" never on a screen) is **its own piece, numbered after the flashcard work**.
 - **Chips are three, no overflow chevron; the minimise (–) is piece 9, still unbuilt.**
@@ -2736,15 +2738,14 @@ in `public/icons`). **`copy-link` (`5986:8752`) is the page-citation chip's glyp
 Figma: it sits in a 72x31 chip beside "Page 1") and stays there; it had been the Flashcards
 stand-in, which made two controls look alike. Still to export: `remove-01`, `arrow-right-02`,
 `arrow-down-01`, `edit-03`, `copy-01`, `arrow-top`, `Compact Button` (their pieces).
-**The summary home frame (`6012:9231`) draws the old `file-02` over its blob**, not catalogue:
-the build uses catalogue per the rule above; the frame is stale.
+The summary home frame now draws catalogue over its blob (7 Oct); build and frame agree.
 
 **The blobs are exported from Figma by node id** (`quiz-start`, `summary-start`,
 `welcome-start`, light and dark; flashcards is Sam's own export). The Figma exports are 149px
 (169 for the welcome, which carries 10px of margin) and are drawn at that size, so they are soft
 on a 2x screen. Quiz and summary blobs are plain gradients with the glyph drawn over them in
-`--art-ink` (white, **PENDING ratification, one token, not overridden in `.dark`**, because
-`text/white-0` inverts to dark ink in dark).
+`--art-ink` (white, the Figma variable `art/ink`, ratified 7 Oct, not overridden in `.dark`,
+because `text/white-0` inverts to dark ink in dark).
 
 **`text-cal-*` steps did not set a font family, so they rendered in Onest (found 7 Oct).** Tailwind
 steps carry size, leading and weight, not a family; fourteen call sites relied on a `font-display`
@@ -2759,6 +2760,12 @@ actually changing the view in a session; the quiz home's history card appearing 
 history screen's chips switching tool against live rows; a finished run landing on the right
 tool's history. The style guide shows each screen's markup only, against the Figma frames
 (side by side, light and dark). Verification in Sam's session is owed.
+
+**OPEN DESIGN ITEM: link failure states (Sam, 7 Oct 2026).** Nothing in the design says what
+happens when a pasted link is a paywall, a login wall, a PDF that will not fetch, or a site
+that blocks us. **Do NOT invent error copy for it.** If the build hits one of these cases before
+the design exists, fail visibly and tell Sam rather than writing a message. (Links are Phase 7;
+nothing fetches one yet.)
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

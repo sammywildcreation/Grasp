@@ -122,9 +122,9 @@
      themes; any token that inverts would turn this into a white wash over a
      dark page, which is trap 4 wearing a new hat. */
   --bg-overlay: rgb(0 0 0 / 0.4);
-  /* PENDING: the glyph drawn on the Get Started blob. The blob is the same warm gradient
-     in both themes, so its ink is white in both and is not overridden in .dark. A token of
-     its own because text/white-0 inverts to dark ink in dark. */
+  /* art/ink (ratified 7 Oct, a Figma variable): the glyph drawn on the Get Started blob.
+     The blob is the same warm gradient in both themes, so its ink is white in both and is
+     not overridden in .dark. A token of its own because text/white-0 inverts in dark. */
   --art-ink: #ffffff;
 
   /* How strong the four text marks are. Read off the 4b frames rather than

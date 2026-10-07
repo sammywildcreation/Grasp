@@ -7,15 +7,14 @@ import { WELCOME_ART } from "@/lib/start-art";
  * A blob, "Good to see you. What should we work on?", one line and the three chips.
  * Pressing a chip opens that tool's home, never a finished result.
  *
- * **There is no ask box here.** The frame draws none, and the box stays out until
- * something can answer it: a send button wired to nothing is a button that lies. The
- * line under the headline is the frame's own and still says "Ask about this source",
- * which is not yet true; that copy is Sam's to settle, not rewritten here.
+ * **There is no ask box here.** The frame draws none and the box stays out until something
+ * can answer it: a send button wired to nothing is a button that lies. The frame's line was
+ * changed on 7 Oct to match; "Ask about this source…" returns when the ask box is built.
  */
 export const WELCOME_COPY = {
   line1: "Good to see you.",
   line2: "What should we work on?",
-  subtitle: "Ask about this source, or pick a tool to generate from it.",
+  subtitle: "Pick a tool to generate from this source.",
 } as const;
 
 export function WelcomePanel({
