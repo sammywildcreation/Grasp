@@ -7,6 +7,7 @@ import { FailedPanel } from "./FailedPanel";
 import { FlashcardSetup } from "./FlashcardSetup";
 import { GeneratingPanel } from "./GeneratingPanel";
 import { GetStarted } from "./GetStarted";
+import { DECK_COPY } from "@/lib/flashcard-deck";
 import { FLASHCARDS_ART } from "@/lib/start-art";
 import { Notice } from "./Notice";
 import { cancelFlashcards, getFlashcardsCapacity, startFlashcards } from "@/app/(app)/actions";
@@ -307,9 +308,11 @@ export function FlashcardPanel({
       ) : (
         <GetStarted
           art={FLASHCARDS_ART}
-          heading={FLASHCARD_SETUP_COPY.heading}
-          subtitle={FLASHCARD_SETUP_COPY.subtitle}
-          cta={FLASHCARD_SETUP_COPY.getStarted}
+          // Screen 02 (5986:7487): no deck yet. With a deck, the deck home replaces this
+          // (not wired until the review screens exist), so for now it keeps the old words.
+          heading={hasDeck(row) ? FLASHCARD_SETUP_COPY.heading : DECK_COPY.firstTitle}
+          subtitle={hasDeck(row) ? FLASHCARD_SETUP_COPY.subtitle : DECK_COPY.firstBody}
+          cta={hasDeck(row) ? FLASHCARD_SETUP_COPY.getStarted : DECK_COPY.firstCta}
           onStart={() => setStage("form")}
         />
       )}

@@ -178,7 +178,7 @@ export function SourceHistory({
               {summaryMeta(state, pageCount)}
             </span>
           </span>
-          <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+          <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
         </button>
       ) : null}
 
@@ -189,7 +189,7 @@ export function SourceHistory({
           className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
         >
           <QuizRowBody meta={quizMeta(quiz, new Date(), quizResult)} />
-          <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+          <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
         </button>
       ) : null}
 
@@ -208,7 +208,7 @@ export function SourceHistory({
             className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
           >
             <FlashcardsRowBody meta={flashcardsMeta(flashcards)} />
-            <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+            <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
           </button>
         )
       ) : null}

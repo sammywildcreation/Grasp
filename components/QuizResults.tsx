@@ -134,7 +134,7 @@ export function QuizResults({
                 </span>
               </span>
               {onReview ? (
-                <Icon name="arrow-left" className="mt-1 size-5 shrink-0 rotate-180 text-text-soft-400" />
+                <Icon name="arrow-right-02" className="mt-1 size-5 shrink-0 text-text-strong-950" />
               ) : null}
             </button>
           </li>

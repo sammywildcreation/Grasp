@@ -12,6 +12,9 @@ import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { ActivityPills, type Activity } from "@/components/ActivityPills";
 import { WelcomePanel } from "@/components/WelcomePanel";
+import { FlashcardDeckHome } from "@/components/FlashcardDeckHome";
+import { FlashcardWaiting } from "@/components/FlashcardWaiting";
+import { DECK_COPY } from "@/lib/flashcard-deck";
 import { panelTitle, type PanelView } from "@/lib/panel-view";
 import { QUIZ_ART, SUMMARY_ART, FLASHCARDS_ART } from "@/lib/start-art";
 import { QUIZ_START_COPY } from "@/lib/quiz-setup";
@@ -519,6 +522,27 @@ State the counterfactual and how confident you are in it.`}
           Cancel beside it is what makes that sentence something the reader can act
           on. The failure frame&apos;s third line, about scanned pages, is not shown:
           for a quiz it cannot be true.
+        </p>
+      </Block>
+
+      <Block title="Flashcards — deck home and the waiting moment">
+        <div className="flex flex-wrap gap-4">
+          {DECK_FRAMES.map((f) => (
+            <div
+              key={f.name}
+              className="flex h-176 w-114 max-w-full flex-col gap-4 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <div className="flex min-h-0 flex-1 flex-col">{f.node}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          5986:7487, 5992:7624, 5986:9431 and 5986:9674. The same component for 05, 10
+          and 11: the words are a function of the deck&apos;s counts. &ldquo;In 3
+          days&rdquo;, the large-pile threshold (20) and the whole waiting screen are
+          mine, flagged. Nothing here is wired to a session: the panel does not show
+          this until the review screens exist and the migration is applied.
         </p>
       </Block>
 
@@ -1156,6 +1180,29 @@ const PANEL_FRAMES: {
   { name: "history, quiz", view: "history", selected: "quiz", node: <SourceHistory tool="quiz" pageCount={192} state={SUMMARY_READY} quiz={QUIZ_ROW} /> },
   { name: "history, flashcards", view: "history", selected: "flashcards", node: <SourceHistory tool="flashcards" pageCount={192} state={SUMMARY_READY} quiz={QUIZ_ROW} flashcards={CARDS_ROW} /> },
   { name: "history, nothing yet", view: "history", selected: "flashcards", node: <SourceHistory tool="flashcards" pageCount={192} state={SUMMARY_NONE} /> },
+];
+
+
+const DECK = { inDeck: 10, dueToday: 6, newCount: 4, learningCount: 4, knownCount: 2, dueTomorrow: 3, nextDueDate: "2026-10-09", nextDueCount: 6 };
+const DECK_FRAMES: { name: string; node: React.ReactNode }[] = [
+  {
+    name: "02 first time, no deck",
+    node: (
+      <GetStarted
+        art={FLASHCARDS_ART}
+        heading={DECK_COPY.firstTitle}
+        subtitle={DECK_COPY.firstBody}
+        cta={DECK_COPY.firstCta}
+      />
+    ),
+  },
+  { name: "05 deck ready, never studied", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 10, newCount: 10, learningCount: 0, knownCount: 0 }} hasSessions={false} today="2026-10-08" /> },
+  { name: "10 cards due", node: <FlashcardDeckHome summary={DECK} hasSessions today="2026-10-08" /> },
+  { name: "10 a large pile (20+ due)", node: <FlashcardDeckHome summary={{ ...DECK, inDeck: 40, dueToday: 34, newCount: 0, learningCount: 30, knownCount: 10 }} hasSessions today="2026-10-08" /> },
+  { name: "11 all caught up (tomorrow)", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, learningCount: 6, knownCount: 4 }} hasSessions today="2026-10-08" /> },
+  { name: "11 caught up, next in 3 days", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: "2026-10-11", nextDueCount: 3 }} hasSessions today="2026-10-08" /> },
+  { name: "waiting on the last card (mine)", node: <FlashcardWaiting owed={1} count={1} secondsUntilNext={42} /> },
+  { name: "waiting on two cards (mine)", node: <FlashcardWaiting owed={2} count={2} secondsUntilNext={75} /> },
 ];
 
 export default function StyleGuidePage() {

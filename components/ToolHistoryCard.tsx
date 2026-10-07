@@ -10,9 +10,8 @@ import { Icon } from "./Icon";
  *
  * It appears only when a previous deck or quiz exists. It is one of the two ways
  * in to what was made (the other is the History row in the panel's default view);
- * mobile has no History list, so there it is the only way in. The chevron is
- * `arrow-left` turned round, as the History rows do: there is no chevron-right in
- * the icon set and icons are never hand-drawn.
+ * mobile has no History list, so there it is the only way in. The arrow is
+ * `arrow-right-02`, exported from its Figma node (5995:11455).
  */
 export function ToolHistoryCard({
   feature,
@@ -39,10 +38,7 @@ export function ToolHistoryCard({
         <span className="block truncate text-ui-label text-text-strong-950">{title}</span>
         <span className="block truncate text-small text-text-sub-600">{subtitle}</span>
       </span>
-      <Icon
-        name="arrow-left"
-        className="size-5 shrink-0 rotate-180 text-text-soft-400"
-      />
+      <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
     </button>
   );
 }

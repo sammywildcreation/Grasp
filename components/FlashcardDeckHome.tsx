@@ -1,0 +1,101 @@
+import { Button } from "./Button";
+import { FeatureIcon } from "./FeatureIcon";
+import { Icon } from "./Icon";
+import { StartBlob } from "./GetStarted";
+import { FLASHCARDS_ART } from "@/lib/start-art";
+import {
+  DECK_COPY,
+  deckAction,
+  deckHeadline,
+  deckLine,
+  deckScreen,
+  deckShape,
+  showsDeckRows,
+  showsLargePileNote,
+  type DeckSummary,
+} from "@/lib/flashcard-deck";
+
+/**
+ * The flashcards home once a deck exists: screen 05 (never studied), 10 (cards due)
+ * and 11 (all caught up) of "Flashcards — how it should work". One component, because
+ * they are one screen in three states and the words are a function of the counts
+ * (`lib/flashcard-deck.ts`).
+ *
+ * The two rows at the foot (10 and 11 only) are "View all cards in full" and "Make new
+ * cards"; the second carries its consequence in its own line, "Replaces the cards you
+ * have now", so there is no silent wipe. Both draw the cards glyph, as the frames do.
+ * The handlers are optional so the style guide, a Server Component, can render it.
+ */
+export function FlashcardDeckHome({
+  summary,
+  hasSessions,
+  today,
+  onStart,
+  onViewAll,
+  onMakeNew,
+}: {
+  summary: DeckSummary;
+  /** Whether this deck has ever been studied: false is screen 05. */
+  hasSessions: boolean;
+  /** The reader's local date, YYYY-MM-DD. */
+  today: string;
+  /** Start review, or Review early: the caller knows which from `deckScreen`. */
+  onStart?: () => void;
+  onViewAll?: () => void;
+  onMakeNew?: () => void;
+}) {
+  const screen = deckScreen(summary, hasSessions);
+  const action = deckAction(summary, screen);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
+        <StartBlob art={FLASHCARDS_ART} />
+        <div className="flex w-full flex-col items-center gap-3">
+          <h3 className="text-cal-2xl text-text-strong-950">{deckHeadline(summary, screen)}</h3>
+          <p className="max-w-104 text-body text-text-sub-600">{deckLine(summary, screen, today)}</p>
+          {screen === "due" ? (
+            <p className="text-body text-text-sub-600">{deckShape(summary)}</p>
+          ) : null}
+          {showsLargePileNote(summary, screen) ? (
+            <p className="max-w-104 text-small text-text-sub-600">{DECK_COPY.largePile}</p>
+          ) : null}
+        </div>
+        {action ? <Button onClick={onStart}>{action}</Button> : null}
+      </div>
+      {showsDeckRows(screen) ? (
+        <div className="flex shrink-0 flex-col gap-2 pt-4">
+          <DeckRow {...DECK_COPY.viewAll} onClick={onViewAll} />
+          <DeckRow {...DECK_COPY.makeNew} onClick={onMakeNew} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function DeckRow({
+  title,
+  subtitle,
+  onClick,
+}: {
+  title: string;
+  subtitle: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 rounded-12 bg-bg-weak-50 p-2 text-left transition-colors hover:bg-hover-weak"
+    >
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-10 bg-bg-white-0 text-text-strong-950">
+        <FeatureIcon feature="flashcards" className="size-5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-ui-label text-text-strong-950">{title}</span>
+        <span className="block text-small text-text-sub-600">{subtitle}</span>
+      </span>
+      <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
+    </button>
+  );
+}

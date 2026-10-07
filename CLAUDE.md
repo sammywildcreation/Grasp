@@ -2829,6 +2829,46 @@ is not redeployed.** No screen is built yet.
 - **Not proved:** concurrency (PGlite has one connection; `rate_flashcard` takes a row lock on
   the state before rewriting it), and the Edge Function as a whole (`deno check` only).
 
+### Flashcards: the session queue and the deck home (8 Oct 2026)
+
+`lib/flashcard-session.ts` (pure queue), `lib/flashcard-deck.ts` (what the home says),
+`FlashcardDeckHome`, `FlashcardWaiting`. **Built and proved; NOT wired into the panel**: it
+needs the migration applied and the review screens (06-09), and a "Start review" that goes
+nowhere is a button that lies. The panel's flashcards screen is unchanged apart from screen
+02's copy ("Flashcards" / "Make my first cards") when no deck exists.
+
+- **The four counter cases, each mutation-proved (19 mutants caught):** Got it drops; 1 and 10
+  min re-enter the queue and the counter HOLDS; 1 and 2 days settle the card and the counter
+  DROPS; it never goes up (300 random sequences). Whether a bring-back re-queues is a function
+  of its delay alone (`reQueues`), so no caller can decide it differently.
+- **The last card brought back for a minute (Sam asked; this is what was chosen).** The counter
+  holds at 1 and the session cannot end, so there is a third phase, `waiting`, that is neither a
+  card nor done. The screen says **"You're waiting on one card"** (or "N cards") over **"It
+  comes back in 0:42."**, under the same "1 card left" header, and **brings the card back by
+  itself** when its minute is up (the caller ticks the queue). One quiet button, **"Finish for
+  now"**, leaves: nothing is lost, because the rating is already saved with its own due date, so
+  the card is simply due again soon. The seconds round up (a part-second still has to be
+  waited). **The words are mine, flagged: the design has no frame for this moment.** No spinner,
+  no dead screen, no "show it now" (it would let the reader skip the interval they chose).
+- **A card whose minute is up comes before the rest of the queue** (it has waited longest).
+- **Cleared / date badges** (screen 09) come from the LAST rating of each card this session:
+  Got it, or minutes then Got it, is Cleared; a day-scale bring-back shows Tomorrow / In 2 days;
+  a card left waiting when the reader finished is `due_soon` (the frame has no badge for it).
+- **One component for screens 05, 10 and 11** (`FlashcardDeckHome`): the words are a function of
+  the deck summary. 05 shows while the deck has never been studied (derived from no session
+  existing, so it needs no flag and cannot stick). The rows ("View all cards in full", "Make new
+  cards") are 10 and 11 only. **Mine, flagged: "in N days" when the next due day is not
+  tomorrow (the frame draws only tomorrow); the large-pile threshold, `LARGE_PILE = 20`, for
+  the line "Some of these have been waiting a while. Do what you can."; and the whole waiting
+  screen.**
+- **Icons:** `arrow-right-02` exported from `5995:11455`, replacing the rotated `arrow-left` on
+  the History rows, the tool history card and the quiz results rows; the frames draw it in strong
+  ink, not soft-400, and the build now matches. Side by side with 5986:9431 and 5986:9674 the deck
+  home matches in layout, copy and glyphs. **Still different, known:** the frames' Start review
+  button carries a white-to-transparent gradient that is not built (recorded earlier), and Cal
+  Sans renders lighter than Figma's.
+- **Not proved:** any of it against a real session; the queue has never been driven by a click.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

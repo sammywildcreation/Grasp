@@ -1,0 +1,126 @@
+/**
+ * What the flashcards home says, from the deck's counts. Frames 02, 05, 10 and 11 of
+ * "Flashcards — how it should work" (5986:7487, 5992:7624, 5986:9431, 5986:9674).
+ *
+ * Pure: the screen is a function of the summary `flashcard_deck_summary` returns and
+ * whether a session has ever been started. **The numbers on the screen and the cards
+ * a review pulls come from the same definition of "due" in the database**, so
+ * "Your next 6 cards are due tomorrow" and Review early give the same 6.
+ */
+export type DeckSummary = {
+  inDeck: number;
+  dueToday: number;
+  newCount: number;
+  learningCount: number;
+  knownCount: number;
+  dueTomorrow: number;
+  /** The next local calendar day (YYYY-MM-DD) the deck has anything due, if any. */
+  nextDueDate: string | null;
+  nextDueCount: number;
+};
+
+export type DeckScreen = "ready" | "due" | "caught_up";
+
+/**
+ * Past this many due cards the pile gets one kind line, so it does not read as
+ * punishment (FLASHCARDS-UI.md: "when the pile is large"). **Not drawn and not
+ * ruled: 20 is mine, tunable here, and flagged.**
+ */
+export const LARGE_PILE = 20;
+
+export const DECK_COPY = {
+  // Screen 02: no deck yet.
+  firstTitle: "Flashcards",
+  firstBody:
+    "Grasp turns this document into cards. Each one asks you something; you try to remember it, then check. Tell Grasp how you did, and it brings the hard ones back sooner. Five minutes a day is enough.",
+  firstCta: "Make my first cards",
+  // Screen 05: a deck has been made and not yet studied.
+  readyBody:
+    "Try to answer each card before you check it. Getting one wrong is fine — that is how Grasp learns which cards to bring back.",
+  startReview: "Start review",
+  reviewEarly: "Review early",
+  caughtUp: "All caught up",
+  largePile: "Some of these have been waiting a while. Do what you can.",
+  viewAll: { title: "View all cards in full", subtitle: "Question, answer, source page and when it comes back" },
+  makeNew: { title: "Make new cards", subtitle: "Replaces the cards you have now" },
+} as const;
+
+const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
+
+/**
+ * Which home. "ready" is screen 05, shown while the deck has never been studied
+ * (derived from there being no session, so it needs no flag of its own and cannot
+ * stick). With nothing due it is "caught up" whatever else is true.
+ */
+export function deckScreen(s: DeckSummary, hasSessions: boolean): DeckScreen {
+  if (!hasSessions && s.dueToday > 0) return "ready";
+  return s.dueToday > 0 ? "due" : "caught_up";
+}
+
+/** The headline. Screen 05 reads "10 cards ready"; 10 reads "6 cards due today". */
+export function deckHeadline(s: DeckSummary, screen: DeckScreen): string {
+  if (screen === "ready") return `${cards(s.inDeck)} ready`;
+  if (screen === "due") return `${cards(s.dueToday)} due today`;
+  return DECK_COPY.caughtUp;
+}
+
+/** Whole local calendar days from `today` to `date` (both YYYY-MM-DD, no clock involved). */
+export function dayGap(date: string, today: string): number {
+  const ms = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10));
+  return Math.round((ms(date) - ms(today)) / 86_400_000);
+}
+
+/**
+ * The line under the headline. Screen 10: "10 cards in this deck, from this document."
+ * Screen 11: "Nothing due today. Your next 6 cards are due tomorrow." The frame draws only
+ * "tomorrow"; a later day reads "in N days", which is **mine, flagged**.
+ */
+export function deckLine(s: DeckSummary, screen: DeckScreen, today: string): string {
+  if (screen === "ready") return DECK_COPY.readyBody;
+  if (screen === "due") return `${cards(s.inDeck)} in this deck, from this document.`;
+  if (s.nextDueDate === null || s.nextDueCount === 0) return "Nothing due today.";
+  const gap = dayGap(s.nextDueDate, today);
+  const when = gap <= 1 ? "tomorrow" : `in ${gap} days`;
+  return `Nothing due today. Your next ${cards(s.nextDueCount)} ${s.nextDueCount === 1 ? "is" : "are"} due ${when}.`;
+}
+
+/** "4 new · 4 learning · 2 known", on the due screen only. */
+export function deckShape(s: DeckSummary): string {
+  return `${s.newCount} new · ${s.learningCount} learning · ${s.knownCount} known`;
+}
+
+export function showsLargePileNote(s: DeckSummary, screen: DeckScreen): boolean {
+  return screen === "due" && s.dueToday >= LARGE_PILE;
+}
+
+/** The button: Start review, or Review early when nothing is due and something will be. */
+export function deckAction(s: DeckSummary, screen: DeckScreen): string | null {
+  if (screen === "caught_up") return s.nextDueCount > 0 ? DECK_COPY.reviewEarly : null;
+  return DECK_COPY.startReview;
+}
+
+/** The two rows at the foot of screens 10 and 11 (not on 05, which is about starting). */
+export function showsDeckRows(screen: DeckScreen): boolean {
+  return screen !== "ready";
+}
+
+/**
+ * The waiting screen: the last card was brought back for a minute, the counter holds
+ * at 1, and the session cannot end yet (`lib/flashcard-session.ts`). **The words are
+ * mine, flagged**: the design has no frame for this moment.
+ */
+export function waitingCopy(count: number, secondsUntilNext: number): { title: string; line: string } {
+  const m = Math.floor(secondsUntilNext / 60);
+  const sec = String(secondsUntilNext % 60).padStart(2, "0");
+  return {
+    title: count === 1 ? "You’re waiting on one card" : `You’re waiting on ${count} cards`,
+    line: `${count === 1 ? "It comes" : "The first comes"} back in ${m}:${sec}.`,
+  };
+}
+
+/** The review header: cards still owed, including the one on screen ("10 cards left"). */
+export function leftLabel(owed: number): string {
+  return `${owed} ${owed === 1 ? "card" : "cards"} left`;
+}
+
+export const WAITING_LEAVE = "Finish for now";
