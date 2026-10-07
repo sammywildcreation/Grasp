@@ -41,6 +41,15 @@ export const QUIZ_SETUP_COPY = {
   replaces: "Generating a new quiz replaces the one you have, even if the new one comes out shorter. The old one can't be brought back.",
 } as const;
 
+/** The quiz's home screen (380:14966) and its history card. */
+export const QUIZ_START_COPY = {
+  heading: "Generate Quiz",
+  subtitle: "Questions written from this document, each one showing the page it came from.",
+  getStarted: "Get Started",
+  historyTitle: "Quiz History",
+  historySubtitle: "View your previously generated quizzes",
+} as const;
+
 /** The line under the count field, in the quiz's words. */
 export function capacityLine(capacity: number): string | null {
   return capacityLineFor(capacity, QUIZ_SETUP_COPY);

@@ -2664,10 +2664,10 @@ screen, as that screen is built or revised.
 | # | Where | The design draws | The build does | Moves | Status |
 |---|---|---|---|---|---|
 | 1 | Action buttons | `bg/strong-950` ground | was orange `fill/primary` | **build** | **CLOSED 7 Oct** |
-| 2 | Ink on orange | `text/on-primary` on New source; WHITE (`White/White`) on the auth panel | `on-primary` everywhere on orange | | Open: auth panel only (see above) |
+| 2 | Ink on orange | `text/on-primary` on New source; WHITE (`White/White`) on the auth panel | `on-primary` everywhere on orange | | **CLOSED 7 Oct** (design moved) |
 | 3 | New source hover | (not drawn) | lightens to `orange/400`; dark derived `#ff9663` | | |
 | 4 | Selected chip | grey ground + stroke | was orange fill | **build** | **CLOSED 7 Oct** |
-| 5 | Auth panel body copy | white | `text/on-primary` dark | | Same node as #2 |
+| 5 | Auth panel body copy | white | `text/on-primary` dark | | **CLOSED 7 Oct** (design moved) |
 | 6 | Field ground | now `bg/weak-50`, no border | `bg/weak-50` | **design** | **CLOSED 7 Oct** (design moved) |
 | 7 | Subtitle and count ink | now `text/sub-600` | `text/sub-600` | **design** | **CLOSED 7 Oct** (design moved) |
 | 8 | Segmented control | border, inactive ink `soft-400` | no border, inactive `sub-600` | | |
@@ -2689,12 +2689,76 @@ screen, as that screen is built or revised.
 | 24 | Dark `bg/white-0` | was `#000` | `#18181b` | **design** | Figma variable now set to match |
 | 25 | Dark hover | ratified `#e97135` | derived lighter `#ff9663` | | |
 | 26 | Generate button position | under the last field | (was pinned to the foot) | **build** | **CLOSED 7 Oct** |
-| 27 | Flashcard generating headline | "Generating Your Flashcards" | follows the frame; the brief said "Generate Flashcards" | | Open: one of them moves |
+| 27 | Flashcard generating headline | "Generating Your Flashcards" | follows the frame | **frame** | **CLOSED 7 Oct** |
 
 **The shape:** 27 rows. 6 are closed today (#1, #4, #6, #7, #17, #26) and #24 was already settled
 by the design moving; the rest are open. Most of the open ones began as a contrast number or a
 dark-mode inversion decided in chat. Several are places where the BUILD is right (the 1.2:1
 hairline, the read-aloud recede, the dark background); Sam is ruling on those so the DESIGN moves.
+
+### The panel has three levels (7 Oct 2026, Sam's rulings)
+
+From `PANEL-UI.md` and the Flashcards / Summary sections of Figma. **Built (the panel piece):
+routing and chrome only; no generation, scoring or schema changed.**
+
+- **Level 1 welcome** ("Good to see you. What should we work on?", blob, three chips) is what a
+  source opens on. **Level 2 tool home** (blob, headline, Get Started, the tool's history card)
+  is what a chip opens, **always**, even when the tool has a finished result. **Level 3 file
+  history** is reached only from a home's history card; **its chips switch which tool's history
+  shows, in place** and nothing navigates away. One component each: the frames draw the history
+  screen and the welcome once per flow, so six frames are one build.
+- **Header** is `<tool> · <source type>`, or just the source type on welcome (`lib/panel-view.ts`,
+  tested, mutation-proved). Source half: Document, **Audio/Video**, **Record** (a recording is
+  "Record" whether or not its transcript is on screen), and "Link" for a link, which is **not
+  drawn and is mine, flagged**.
+- **The `← History` button on tool screens is gone.** The chips are the navigation. The back
+  control inside a viewed past activity (quiz review) stays; it is a different control.
+- **Flashcards carry no history card** (a persistent deck makes a flashcard history a list of
+  destroyed decks). Their history line omits "Making a new one replaces the last", which is
+  untrue of them: **mine, flagged**. Summary has no setup form: Get Started generates at once.
+  **A reader who presses Get Started on a summary that exists replaces it with no warning** (the
+  ruling says generate immediately; the history line carries the only notice). Flagged for Sam.
+- **The ask box is not built, and is not rendered on quiz, flashcards or history even inert.**
+  The welcome frame draws none either, though its line reads "Ask about this source, or pick a
+  tool to generate from it": **that copy is the frame's and is not yet true**. The ask-thread
+  table (answers under the summary, kept as long as that summary, no date dividers, the word
+  "MCP" never on a screen) is **its own piece, numbered after the flashcard work**.
+- **Chips are three, no overflow chevron; the minimise (–) is piece 9, still unbuilt.**
+- **Design rows closed 7 Oct:** the auth panel's white ink (design moved: 104 nodes now bound to
+  `text/on-primary`, headline stays white as large text at 3.16:1); the flashcard generating
+  headline ("Generating Your Flashcards" is a status, "Generate Flashcards" an invitation,
+  different screens).
+
+**Icons come from their Figma node by id, never by name or by guessing which glyph fits (Sam,
+7 Oct).** Quiz is `book-open-01` `5986:7468`, Flashcards `cards-02` `5986:7472`, Summary
+`catalogue` `5986:7481`, exported by Sam as `quiz.svg` / `flashcards.svg` / `summary.svg` (now
+in `public/icons`). **`copy-link` (`5986:8752`) is the page-citation chip's glyph** (verified in
+Figma: it sits in a 72x31 chip beside "Page 1") and stays there; it had been the Flashcards
+stand-in, which made two controls look alike. Still to export: `remove-01`, `arrow-right-02`,
+`arrow-down-01`, `edit-03`, `copy-01`, `arrow-top`, `Compact Button` (their pieces).
+**The summary home frame (`6012:9231`) draws the old `file-02` over its blob**, not catalogue:
+the build uses catalogue per the rule above; the frame is stale.
+
+**The blobs are exported from Figma by node id** (`quiz-start`, `summary-start`,
+`welcome-start`, light and dark; flashcards is Sam's own export). The Figma exports are 149px
+(169 for the welcome, which carries 10px of margin) and are drawn at that size, so they are soft
+on a 2x screen. Quiz and summary blobs are plain gradients with the glyph drawn over them in
+`--art-ink` (white, **PENDING ratification, one token, not overridden in `.dark`**, because
+`text/white-0` inverts to dark ink in dark).
+
+**`text-cal-*` steps did not set a font family, so they rendered in Onest (found 7 Oct).** Tailwind
+steps carry size, leading and weight, not a family; fourteen call sites relied on a `font-display`
+that most did not have. One base rule now gives every `[class*="text-cal-"]` Cal Sans. **This
+changes how those headings look everywhere, toward the design.** The vendored lean cut renders
+lighter than the heavier weight Figma shows; that is a font choice, not touched.
+
+**What the style guide could NOT exercise, and so is unproved:** anything that needs a real
+row, a real watcher, a real 202 or a real server error. Specifically for this piece: a chip
+actually changing the view in a session; the quiz home's history card appearing from a real
+`quizzes` row; Get Started on the summary starting a real run and the panel following it; the
+history screen's chips switching tool against live rows; a finished run landing on the right
+tool's history. The style guide shows each screen's markup only, against the Figma frames
+(side by side, light and dark). Verification in Sam's session is owed.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

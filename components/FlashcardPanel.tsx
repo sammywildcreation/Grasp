@@ -6,9 +6,9 @@ import { Button } from "./Button";
 import { FailedPanel } from "./FailedPanel";
 import { FlashcardSetup } from "./FlashcardSetup";
 import { GeneratingPanel } from "./GeneratingPanel";
-import { GetStarted, type StartArt } from "./GetStarted";
+import { GetStarted } from "./GetStarted";
+import { FLASHCARDS_ART } from "@/lib/start-art";
 import { Notice } from "./Notice";
-import { ToolHistoryCard } from "./ToolHistoryCard";
 import { cancelFlashcards, getFlashcardsCapacity, startFlashcards } from "@/app/(app)/actions";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
@@ -16,7 +16,6 @@ import type { StartResult, TopicOption } from "@/lib/generation-setup";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
 import {
   FLASHCARD_SETUP_COPY,
-  FLASHCARDS_HISTORY_COPY,
   deckName,
   type FlashcardChoice,
   type FlashcardForm,
@@ -28,16 +27,6 @@ import {
   hasDeck,
   type FlashcardRowState,
 } from "@/lib/flashcard-view";
-
-/**
- * PLACEHOLDER ART. Sam is exporting the Get Started blob (light and dark) from the
- * frames (6 Oct 2026); until it arrives this is the generating blob, so the layout
- * is real and the picture is not. Swap these two paths and nothing else.
- */
-const START_ART: StartArt = {
-  light: "/illustrations/quiz-generating.png", // TODO(assets): flashcards-start.png
-  dark: "/illustrations/quiz-generating-dark.png", // TODO(assets): flashcards-start-dark.png
-};
 
 /**
  * The flashcards view of the source panel, piece 6: the Get Started screen, the
@@ -71,7 +60,6 @@ export function FlashcardPanel({
   active,
   onState,
   onFinished,
-  onOpenHistory,
 }: {
   sourceId: string;
   topics: TopicOption[];
@@ -85,8 +73,6 @@ export function FlashcardPanel({
   onState: (row: FlashcardRowState) => void;
   /** A run reached ready or partial while the reader was here: back to History. */
   onFinished: () => void;
-  /** The history card: until a deck can be opened (piece 7) it opens the History view. */
-  onOpenHistory: () => void;
 }) {
   const router = useRouter();
 
@@ -320,21 +306,11 @@ export function FlashcardPanel({
         />
       ) : (
         <GetStarted
-          art={START_ART}
+          art={FLASHCARDS_ART}
           heading={FLASHCARD_SETUP_COPY.heading}
           subtitle={FLASHCARD_SETUP_COPY.subtitle}
           cta={FLASHCARD_SETUP_COPY.getStarted}
           onStart={() => setStage("form")}
-          history={
-            hasDeck(row) ? (
-              <ToolHistoryCard
-                feature="flashcards"
-                title={FLASHCARDS_HISTORY_COPY.title}
-                subtitle={FLASHCARDS_HISTORY_COPY.subtitle}
-                onOpen={onOpenHistory}
-              />
-            ) : null
-          }
         />
       )}
     </div>

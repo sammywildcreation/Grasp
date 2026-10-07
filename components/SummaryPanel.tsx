@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
-import { Icon } from "./Icon";
 import { Notice } from "./Notice";
 import { PageChip } from "./PageChip";
 import { ProcessingState } from "./ProcessingState";
@@ -10,7 +9,12 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { SourceHistory, sourceKindLabel } from "./SourceHistory";
+import { SourceHistory } from "./SourceHistory";
+import { GetStarted } from "./GetStarted";
+import { ToolHistoryCard } from "./ToolHistoryCard";
+import { WelcomePanel } from "./WelcomePanel";
+import { SUMMARY_ART } from "@/lib/start-art";
+import { panelTitle, toolOfView, type PanelTool, type PanelView } from "@/lib/panel-view";
 import { ActivityPills, type Activity } from "./ActivityPills";
 import { FlashcardPanel } from "./FlashcardPanel";
 import { QuizPanel, type QuizIntent } from "./QuizPanel";
@@ -372,12 +376,19 @@ export function SummaryPanel({
   }, []);
 
   /**
-   * History is the default, per "File history — panel". An activity is opened
-   * from it and there is always a way back — that is a locked decision, not a
-   * nicety, which is why the back control is part of the header rather than
-   * something each activity has to remember to render.
+   * A source opens on the welcome panel (level 1). A chip opens that tool's home
+   * (level 2), always, from anywhere; the history screen (level 3) is reached only
+   * from a tool home's history row, and its chips switch which tool's history shows,
+   * in place. There is no "back to History" control on the tool screens: the chips
+   * are the navigation. See PANEL-UI.md and `lib/panel-view.ts`.
    */
-  const [view, setView] = useState<"history" | "activity" | "quiz" | "flashcards">("history");
+  const [view, setView] = useState<PanelView>("welcome");
+  /** Which tool's history the history screen shows. */
+  const [historyTool, setHistoryTool] = useState<PanelTool>("summary");
+  function openHistory(tool: PanelTool) {
+    setHistoryTool(tool);
+    setView("history");
+  }
   // The quiz view reports its row here, so History can list the quiz and the
   // pills can mark it without a second subscription.
   const [quiz, setQuiz] = useState<QuizRowState>(quizInitial);
@@ -417,22 +428,19 @@ export function SummaryPanel({
    * the desktop panel's own chips call this directly: one function, so the two
    * cannot open different things.
    *
-   * Flashcards opens its Get Started screen (Sam, 6 Oct 2026: the chip goes to the
-   * tool's start screen, not straight to the form). The quiz chip still takes the
-   * quiz that exists or opens the form; its own Get Started screen is not built.
+   * Every chip opens its tool's home (Sam, 7 Oct 2026), even when the tool already has
+   * a finished result: the result is reached through the history row.
    */
   const selectChip = useRef((which: string | undefined) => {
     if (which === "quiz") {
-      const q = quizRef.current;
-      const exists = (q.status === "ready" || q.status === "partial") && q.liveRunId !== null;
-      setQuizIntent(exists ? "take" : "new");
+      setQuizIntent("start");
       setQuizOpenToken((n) => n + 1);
       setView("quiz");
     } else if (which === "flashcards") {
       setFlashcardsOpenToken((n) => n + 1);
       setView("flashcards");
     } else {
-      setView("activity");
+      setView("summary-home");
     }
   });
   useEffect(() => {
@@ -561,7 +569,7 @@ export function SummaryPanel({
     });
     setStarting(true);
     // Starting a summary means watching it happen, not returning to a list.
-    setView("activity");
+    setView("summary");
     setState((prev) => ({
       ...prev,
       status: "processing",
@@ -694,77 +702,76 @@ export function SummaryPanel({
     return null;
   }
 
-  const showing = view === "activity" && state.status !== "none" ? activity() : null;
-  const kind = sourceKindLabel(sourceKind);
+  // The summary's own screen: a result, or a run being watched. A chip opens the
+  // home instead, unless a run is going, when the home would hide the progress.
+  const summaryScreen = view === "summary" || (view === "summary-home" && working);
+  const showing = summaryScreen && state.status !== "none" ? activity() : null;
+  const madeTools: Activity[] = [
+    ...(state.status === "none" ? [] : (["summary"] as Activity[])),
+    ...(showsInHistory(quiz) ? (["quiz"] as Activity[]) : []),
+    ...(showsFlashcardsInHistory(flashcards) ? (["flashcards"] as Activity[]) : []),
+  ];
+  const toolView = view === "quiz" || view === "flashcards";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5">
-      {/* The header carries the way back, so no activity has to remember to
-          render one. "From a viewed activity there is always a back button to
-          the default history view" is a locked decision. */}
       <div className="flex shrink-0 items-center gap-3">
-        {showing || view === "quiz" || view === "flashcards" ? (
-          <button
-            type="button"
-            onClick={() => setView("history")}
-            className="flex shrink-0 items-center gap-1.5 rounded-10 border border-stroke-soft-200 px-2.5 py-1 text-caption text-text-sub-600 transition-colors hover:bg-hover-weak"
-          >
-            <Icon name="arrow-left" className="size-4" />
-            History
-          </button>
-        ) : null}
         <p className="min-w-0 flex-1 truncate text-ui-label text-text-sub-600">
-          {view === "quiz"
-            ? "Quiz"
-            : view === "flashcards"
-              ? "Flashcards"
-              : showing
-                ? "Summary"
-                : "History"}{" "}
-          &middot; {kind}
+          {panelTitle(view, sourceKind)}
         </p>
       </div>
 
-      {/* The chip row, in the desktop panel (the frames put it under the header). On a
-          phone the top bar already carries it, so a second row here would be two. */}
-      <div className="-mt-2 hidden shrink-0 xl:block">
-        <ActivityPills
-          selected={
-            view === "quiz"
-              ? "quiz"
-              : view === "flashcards"
-                ? "flashcards"
-                : showing
-                  ? "summary"
-                  : null
-          }
-          made={[
-            ...(state.status === "none" ? [] : (["summary"] as Activity[])),
-            ...(showsInHistory(quiz) ? (["quiz"] as Activity[]) : []),
-            ...(showsFlashcardsInHistory(flashcards) ? (["flashcards"] as Activity[]) : []),
-          ]}
-          onSelect={(a) => selectChip.current(a)}
-          className="px-0 py-0"
-        />
-      </div>
+      {/* The chip row, in the desktop panel (the frames put it under the header; the
+          welcome panel carries its own in the body). On a phone the top bar already
+          carries it, so a second row here would be two. In history the chips switch
+          which tool's history shows, in place; everywhere else they open a tool home. */}
+      {view === "welcome" ? null : (
+        <div className="-mt-2 hidden shrink-0 xl:block">
+          <ActivityPills
+            selected={view === "history" ? historyTool : toolOfView(view)}
+            made={madeTools}
+            onSelect={(a) => (view === "history" ? setHistoryTool(a) : selectChip.current(a))}
+            className="px-0 py-0"
+          />
+        </div>
+      )}
 
-      <div className={`min-h-0 flex-1 ${view === "quiz" || view === "flashcards" ? "flex flex-col" : ""}`}>
-        {view === "quiz" || view === "flashcards" ? null : (
-          showing ?? (
-            <SourceHistory
-              state={state}
-              pageCount={pageCount}
-              quiz={quiz}
-              quizResult={score}
-              onOpenSummary={() => setView("activity")}
-              onNewSummary={generate}
-              onOpenQuiz={() => openQuiz("take")}
-              onNewQuiz={() => openQuiz("new")}
-              flashcards={flashcards}
-              onOpenFlashcards={openFlashcards}
-              onNewFlashcards={openFlashcards}
-            />
-          )
+      <div className={`min-h-0 flex-1 ${toolView ? "flex flex-col" : ""}`}>
+        {toolView ? null : view === "welcome" ? (
+          <WelcomePanel made={madeTools} onSelect={(a) => selectChip.current(a)} />
+        ) : view === "history" ? (
+          <SourceHistory
+            tool={historyTool}
+            state={state}
+            pageCount={pageCount}
+            quiz={quiz}
+            quizResult={score}
+            flashcards={flashcards}
+            onOpenSummary={() => setView("summary")}
+            onOpenQuiz={() => openQuiz("take")}
+            onOpenFlashcards={openFlashcards}
+            onStartTool={(t) => selectChip.current(t)}
+          />
+        ) : showing ? (
+          showing
+        ) : (
+          <GetStarted
+            art={SUMMARY_ART}
+            heading="Generate Summary"
+            subtitle="A summary of this document, with every point linked back to the page it came from."
+            cta="Get Started"
+            onStart={generate}
+            history={
+              state.status !== "none" ? (
+                <ToolHistoryCard
+                  feature="summary"
+                  title="Summary History"
+                  subtitle="View the summary you made before"
+                  onOpen={() => openHistory("summary")}
+                />
+              ) : null
+            }
+          />
         )}
         <QuizPanel
           sourceId={sourceId}
@@ -775,8 +782,9 @@ export function SummaryPanel({
           openToken={quizOpenToken}
           active={view === "quiz"}
           onState={setQuiz}
-          onFinished={() => setView("history")}
+          onFinished={() => openHistory("quiz")}
           onResult={setQuizScore}
+          onOpenHistory={() => openHistory("quiz")}
         />
         <FlashcardPanel
           sourceId={sourceId}
@@ -786,8 +794,7 @@ export function SummaryPanel({
           openToken={flashcardsOpenToken}
           active={view === "flashcards"}
           onState={setFlashcards}
-          onFinished={() => setView("history")}
-          onOpenHistory={() => setView("history")}
+          onFinished={() => openHistory("flashcards")}
         />
       </div>
     </div>

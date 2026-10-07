@@ -10,7 +10,11 @@ import { MobileNav } from "@/components/MobileNav";
 import { Notice } from "@/components/Notice";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
-import { ActivityPills } from "@/components/ActivityPills";
+import { ActivityPills, type Activity } from "@/components/ActivityPills";
+import { WelcomePanel } from "@/components/WelcomePanel";
+import { panelTitle, type PanelView } from "@/lib/panel-view";
+import { QUIZ_ART, SUMMARY_ART, FLASHCARDS_ART } from "@/lib/start-art";
+import { QUIZ_START_COPY } from "@/lib/quiz-setup";
 import { Sidebar } from "@/components/Sidebar";
 import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
@@ -21,7 +25,7 @@ import { ToolHistoryCard } from "@/components/ToolHistoryCard";
 import { FlashcardSetupPreview } from "@/components/FlashcardSetupPreview";
 import { QUIZ_FAILED_COPY, QUIZ_GENERATING_COPY } from "@/lib/quiz-view";
 import { FLASHCARDS_FAILED_COPY, FLASHCARDS_GENERATING_COPY } from "@/lib/flashcard-view";
-import { FLASHCARD_SETUP_COPY, FLASHCARDS_HISTORY_COPY } from "@/lib/flashcard-setup";
+import { FLASHCARD_SETUP_COPY } from "@/lib/flashcard-setup";
 import { FailedPanel } from "@/components/FailedPanel";
 import { QuizTaking } from "@/components/QuizTaking";
 import { QuizAttemptInProgress } from "@/components/QuizAttemptInProgress";
@@ -518,43 +522,6 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
-      <Block title="Flashcards — Get Started, with and without a deck">
-        <div className="flex flex-wrap gap-4">
-          {[
-            { name: "no deck", history: false },
-            { name: "a deck exists", history: true },
-          ].map((s) => (
-            <div
-              key={s.name}
-              className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
-            >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
-              <GetStarted
-                art={{ light: "/illustrations/quiz-generating.png", dark: "/illustrations/quiz-generating-dark.png" }}
-                heading={FLASHCARD_SETUP_COPY.heading}
-                subtitle={FLASHCARD_SETUP_COPY.subtitle}
-                cta={FLASHCARD_SETUP_COPY.getStarted}
-                history={
-                  s.history ? (
-                    <ToolHistoryCard
-                      feature="flashcards"
-                      title={FLASHCARDS_HISTORY_COPY.title}
-                      subtitle={FLASHCARDS_HISTORY_COPY.subtitle}
-                    />
-                  ) : null
-                }
-              />
-            </div>
-          ))}
-        </div>
-        <p className="text-small text-text-sub-600">
-          380:17388 and 380:17895. The history card appears only when a deck exists.
-          The blob is a PLACEHOLDER (the generating one) until the exports arrive.
-          Get Started opens the form and starts nothing; Get Started is the primary
-          button, not the frame&apos;s dark fill.
-        </p>
-      </Block>
-
       <Block title="Flashcards — setup form">
         <div className="flex flex-wrap gap-4">
           {(["limited", "replaces", "short", "failed", "roomy", "starting"] as const).map((scenario) => (
@@ -627,52 +594,34 @@ State the counterfactual and how confident you are in it.`}
         </p>
       </Block>
 
-      <Block title="File history — the panel's default view">
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
-            <SourceHistory
-              pageCount={192}
-              quiz={{ status: "ready", errorCode: null, updatedAt: new Date(LIBRARY_FIXTURE_NOW - 4 * 3600_000).toISOString(), progressDone: 10, progressTotal: 10, liveRunId: "x" }}
-              state={{
-                status: "ready",
-                errorCode: null,
-                errorMessage: null,
-                overview: "",
-                sections: [],
-                updatedAt: new Date(LIBRARY_FIXTURE_NOW - 4 * 3600_000).toISOString(),
-                progressDone: 0,
-                progressTotal: 0,
-                phase: null,
-                phasePages: [],
-              }}
-            />
-          </div>
-          <div className="flex rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
-            <SourceHistory
-              pageCount={192}
-              state={{
-                status: "none",
-                errorCode: null,
-                errorMessage: null,
-                overview: "",
-                sections: [],
-                updatedAt: null,
-                progressDone: 0,
-                progressTotal: 0,
-                phase: null,
-                phasePages: [],
-              }}
-            />
-          </div>
+      <Block title="Panel — welcome, tool homes and file history">
+        <div className="flex flex-wrap gap-4">
+          {PANEL_FRAMES.map((f) => (
+            <div
+              key={f.name}
+              className="flex h-176 w-114 max-w-full flex-col gap-4 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <p className="truncate text-ui-label text-text-sub-600">{panelTitle(f.view, "document")}</p>
+              {f.view === "welcome" ? null : (
+                <div className="-mt-2 shrink-0">
+                  <ActivityPills selected={f.selected} made={f.made ?? []} className="px-0 py-0" />
+                </div>
+              )}
+              <div className="flex min-h-0 flex-1 flex-col">{f.node}</div>
+            </div>
+          ))}
         </div>
         <p className="text-small text-text-sub-600">
-          Everything ever made from a source, which today means the summary.
-          The subtitle says a new one replaces the last, because that is the
-          locked rule and discovering it by losing something is worse. Quiz and
-          flashcards are Phase 3 and render disabled: the row of three is what
-          tells the reader what this source could become. Opening an activity
-          puts a History button in the panel header — there is always a way
-          back, which is why the header owns it rather than each activity.
+          5986:7255, 6012:8974, 6012:9274, 380:14966, 6012:9520 and 5972:14335. The
+          panel opens on the welcome (level 1); a chip opens a tool&apos;s home
+          (level 2) whether or not that tool has a result; the history screen
+          (level 3) is reached from a home&apos;s history row and its chips switch tool
+          in place. Flashcards carry no history card and their history line does not
+          say a new one replaces the last. There is no &ldquo;back to History&rdquo;
+          button anywhere. The welcome has no ask box. This block cannot exercise a
+          real row, a real watcher, a real 202 or a real server error: those need
+          a session.
         </p>
       </Block>
 
@@ -1129,6 +1078,84 @@ const QUIZ_TAKE_FIXTURES = [
   },
   { name: "couldn't save", node: <QuizSaveFailed busy={false} /> },
   { name: "open attempt", node: <QuizAttemptInProgress answered={4} busy={false} /> },
+];
+
+
+const HIST_NOW = LIBRARY_FIXTURE_NOW - 4 * 3600_000;
+const SUMMARY_NONE = {
+  status: "none" as const, errorCode: null, errorMessage: null, overview: "", sections: [],
+  updatedAt: null, progressDone: 0, progressTotal: 0, phase: null, phasePages: [],
+};
+const SUMMARY_READY = { ...SUMMARY_NONE, status: "ready" as const, updatedAt: new Date(HIST_NOW).toISOString() };
+const QUIZ_ROW = { status: "ready" as const, errorCode: null, updatedAt: new Date(HIST_NOW).toISOString(), progressDone: 10, progressTotal: 10, liveRunId: "x" };
+const CARDS_ROW = { status: "ready" as const, errorCode: null, updatedAt: new Date(HIST_NOW).toISOString(), progressDone: 10, progressTotal: 10, liveRunId: "x" };
+
+const PANEL_FRAMES: {
+  name: string;
+  view: PanelView;
+  selected: Activity | null;
+  made?: Activity[];
+  node: React.ReactNode;
+}[] = [
+  { name: "01 welcome", view: "welcome", selected: null, node: <WelcomePanel /> },
+  {
+    name: "quiz home, a quiz exists",
+    view: "quiz",
+    selected: "quiz",
+    node: (
+      <GetStarted
+        art={QUIZ_ART}
+        heading={QUIZ_START_COPY.heading}
+        subtitle={QUIZ_START_COPY.subtitle}
+        cta={QUIZ_START_COPY.getStarted}
+        history={<ToolHistoryCard feature="quiz" title={QUIZ_START_COPY.historyTitle} subtitle={QUIZ_START_COPY.historySubtitle} />}
+      />
+    ),
+  },
+  {
+    name: "flashcards home, a deck exists",
+    view: "flashcards",
+    selected: "flashcards",
+    node: (
+      <GetStarted
+        art={FLASHCARDS_ART}
+        heading={FLASHCARD_SETUP_COPY.heading}
+        subtitle={FLASHCARD_SETUP_COPY.subtitle}
+        cta={FLASHCARD_SETUP_COPY.getStarted}
+      />
+    ),
+  },
+  {
+    name: "summary home, no summary",
+    view: "summary-home",
+    selected: "summary",
+    node: (
+      <GetStarted
+        art={SUMMARY_ART}
+        heading="Generate Summary"
+        subtitle="A summary of this document, with every point linked back to the page it came from."
+        cta="Get Started"
+      />
+    ),
+  },
+  {
+    name: "summary home, a summary exists",
+    view: "summary-home",
+    selected: "summary",
+    node: (
+      <GetStarted
+        art={SUMMARY_ART}
+        heading="Generate Summary"
+        subtitle="A summary of this document, with every point linked back to the page it came from."
+        cta="Get Started"
+        history={<ToolHistoryCard feature="summary" title="Summary History" subtitle="View the summary you made before" />}
+      />
+    ),
+  },
+  { name: "history, summary", view: "history", selected: "summary", node: <SourceHistory tool="summary" pageCount={192} state={SUMMARY_READY} quiz={QUIZ_ROW} /> },
+  { name: "history, quiz", view: "history", selected: "quiz", node: <SourceHistory tool="quiz" pageCount={192} state={SUMMARY_READY} quiz={QUIZ_ROW} /> },
+  { name: "history, flashcards", view: "history", selected: "flashcards", node: <SourceHistory tool="flashcards" pageCount={192} state={SUMMARY_READY} quiz={QUIZ_ROW} flashcards={CARDS_ROW} /> },
+  { name: "history, nothing yet", view: "history", selected: "flashcards", node: <SourceHistory tool="flashcards" pageCount={192} state={SUMMARY_NONE} /> },
 ];
 
 export default function StyleGuidePage() {

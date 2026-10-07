@@ -122,6 +122,10 @@
      themes; any token that inverts would turn this into a white wash over a
      dark page, which is trap 4 wearing a new hat. */
   --bg-overlay: rgb(0 0 0 / 0.4);
+  /* PENDING: the glyph drawn on the Get Started blob. The blob is the same warm gradient
+     in both themes, so its ink is white in both and is not overridden in .dark. A token of
+     its own because text/white-0 inverts to dark ink in dark. */
+  --art-ink: #ffffff;
 
   /* How strong the four text marks are. Read off the 4b frames rather than
      chosen: the light band is 22% with a multiply that is a no-op over white,
@@ -266,6 +270,7 @@
   --color-hover-strong: var(--hover-strong);
   --color-hover-error: var(--hover-error);
   --color-bg-overlay: var(--bg-overlay);
+  --color-art-ink: var(--art-ink);
 
   /* --- Typefaces (01) ---------------------------------------------------- */
   /* Cal Sans: page titles and hero lines only. Never below 24px, never body
@@ -398,6 +403,14 @@
        the ramp where nothing could correct it. It follows Body now. */
     font-size: var(--text-body);
     line-height: var(--text-body--line-height);
+  }
+
+  /* A Cal Sans step is a Cal Sans element. Tailwind's text steps carry size, leading and
+     weight but not a family, so `text-cal-2xl` alone rendered in Onest: found 7 Oct 2026
+     on the Get Started headline, and fourteen call sites had the same gap. Declared once
+     here, in base, so an explicit `font-*` utility still wins. */
+  [class*="text-cal-"] {
+    font-family: var(--font-display);
   }
 
   /* Focus states, 05 Components + "Focus states and keyboard order":

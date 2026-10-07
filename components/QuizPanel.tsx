@@ -17,10 +17,13 @@ import { QuizAttemptInProgress } from "./QuizAttemptInProgress";
 import { FailedPanel } from "./FailedPanel";
 import { GeneratingPanel } from "./GeneratingPanel";
 import { QuizSetup } from "./QuizSetup";
+import { GetStarted } from "./GetStarted";
+import { ToolHistoryCard } from "./ToolHistoryCard";
+import { QUIZ_ART } from "@/lib/start-art";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { QUIZ_SETUP_COPY, type QuizForm } from "@/lib/quiz-setup";
+import { QUIZ_SETUP_COPY, QUIZ_START_COPY, type QuizForm } from "@/lib/quiz-setup";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
   QUIZ_FAILED_COPY,
@@ -49,7 +52,8 @@ import {
 type StartForm = QuizForm & { count: number; scope: GenerationScope };
 
 /** What the reader came for: to take the quiz that exists, or to make a new one. */
-export type QuizIntent = "take" | "new";
+/** "start" is the quiz's home screen, which a chip always opens; "take" opens the quiz itself. */
+export type QuizIntent = "start" | "take" | "new";
 
 /**
  * The quiz view of the source panel: setup, generating, the failure screen, the
@@ -81,6 +85,7 @@ export function QuizPanel({
   onState,
   onFinished,
   onResult,
+  onOpenHistory,
 }: {
   sourceId: string;
   topics: TopicOption[];
@@ -97,6 +102,8 @@ export function QuizPanel({
   onFinished: () => void;
   /** An attempt was saved: History's row says "6 of 10 correct". */
   onResult: (result: { runId: string; correct: number; total: number }) => void;
+  /** The history card on the home screen: the quiz's history, one tap away. */
+  onOpenHistory: () => void;
 }) {
   const router = useRouter();
 
@@ -220,10 +227,12 @@ export function QuizPanel({
     | "failed"
     | "taking"
     | "attempt"
+    | "start"
     | "setup";
   let screen: Screen;
   if (screenNow === "generating" || screenNow === "stalled") screen = screenNow;
   else if (screenNow === "failed" && !forceSetup) screen = "failed";
+  else if (mode === "start") screen = "start";
   else if (mode === "take" && canTake) screen = "taking";
   else if (openAttempt) screen = "attempt";
   else screen = "setup";
@@ -456,7 +465,7 @@ export function QuizPanel({
   if (!active) return null;
 
   const showNote =
-    failureNote && (screen === "taking" || screen === "setup" || screen === "attempt");
+    failureNote && (screen === "taking" || screen === "setup" || screen === "attempt" || screen === "start");
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
@@ -480,6 +489,24 @@ export function QuizPanel({
         />
       ) : screen === "failed" ? (
         <FailedPanel copy={QUIZ_FAILED_COPY} busy={starting} onRetry={retry} />
+      ) : screen === "start" ? (
+        <GetStarted
+          art={QUIZ_ART}
+          heading={QUIZ_START_COPY.heading}
+          subtitle={QUIZ_START_COPY.subtitle}
+          cta={QUIZ_START_COPY.getStarted}
+          onStart={() => setMode("new")}
+          history={
+            canTake ? (
+              <ToolHistoryCard
+                feature="quiz"
+                title={QUIZ_START_COPY.historyTitle}
+                subtitle={QUIZ_START_COPY.historySubtitle}
+                onOpen={onOpenHistory}
+              />
+            ) : null
+          }
+        />
       ) : screen === "taking" && take ? (
         <QuizTaking
           take={take}

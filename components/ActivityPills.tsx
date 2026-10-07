@@ -51,7 +51,7 @@ export function ActivityPills({
 
   return (
     <div
-      className={`flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      className={`flex gap-2 ${className.includes("flex-wrap") ? "" : "overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"} ${className}`}
     >
       {ORDER.map((activity) => {
         const on = selected === activity;

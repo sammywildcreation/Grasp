@@ -34,7 +34,10 @@ export type IconName =
   | "pause"
   | "play"
   | "cancel-01"
-  | "check";
+  | "check"
+  | "quiz"
+  | "flashcards"
+  | "summary";
 
 export function Icon({
   name,

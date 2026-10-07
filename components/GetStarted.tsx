@@ -1,24 +1,46 @@
 import Image from "next/image";
 import { Button } from "./Button";
+import { FeatureIcon, type Feature } from "./FeatureIcon";
 
 /**
- * A tool's start screen: a blob, a headline, one sentence and one button, with the
- * tool's history card pinned to the bottom when a previous one exists. From
- * "Master Memory with Smart Flashcards" (380:17388, and 380:17895 with the card).
+ * A tool's home screen: a blob, a headline, one sentence and one button, with the
+ * tool's history card pinned to the bottom when there is something to open. From
+ * "Master Memory with Smart Flashcards" (380:17388), "Generate Quiz" (380:14966) and
+ * "Generate Summary" (6012:9274). One component for all three tools.
  *
- * Shared, so the quiz's "Generate Quiz" start screen (380:13604) is this same
- * component when it is built. **Get Started opens the form and starts nothing**, so
- * there is nothing here to confirm: the warning that generating replaces what exists
- * is the form's own notice, above Generate.
+ * `onStart` is whatever the tool's first step is: the setup form for a quiz or a
+ * deck, generating straight away for a summary (it has nothing to configure).
  *
- * The button is `primary` (orange/500 with dark ink), not the frame's dark fill:
- * it is the screen's primary action. The subtitle is `text/sub-600`, not the soft
- * grey drawn, for contrast.
+ * The button is `primary`, the black action button. The subtitle is `text/sub-600`.
  *
- * `art` is the blob with its tile. **PLACEHOLDER until Sam's exports arrive** (light
- * and dark): the caller passes the paths, so the swap is one constant.
+ * `art` is the blob. For quiz and summary the blob is a plain gradient and the
+ * tool's glyph is drawn over it (`icon`, 58px as in the frames, in `art-ink`); the
+ * flashcards export has its glyph baked in, so it carries none.
  */
-export type StartArt = { light: string; dark: string };
+export type StartArt = {
+  light: string;
+  dark: string;
+  /** The picture's own pixel size, which is also its size on screen. */
+  size?: number;
+  /** The glyph to draw over a plain blob. */
+  icon?: Feature;
+};
+
+export function StartBlob({ art }: { art: StartArt }) {
+  const size = art.size ?? 149;
+  return (
+    <span className="relative flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+      <Image src={art.light} alt="" width={size} height={size} priority className="dark:hidden" />
+      <Image src={art.dark} alt="" width={size} height={size} priority className="hidden dark:block" />
+      {art.icon ? (
+        <FeatureIcon
+          feature={art.icon}
+          className="absolute left-1/2 top-1/2 size-14.5 -translate-x-1/2 -translate-y-1/2 text-art-ink"
+        />
+      ) : null}
+    </span>
+  );
+}
 
 export function GetStarted({
   art,
@@ -39,22 +61,7 @@ export function GetStarted({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
-        <Image
-          src={art.light}
-          alt=""
-          width={149}
-          height={149}
-          priority
-          className="size-37 shrink-0 dark:hidden"
-        />
-        <Image
-          src={art.dark}
-          alt=""
-          width={149}
-          height={149}
-          priority
-          className="hidden size-37 shrink-0 dark:block"
-        />
+        <StartBlob art={art} />
         <div className="flex w-full flex-col items-center gap-2">
           <h3 className="max-w-92.75 text-cal-2xl text-text-strong-950">{heading}</h3>
           <p className="max-w-104 text-body text-text-sub-600">{subtitle}</p>

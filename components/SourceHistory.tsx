@@ -1,10 +1,11 @@
 "use client";
 
 import { Button } from "./Button";
-import { FeatureIcon } from "./FeatureIcon";
+import { FeatureIcon, type Feature } from "./FeatureIcon";
 import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
+import { historySubtitle } from "@/lib/panel-view";
 import type { SummaryState } from "./SummaryPanel";
 import { quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import {
@@ -14,36 +15,14 @@ import {
 } from "@/lib/flashcard-view";
 
 /**
- * The panel's default view, from "File history — panel" (5631:7524) and
- * "File history — nothing yet" (5631:7813).
+ * Level 3: the file's history, from "File history — panel" (6012:9520) and "nothing
+ * yet" (5972:14335). It is reached only from a tool home's history row, and the chips
+ * above it switch WHICH tool's history shows, in place (PANEL-UI.md). It is the one
+ * screen shared by all three tools: the frames draw it once per flow.
  *
- * Everything ever made from this source, which today means the summary. Only
- * the latest activity of each kind is kept — a new quiz replaces the old quiz
- * — which is why the subtitle says so rather than leaving the reader to
- * discover it by losing something.
- *
- * Flashcards are Phase 3: rendered and disabled rather than hidden, because the
- * row of three is what the frame draws and what tells the reader what this
- * source could become. A disabled button that says why beats a button that
- * silently does nothing.
- *
- * **A quiz is listed and opens.** The row states what exists — "Made 5 Oct 2026 ·
- * 10 questions" — and takes the reader to it: a finished quiz to be taken, one being
- * written to its progress and Cancel, one that failed to Try again. (It was a flat
- * information row while a quiz could not be taken yet.)
+ * Quiz and summary keep only the latest ("Making a new one replaces the last").
+ * Flashcards accumulate, so their line does not say that.
  */
-const KIND_LABELS: Record<string, string> = {
-  document: "Document",
-  audio: "Audio",
-  video: "Video",
-  recording: "Recording",
-  link: "Link",
-};
-
-export function sourceKindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? "Document";
-}
-
 /**
  * What the summary row says under its name.
  *
@@ -75,18 +54,19 @@ function summaryMeta(state: SummaryState, pageCount: number | null): string {
 }
 
 export function SourceHistory({
+  tool,
   state,
   pageCount,
   quiz = null,
   quizResult = null,
   flashcards = null,
   onOpenSummary,
-  onNewSummary,
   onOpenQuiz,
-  onNewQuiz,
   onOpenFlashcards,
-  onNewFlashcards,
+  onStartTool,
 }: {
+  /** Which tool's history is showing: the chip that is selected. */
+  tool: Feature;
   state: SummaryState;
   pageCount: number | null;
   /** The quiz activity, or null when there is none. */
@@ -99,44 +79,29 @@ export function SourceHistory({
       a function across the boundary. The controls are then inert, which is
       what a gallery wants. */
   onOpenSummary?: () => void;
-  onNewSummary?: () => void;
   /** Opens the quiz to take it, or its generating / failed screen. */
   onOpenQuiz?: () => void;
-  onNewQuiz?: () => void;
   /** Opens a deck being written or one that failed (Cancel / Try again live there). */
   onOpenFlashcards?: () => void;
-  onNewFlashcards?: () => void;
+  /** START SOMETHING NEW: the tool's home. */
+  onStartTool?: (tool: Feature) => void;
 }) {
   const hasSummary = state.status !== "none";
   const hasQuiz = showsInHistory(quiz);
   const hasFlashcards = showsFlashcardsInHistory(flashcards);
+  const has = tool === "summary" ? hasSummary : tool === "quiz" ? hasQuiz : hasFlashcards;
 
-  /**
-   * A run is going, so a second one cannot be started from here.
-   *
-   * This button used to stay live during a run, and pressing it is how seven
-   * generations were started on one source. The server now refuses (409), but a
-   * control that does nothing when pressed is the same defect as a spinner that
-   * lies, so it is disabled and the row above it already says why: "Writing
-   * now". `title` repeats it for a pointer; the visible line is for everyone
-   * else, because a tooltip does not exist on a phone.
-   *
-   * Re-enabled once the run has gone quiet for as long as the server waits
-   * before it will take a new request, because a run that died should not lock
-   * the reader out of starting another. Same clock, same constant.
-   */
+  // A run is going, so a second one cannot be started from here. A control that does
+  // nothing when pressed is the same defect as a spinner that lies, so it is disabled
+  // and the row says why ("Writing now"). Re-enabled once the run has been silent for
+  // as long as the server waits before taking a new request: same clock, same constant.
   const running =
     (state.status === "processing" || state.status === "pending") &&
     !isStalled(state.status, state.updatedAt);
-
-  // Same rule as the summary's button: not while a run is going, and live again
-  // once it has been silent for as long as the server waits.
   const quizRunning =
     !!quiz &&
     (quiz.status === "processing" || quiz.status === "pending") &&
     !isStalled(quiz.status, quiz.updatedAt);
-
-  // Same rule again: not while a run is going, live once it has gone quiet.
   const flashcardsRunning =
     !!flashcards &&
     (flashcards.status === "processing" || flashcards.status === "pending") &&
@@ -146,7 +111,7 @@ export function SourceHistory({
     <div className="flex flex-wrap gap-2">
       <Button
         variant="secondary"
-        onClick={onNewQuiz}
+        onClick={() => onStartTool?.("quiz")}
         disabled={quizRunning}
         title={quizRunning && quiz ? quizMeta(quiz) : undefined}
       >
@@ -154,7 +119,7 @@ export function SourceHistory({
       </Button>
       <Button
         variant="secondary"
-        onClick={onNewFlashcards}
+        onClick={() => onStartTool?.("flashcards")}
         disabled={flashcardsRunning}
         title={flashcardsRunning && flashcards ? flashcardsMeta(flashcards) : undefined}
       >
@@ -162,20 +127,20 @@ export function SourceHistory({
       </Button>
       <Button
         variant="secondary"
-        onClick={onNewSummary}
+        onClick={() => onStartTool?.("summary")}
         disabled={running}
         title={running ? summaryMeta(state, pageCount) : undefined}
       >
-        {hasSummary ? "New summary" : "New summary"}
+        New summary
       </Button>
     </div>
   );
 
-  if (!hasSummary && !hasQuiz && !hasFlashcards) {
+  if (!has) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-2 py-12 text-center">
         <span className="flex size-12 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400">
-          <Icon name="file-02" className="size-6" />
+          <FeatureIcon feature={tool} className="size-6" />
         </span>
         <div className="flex flex-col gap-2">
           <h3 className="text-onest-medium-lg text-text-strong-950">
@@ -195,34 +160,29 @@ export function SourceHistory({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h3 className="text-onest-medium-lg text-text-strong-950">History</h3>
-        <p className="text-small text-text-sub-600">
-          Everything made from this document. Making a new one replaces the
-          last.
-        </p>
+        <p className="text-small text-text-sub-600">{historySubtitle(tool)}</p>
       </div>
 
-      {hasSummary ? (
-      <button
-        type="button"
-        onClick={onOpenSummary}
-        className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
-      >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
-          <FeatureIcon feature="summary" className="size-5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-ui-label text-text-strong-950">
-            Summary
+      {tool === "summary" ? (
+        <button
+          type="button"
+          onClick={onOpenSummary}
+          className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3 text-left transition-colors hover:bg-hover-weak"
+        >
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-10 bg-bg-weak-50 text-text-sub-600">
+            <FeatureIcon feature="summary" className="size-5" />
           </span>
-          <span className="block truncate text-caption text-text-sub-600">
-            {summaryMeta(state, pageCount)}
+          <span className="min-w-0 flex-1">
+            <span className="block text-ui-label text-text-strong-950">Summary</span>
+            <span className="block truncate text-caption text-text-sub-600">
+              {summaryMeta(state, pageCount)}
+            </span>
           </span>
-        </span>
-        <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
+          <Icon name="arrow-left" className="size-5 shrink-0 rotate-180 text-text-soft-400" />
         </button>
       ) : null}
 
-      {hasQuiz && quiz ? (
+      {tool === "quiz" && quiz ? (
         <button
           type="button"
           onClick={onOpenQuiz}
@@ -233,10 +193,10 @@ export function SourceHistory({
         </button>
       ) : null}
 
-      {hasFlashcards && flashcards ? (
+      {tool === "flashcards" && flashcards ? (
         // A finished deck is information until it can be studied (piece 7), so it is
-        // flat, with no chevron, as the quiz's row was. One being written or that
-        // failed opens the flashcards view, where Cancel and Try again live.
+        // flat, with no chevron. One being written or that failed opens the flashcards
+        // view, where Cancel and Try again live.
         flashcards.status === "ready" || flashcards.status === "partial" ? (
           <div className="flex items-center gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 px-4 py-3">
             <FlashcardsRowBody meta={flashcardsMeta(flashcards)} />
