@@ -22,7 +22,7 @@ export function AuthSubmit({
     <button
       type="submit"
       disabled={disabled || pending}
-      className="flex h-10.5 w-full items-center justify-center rounded-12 bg-fill-primary px-3 py-2 text-ui-label text-text-on-primary transition-colors enabled:hover:bg-hover-primary disabled:cursor-not-allowed disabled:bg-bg-weak-50 disabled:text-text-soft-400"
+      className="flex h-10.5 w-full items-center justify-center rounded-12 bg-bg-strong-950 px-3 py-2 text-ui-label text-text-white-0 transition-colors enabled:hover:bg-hover-strong disabled:cursor-not-allowed disabled:bg-bg-weak-50 disabled:text-text-soft-400"
     >
       {children}
     </button>

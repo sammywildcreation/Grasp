@@ -6,7 +6,7 @@ import { Button } from "./Button";
  * tool's history card pinned to the bottom when a previous one exists. From
  * "Master Memory with Smart Flashcards" (380:17388, and 380:17895 with the card).
  *
- * Shared, so the quiz's "Generate Quiz AI" start screen (380:13604) is this same
+ * Shared, so the quiz's "Generate Quiz" start screen (380:13604) is this same
  * component when it is built. **Get Started opens the form and starts nothing**, so
  * there is nothing here to confirm: the warning that generating replaces what exists
  * is the form's own notice, above Generate.

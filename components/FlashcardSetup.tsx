@@ -2,11 +2,10 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
-import { Input } from "./Input";
 import { Notice } from "./Notice";
 import { Select } from "./Select";
 import {
-  canGenerate,
+  canGenerateCount,
   countOptions,
   capacityLine,
   reconcileCount,
@@ -16,54 +15,47 @@ import {
 } from "@/lib/generation-setup";
 import {
   FLASHCARD_SETUP_COPY as COPY,
-  aboutAvailable,
-  effectiveScope,
-  type FlashcardForm,
+  scopeLabel,
+  type FlashcardChoice,
 } from "@/lib/flashcard-setup";
 
 /**
- * The flashcard setup form, from "Master Memory with Smart Flashcards" (380:17637,
- * 380:19701) as corrected in Figma on 6 Oct 2026: Title (required, first,
- * "Name this deck", never prefilled and never derived), Topics, "Generate cards
- * about", How Many Cards?, and Generate Flashcards pinned at the foot.
+ * The flashcard setup form, from "Generate Flashcards" (380:17637, 380:19701) as
+ * redrawn on 6 Oct 2026: Topics, How Many Cards?, and Generate Flashcards under them.
  *
  * It is the quiz form's shape and the quiz's rules (`generation-setup.ts`), with
  * these differences:
  *
- * - **"Generate cards about" is a select**, "Whole document" first and selected. Its
- *   other options are the document's own headings, each resolving to the existing
- *   section scope; **it never reaches the generator as text** (`startBody` carries a
- *   scope and nothing else). With no headings it holds only "Whole document" and is
- *   DISABLED, with the reason beneath: never live and ignored.
+ * - **Topics is the only scope picker, and the same list the quiz offers.** There is
+ *   no "Generate cards about" and no Title: the deck is named for the reader
+ *   (`deckName`), never typed, so every deck is findable in History.
  * - **The count starts unchosen** ("Select"), as drawn, so Generate waits for the
  *   reader to pick one as well as for the capacity call. The counts the text cannot
  *   support are disabled, with the reason once under the field; below the smallest
  *   count they all are, and Generate stays visible and disabled.
  * - **While the start request is in flight the button reads "Starting…".** A button
  *   that is disabled with no word is how a second press happens.
+ * - **The button sits under the last field**, as drawn, not pinned to the foot; a
+ *   tall form scrolls.
  *
  * It starts nothing on its own: `onGenerate` is the caller's, which is also how the
  * style guide renders it without a server.
  */
 export function FlashcardSetup({
   topics,
-  headings,
   replaces,
   loadCapacity,
   onGenerate,
 }: {
   topics: TopicOption[];
-  headings: TopicOption[];
   /** A deck already exists, so generating replaces it. Said before, not after. */
   replaces: boolean;
-  loadCapacity: (scope: FlashcardForm["scope"]) => Promise<CapacityResult>;
-  onGenerate: (form: FlashcardForm) => Promise<{ ok: true } | { ok: false; message: string }>;
+  loadCapacity: (scope: FlashcardChoice["scope"]) => Promise<CapacityResult>;
+  onGenerate: (choice: FlashcardChoice) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
-  const ids = { title: useId(), topic: useId(), about: useId(), count: useId() };
+  const ids = { topic: useId(), count: useId() };
 
-  const [title, setTitle] = useState("");
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
-  const [aboutId, setAboutId] = useState(headings[0]?.id ?? "document");
   const [count, setCount] = useState<number | null>(null);
 
   const [attempt, setAttempt] = useState(0);
@@ -71,9 +63,7 @@ export function FlashcardSetup({
   const [message, setMessage] = useState<string | null>(null);
 
   const topic = topics.find((t) => t.id === topicId) ?? topics[0];
-  const about = headings.find((h) => h.id === aboutId) ?? headings[0];
-  const scope = effectiveScope(topic, about);
-  const hasHeadings = aboutAvailable(headings);
+  const scope = topic.scope;
 
   // The answer is stored WITH the question it answered, as in the quiz form, so
   // "loading" is derived and cannot stick, and a slow answer for an old scope cannot
@@ -114,57 +104,31 @@ export function FlashcardSetup({
   const ready = capacity.status === "ready";
   const options = ready ? countOptions(capacity.capacity) : [];
   const line = ready ? capacityLine(capacity.capacity, COPY) : null;
-  const live = canGenerate({ title, count }, capacity, busy);
+  const live = canGenerateCount({ count }, capacity, busy);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!live || count === null) return;
     setBusy(true);
     setMessage(null);
-    const result = await onGenerate({ title, count, scope });
+    const result = await onGenerate({ count, scope, scopeLabel: scopeLabel(topic) });
     setBusy(false);
     if (!result.ok) setMessage(result.message);
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-6" noValidate>
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto" noValidate>
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">{COPY.heading}</h3>
         <p className="text-body text-text-sub-600">{COPY.subtitle}</p>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
-        <Field id={ids.title} label={COPY.titleLabel} required>
-          <Input
-            id={ids.title}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={COPY.titlePlaceholder}
-            autoComplete="off"
-          />
-        </Field>
-
+      <div className="flex flex-col gap-3">
         <Field id={ids.topic} label={COPY.topicsLabel} required>
           <Select id={ids.topic} value={topicId} onChange={(e) => setTopicId(e.target.value)}>
             {topics.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.label}
-              </option>
-            ))}
-          </Select>
-        </Field>
-
-        <Field id={ids.about} label={COPY.aboutLabel}>
-          <Select
-            id={ids.about}
-            value={aboutId}
-            disabled={!hasHeadings}
-            onChange={(e) => setAboutId(e.target.value)}
-            helper={hasHeadings ? undefined : COPY.noHeadings}
-          >
-            {headings.map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.label}
               </option>
             ))}
           </Select>
@@ -204,7 +168,7 @@ export function FlashcardSetup({
         </Field>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 pt-5">
         {replaces ? <Notice title={COPY.replaces} /> : null}
         {message ? (
           <p role="alert" className="text-small text-state-error-text">

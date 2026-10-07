@@ -11,17 +11,16 @@ import { FeatureIcon, type Feature } from "./FeatureIcon";
  * **None is selected on arrival** and nothing is generated until one is
  * tapped — that is the locked behaviour, not a loading state.
  *
- * **A selected chip is `fill/primary` with `text/on-primary` ink, icon included**
- * (Sam, 6 Oct 2026). It was an `orange/500` outline on the strength of a locked rule
- * against marking selection with a grey fill, which reads as disabled. An orange
- * outline beside grey-outlined chips turned out too weak to carry selection, so the
- * ground is filled. The rule against grey still stands: grey means disabled.
+ * **A selected chip is a grey ground plus the stroke; an unselected one carries the
+ * stroke only** (Sam, 6 Oct 2026: the design decides every colour, and the frames
+ * draw it so). The earlier orange outline and the orange fill were both builds that
+ * differed from the design for a reason agreed in chat, which is now banned: where
+ * build and design disagree, one side moves, and nothing differs on purpose.
  *
  * **A chip for something already made carries a dot.** Three identical chips
  * cannot tell a reader whether a summary is waiting or whether tapping would start
  * one — which is the question the Library row's chips answer everywhere else. A
- * dot rather than a fill, because a fill now means *selected*. On a selected chip
- * the dot takes the ink colour, since orange on orange is no dot at all.
+ * dot rather than a fill, because a fill means *selected*.
  */
 export type Activity = Feature;
 
@@ -64,13 +63,13 @@ export function ActivityPills({
             onClick={() => onSelect?.(activity)}
             className={`${base} ${
               on
-                ? "border-fill-primary bg-fill-primary text-text-on-primary"
+                ? "border-stroke-soft-200 bg-bg-weak-50 text-text-strong-950"
                 : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
             }`}
           >
             <FeatureIcon feature={activity} className="size-4" />
             {LABEL[activity]}
-            {made.includes(activity) ? <Dot on={on} /> : null}
+            {made.includes(activity) ? <Dot /> : null}
           </button>
         );
       })}
@@ -86,14 +85,11 @@ export function ActivityPills({
  * in text that joins the button's own accessible name, and the dot itself is
  * hidden from the a11y tree so it is not announced twice.
  */
-function Dot({ on }: { on: boolean }) {
+function Dot() {
   return (
     <>
       <span className="sr-only"> (already made)</span>
-      <span
-        aria-hidden="true"
-        className={`size-1.5 shrink-0 rounded-full ${on ? "bg-text-on-primary" : "bg-orange-500"}`}
-      />
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-orange-500" />
     </>
   );
 }

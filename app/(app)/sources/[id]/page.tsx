@@ -11,7 +11,6 @@ import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
 import { topicOptions } from "@/lib/generation-setup";
-import { headingOptions } from "@/lib/flashcard-setup";
 import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
@@ -127,7 +126,8 @@ export default async function SourcePage({
   // link — and having it here means switching to Document is instant instead
   // of a Lagos-to-London round trip to learn something the server already knew.
   const liveRunId = quizActivity?.live_run_id ?? null;
-  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }] = await Promise.all(
+  const flashcardsLiveRunId = flashcardsActivity?.live_set_run_id ?? null;
+  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }] = await Promise.all(
   [
     source.storage_path
       ? time(
@@ -194,6 +194,18 @@ export default async function SourcePage({
             .maybeSingle(),
         )
       : Promise.resolve({ data: null }),
+    // The name of the deck that exists now: the next deck is named to avoid it
+    // ("... (2)" for a same-day repeat). Same round trip as the rest.
+    flashcardsLiveRunId
+      ? time(
+          "flashcards_title",
+          supabase
+            .from("flashcard_sets")
+            .select("title")
+            .eq("run_id", flashcardsLiveRunId)
+            .maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
   ]);
 
   if (process.env.NODE_ENV === "development") {
@@ -251,8 +263,6 @@ export default async function SourcePage({
     (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
   ).entries;
   const topics = topicOptions(indexEntries, source.page_count);
-  // "Generate cards about": the same index, every level, "Whole document" first.
-  const headings = headingOptions(indexEntries, source.page_count);
 
   const flashcardsInitial: FlashcardRowState = flashcardsActivity
     ? {
@@ -292,7 +302,7 @@ export default async function SourcePage({
           quizInitial={quizInitial}
           quizTake={quizTake}
           topics={topics}
-          headings={headings}
+          flashcardsTitle={flashcardsHead?.title ?? null}
           flashcardsInitial={flashcardsInitial}
           initial={{
             status: activity

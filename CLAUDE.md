@@ -2498,6 +2498,8 @@ suggest. Raw figures; nothing tuned (see the note above).
 
 ### Flashcards UI, piece 6: Get Started, the setup form and the generating screen (6 Oct 2026)
 
+**REVISED 7 Oct 2026: see "Piece 6 revision" and "The design decides" below. Where this section disagrees with them (the Title field, "Generate cards about", the orange primary button, the orange selected chip, the headline, the pinned Generate button), THE REVISION WINS and the lines here are history.**
+
 From `380:17388`, `380:17895`, `380:17637`, `380:19701` and `380:17142`, **re-pulled after
 Sam's corrections** (the frames are current; **the repo's `FLASHCARDS-UI.md` is STALE: it
 still says the `>` chevron, a text input for "Generate cards about" and no Title, and
@@ -2593,6 +2595,106 @@ until the three SVGs arrive and three strings change) and the Get Started blob i
 **A finished deck has no door yet beyond its History row (flat, no chevron, as the quiz's was
 before it could be taken): studying one is piece 7.** A run that is going or failed opens the
 flashcards view, where Cancel and Try again live.
+
+### The design decides every colour and every style (STANDING RULE, Sam, 7 Oct 2026)
+
+**The Figma design decides every colour and every style. The build matches it. Where build
+and design disagree, ONE SIDE MOVES: sometimes the build, sometimes the design. What is
+banned is the third option: differing on purpose and remembering why.** This outranks every
+earlier ruling about colour. It replaces the pattern of "the design draws X but we build Y
+because of a reason we agreed in chat". If something in the design looks wrong, say so and
+the DESIGN changes; never diverge in code. Contrast is not reopened: white on `bg/strong-950`
+passes AA comfortably, and the dark inversion below is drawn deliberately.
+
+- **The action button is `bg/strong-950` ground with `text/white-0` ink**, both bound
+  variables: `#242424` / `#ffffff` in light, `#f9f8f6` / `#0e121b` in dark. **Built as the
+  tokens resolve; dark is not special-cased.** `Button`'s `primary` variant is this (so
+  Generate Quiz, Generate Flashcards, Get Started, Try again, Take it again, Continue quiz,
+  Next Question, and the later Show answer and four rating buttons), and so are the three
+  raw-class buttons that used to be orange: the auth submit, the Library empty-state
+  button and the landing CTA. Hover is `hover/strong`.
+- **NEW SOURCE is the one orange button**: `fill/primary` ground with `text/on-primary` dark
+  ink (`#fa5d19` light, `#ff8447` dark). Design and build already agreed. `Button` no longer
+  reads `fill/primary`; what still does: New source (desktop and the mobile `+`), the
+  selection menu's lead item, the quiz streak badge and answered circles, and the
+  find-current highlight, with `text/on-primary` ink and `hover/primary`.
+- **A selected chip is a grey ground plus the stroke; an unselected chip carries the stroke
+  only** (it was orange, twice). The "already made" dot stays orange.
+- **Where a frame draws WHITE ink on orange:** the auth panel's copy, in `380:10315` (Login)
+  and `380:10529` (Register), where the bound variable is the raw `White/White` over
+  `orange/500`. This is the ONE real instance; New source is not (the frame binds
+  `text/on-primary`), and neither is the selection menu (`5636:7362` binds `text/on-primary`
+  on its lead item). **Sam rules on the auth panel specifically; today the build's body copy
+  there is dark ink (`text/on-primary`) and its 24px headline is white.**
+
+**Piece 6 revision (7 Oct 2026), built:**
+
+- **Headline "Generate Flashcards"** on the Get Started and setup screens; **"Generate Quiz"
+  everywhere on the quiz (the "AI" is dropped).** **The flashcard GENERATING frame
+  (`380:17142`) still reads "Generating Your Flashcards"**, while the brief said "Generate
+  Flashcards" on the generating screen too: the build follows the frame, and Sam is to say
+  which side moves.
+- **No Title field and no "Generate cards about" on the flashcard form; Topics is the only
+  scope picker**, the same list the quiz offers (`topicOptions`: "This document", then one
+  option per top-level heading, one computation in `page.tsx` handed to both). The
+  `headingOptions` select and its `aboutAvailable`, `effectiveScope` and `WHOLE_DOCUMENT`
+  were deleted in the same commit, with their tests.
+- **The deck is NAMED, never typed: "<scope> · <date>"** (`deckName`): scope is "Whole
+  document" or the chosen heading verbatim, date is the short form ("6 Oct", the reader's
+  calendar), and a same-day repeat within one source appends " (2)", " (3)". Only the latest
+  deck is kept, so "within one source" means the name of the deck being replaced: the page
+  loads the live deck's title in the existing round trip. **The name is computed in the
+  client at submit** (the generator needs a title and takes whatever it is sent). Renaming
+  lives in Manage, piece 8.
+- **The quiz keeps its typed Title** (after Topics, "Name this quiz"); quizzes are not
+  auto-named. The quiz's Topics reads "This document" with no all-documents option.
+- **Generate sits under the last field, as drawn, not pinned to the foot**, on both forms; a
+  tall form scrolls.
+- **Chip row: three chips, no overflow chevron.** Frames changed since the first pull: all
+  eleven flashcard frames, all four quiz setup frames, and the chevron is hidden on 75
+  frames across both themes.
+
+**THE DIVERGENCE TABLE (7 Oct 2026).** Every place the build's colour or style differs from
+the frame it came from, found by sweeping what CLAUDE.md records and the code; **it is not a
+pixel comparison of every frame, so an UNRECORDED drift is not in it** (the frame-by-frame
+pass is still to do). "Moves" is the side that changes: **build**, **design**, or blank where
+Sam has not ruled. Nothing is dropped and nothing blocks piece 7; each is settled, screen by
+screen, as that screen is built or revised.
+
+| # | Where | The design draws | The build does | Moves | Status |
+|---|---|---|---|---|---|
+| 1 | Action buttons | `bg/strong-950` ground | was orange `fill/primary` | **build** | **CLOSED 7 Oct** |
+| 2 | Ink on orange | `text/on-primary` on New source; WHITE (`White/White`) on the auth panel | `on-primary` everywhere on orange | | Open: auth panel only (see above) |
+| 3 | New source hover | (not drawn) | lightens to `orange/400`; dark derived `#ff9663` | | |
+| 4 | Selected chip | grey ground + stroke | was orange fill | **build** | **CLOSED 7 Oct** |
+| 5 | Auth panel body copy | white | `text/on-primary` dark | | Same node as #2 |
+| 6 | Field ground | now `bg/weak-50`, no border | `bg/weak-50` | **design** | **CLOSED 7 Oct** (design moved) |
+| 7 | Subtitle and count ink | now `text/sub-600` | `text/sub-600` | **design** | **CLOSED 7 Oct** (design moved) |
+| 8 | Segmented control | border, inactive ink `soft-400` | no border, inactive `sub-600` | | |
+| 9 | Error / success copy | `state/*/base` | `state/error/text`; success text a derived `color-mix` | | |
+| 10 | Quiz option states | tinted `state/*/lighter` fills | border + mark on `weak-50`; right answer dashed green | | |
+| 11 | Result headline box | `orange/50` tint | `weak-50` + orange border | | |
+| 12 | Result tile labels | small orange | `sub-600` | | |
+| 13 | Result bar and legend | orange and mint | `state/error` red and `state/success` green | | |
+| 14 | Alert badge disc | `state/error/lighter` | `bg/weak-50` | | |
+| 15 | Notice | state tint | `weak-50` + 3px orange left border | | |
+| 16 | Toast and selection-menu ground | `text/strong-950` (ink as a surface) | `bg/strong-950` | | |
+| 17 | Selection menu lead item | `fill/primary` + `text/on-primary` (frame now binds it) | `fill/primary` + `on-primary` | **match** | **CLOSED 7 Oct** (found equal on re-pull) |
+| 18 | Quiz streak badge and answered circles | orange | `fill/primary` + `on-primary` | | |
+| 19 | Library row border | `stroke/soft-200` | not built (1.04:1) | | |
+| 20 | PDF page in dark | (inverted) | white page dimmed to 85% | | |
+| 21 | Read-aloud recede | unread dimmed to `soft-400` | not dimmed (block promoted to `strong-950`) | | Sam ruling the recede |
+| 22 | Inactive speed labels | `soft-400` | `sub-600` | | |
+| 23 | Search hit | orange | neutral tint; orange only on the current hit | | |
+| 24 | Dark `bg/white-0` | was `#000` | `#18181b` | **design** | Figma variable now set to match |
+| 25 | Dark hover | ratified `#e97135` | derived lighter `#ff9663` | | |
+| 26 | Generate button position | under the last field | (was pinned to the foot) | **build** | **CLOSED 7 Oct** |
+| 27 | Flashcard generating headline | "Generating Your Flashcards" | follows the frame; the brief said "Generate Flashcards" | | Open: one of them moves |
+
+**The shape:** 27 rows. 6 are closed today (#1, #4, #6, #7, #17, #26) and #24 was already settled
+by the design moving; the rest are open. Most of the open ones began as a contrast number or a
+dark-mode inversion decided in chat. Several are places where the BUILD is right (the 1.2:1
+hairline, the read-aloud recede, the dark background); Sam is ruling on those so the DESIGN moves.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

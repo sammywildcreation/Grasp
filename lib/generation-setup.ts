@@ -127,15 +127,30 @@ export type CapacityState =
   | { status: "ready"; capacity: number };
 
 /**
- * Generate is live only when the capacity is known, the count is one the text
- * supports, and the reader has typed a title. The title is never prefilled: every
- * quiz would end up named after the document.
+ * Generate is live only when the capacity is known and the count is one the text
+ * supports. The flashcards stop here (their deck is named for them, never typed).
  */
-export function canGenerate(form: { title: string; count: number | null }, capacity: CapacityState, busy: boolean): boolean {
+export function canGenerateCount(
+  form: { count: number | null },
+  capacity: CapacityState,
+  busy: boolean,
+): boolean {
   if (busy || capacity.status !== "ready") return false;
   if (form.count === null || form.count > capacity.capacity) return false;
   if (capacity.capacity < MIN_COUNT) return false;
-  return form.title.trim().length > 0;
+  return true;
+}
+
+/**
+ * The quiz's gate: the same, plus a typed title. The title is never prefilled:
+ * every quiz would end up named after the document.
+ */
+export function canGenerate(
+  form: { title: string; count: number | null },
+  capacity: CapacityState,
+  busy: boolean,
+): boolean {
+  return canGenerateCount(form, capacity, busy) && form.title.trim().length > 0;
 }
 
 /* ----------------------------------------------------------- server replies */

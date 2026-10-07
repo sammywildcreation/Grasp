@@ -329,7 +329,7 @@ export function SummaryPanel({
   quizInitial,
   quizTake,
   topics,
-  headings,
+  flashcardsTitle,
   flashcardsInitial,
 }: {
   sourceId: string;
@@ -347,8 +347,8 @@ export function SummaryPanel({
   quizTake: QuizTakeData | null;
   /** "This document" and the document's own sections, for the setup form. */
   topics: TopicOption[];
-  /** "Whole document" and the document's own headings, for "Generate cards about". */
-  headings: TopicOption[];
+  /** The name of the deck that exists now, or null: the next deck's name avoids it. */
+  flashcardsTitle: string | null;
   /** The flashcards activity as the server saw it. The flashcards view owns it from there. */
   flashcardsInitial: FlashcardRowState;
 }) {
@@ -781,7 +781,7 @@ export function SummaryPanel({
         <FlashcardPanel
           sourceId={sourceId}
           topics={topics}
-          headings={headings}
+          liveTitle={flashcardsTitle}
           initial={flashcardsInitial}
           openToken={flashcardsOpenToken}
           active={view === "flashcards"}

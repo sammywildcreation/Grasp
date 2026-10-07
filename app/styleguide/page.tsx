@@ -557,7 +557,7 @@ State the counterfactual and how confident you are in it.`}
 
       <Block title="Flashcards — setup form">
         <div className="flex flex-wrap gap-4">
-          {(["limited", "replaces", "short", "failed", "roomy", "noheadings", "starting"] as const).map((scenario) => (
+          {(["limited", "replaces", "short", "failed", "roomy", "starting"] as const).map((scenario) => (
             <div
               key={scenario}
               className="flex h-216 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
@@ -570,13 +570,13 @@ State the counterfactual and how confident you are in it.`}
           ))}
         </div>
         <p className="text-small text-text-sub-600">
-          380:17637 and 380:19701, as corrected on 6 Oct. A required Title first
-          (&ldquo;Name this deck&rdquo;), Topics, &ldquo;Generate cards about&rdquo; as a
-          select with Whole document first (disabled, with the reason, when the
-          document has no headings), and a count that starts unchosen. Counts above
-          capacity are disabled with the reason under the field; below the smallest
-          every count is, and Generate stays visible and disabled. &ldquo;starting&rdquo;
-          is the button while the start request is in flight.
+          380:17637 and 380:19701, as redrawn on 6 Oct: headed &ldquo;Generate
+          Flashcards&rdquo;, Topics (the same list the quiz offers) and a count that
+          starts unchosen, with Generate under the last field. There is no Title: the
+          deck is named &ldquo;&lt;scope&gt; &middot; &lt;date&gt;&rdquo;, never typed.
+          Counts above capacity are disabled with the reason under the field; below the
+          smallest every count is, and Generate stays visible and disabled.
+          &ldquo;starting&rdquo; is the button while the start request is in flight.
         </p>
       </Block>
 
@@ -754,13 +754,11 @@ State the counterfactual and how confident you are in it.`}
         <p className="text-small text-text-sub-600">
           Five rows: nothing made yet, a summary that exists, that summary
           open, then Flashcards open with all three made, and Quiz open. A selected chip
-          is the primary ground with the on-primary ink, icon included. On a phone the pills are the whole route to an activity, so they
+          is a grey ground plus the stroke; an unselected one carries the stroke only. On a phone the pills are the whole route to an activity, so they
           also have to answer the question History answers everywhere else —
           whether tapping opens something or starts something. Three identical
           pills cannot. The dot is the Library row&rsquo;s chip in the space a
-          pill has: a fill now means selected, so &ldquo;already made&rdquo; cannot be one. On a
-          selected chip the dot takes the ink colour, since orange on orange is
-          no dot at all.
+          pill has: a fill means selected, so &ldquo;already made&rdquo; cannot be one.
         </p>
       </Block>
 

@@ -17,6 +17,8 @@ import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
 import {
   FLASHCARD_SETUP_COPY,
   FLASHCARDS_HISTORY_COPY,
+  deckName,
+  type FlashcardChoice,
   type FlashcardForm,
 } from "@/lib/flashcard-setup";
 import {
@@ -63,7 +65,7 @@ const START_ART: StartArt = {
 export function FlashcardPanel({
   sourceId,
   topics,
-  headings,
+  liveTitle,
   initial,
   openToken,
   active,
@@ -73,7 +75,8 @@ export function FlashcardPanel({
 }: {
   sourceId: string;
   topics: TopicOption[];
-  headings: TopicOption[];
+  /** The name of the deck that exists now (the one a new deck replaces), or null. */
+  liveTitle: string | null;
   initial: FlashcardRowState;
   /** Applied each time it changes: the reader pressed the chip, so start from Get Started. */
   openToken: number;
@@ -193,7 +196,19 @@ export function FlashcardPanel({
     refresh();
   }
 
-  async function begin(form: FlashcardForm): Promise<{ ok: true } | { ok: false; message: string }> {
+  async function begin(choice: FlashcardChoice): Promise<{ ok: true } | { ok: false; message: string }> {
+    // The deck is NAMED, never typed: "<scope> · <date>", with " (2)" for a same-day
+    // repeat. The previous name is this session's last deck if there is one, else the
+    // one the page loaded (only the latest deck is kept, so that is the only clash).
+    const form: FlashcardForm = {
+      title: deckName(choice.scopeLabel, new Date(), lastForm.current?.title ?? liveTitle),
+      count: choice.count,
+      scope: choice.scope,
+    };
+    return start(form);
+  }
+
+  async function start(form: FlashcardForm): Promise<{ ok: true } | { ok: false; message: string }> {
     setStarting(true);
     let result: StartResult;
     try {
@@ -228,7 +243,7 @@ export function FlashcardPanel({
       setStage("form");
       return;
     }
-    await begin(form);
+    await start(form);
   }
 
   /** Try again from the note: the same settings if we have them, else the form. */
@@ -239,7 +254,7 @@ export function FlashcardPanel({
       setStage("form");
       return;
     }
-    await begin(form);
+    await start(form);
   }
 
   async function cancel() {
@@ -299,7 +314,6 @@ export function FlashcardPanel({
       ) : screen === "form" ? (
         <FlashcardSetup
           topics={topics}
-          headings={headings}
           replaces={replaces}
           loadCapacity={(scope) => getFlashcardsCapacity(sourceId, scope)}
           onGenerate={begin}

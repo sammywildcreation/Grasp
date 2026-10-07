@@ -2,7 +2,6 @@
 
 import { FlashcardSetup } from "./FlashcardSetup";
 import { topicOptions, type CapacityResult } from "@/lib/generation-setup";
-import { headingOptions, WHOLE_DOCUMENT } from "@/lib/flashcard-setup";
 
 /**
  * The style guide's copy of the flashcard setup form. The guide is a Server
@@ -23,15 +22,13 @@ export type FlashcardSetupScenario =
   | "short"
   | "failed"
   | "replaces"
-  | "noheadings"
   | "starting";
 
 export function FlashcardSetupPreview({ scenario }: { scenario: FlashcardSetupScenario }) {
-  const entries = scenario === "noheadings" ? [] : ENTRIES;
   const load = async (): Promise<CapacityResult> => {
     if (scenario === "failed") return { ok: false, error: "preview" };
     if (scenario === "short") return { ok: true, capacity: 3 };
-    if (scenario === "limited" || scenario === "replaces" || scenario === "noheadings") {
+    if (scenario === "limited" || scenario === "replaces") {
       return { ok: true, capacity: 13 };
     }
     return { ok: true, capacity: 20 };
@@ -39,8 +36,7 @@ export function FlashcardSetupPreview({ scenario }: { scenario: FlashcardSetupSc
 
   return (
     <FlashcardSetup
-      topics={topicOptions(entries, 12)}
-      headings={scenario === "noheadings" ? [WHOLE_DOCUMENT] : headingOptions(entries, 12)}
+      topics={topicOptions(ENTRIES, 12)}
       replaces={scenario === "replaces"}
       loadCapacity={load}
       // "starting" never answers, so the in-flight label can be seen and driven.

@@ -42,7 +42,10 @@ const base =
   "disabled:border-transparent";
 
 const variants: Record<ButtonVariant, string> = {
-  primary: "bg-fill-primary text-text-on-primary enabled:hover:bg-hover-primary",
+  // The design's action button: ground bg/strong-950, ink text/white-0, both bound
+  // variables, so in dark it inverts (#f9f8f6 ground, #0e121b ink) as the dark frames
+  // draw it. NEW SOURCE is the one orange button and is not built from this.
+  primary: "bg-bg-strong-950 text-text-white-0 enabled:hover:bg-hover-strong",
   secondary: "bg-bg-weak-50 text-text-strong-950 enabled:hover:bg-hover-weak",
   destructive:
     "bg-fill-error text-text-white-0 enabled:hover:bg-hover-error",

@@ -27,8 +27,9 @@ import {
 } from "@/lib/generation-setup";
 
 /**
- * The quiz setup form, from "Document - Quiz form - empty" (380:13884),
- * corrected 5 Oct 2026: labels Title / Question type / Question level, the
+ * The quiz setup form, from "Document - Quiz form - empty" (380:13884), headed
+ * "Generate Quiz" (the "AI" is dropped, 6 Oct 2026), with Generate under the last field
+ * as drawn and not pinned to the foot. Corrected 5 Oct 2026: labels Title / Question type / Question level, the
  * placeholder "Name this quiz", and the subtitle "Questions written from this
  * document, each one showing the page it came from."
  *
@@ -135,15 +136,15 @@ export function QuizSetup({
   }
 
   return (
-    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-6" noValidate>
+    <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto" noValidate>
       <div className="flex flex-col gap-2">
-        <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz AI</h3>
+        <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz</h3>
         <p className="text-body text-text-sub-600">
           Questions written from this document, each one showing the page it came from.
         </p>
       </div>
 
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-col gap-3">
         <Field id={ids.topic} label="Topics">
           <Select
             id={ids.topic}
@@ -243,7 +244,7 @@ export function QuizSetup({
         </fieldset>
       </div>
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 pt-5">
         {replaces ? <Notice title={QUIZ_SETUP_COPY.replaces} /> : null}
         {message ? (
           <p role="alert" className="text-small text-state-error-text">
