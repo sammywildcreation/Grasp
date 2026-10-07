@@ -208,7 +208,8 @@ async function replace(explicitDelete) {
   const { fa, live, cards } = ids;
   await db.query(`delete from flashcard_sessions`);
   const s1 = (await db.query(`insert into flashcard_sessions (activity_id,user_id) values ($1,$2) returning id`, [fa, U])).rows[0].id;
-  const s2 = (await db.query(`insert into flashcard_sessions (activity_id,user_id,finished_at) values ($1,$2,now()) returning id`, [fa, U])).rows[0].id;
+  // a finished session too: a replacement deletes those with the deck as well
+  await db.query(`insert into flashcard_sessions (activity_id,user_id,finished_at) values ($1,$2,now())`, [fa, U]);
   await as(db, U);
   await db.query(`select rate_flashcard($1,$2,'got_it',null)`, [s1, cards[0]]);
   await db.query(`select rate_flashcard($1,$2,'bring_back',10)`, [s1, cards[1]]);
