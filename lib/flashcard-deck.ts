@@ -155,17 +155,29 @@ export function deckFar(s: DeckSummary, screen: DeckScreen, today: string): bool
 }
 
 /**
- * How long until the next card, for 11b's sentence: "a week", "three weeks", "two months". **Mine,
- * flagged:** Sam gave one example ("three weeks"); the rest of the scale is built to match. Weeks to
- * eight weeks, months after that, a year from eleven months.
+ * How long until the next card, for 11b's sentence. ONE rounding rule, no bands (Sam, 11 Oct 2026):
+ *
+ *   7 to 24 days     the nearest week:   "a week", "two weeks", "three weeks"
+ *   25 days onward   the nearest month:  "a month", "two months", ...
+ *   11 months on     "a year"
+ *
+ * Nobody counts past about three weeks before switching to months: a deck back in eight weeks reads as
+ * "two months" to every reader. So 9 days is "a week", 20 is "three weeks", 26 is "a month", 50 is
+ * "two months". Months are 30 days.
+ *
+ * **This is deliberately APPROXIMATE, and deliberately not the badge's wording.** A card's badge says
+ * "Due in 9 days": it answers a question about ONE card and is exact. This sentence summarises a whole
+ * deck and rounds, because nobody planning their week needs the ninth day. Same card, two phrasings,
+ * both right. Do not flatten them into one.
  */
 export function farSpan(gapDays: number): string {
-  const words = ["zero", "a", "two", "three", "four", "five", "six", "seven", "eight"];
-  const weeks = Math.round(gapDays / 7);
-  if (weeks <= 8) return weeks <= 1 ? "a week" : `${words[weeks]} weeks`;
-  const months = Math.round(gapDays / 30);
+  if (gapDays < 25) {
+    const weeks = Math.max(1, Math.round(gapDays / 7));
+    return ["", "a week", "two weeks", "three weeks"][weeks] ?? "three weeks";
+  }
+  const months = Math.round(gapDays / 30); // 25 days or more rounds to at least 1
   if (months >= 11) return "a year";
-  return `${["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][months]} months`;
+  return `${["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][months]} ${months === 1 ? "month" : "months"}`;
 }
 
 /** 11b's line. */

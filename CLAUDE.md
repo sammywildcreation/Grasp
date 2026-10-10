@@ -3206,7 +3206,9 @@ From Sam's real session of All cards. Built the same day.
   reason it is the better shape: two separate reads can disagree.** If a rating lands between the card read
   and the log read, one badge shows stale for a render; it self-corrects on reload and nobody will see it at
   this scale, but one row cannot disagree with itself.
-- **Still unverified by a person:** Review early, and dark in a session.
+- **What a person has verified:** Review early is VERIFIED (Sam ran it in a real session: it starts a
+  review from the caught-up state, as intended). Dark was seen once and is provisionally fine, **not yet
+  properly reviewed**; Sam has a closer pass to come.
 
 ### Screen 11b: "All caught up" has two faces (11 Oct 2026)
 
@@ -3226,10 +3228,19 @@ tokens and the dark comparison only), drawn at the slot after 11.
   deck. Promoting a destructive action to hero status on a screen whose whole message is "there is nothing
   to do" is backwards. When nothing needs doing the screen says so and offers nothing; it does not
   manufacture a reason to press something. A test fails if anything on 11b is the black primary.
-- **Mine, flagged: how long, in words** (`farSpan`): Sam gave one example ("three weeks"). The scale built
-  to match: "a week" up to ten days, "two weeks" to "eight weeks", then months ("three months"), and "a
-  year" from eleven months. The deck home's old "in 9 days" sentence is gone (seven days or more is 11b);
-  that wording now lives on session done's sentence and the badges.
+- **How long, in words (`farSpan`), RULED (Sam, 11 Oct 2026): one rounding rule, no bands, so there are no
+  gaps to test.** 7 to 24 days round to the nearest week ("a week", "two weeks", "three weeks"); 25 days
+  onward round to the nearest month ("a month", "two months", ...; a month is 30 days); 11 months on is "a
+  year". Nobody counts past about three weeks before switching to months: a deck back in eight weeks reads
+  as "two months" to every reader. So 9 days is "a week", 20 is "three weeks", 26 is "a month", 50 is "two
+  months". Tested at 24 and 25 and at 10 and 11 months; the mutants of both boundaries, the two roundings
+  and the plural are all caught.
+- **WHY THE BADGE AND THE SCREEN DISAGREE, WRITTEN DOWN BECAUSE IT LOOKS LIKE AN INCONSISTENCY AND SOMEONE
+  WILL TRY TO FIX IT.** A card's badge says "Due in 9 days"; the caught-up screen says "Nothing comes back
+  for a week". Same card, two phrasings, both right. The badge answers a question about ONE card and is
+  exact. The screen summarises a WHOLE DECK and is approximate, because nobody planning their week needs
+  the ninth day. The deck home's old "in 9 days" sentence is gone because seven days or more is 11b; that
+  exact wording lives on session done's sentence and the badges. **Do not flatten them into one wording.**
 - **Proved:** boundaries at 6 and 7 days, only the caught-up screen has a far shape, the scale, and the two
   buttons; 6 mutants (threshold, strictness, any-screen, always/never primary, wording) all caught.
 
