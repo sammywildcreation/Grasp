@@ -12,7 +12,11 @@
 --   progress_done  =  progress_total    every chunk was SENT, so the loop
 --                                       finished and the batches after the
 --                                       first returned nothing usable
---   items_rejected high vs items_returned
+--   items_rejected high vs items_returned   (CAVEAT: for quizzes and flashcards this figure is TWO
+--                                       measures: items our checks rejected AND items that validated
+--                                       but the database did not store. Read the function logs to tell
+--                                       them apart: "produced no ..." is a check, "validated but was
+--                                       not stored" is the database.)
 --                                       the model cited chunks it was never
 --                                       shown, and resolveCitations threw
 --                                       them away

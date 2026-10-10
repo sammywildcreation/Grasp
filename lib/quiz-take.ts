@@ -55,6 +55,20 @@ export function takeIsCurrent(take: { runId: string } | null, liveRunId: string 
   return !!take && (liveRunId === null || take.runId === liveRunId);
 }
 
+/**
+ * A quiz exists and is being opened, but its questions are not here yet. In this state the reader is NEVER
+ * shown the setup form, however long it lasts (Sam, 12 Oct 2026): the quiz still exists, and a Generate Quiz
+ * button under their thumb would replace the one they just made.
+ */
+export function isOpening(a: {
+  mode: string;
+  canTake: boolean;
+  liveRunId: string | null;
+  status: string;
+}): boolean {
+  return a.mode === "take" && !a.canTake && a.liveRunId !== null && (a.status === "ready" || a.status === "partial");
+}
+
 /** `chosen` is an option id. Correctness is always derived, never stored on the client. */
 export type TakeAnswer = { questionId: string; chosen: string };
 

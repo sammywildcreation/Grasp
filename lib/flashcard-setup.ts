@@ -9,7 +9,7 @@
  * and the same list the quiz offers. There is no Title field: the deck is NAMED,
  * never typed (`deckName`).
  */
-import type { GenerationScope, TopicOption } from "./generation-setup";
+import { shortDate, type GenerationScope, type TopicOption } from "./generation-setup";
 
 /** Sam's words, from the frames and his rulings (6 Oct 2026), except where noted. */
 export const FLASHCARD_SETUP_COPY = {
@@ -62,12 +62,8 @@ export function scopeLabel(topic: TopicOption): string {
   return topic.scope.kind === "document" ? "Whole document" : topic.label;
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** The short form, "6 Oct", in the reader's own calendar (no year, no leading zero). */
-export function shortDate(d: Date): string {
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-}
+// `shortDate` lives in generation-setup.ts now (the quiz names itself with it too).
+export { shortDate };
 
 /**
  * The deck's name, generated and never typed (Sam, 6 Oct 2026): "<scope> · <date>".

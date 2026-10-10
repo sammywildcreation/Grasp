@@ -329,6 +329,7 @@ export function SummaryPanel({
   sourceUpdatedAt,
   pageCount,
   sourceKind,
+  sourceTitle,
   initial,
   quizInitial,
   quizTake,
@@ -344,6 +345,8 @@ export function SummaryPanel({
   pageCount: number | null;
   /** For the panel header: "History \u00b7 Document". */
   sourceKind: string;
+  /** The source's own title: a quiz of the whole source is named after it. */
+  sourceTitle?: string;
   initial: SummaryState;
   /** The quiz activity as the server saw it. The quiz view owns it from there. */
   quizInitial: QuizRowState;
@@ -775,6 +778,7 @@ export function SummaryPanel({
         )}
         <QuizPanel
           sourceId={sourceId}
+          sourceTitle={sourceTitle}
           topics={topics}
           initial={quizInitial}
           take={quizTake}

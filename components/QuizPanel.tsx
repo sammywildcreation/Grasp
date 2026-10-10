@@ -1,6 +1,5 @@
 "use client";
 
-import { deckName } from "@/lib/flashcard-setup"; // the one naming rule: scope · date, decks and quizzes alike
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -24,7 +23,7 @@ import { QUIZ_ART } from "@/lib/start-art";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { QUIZ_SETUP_COPY, QUIZ_START_COPY, type QuizForm } from "@/lib/quiz-setup";
+import { QUIZ_OPENING_COPY, QUIZ_SETUP_COPY, QUIZ_START_COPY, quizName, type QuizForm } from "@/lib/quiz-setup";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
   QUIZ_FAILED_COPY,
@@ -33,7 +32,7 @@ import {
   type QuizRowState,
 } from "@/lib/quiz-view";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
-import { quizResult, takeIsCurrent, type QuizTakeData } from "@/lib/quiz-take";
+import { isOpening, quizResult, takeIsCurrent, type QuizTakeData } from "@/lib/quiz-take";
 import {
   advance,
   choose,
@@ -77,6 +76,7 @@ export type QuizIntent = "start" | "take" | "new";
  */
 export function QuizPanel({
   sourceId,
+  sourceTitle,
   topics,
   initial,
   take,
@@ -89,6 +89,8 @@ export function QuizPanel({
   onOpenHistory,
 }: {
   sourceId: string;
+  /** The source's own title, which names a quiz of the whole source. */
+  sourceTitle?: string;
   topics: TopicOption[];
   initial: QuizRowState;
   /** The live quiz's questions, or null when there is none. */
@@ -128,8 +130,8 @@ export function QuizPanel({
   const [failureNote, setFailureNote] = useState(false);
   const [mode, setMode] = useState<QuizIntent>(intent);
   const [seenToken, setSeenToken] = useState(openToken);
-  /** A generation just finished and the new quiz's questions are on their way in: show nothing, not the form. */
-  const [landing, setLanding] = useState(false);
+  /** The live run whose questions were still not here after the wait (see `opening`): "Still loading" with Try again. */
+  const [lateFor, setLateFor] = useState<string | null>(null);
   /** An open attempt the server told us about that this panel did not know. */
   const [serverAttempt, setServerAttempt] = useState<{ id: string; answered: number } | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -159,13 +161,6 @@ export function QuizPanel({
   useEffect(() => {
     onState(row);
   }, [row, onState]);
-
-  // If the finished quiz's questions never arrive, stop showing nothing: the form is the honest fallback.
-  useEffect(() => {
-    if (!landing) return;
-    const id = setTimeout(() => setLanding(false), 8_000);
-    return () => clearTimeout(id);
-  }, [landing]);
 
   // The stall is a function of the clock, so something has to move the clock
   // while a run is going. Nothing else would re-render a screen that is waiting.
@@ -222,7 +217,6 @@ export function QuizPanel({
         // started and sat through, and lands on what they made. Do not "fix" one into the other.
         router.refresh();
         setMode("take");
-        setLanding(true);
       }
     },
   });
@@ -233,6 +227,22 @@ export function QuizPanel({
   // quiz's questions are still in `take`, and presence is the wrong question (see `takeIsCurrent`).
   const current = takeIsCurrent(take, row.liveRunId) ? take : null;
   const canTake = !!current && current.questions.length > 0 && (row.status === "ready" || row.status === "partial");
+  /**
+   * A quiz exists and is being opened, but its questions are not here yet: right after a generation
+   * (the previous quiz's questions are still loaded and are not the live one), or any time the reader
+   * opens a quiz the page has not loaded. **This state NEVER falls through to the setup form, however
+   * long it lasts** (Sam, 12 Oct 2026): the quiz still exists, and a Generate Quiz button under the
+   * reader's thumb would replace the one they just made. After a wait it says so and offers Try again.
+   */
+  const opening = isOpening({ mode, canTake, liveRunId: row.liveRunId, status: row.status });
+  const late = opening && lateFor === row.liveRunId;
+
+  // The wait is a timer armed while opening and nothing else: when it fires the screen says "Still loading".
+  useEffect(() => {
+    if (!opening || lateFor === row.liveRunId) return;
+    const id = setTimeout(() => setLateFor(row.liveRunId), 8_000);
+    return () => clearTimeout(id);
+  }, [opening, lateFor, row.liveRunId]);
 
   /** The attempt that is open, from what this panel knows or what the server said. */
   const openAttempt = isOpenAttempt(takeState)
@@ -253,13 +263,12 @@ export function QuizPanel({
   else if (screenNow === "failed" && !forceSetup) screen = "failed";
   else if (mode === "start") screen = "start";
   else if (mode === "take" && canTake) screen = "taking";
-  else if (landing && mode === "take") screen = "opening";
+  else if (opening) screen = "opening";
   else if (openAttempt) screen = "attempt";
   else screen = "setup";
 
   function markGoing(total: number) {
     previousStatus.current = "processing";
-    setLanding(false);
     setForceSetup(false);
     setFailureNote(false);
     setRow((prev) => ({
@@ -280,9 +289,12 @@ export function QuizPanel({
       result = await startQuiz(
         sourceId,
         {
-          // Named, never typed (Sam, 12 Oct 2026): the scope and the date, as a deck is. The server still
-          // requires a title, so the column stays populated and nothing migrates.
-          title: deckName(topics.find((x) => x.id === form.topicId)?.label ?? "This document", new Date(), null),
+          // Named, never typed (Sam, 12 Oct 2026): the SOURCE'S title and the date, "Measuring Social Impact: A
+          // Practical Guide \u00b7 12 Oct", and only a quiz scoped to something narrower than the whole source
+          // is named for that scope. No "(2)" suffix: only the latest quiz per source is kept, so a second
+          // one replaces the first and there is never a pair to tell apart. The server still requires a
+          // title, so the column stays populated and nothing migrates.
+          title: quizName(form.topicId, topics, sourceTitle, new Date()),
           count: form.count,
           questionType: form.questionType,
           level: form.level,
@@ -513,7 +525,23 @@ export function QuizPanel({
       ) : screen === "failed" ? (
         <FailedPanel copy={QUIZ_FAILED_COPY} busy={starting} onRetry={retry} />
       ) : screen === "opening" ? (
-        <div className="min-h-0 flex-1" aria-busy="true" />
+        late ? (
+          <Notice title={QUIZ_OPENING_COPY.late}>
+            <div className="pt-2">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setLateFor(null);
+                  router.refresh();
+                }}
+              >
+                {QUIZ_OPENING_COPY.tryAgain}
+              </Button>
+            </div>
+          </Notice>
+        ) : (
+          <div className="min-h-0 flex-1" aria-busy="true" />
+        )
       ) : screen === "start" ? (
         <GetStarted
           art={QUIZ_ART}

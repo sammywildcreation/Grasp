@@ -6,7 +6,7 @@
  *
  * The form is `380:13884`.
  */
-import { capacityLine as capacityLineFor } from "./generation-setup";
+import { capacityLine as capacityLineFor, shortDate, THIS_DOCUMENT } from "./generation-setup";
 
 export type QuestionTypeChoice = "multiple_choice" | "true_false" | "mixed";
 export type LevelChoice = "easy" | "medium" | "hard" | "mixed";
@@ -61,3 +61,24 @@ export type QuizForm = {
   questionType: QuestionTypeChoice;
   level: LevelChoice;
 };
+
+/**
+ * What a quiz is called, never typed (Sam, 12 Oct 2026): the source's own title and the date for a
+ * quiz of the whole source ("Measuring Social Impact: A Practical Guide \u00b7 12 Oct"), the scope's label
+ * for one scoped to something narrower. The name is internal today; if it ever surfaces, the source's title
+ * is the one that means something. No same-day suffix: only the latest quiz per source is kept, so there
+ * is never a pair to tell apart.
+ */
+export function quizName(
+  topicId: string,
+  topics: { id: string; label: string }[],
+  sourceTitle: string | undefined,
+  date: Date,
+): string {
+  const whole = topicId === THIS_DOCUMENT.id;
+  const label = whole ? sourceTitle?.trim() || THIS_DOCUMENT.label : (topics.find((t) => t.id === topicId)?.label ?? THIS_DOCUMENT.label);
+  return `${label} \u00b7 ${shortDate(date)}`;
+}
+
+/** The moment a quiz exists but its questions have not arrived (Sam, 12 Oct 2026: "Still loading" with Try again). */
+export const QUIZ_OPENING_COPY = { late: "Still loading", tryAgain: "Try again" } as const;

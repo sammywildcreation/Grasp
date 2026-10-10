@@ -240,3 +240,10 @@ export function interpretStart(
   }
   return { ok: false, code: "failed", error: str(b.error) ?? `status ${status}` };
 }
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** The short form, "6 Oct", in the reader's own calendar (no year, no leading zero). */
+export function shortDate(d: Date): string {
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}

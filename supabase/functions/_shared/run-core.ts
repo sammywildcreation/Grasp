@@ -80,6 +80,10 @@ export type RunStore<I, Row> = {
   setProgress(done: number, total: number): Promise<void>;
   /** Also the heartbeat: the write bumps updated_at. */
   setPhase(phase: RunPhase, slots: number[] | null): Promise<void>;
+  /**
+   * `rejected` is TWO measures under one name: our validation checks AND validated items the database did
+   * not store. See the caveat where it is computed, and `comment on column generation_runs.items_rejected`.
+   */
   recordBatch(delta: {
     returned: number;
     rejected: number;
@@ -394,6 +398,12 @@ async function runInner<
     await store.setProgress(filledNow.size, slots.length);
     await store.recordBatch({
       returned: outcomes.filter((o) => o.answered).length,
+      // CAVEAT, READ BEFORE USING THE FIGURE: this one number is two different things. It counts items our
+      // own validation checks rejected AND items that validated and then were not stored (a database drop,
+      // `accepted.length - stored`). It is written to `generation_runs.items_rejected` as a single figure,
+      // so a rise can mean the model is writing worse items OR the database is losing writes. Tell them
+      // apart from the log lines: `produced no ...` is a check, `validated but was not stored` is the
+      // database (and `rejections.not_stored` in the finish line counts the second kind alone).
       rejected: outcomes.filter((o) => o.answered && !v.itemOf(o)).length + (accepted.length - stored),
       empty: stored === 0,
       inputTokens: usage.input,

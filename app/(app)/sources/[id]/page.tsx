@@ -299,6 +299,7 @@ export default async function SourcePage({
           sourceUpdatedAt={source.updated_at}
           pageCount={source.page_count}
           sourceKind={source.kind}
+          sourceTitle={source.title}
           quizInitial={quizInitial}
           quizTake={quizTake}
           topics={topics}

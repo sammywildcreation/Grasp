@@ -3358,6 +3358,37 @@ database; it was a render of stale state.
   identity of what it shows. (The summary today blanks its state when a new run starts, and the flashcards
   deck is keyed by the live run id, so neither shows this; a new reuse must not assume that.)
 
+### The quiz opening state, the quiz's name, and two rules made sharp (12 Oct 2026)
+
+- **The opening state NEVER falls through to the setup form** (Sam). If the new quiz's questions have not
+  arrived, the quiz still EXISTS, and a Generate Quiz button under the reader's thumb would replace what they
+  just made: a slow load must not end with the reader destroying their own work. `isOpening` (`lib/quiz-take.ts`)
+  is derived from what is true (a quiz is being opened, a readable quiz exists, its questions are not loaded),
+  not from a timer; the 8-second wait only changes what the screen SAYS: "Still loading" with Try again
+  (`QUIZ_OPENING_COPY`), which re-asks the server and never routes to the form. Pinned: the state is
+  tested ahead of the open-attempt and setup branches of the screen chain, and no route from the opening
+  screen to Generate exists. (A reader who deliberately chooses to replace a quiz is `mode: "new"`, which is
+  theirs and unaffected.)
+- **A quiz is named after the SOURCE'S own title and the date, with no suffix** (`quizName`): "Measuring
+  Social Impact: A Practical Guide \u00b7 12 Oct"; only a quiz scoped to something narrower than the whole source
+  takes the scope's label. Same-day collisions cannot happen: only the latest quiz per source is kept, so the
+  second replaces the first and there is never a pair to tell apart; a "(2)" would be a number shown to solve a
+  problem the reader does not have. (The flashcard deck still uses `deckName`'s suffix; the same reasoning
+  applies to it and the suffix there is Sam's to retire.) `shortDate` moved to `generation-setup.ts`.
+- **`items_rejected` is two measures under one name** (accepted, with the caveat made visible where the figure
+  is read, not only in a test): items our own validation checks rejected PLUS validated items the database did
+  not store. A rise can mean the model is writing worse items or the database is losing writes. Said in
+  `run-core.ts` where it is computed, in `supabase/diagnostics/last-summary.sql`, and on the column itself
+  (`20261012100000_items_rejected_comment.sql`, comment only: apply it in the SQL Editor and insert the
+  `schema_migrations` row, version `20261012100000`, name `items_rejected_comment`; nothing else changes).
+- **The test rule, stated precisely so it stays sharp: never edit a test to make a REFACTOR pass.** A refactor
+  whose tests need editing has changed behaviour and is hiding it. Editing a test because the behaviour was
+  CHANGED ON PURPOSE is a different thing: the Title field was removed deliberately, so the tests that asserted
+  the old behaviour changed with it. **A behaviour change carrying its tests is fine; a refactor carrying its
+  tests is not.**
+- `PANEL-UI.md`, `FLASHCARDS-UI.md` and `SUMMARY-UI.md` are committed (`ac44df4`). **There is still no
+  `QUIZ-UI.md`; quiz is the only tool without a written spec, so quiz rules live in this file until one exists.**
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
