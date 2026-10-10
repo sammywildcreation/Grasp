@@ -2960,6 +2960,9 @@ kind line simply never shows; nothing breaks).
   waiting rules. One mutant ("overdue counts new cards") is equivalent and was removed with a
   note; one survived at first because the midnight case had no Review-early check, now added.
 - **WHAT THE PROOF COULD NOT EXERCISE (written down as UNPROVEN, not assumed):**
+  0. **(COVERED 11 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
+     The harness read the deck functions as the SUPERUSER it boots as, which bypasses row-level
+     security, so a function that failed for every signed-in reader passed.**
   1. **Concurrency, first.** PGlite has one connection. **Two sessions grading the same card
      (two tabs, two devices) is unproven.** `rate_flashcard` takes `for update` on the card's state
      row before rewriting it, which should make the second rating build on the first's count;
@@ -3037,6 +3040,46 @@ Sam's rulings after `ef80c90`; built the same day. Frames re-pulled, light and d
      (`5986:9362`) is still not exported, so it is a local class set.
   4. The Start review button's gradient overlay and Cal Sans's weight in headlines are the known
      font and overlay differences, unchanged.
+
+### The empty search_path: a green suite and a dead screen (11 Oct 2026)
+
+A real session found what 527 tests, 24 SQL mutants and a full dark pass did not: opening a deck
+returned "Couldn't load your cards." (HTTP 200, body `{"ok":false,"error":"relation \"activities\"
+does not exist"}`). Not a missing table or migration: all 21 applied, the five functions present.
+
+- **Cause, corrected.** The five flashcard functions were NOT the unqualified ones: every table
+  reference in them is already `public.`-qualified (re-read, line by line, in both migrations).
+  The unqualified name was one call away, in `owns_activity()` (20260922090100), the helper the
+  RLS policies call. The read functions carry `set search_path = ''`, select from
+  `public.flashcards`, which fires that table's policy, which calls `owns_activity()` INSIDE the
+  empty path; a SQL function body is re-resolved at call time, so `from activities` found nothing.
+- **Fix: `20261011100000_qualify_owns_activity.sql`**, `public.activities` and nothing else; same
+  signature, no data touched, `search_path` loosened nowhere. Apply it in the SQL Editor and insert
+  the `schema_migrations` row (`version '20261011100000'`, `name 'qualify_owns_activity'`). It is
+  shared, so it also repairs the policies on summaries, quizzes and quiz tables, which would fail
+  the same way if ever read from a function with an empty path.
+- **Why the proof was green: the gap was the harness, not the code.** The harness created the
+  functions exactly as production does (the migrations, verbatim), but its date and queue scenarios
+  called them after `reset role`, as the superuser. A superuser bypasses RLS, so the policy, the
+  helper and the bug were never reached. A clean repro with the same setup as `authenticated`
+  fails with the production error.
+- **Now:** a `reader()` helper runs every call of the read functions as the signed-in reader (role
+  `authenticated`, JWT claim set, as PostgREST does), role switched back for setup writes only; two
+  explicit checks (`owns_activity` resolves under `set search_path = ''`; the reader loads the
+  summary through RLS). **The proof was proved:** "the fix migration absent" (production as it was)
+  and "owns_activity unqualified again" both go RED (they crash with the production error, which is a
+  catch). 26 mutants caught, none surviving.
+- **Audit of the other migrations (reported, NOT fixed beyond `owns_activity`).** Functions that name
+  tables unqualified: `refuse_attempt_while_generating()` and `refuse_run_while_attempt_in_progress()`
+  (plpgsql triggers, several revisions, `activities`, `quiz_attempts`, `flashcard_sessions`). They run
+  under the CALLER's path, so they work today (the Edge Function and PostgREST use the normal path) and
+  would fail only if fired from inside a function with an empty path; `rate_flashcard` is such a
+  function but writes tables that carry no such trigger. LATENT, unhit. `set_updated_at` has no table
+  reference; `handle_new_user` is qualified; every policy that calls a function calls `owns_activity`.
+  No other function sets `search_path`. Qualifying the triggers is Sam's call.
+- **Rule:** reads that production makes as a reader are proved as a reader. Anything that sets
+  `search_path = ''` is a promise that everything it can reach is qualified, including policy helpers
+  and triggers, and only a call through RLS tests it.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

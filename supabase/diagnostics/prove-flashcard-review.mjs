@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 const DIR = new URL("../migrations", import.meta.url).pathname;
 const NEWF = "20261008100000_flashcard_review_state.sql";
 const NEWF2 = "20261010100000_flashcard_held_and_overdue.sql";
+const NEWF3 = "20261011100000_qualify_owns_activity.sql";
 const files = readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort();
 
 const U = "00000000-0000-0000-0000-0000000000a1";
@@ -36,6 +37,15 @@ async function boot(upTo, patch) {
 
 const as = (db, who) => db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${who ?? ""}',false);`);
 const root = (db) => db.exec(`reset role;`);
+// THE READ FUNCTIONS ARE CALLED AS THE SIGNED-IN READER, as production does (PostgREST runs a
+// request as `authenticated` with the user's JWT), never as the superuser this harness boots as:
+// a superuser bypasses row-level security, and the policy on public.flashcards is where the
+// 11 Oct 2026 defect lived. The first harness read them as root and was green while the screen
+// was dead. This helper switches role for the one call and back, so setup writes stay root.
+const reader = async (db, who, sql, args) => {
+  await as(db, who);
+  try { return await db.query(sql, args); } finally { await root(db); }
+};
 const err = async (p) => { try { await p(); return null; } catch (e) { return { code: e.code, msg: e.message }; } };
 
 async function suite(patch) {
@@ -125,6 +135,16 @@ async function suite(patch) {
   ok((await db.query(`select * from flashcard_card_state`)).rows.length === 0, "another user reads no state");
   await root(db);
 
+  /* the policy helper, under the empty search_path the read functions run with */
+  await as(db, U);
+  await db.exec(`set search_path = ''`);
+  const own = await err(() => db.query(`select public.owns_activity($1) o`, [fa]));
+  await db.exec(`reset search_path`);
+  await root(db);
+  ok(own === null, `owns_activity resolves under an empty search_path (${own && own.msg})`);
+  const rs = await err(() => reader(db, U, `select * from flashcard_deck_summary($1,'UTC')`, [fa]));
+  ok(rs === null, `the reader can load the deck summary through row-level security (${rs && rs.msg})`);
+
   /* due, counts and the early queue, in several time zones */
   const mkState = (card, reps, dueSql) => db.query(`insert into flashcard_card_state (card_id,user_id,due_at,interval_minutes,reps,last_rated_at) values ($1,$2,${dueSql},1440,$3,now()) on conflict (card_id) do update set due_at=excluded.due_at, reps=excluded.reps`, [card, U, reps]);
   const localDay = (tz, plus, hhmm) => `((date_trunc('day', now() at time zone '${tz}') + interval '${plus} days ${hhmm}') at time zone '${tz}')`;
@@ -140,7 +160,7 @@ async function suite(patch) {
     await mkState(cards[3], 0, `now() - interval '10 minutes'`);
     await mkState(cards[4], 1, localDay(tz, 1, "23:30"));
     await mkState(cards[5], 6, localDay(tz, 5, "08:00"));
-    const sm = (await db.query(`select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    const sm = (await reader(db, U, `select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
     const bad = [];
     if (sm.in_deck !== 10) bad.push(`in_deck ${sm.in_deck}`);
     if (sm.new_count !== 4) bad.push(`new ${sm.new_count}`);
@@ -151,10 +171,10 @@ async function suite(patch) {
     if (sm.next_due_count !== 2) bad.push(`next_due_count ${sm.next_due_count}`);
     if (sm.oldest_overdue_days !== 3) bad.push(`oldest_overdue_days ${sm.oldest_overdue_days}`);
     ok(bad.length === 0, `summary in ${tz}: ${bad.join(", ")}`);
-    const due = (await db.query(`select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
+    const due = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(due.length === sm.due_today, `${tz}: due queue length ${due.length} equals due_today ${sm.due_today}`);
     ok(due[0] === cards[0] && due[1] === cards[3] && due.slice(2).join() === cards.slice(6).join(), `${tz}: overdue first by due date, then new in deck order`);
-    const early = (await db.query(`select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
+    const early = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(early.length === sm.next_due_count && early.slice().sort().join() === [cards[1], cards[4]].sort().join(), `${tz}: Review early gives exactly the next-day cards (${early.length} vs ${sm.next_due_count})`);
   }
   // a card due late tomorrow, local, falls on a different calendar day in a time zone that
@@ -162,17 +182,17 @@ async function suite(patch) {
   await db.query(`delete from flashcard_card_state`);
   for (const c of cards) await mkState(c, 1, `now() + interval '2 days'`);
   await mkState(cards[0], 1, `((date_trunc('day', now() at time zone 'Pacific/Kiritimati') + interval '1 day 23:30') at time zone 'Pacific/Kiritimati')`);
-  const k = (await db.query(`select due_tomorrow from flashcard_deck_summary($1,'Pacific/Kiritimati')`, [fa])).rows[0].due_tomorrow;
-  const u = (await db.query(`select due_tomorrow from flashcard_deck_summary($1,'UTC')`, [fa])).rows[0].due_tomorrow;
+  const k = (await reader(db, U, `select due_tomorrow from flashcard_deck_summary($1,'Pacific/Kiritimati')`, [fa])).rows[0].due_tomorrow;
+  const u = (await reader(db, U, `select due_tomorrow from flashcard_deck_summary($1,'UTC')`, [fa])).rows[0].due_tomorrow;
   ok(k >= 1 && k !== u || k === 1, `time zone changes which day a card is due on (Kiritimati ${k}, UTC ${u})`);
   // caught up: nothing due today, the early queue is exactly the next day's cards
   await db.query(`delete from flashcard_card_state`);
   for (let i = 0; i < 10; i++) await mkState(cards[i], 1, localDay("UTC", i < 6 ? 1 : 3, "10:00"));
-  const sm2 = (await db.query(`select * from flashcard_deck_summary($1,'UTC')`, [fa])).rows[0];
+  const sm2 = (await reader(db, U, `select * from flashcard_deck_summary($1,'UTC')`, [fa])).rows[0];
   ok(sm2.due_today === 0 && sm2.next_due_count === 6, `caught up: nothing due, next 6 (${sm2.due_today}, ${sm2.next_due_count})`);
-  const early2 = (await db.query(`select card_id from flashcard_review_queue($1,'UTC',true)`, [fa])).rows;
+  const early2 = (await reader(db, U, `select card_id from flashcard_review_queue($1,'UTC',true)`, [fa])).rows;
   ok(early2.length === 6, `Review early gives those 6 (${early2.length})`);
-  ok((await db.query(`select card_id from flashcard_review_queue($1,'UTC',false)`, [fa])).rows.length === 0, "nothing is due, so the due queue is empty");
+  ok((await reader(db, U, `select card_id from flashcard_review_queue($1,'UTC',false)`, [fa])).rows.length === 0, "nothing is due, so the due queue is empty");
   // a replacement being written is not part of the deck
   ok(sm2.in_deck === 10, "in-flight set cards are not counted in the deck");
 
@@ -189,32 +209,32 @@ async function suite(patch) {
     for (let i = 2; i < 10; i++) await mkState(cards[i], 1, localDay(tz, 2, "10:00"));
     await db.query(`update flashcard_sessions set finished_at = now() where id=$1`, [hs]);       // Finish for now
     // reopen: the held card is due, the day-scale one is tomorrow's, nothing else is
-    let h = (await db.query(`select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    let h = (await reader(db, U, `select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
     ok(h.due_today === 1, `${tz}: a held card is due when the deck is reopened (due_today ${h.due_today})`);
     ok(h.due_tomorrow === 1, `${tz}: a day-scale bring-back is tomorrow's, not held (${h.due_tomorrow})`);
-    let q = (await db.query(`select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
+    let q = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(q.length === 1 && q[0] === cards[0], `${tz}: the queue is exactly the held card (${q.length})`);
     ok(h.next_due_count === 1 && h.oldest_overdue_days === 0, `${tz}: held is not "next day" and not overdue (${h.next_due_count}, ${h.oldest_overdue_days})`);
-    let early = (await db.query(`select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
+    let early = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(early.length === 1 && early[0] === cards[1], `${tz}: Review early never offers the held card (${early.length})`);
     // held at 23:55: its due time has crossed local midnight, and it is STILL due now
     await db.query(`update flashcard_card_state set due_at = ${localDay(tz, 1, "00:05")} where card_id=$1`, [cards[0]]);
-    h = (await db.query(`select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
-    q = (await db.query(`select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
+    h = (await reader(db, U, `select * from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    q = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,false)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(h.due_today === 1 && q[0] === cards[0], `${tz}: a card held past local midnight is still due now (${h.due_today})`);
-    early = (await db.query(`select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
+    early = (await reader(db, U, `select card_id from flashcard_review_queue($1,$2,true)`, [fa, tz])).rows.map((r) => r.card_id);
     ok(early.length === 1 && early[0] === cards[1], `${tz}: a held card on tomorrow's date is still not "the next day's card" (${early.length})`);
     ok(h.due_tomorrow === 1, `${tz}: ...and is not counted as tomorrow's (${h.due_tomorrow})`);
     // overdue is age, and only of cards that have waited: new and held cards do not count
     await db.query(`update flashcard_card_state set due_at = ${localDay(tz, -9, "10:00")} where card_id=$1`, [cards[0]]);
-    h = (await db.query(`select oldest_overdue_days from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    h = (await reader(db, U, `select oldest_overdue_days from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
     ok(h.oldest_overdue_days === 0, `${tz}: a held card is minutes old, not nine days (${h.oldest_overdue_days})`);
     await mkState(cards[5], 1, localDay(tz, -4, "10:00"));
     await mkState(cards[6], 1, localDay(tz, -2, "10:00"));
-    h = (await db.query(`select oldest_overdue_days, due_today from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    h = (await reader(db, U, `select oldest_overdue_days, due_today from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
     ok(h.oldest_overdue_days === 4, `${tz}: the oldest waiting card is four days over (${h.oldest_overdue_days})`);
     await db.query(`delete from flashcard_card_state where card_id = any($1)`, [[cards[7], cards[8], cards[9]]]);
-    h = (await db.query(`select oldest_overdue_days from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
+    h = (await reader(db, U, `select oldest_overdue_days from flashcard_deck_summary($1,$2)`, [fa, tz])).rows[0];
     ok(h.oldest_overdue_days === 4, `${tz}: cards never seen are not waiting (${h.oldest_overdue_days})`);
   }
   await db.query(`delete from flashcard_card_state`);
@@ -306,6 +326,7 @@ async function guard() {
 // nothing: each mutant names the file that holds the definition actually in force.
 const in1 = (fn) => (s, f) => (f === NEWF ? fn(s) : s);
 const in2 = (fn) => (s, f) => (f === NEWF2 ? fn(s) : s);
+const in3 = (fn) => (s, f) => (f === NEWF3 ? fn(s) : s);
 const MUT = {
   "ladder starts at 2 days": in1((s) => s.replace("array[1, 3, 7", "array[2, 3, 7")),
   "bring_back keeps the count": in1((s) => s.replace("v_new_reps := 0;\n    v_minutes  := p_delay;", "v_new_reps := coalesce(v_reps, 0);\n    v_minutes  := p_delay;")),
@@ -322,6 +343,10 @@ const MUT = {
   "known from three": in2((s) => s.replace("reps >= 4)::int", "reps >= 3)::int").replace("reps < 4)::int", "reps < 3)::int")),
   "direct rating insert allowed": in1((s) => s + `\ncreate policy "x" on flashcard_ratings for insert with check (true);`),
   "state writable by owner": in1((s) => s + `\ncreate policy "x" on flashcard_card_state for all using (true) with check (true);`),
+  // 11 Oct 2026: the empty search_path. One qualified name put back to unqualified must turn the
+  // reader's calls red; if it stays green the harness is not matching production.
+  "the fix migration absent (production as it was)": in3(() => "select 1;"),
+  "owns_activity unqualified again": in3((s) => s.replace("select 1 from public.activities a", "select 1 from activities a")),
   // 10 Oct 2026: held cards and overdue age
   "held card not due at reopen": in2((s) => s.replace("(select count(*) from days, today where is_new or is_held or due_date <= today.d)::int", "(select count(*) from days, today where is_new or due_date <= today.d)::int")),
   "held card missing from the queue": in2((s) => s.replace("else (dd.is_new or dd.is_held or dd.due_date <= today.d)", "else (dd.is_new or dd.due_date <= today.d)")),
