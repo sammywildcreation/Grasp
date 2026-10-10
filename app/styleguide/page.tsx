@@ -1252,7 +1252,7 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     name: "09 session done",
     node: (
       <FlashcardDone
-        reviewed={10} cameBack={2} dueTomorrow={6} inDeck={10}
+        reviewed={10} cameBack={2} dueTomorrow={6} inDeck={10} today="2026-10-08"
         cards={[
           { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },
           { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", outcome: { kind: "later", days: 1 } },
@@ -1267,6 +1267,7 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     node: (
       <FlashcardDone
         reviewed={10} cameBack={2} dueTomorrow={0} inDeck={10}
+        today="2026-10-08"
         later={{ count: 6, when: "on Friday", tileLabel: "Due Friday" }}
         cards={[
           { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },

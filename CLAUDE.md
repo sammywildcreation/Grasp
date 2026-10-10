@@ -3114,6 +3114,35 @@ the dark theme in a session.
   read "Outputs, outcomes and impact · p 1".** "Key concept" on frame 12 stays unbuilt (nothing writes
   it and it duplicates Source); Sam has not yet ruled on removing it from the frame.
 
+### Screen 12 as ruled, and one badge ladder (11 Oct 2026)
+
+- **12 is read-only.** Frame `5986:9917` / `6006:10385` (re-pulled after Sam stripped the edit signals):
+  every value sits in a white block (`bg/white-0`, no stroke) on the `bg/soft-200` card, no asterisks, no
+  drop-down chevron. **Source is plain text in its block and still scrolls the document to the page.**
+  **Back is `ghostSoft`, grey, 196px wide as drawn**, unlike 09's Done, on a ground that runs under the
+  row to the panel's bottom edge (the panel pads 16px, 24px from `xl`, so the footer takes the same
+  negative margins and padding; a background on the row alone would leave the gap showing).
+- **Reveal on tap.** A row shows its question, its page and its state; the response and the explanation
+  sit behind the card's own "Show answer" (the same verb as the review card), per card, nothing remembered
+  between visits. Rejected, for the record: hiding answers only for cards that are due, which makes the
+  screen change with the date and breaks "every card in this deck, in full". **"Hide answer" is mine,
+  flagged** (the frames draw only "Show answer"), and the button is the ghost, not the black primary, so
+  a deck of twenty is not a wall of black buttons: Sam to say if it should be the primary.
+- **"Key concept" is not built** (nothing writes it; it duplicates Source). Sam has not ruled on removing
+  it from the frame.
+- **One wording ladder, tomorrow / on Friday (2 to 6 days) / in 9 days (7+), everywhere:** the deck home's
+  sentence, session done's sentence (`laterDue`), 09's card badges (`outcomeBadge(o, today)`: Tomorrow,
+  then the weekday) and 12's badge (`cardStateLabel`: "Due tomorrow", "Due Friday", "Due in 9 days").
+  12's badge is the card's REAL next due date, recalculated from `dueAt` each time it is drawn, never a
+  stored label: a card reviewed this morning is due tomorrow, "Due today" only ever appears on a card
+  genuinely waiting, and the one badge that stays a word is "Not seen yet". The same card can no longer
+  say "Friday" in one place and "In 2 days" in another (a test pins it across the four surfaces).
+  `today` is the reader's date at the time the panel mounted: a deck left open across midnight keeps
+  yesterday's badges until it is reopened.
+- **Proved:** 8 mutants of the reveal gate, Back's grey, the footer ground, Source's jump and the ladder's
+  edges, all caught; driven in a real browser (closed: no answer text on the page; one tap opens that card
+  only; the second tap hides it). Dark side by side with `6006:10385`: surfaces measure the same.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

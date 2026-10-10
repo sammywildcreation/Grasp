@@ -549,6 +549,7 @@ export function FlashcardPanel({
           cameBack={session.sessionCounts(queue).cameBack}
           dueTomorrow={doneDeck?.dueTomorrow ?? 0}
           later={laterDue(doneDeck, today)}
+          today={today}
           inDeck={doneDeck?.inDeck ?? Object.keys(cardsById).length}
           cards={doneCards(queue, cardsById)}
           onDone={() => {

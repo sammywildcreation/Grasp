@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "./Button";
 import { scrollToSourcePage } from "@/lib/source-view";
 import { REVIEW_COPY, cardStateLabel } from "@/lib/flashcard-review";
@@ -11,7 +12,13 @@ import { REVIEW_COPY, cardStateLabel } from "@/lib/flashcard-review";
  * from, and letting someone rewrite one while keeping its page reference would break
  * that quietly. (The database enforces it too: cards are select-only for their owner.)
  *
- * "Key concept" is not shown: nothing writes it, and the frame has dropped it.
+ * **Reveal on tap (Sam, 11 Oct 2026):** each row shows its question, its page and its state; the
+ * response and the explanation are behind the card's own "Show answer" (the same verb as the
+ * review card). Rejected: hiding answers only for cards that are due, which makes the screen change
+ * with the date and breaks "every card in this deck, in full".
+ *
+ * "Key concept" is not built: nothing writes it and it duplicates Source (Sam has not yet ruled on
+ * removing it from the frame).
  */
 export type AllCard = {
   id: string;
@@ -35,6 +42,16 @@ export function FlashcardAllCards({
   tz: string;
   onBack?: () => void;
 }) {
+  // Per card, and not remembered: opening one card opens no other, and leaving the screen forgets.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
@@ -43,36 +60,55 @@ export function FlashcardAllCards({
           <p className="text-body text-text-sub-600">{REVIEW_COPY.allCardsLine}</p>
         </div>
         <ul className="flex flex-col gap-3">
-          {cards.map((c) => (
-            <li key={c.id} className="flex flex-col gap-4 rounded-14 bg-bg-soft-200 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-ui-label text-text-sub-600">Card {c.position}</span>
-                <span className="rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption text-text-strong-950">
-                  {cardStateLabel(c, today, tz)}
-                </span>
-              </div>
-              <Field label={REVIEW_COPY.question}>{c.question}</Field>
-              <Field label={REVIEW_COPY.response}>{c.answer}</Field>
-              <Field label={REVIEW_COPY.explanation}>{c.explanation}</Field>
-              <div className="flex flex-col gap-2">
-                <p className="text-ui-label text-text-strong-950">{REVIEW_COPY.source}</p>
-                {/* Plain text, as the frame draws it (Sam, 10 Oct 2026): no chip. Pressing it
-                    still takes the reader to the page. */}
-                <button
-                  type="button"
-                  onClick={() => scrollToSourcePage(c.page)}
-                  className="cursor-pointer self-start ps-3 text-left text-small text-text-strong-950"
-                >
-                  Page {c.page}
-                </button>
-              </div>
-            </li>
-          ))}
+          {cards.map((c) => {
+            const shown = open.has(c.id);
+            return (
+              <li key={c.id} className="flex flex-col gap-4 rounded-14 bg-bg-soft-200 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-ui-label text-text-sub-600">Card {c.position}</span>
+                  <span className="rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption text-text-strong-950">
+                    {cardStateLabel(c, today, tz)}
+                  </span>
+                </div>
+                <Field label={REVIEW_COPY.question}>{c.question}</Field>
+                <div className="flex flex-col gap-2">
+                  <p className="text-ui-label text-text-strong-950">{REVIEW_COPY.source}</p>
+                  {/* Plain text, as the frame draws it: no chip, no drop-down. Pressing it still
+                      scrolls the document to the page. */}
+                  <button
+                    type="button"
+                    onClick={() => scrollToSourcePage(c.page)}
+                    className="cursor-pointer rounded-12 bg-bg-white-0 p-3 text-left text-small text-text-strong-950"
+                  >
+                    Page {c.page}
+                  </button>
+                </div>
+                {/* The response and the explanation sit behind the card's own "Show answer", so an
+                    answer cannot be read by scrolling and can always be had in one tap. */}
+                <div>
+                  <Button variant="ghost" onClick={() => toggle(c.id)} aria-expanded={shown}>
+                    {shown ? REVIEW_COPY.hideAnswer : REVIEW_COPY.showAnswer}
+                  </Button>
+                </div>
+                {shown ? (
+                  <>
+                    <Field label={REVIEW_COPY.response}>{c.answer}</Field>
+                    <Field label={REVIEW_COPY.explanation}>{c.explanation}</Field>
+                  </>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       </div>
-      <Button variant="ghostSoft" onClick={onBack} className="shrink-0">
-        {REVIEW_COPY.back}
-      </Button>
+      {/* The footer's ground is the panel's own and runs under the row to the panel's bottom edge
+          (the panel pads its content 16px, 24px from xl): a row with a background of its own would
+          leave that gap showing whatever scrolls behind it. */}
+      <div className="-mx-4 -mb-4 shrink-0 bg-bg-white-0 px-4 pb-4 xl:-mx-6 xl:-mb-6 xl:px-6 xl:pb-6">
+        <Button variant="ghostSoft" onClick={onBack} className="w-49">
+          {REVIEW_COPY.back}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -82,9 +118,7 @@ function Field({ label, children }: { label: string; children: string }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-ui-label text-text-strong-950">{label}</p>
-      <p className="ps-3 text-small text-text-strong-950 [word-break:break-word]">
-        {children}
-      </p>
+      <p className="rounded-12 bg-bg-white-0 p-3 text-small text-text-strong-950 [word-break:break-word]">{children}</p>
     </div>
   );
 }

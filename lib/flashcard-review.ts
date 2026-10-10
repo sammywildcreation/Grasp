@@ -68,27 +68,44 @@ export function localDate(iso: string | Date, tz: string): string {
   );
 }
 
+/** `today` plus whole calendar days, as YYYY-MM-DD (no clock, no time zone: dates only). */
+export function addDays(date: string, days: number): string {
+  const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + days));
+  return d.toISOString().slice(0, 10);
+}
+
 /**
- * The badge on a card of the all-cards screen (12): neutral states, not results.
- * "Due today" and "Due tomorrow" are drawn; "Not seen yet" is the spec's name for a new
- * card; "In N days" matches the session-done screen's wording and is **mine, flagged**
- * (the frames draw no further day).
+ * The badge on a card of the all-cards screen (12): the card's REAL next due date, worked
+ * out from `dueAt` every time it is drawn and never a stored label, on the one wording
+ * ladder the deck home and session done use (`whenText`): tomorrow, a weekday from two to
+ * six days, "in 9 days" from seven. A card reviewed this morning is not due today, so "Due
+ * today" only ever appears on a card genuinely waiting; the one badge that stays a word is
+ * "Not seen yet", for a card never reviewed.
  */
 export function cardStateLabel(c: { dueAt: string | null }, today: string, tz: string): string {
   if (c.dueAt === null) return "Not seen yet";
-  const gap = dayGap(localDate(c.dueAt, tz), today);
+  const date = localDate(c.dueAt, tz);
+  const gap = dayGap(date, today);
   if (gap <= 0) return "Due today";
   if (gap === 1) return "Due tomorrow";
-  return `In ${gap} days`;
+  return `Due ${gap <= 6 ? weekdayName(date) : `in ${gap} days`}`;
 }
 
-/** The badge on a card of the session-done screen (09). A card left waiting has none drawn. */
-export function outcomeBadge(o: Outcome): string | null {
+/**
+ * The badge on a card of the session-done screen (09). A card left waiting has none drawn.
+ * A card brought back for a day or two reads from its real due date (today plus the days) on
+ * the same ladder as everything else, so the same card cannot say "Friday" here and "In 2 days"
+ * beside it: tomorrow, then the weekday.
+ */
+export function outcomeBadge(o: Outcome, today: string): string | null {
   switch (o.kind) {
     case "cleared":
       return "Cleared";
-    case "later":
-      return o.days === 1 ? "Tomorrow" : "In 2 days";
+    case "later": {
+      const date = addDays(today, o.days);
+      const gap = dayGap(date, today);
+      return gap <= 1 ? "Tomorrow" : gap <= 6 ? weekdayName(date) : `In ${gap} days`;
+    }
     case "not_seen":
       return "Not seen yet";
     case "due_soon":
@@ -172,6 +189,9 @@ export const REVIEW_COPY = {
   response: "Response",
   explanation: "Explanation",
   source: "Source",
+  // The same verb as the review card: "Show answer" means one thing in this product.
+  // "Hide answer" is mine, flagged: the frames draw only the first.
+  hideAnswer: "Hide answer",
   // Mine, flagged: the design has no frame for these two moments.
   startFailed: "Couldn’t start your review.",
   saveFailed: "Couldn’t save your last answer.",
