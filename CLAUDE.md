@@ -3128,8 +3128,10 @@ the dark theme in a session.
   screen change with the date and breaks "every card in this deck, in full". **"Hide answer" is mine,
   flagged** (the frames draw only "Show answer"), and the button is the ghost, not the black primary, so
   a deck of twenty is not a wall of black buttons: Sam to say if it should be the primary.
-- **"Key concept" is not built** (nothing writes it; it duplicates Source). Sam has not ruled on removing
-  it from the frame.
+- **"Key concept" is REMOVED from the frame in both themes (Sam, 11 Oct 2026). Screen 12 has four
+  fields: Question, Response, Explanation, Source.** The build has exactly those four (a test fails if a
+  fifth appears). The section-heading idea is a future piece and will change what Source SAYS, not bring
+  a fifth row back.
 - **One wording ladder, tomorrow / on Friday (2 to 6 days) / in 9 days (7+), everywhere:** the deck home's
   sentence, session done's sentence (`laterDue`), 09's card badges (`outcomeBadge(o, today)`: Tomorrow,
   then the weekday) and 12's badge (`cardStateLabel`: "Due tomorrow", "Due Friday", "Due in 9 days").

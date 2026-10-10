@@ -17,8 +17,8 @@ import { REVIEW_COPY, cardStateLabel } from "@/lib/flashcard-review";
  * review card). Rejected: hiding answers only for cards that are due, which makes the screen change
  * with the date and breaks "every card in this deck, in full".
  *
- * "Key concept" is not built: nothing writes it and it duplicates Source (Sam has not yet ruled on
- * removing it from the frame).
+ * Four fields, no more (Sam, 11 Oct 2026): Question, Response, Explanation, Source. "Key concept" is
+ * removed from the frame; the section-heading idea will change what Source says, not add a row.
  */
 export type AllCard = {
   id: string;

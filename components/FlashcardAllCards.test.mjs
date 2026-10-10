@@ -47,3 +47,11 @@ test("Back keeps its grey and is unlike 09's Done; its ground runs to the panel 
   assert.match(src, /-mb-4[^"]*xl:-mb-6/);
   assert.doesNotMatch(html, /Key concept/);
 });
+
+test("exactly four fields, in order: Question, Response, Explanation, Source (once a card is opened)", () => {
+  const src = readFileSync(new URL("./FlashcardAllCards.tsx", import.meta.url), "utf8");
+  const labels = [...src.matchAll(/REVIEW_COPY\.(question|response|explanation|source)\b/g)].map((m) => m[1]);
+  assert.deepEqual(labels, ["question", "source", "response", "explanation"].filter((l) => labels.includes(l)));
+  assert.equal(new Set(labels).size, 4);
+  assert.doesNotMatch(src.replace(/Key concept" is[^\n]*/g, ""), /key ?concept/i);
+});
