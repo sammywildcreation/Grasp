@@ -12,7 +12,8 @@
     "verify": "npm run check:actions && npm test && npm run check:functions && tsc --noEmit && eslint . && next build",
     "check:overflow": "node scripts/check-overflow.mjs",
     "gen:type-ramp": "node scripts/generate-type-ramp.mjs",
-    "test": "node --import ./scripts/tsx-loader.mjs --test \"lib/*.test.mjs\" \"components/*.test.mjs\" \"supabase/functions/_shared/*.test.mjs\""
+    "test": "node --import ./scripts/tsx-loader.mjs --test \"lib/*.test.mjs\" \"components/*.test.mjs\" \"supabase/functions/_shared/*.test.mjs\"",
+    "prove:flashcards": "node supabase/diagnostics/prove-flashcard-review.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -23,6 +24,7 @@
     "react-dom": "19.2.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

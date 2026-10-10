@@ -49,6 +49,9 @@ export type SessionState = {
   shown: Record<string, number>;
   /** The latest rating of each card rated this session. */
   last: Record<string, Last>;
+  /** Cards brought back for minutes at least once: they "came back" into the queue, whether
+      or not the reader stayed to see them again. */
+  requeued: Record<string, true>;
   /** The reader left, or nothing is left to do. */
   ended: boolean;
 };
@@ -96,7 +99,7 @@ function advance(s: SessionState, now: number): SessionState {
 
 export function start(ids: string[], now: number): SessionState {
   return advance(
-    { pending: [...ids], waiting: [], current: null, revealed: false, shown: {}, last: {}, ended: false },
+    { pending: [...ids], waiting: [], current: null, revealed: false, shown: {}, last: {}, requeued: {}, ended: false },
     now,
   );
 }
@@ -119,11 +122,10 @@ export function rate(s: SessionState, rating: Rating, now: number): SessionState
     ...s.last,
     [id]: rating.kind === "got_it" ? { rating: "got_it", delay: null } : { rating: "bring_back", delay: rating.delay },
   };
-  const waiting =
-    rating.kind === "bring_back" && reQueues(rating.delay)
-      ? [...s.waiting, { id, readyAt: now + rating.delay * 60_000 }]
-      : s.waiting;
-  return advance({ ...s, current: null, revealed: false, waiting, last }, now);
+  const held = rating.kind === "bring_back" && reQueues(rating.delay);
+  const waiting = held ? [...s.waiting, { id, readyAt: now + rating.delay * 60_000 }] : s.waiting;
+  const requeued = held ? { ...s.requeued, [id]: true as const } : s.requeued;
+  return advance({ ...s, current: null, revealed: false, waiting, last, requeued }, now);
 }
 
 /** Time has passed: if nothing is on screen and a card's minute is up, show it. */
@@ -168,10 +170,17 @@ export function outcome(s: SessionState, id: string): Outcome {
   return { kind: "due_soon" };
 }
 
-/** Reviewed, and how many came back, for the session-done screen. */
+/**
+ * Reviewed, and how many came back, for the session-done screen.
+ *
+ * **Reviewed counts a card once**, however many times it was rated. **Came back counts every
+ * card that was brought back for minutes**, including one the reader left held with "Finish
+ * for now": it did come back, into the queue (Sam, 10 Oct 2026). A card is therefore in both
+ * numbers, and in "Reviewed" only once.
+ */
 export function sessionCounts(s: SessionState): { reviewed: number; cameBack: number } {
   return {
     reviewed: Object.keys(s.last).length,
-    cameBack: Object.values(s.shown).filter((n) => n >= 2).length,
+    cameBack: Object.keys(s.requeued).length,
   };
 }

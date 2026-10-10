@@ -7,8 +7,10 @@ import { WAITING_LEAVE, leftLabel, waitingCopy } from "@/lib/flashcard-deck";
  * The moment the last card in the queue was brought back for a minute: the counter
  * holds, the session cannot end, and the card is not due yet. It says what it is waiting
  * on and for how long, and brings the card back by itself (the caller ticks the queue).
- * "Finish for now" leaves with nothing lost, because the rating is already saved with
- * its own due date.
+ * "Finish for now" is the PRIMARY action (Sam, 10 Oct 2026): someone who pressed 10 min is not
+ * going to sit and watch 9:58 count down, so the countdown is a quiet line and not the offer.
+ * It leaves with nothing lost: the rating is already saved with its own minute-scale due
+ * time, so the card is due the moment the deck is opened again (proved in PGlite).
  *
  * **There is no frame for this moment and the words are mine, flagged.** It follows the
  * review screens' header ("10 cards left") so the counter is visibly still owed.
@@ -35,11 +37,9 @@ export function FlashcardWaiting({
         aria-live="polite"
       >
         <p className="text-cal-lg text-text-strong-950">{copy.title}</p>
-        <p className="text-body text-text-sub-600">{copy.line}</p>
+        <p className="text-small text-text-sub-600">{copy.line}</p>
       </div>
-      <Button variant="secondary" onClick={onLeave}>
-        {WAITING_LEAVE}
-      </Button>
+      <Button onClick={onLeave}>{WAITING_LEAVE}</Button>
     </div>
   );
 }

@@ -35,6 +35,7 @@ export function parseSummary(row: Record<string, unknown> | null | undefined): D
     dueTomorrow: num(row.due_tomorrow),
     nextDueDate: typeof row.next_due_date === "string" ? row.next_due_date : null,
     nextDueCount: num(row.next_due_count),
+    oldestOverdueDays: num(row.oldest_overdue_days),
   };
 }
 

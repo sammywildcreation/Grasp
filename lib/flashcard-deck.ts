@@ -17,21 +17,25 @@ export type DeckSummary = {
   /** The next local calendar day (YYYY-MM-DD) the deck has anything due, if any. */
   nextDueDate: string | null;
   nextDueCount: number;
+  /** Days the oldest WAITING card is past its due date (new and held cards do not wait); 0 if none. */
+  oldestOverdueDays: number;
 };
 
 /** "first" is screen 02: no deck yet. One home, four states. */
 export type DeckScreen = "first" | "ready" | "due" | "caught_up";
 
 export const NO_DECK: DeckSummary = {
-  inDeck: 0, dueToday: 0, newCount: 0, learningCount: 0, knownCount: 0, dueTomorrow: 0, nextDueDate: null, nextDueCount: 0,
+  inDeck: 0, dueToday: 0, newCount: 0, learningCount: 0, knownCount: 0, dueTomorrow: 0, nextDueDate: null, nextDueCount: 0, oldestOverdueDays: 0,
 };
 
 /**
- * Past this many due cards the pile gets one kind line, so it does not read as
- * punishment (FLASHCARDS-UI.md: "when the pile is large"). **Not drawn and not
- * ruled: 20 is mine, tunable here, and flagged.**
+ * The kind line ("Some of these have been waiting a while. Do what you can.") is about
+ * AGE, not size (Sam, 10 Oct 2026): shown when the oldest due card is this many days past
+ * its due date, with no count condition. Twenty cards all due today is someone exactly on
+ * schedule, and calling that a backlog reads as punishment for showing up; six cards a
+ * week overdue has earned the line.
  */
-export const LARGE_PILE = 20;
+export const WAITING_NOTE_AFTER_DAYS = 3;
 
 export const DECK_COPY = {
   // Screen 02: no deck yet.
@@ -45,7 +49,7 @@ export const DECK_COPY = {
   startReview: "Start review",
   reviewEarly: "Review early",
   caughtUp: "All caught up",
-  largePile: "Some of these have been waiting a while. Do what you can.",
+  waitingNote: "Some of these have been waiting a while. Do what you can.",
   viewAll: { title: "View all cards in full", subtitle: "Question, answer, source page and when it comes back" },
   makeNew: { title: "Make new cards", subtitle: "Replaces the cards you have now" },
 } as const;
@@ -77,19 +81,35 @@ export function dayGap(date: string, today: string): number {
   return Math.round((ms(date) - ms(today)) / 86_400_000);
 }
 
+export function weekdayName(date: string): string {
+  const d = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)));
+  return new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(d);
+}
+
+/**
+ * When the next cards are due, in the one sentence shape the screen has (Sam, 10 Oct 2026):
+ * tomorrow, "on Friday" from two to six days away, "in 9 days" from seven. "Tomorrow" is the
+ * only one the frame draws, because it is the only one a first session can produce; the
+ * others are the same sentence with a real date in it.
+ */
+export function whenText(nextDueDate: string, today: string): string {
+  const gap = dayGap(nextDueDate, today);
+  if (gap <= 1) return "tomorrow";
+  if (gap <= 6) return `on ${weekdayName(nextDueDate)}`;
+  return `in ${gap} days`;
+}
+
 /**
  * The line under the headline. Screen 10: "10 cards in this deck, from this document."
- * Screen 11: "Nothing due today. Your next 6 cards are due tomorrow." The frame draws only
- * "tomorrow"; a later day reads "in N days", which is **mine, flagged**.
+ * Screen 11: "Nothing due today. Your next 6 cards are due tomorrow." With nothing due at all
+ * the second sentence is dropped entirely: never "in 0 days", never "none are due".
  */
 export function deckLine(s: DeckSummary, screen: DeckScreen, today: string): string {
   if (screen === "first") return DECK_COPY.firstBody;
   if (screen === "ready") return DECK_COPY.readyBody;
   if (screen === "due") return `${cards(s.inDeck)} in this deck, from this document.`;
   if (s.nextDueDate === null || s.nextDueCount === 0) return "Nothing due today.";
-  const gap = dayGap(s.nextDueDate, today);
-  const when = gap <= 1 ? "tomorrow" : `in ${gap} days`;
-  return `Nothing due today. Your next ${cards(s.nextDueCount)} ${s.nextDueCount === 1 ? "is" : "are"} due ${when}.`;
+  return `Nothing due today. Your next ${cards(s.nextDueCount)} ${s.nextDueCount === 1 ? "is" : "are"} due ${whenText(s.nextDueDate, today)}.`;
 }
 
 /** "4 new · 4 learning · 2 known", on the due screen only. */
@@ -97,8 +117,8 @@ export function deckShape(s: DeckSummary): string {
   return `${s.newCount} new · ${s.learningCount} learning · ${s.knownCount} known`;
 }
 
-export function showsLargePileNote(s: DeckSummary, screen: DeckScreen): boolean {
-  return screen === "due" && s.dueToday >= LARGE_PILE;
+export function showsWaitingNote(s: DeckSummary, screen: DeckScreen): boolean {
+  return screen === "due" && s.oldestOverdueDays >= WAITING_NOTE_AFTER_DAYS;
 }
 
 /** The button: Start review, or Review early when nothing is due and something will be. */

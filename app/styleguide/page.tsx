@@ -541,11 +541,13 @@ State the counterfactual and how confident you are in it.`}
           ))}
         </div>
         <p className="text-small text-text-sub-600">
-          5986:7487, 5992:7624, 5986:9431 and 5986:9674. The same component for 05, 10
-          and 11: the words are a function of the deck&apos;s counts. &ldquo;In 3
-          days&rdquo;, the large-pile threshold (20) and the whole waiting screen are
-          mine, flagged. Nothing here is wired to a session: the panel does not show
-          this until the review screens exist and the migration is applied.
+          5986:7487, 5992:7624, 5986:9431 and 5986:9674. One component for 02, 05, 10
+          and 11: the words are a function of the deck&apos;s counts. The next-due
+          sentence reads &ldquo;tomorrow&rdquo;, &ldquo;on Friday&rdquo; (two to six
+          days) or &ldquo;in 9 days&rdquo;, and is dropped when nothing is coming. The
+          kind line about cards waiting appears only when the oldest due card is three
+          or more days past its due date, however many are due. The waiting screen is
+          mine, flagged.
         </p>
       </Block>
 
@@ -1208,7 +1210,7 @@ const PANEL_FRAMES: {
 ];
 
 
-const DECK = { inDeck: 10, dueToday: 6, newCount: 4, learningCount: 4, knownCount: 2, dueTomorrow: 3, nextDueDate: "2026-10-09", nextDueCount: 6 };
+const DECK = { inDeck: 10, dueToday: 6, newCount: 4, learningCount: 4, knownCount: 2, dueTomorrow: 3, nextDueDate: "2026-10-09", nextDueCount: 6, oldestOverdueDays: 0 };
 const DECK_FRAMES: { name: string; node: React.ReactNode }[] = [
   {
     name: "02 first time, no deck",
@@ -1223,9 +1225,12 @@ const DECK_FRAMES: { name: string; node: React.ReactNode }[] = [
   },
   { name: "05 deck ready, never studied", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 10, newCount: 10, learningCount: 0, knownCount: 0 }} hasSessions={false} today="2026-10-08" /> },
   { name: "10 cards due", node: <FlashcardDeckHome summary={DECK} hasSessions today="2026-10-08" /> },
-  { name: "10 a large pile (20+ due)", node: <FlashcardDeckHome summary={{ ...DECK, inDeck: 40, dueToday: 34, newCount: 0, learningCount: 30, knownCount: 10 }} hasSessions today="2026-10-08" /> },
+  { name: "10 waiting (oldest 3+ days over)", node: <FlashcardDeckHome summary={{ ...DECK, oldestOverdueDays: 4 }} hasSessions today="2026-10-08" /> },
+  { name: "10 forty due today, none waiting", node: <FlashcardDeckHome summary={{ ...DECK, inDeck: 40, dueToday: 40, newCount: 0, learningCount: 30, knownCount: 10 }} hasSessions today="2026-10-08" /> },
   { name: "11 all caught up (tomorrow)", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, learningCount: 6, knownCount: 4 }} hasSessions today="2026-10-08" /> },
-  { name: "11 caught up, next in 3 days", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: "2026-10-11", nextDueCount: 3 }} hasSessions today="2026-10-08" /> },
+  { name: "11 caught up, next on a weekday", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: "2026-10-11", nextDueCount: 3 }} hasSessions today="2026-10-08" /> },
+  { name: "11 caught up, next in 9 days", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: "2026-10-17", nextDueCount: 2 }} hasSessions today="2026-10-08" /> },
+  { name: "11 caught up, nothing coming", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: null, nextDueCount: 0 }} hasSessions today="2026-10-08" /> },
   { name: "waiting on the last card (mine)", node: <FlashcardWaiting owed={1} count={1} secondsUntilNext={42} /> },
   { name: "waiting on two cards (mine)", node: <FlashcardWaiting owed={2} count={2} secondsUntilNext={75} /> },
 ];

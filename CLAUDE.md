@@ -2770,8 +2770,11 @@ nothing fetches one yet.)
 ### Flashcards as spaced repetition: the schema (8 Oct 2026)
 
 `20261008100000_flashcard_review_state.sql`, `FLASHCARDS-UI.md` (corrected 8 Oct) and Sam's
-rulings. **The migration is written and proved; it is NOT applied, and `generate-flashcards`
-is not redeployed.** No screen is built yet.
+rulings. **Applied and deployed (Sam, 10 Oct 2026):** the migration was run through the Supabase SQL
+Editor (port 5432 is blocked from his machine, so psql and `supabase db push` do not work; the
+matching `schema_migrations` row was inserted by hand) and `generate-flashcards` is deployed with
+`npx supabase functions deploy generate-flashcards --project-ref <ref>`. **`supabase link` fails
+on this project ("has no branches"): do not retry it, deploy with `--project-ref`.**
 
 - **Replace-only; what persists is each card's REVIEW STATE.** The spec's first draft said a deck
   "accumulates"; it does not, because no screen adds cards. The duplicate filter is shelved, not
@@ -2813,8 +2816,8 @@ is not redeployed.** No screen is built yet.
   seven duplicate runs, so this was proved rather than reasoned: in PGlite the delete is the only
   thing that removes the sessions (a mutant that omits it leaves them behind and is caught), and
   four source/unit mutations of `planSwap` and the function are caught.
-- **PROOF, 16 mutants all caught** (`supabase/diagnostics/prove-flashcard-review.mjs`; needs
-  `npm i --no-save @electric-sql/pglite`, which is deliberately not a dependency): the ladder, the
+- **PROOF, 16 mutants all caught** (`npm run prove:flashcards`, `supabase/diagnostics/prove-flashcard-review.mjs`;
+  PGlite is now a devDependency, Sam's ruling 10 Oct): the ladder, the
   reset, the count, the time zone, early vs next-day, tomorrow, the known threshold, ownership,
   the live-deck check, a finished session, cards staying writable, the old run lock, and direct
   writes to ratings and state. Two survived at first and were the PROOF's fault (no card at
@@ -2857,10 +2860,9 @@ nowhere is a button that lies. The panel's flashcards screen is unchanged apart 
 - **One component for screens 05, 10 and 11** (`FlashcardDeckHome`): the words are a function of
   the deck summary. 05 shows while the deck has never been studied (derived from no session
   existing, so it needs no flag and cannot stick). The rows ("View all cards in full", "Make new
-  cards") are 10 and 11 only. **Mine, flagged: "in N days" when the next due day is not
-  tomorrow (the frame draws only tomorrow); the large-pile threshold, `LARGE_PILE = 20`, for
-  the line "Some of these have been waiting a while. Do what you can."; and the whole waiting
-  screen.**
+  cards") are 10 and 11 only. **The next-due wording, the age-based kind line and the waiting
+  screen were ruled on 10 Oct: see "Flashcards: four rulings" below. (The 20-card threshold that
+  stood here is deleted.)**
 - **Icons:** `arrow-right-02` exported from `5995:11455`, replacing the rotated `arrow-left` on
   the History rows, the tool history card and the quiz results rows; the frames draw it in strong
   ink, not soft-400, and the build now matches. Side by side with 5986:9431 and 5986:9674 the deck
@@ -2910,8 +2912,9 @@ added back**, and none will be.
   disabled look) but do something, so they are the ghost button; the all-cards "Source" is
   plain text in the frame and the page chip here (it takes the reader to the page); the
   answer is 14px as drawn.
-- **Mine, flagged:** "In N days" beyond 2; the singular and no-returns sentences of 09's
-  paragraph; the three failure notices above.
+- **Mine, flagged:** the singular and no-returns sentences of 09's paragraph; the three failure
+  notices above. ("In N days" on the all-cards badge beyond 2 is still mine; the deck home's
+  next-due sentence is now ruled, below.)
 - **Deck data needs the migration.** The panel's returning path calls the RPCs from
   `20261008100000_flashcard_review_state.sql`. **Apply it before this ships**: until then a
   reader with a deck sees "Couldn't load your cards." with Try again (visible, not a silent
@@ -2920,6 +2923,63 @@ added back**, and none will be.
   shows each screen's markup against the frames, and the queue is proved as a pure module.
   Sam's session is the check: Start review, Got it, Bring it back for 1 min and for 1 day,
   the waiting screen, Finish for now, session done, All cards, Review early.
+
+### Flashcards: four rulings, 10 Oct 2026
+
+`20261010100000_flashcard_held_and_overdue.sql` (**written and proved, NOT applied**: Sam runs it in
+the SQL Editor and inserts the `schema_migrations` row, as before). It drops and recreates the
+three read functions, because two of the rulings change their return shape or their definition of
+"due". `FlashcardPanel` parses `oldest_overdue_days` through `parseSummary`, so **apply the
+migration before deploying this code** (until then the summary call returns no such column and the
+kind line simply never shows; nothing breaks).
+
+- **The next-due sentence (ruled).** Tomorrow -> "tomorrow"; two to six days -> the weekday,
+  "on Friday"; seven or more -> "in 9 days"; nothing due at all -> the sentence is dropped, never
+  "in 0 days", never "none are due". `whenText`, with the boundaries tested and mutation-proved.
+- **The kind line is about AGE, not size (ruled; the 20-card threshold is deleted).** Shown when
+  the oldest due card is **3 or more days past its due date**, with no count condition: forty cards
+  all due today is someone exactly on schedule, and the line would call that a backlog.
+  `flashcard_deck_summary` returns `oldest_overdue_days`; **new cards are not waiting and held
+  cards are minutes old, so neither counts** (a new card has no due date, so excluding it is
+  structural, and the mutant that "counts" it is equivalent, recorded in the proof).
+- **The waiting screen (ruled as built).** No "show it now", header at "1 card left", countdown
+  with no spinner, the card returns by itself. **(a)** "Finish for now" is the PRIMARY action, the
+  black full-width button, and the countdown is a quiet line. **(b)** A card held on 1 or 10 min
+  and left by Finish for now **keeps its minute-scale due time, and is due the moment the deck is
+  reopened**: not pushed to tomorrow, not dropped. This needed a change in the database: a card's
+  due DATE is on the reader's calendar, so one held at 23:55 has a due date of tomorrow and the date
+  rule hid it. A card is now **held** when its stored interval is 10 minutes or less (the ladder's
+  shortest rung is a day, so only a bring-back makes one) and a held card is always due, is never
+  "tomorrow's" card, and is never the next day Review early pulls. **Proved in PGlite in four time
+  zones, including across local midnight: hold a card on 10 min, end the session, reopen, the card
+  is due, is in the queue, is not counted as tomorrow, and Review early never offers it.** **(c)**
+  Session done counts a held card in "Came back" (it came back, into the queue) and in "Reviewed"
+  once: `requeued` is tracked per card, not inferred from how many times it was shown.
+  Frame **08b** is being drawn to match these strings; the strings are the source.
+- **Proof: 24 mutants all caught** (`npm run prove:flashcards`), plus 9 on the session, deck and
+  waiting rules. One mutant ("overdue counts new cards") is equivalent and was removed with a
+  note; one survived at first because the midnight case had no Review-early check, now added.
+- **WHAT THE PROOF COULD NOT EXERCISE (written down as UNPROVEN, not assumed):**
+  1. **Concurrency, first.** PGlite has one connection. **Two sessions grading the same card
+     (two tabs, two devices) is unproven.** `rate_flashcard` takes `for update` on the card's state
+     row before rewriting it, which should make the second rating build on the first's count;
+     that is reasoning about Postgres's documented behaviour, not a test. The first rating of a
+     card with no state row has no row to lock, so two simultaneous first ratings race on the
+     insert (`on conflict do update` keeps it from erroring; which rating's count wins is
+     unproven).
+  2. The Edge Function glue as a whole (`deno check` only; no edge runtime here).
+  3. The panel against a real session: every screen is matched to its frame on the style guide
+     and the queue is a pure module, but no click has driven Start review through to session done.
+  4. RLS from a real JWT: the proof sets `request.jwt.claim.sub` and `set role authenticated`,
+     which is what PostgREST does, but it is a simulation of it.
+  5. The time zone database: PGlite carries one, and the proof uses four zones; a zone with a
+     half-hour offset, or a DST change inside a session, is not exercised.
+- **Mirroring (Sam's standing rule).** Nothing in this stretch changed `flashcard-run.ts`, so
+  nothing needs mirroring into `quiz-run.ts`. Two flashcard-only changes were deliberately NOT
+  mirrored: `flashcard-request.ts` dropped its "session in progress" refusal (the quiz keeps its
+  attempt lock; Sam ruled it for flashcards only), and `planSwap` / `flashcard-cancel.ts` is
+  flashcard-specific (a quiz attempt is deleted by its run's cascade). If `flashcard-run.ts` or
+  `quiz-run.ts` changes, change its sibling in the same commit.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

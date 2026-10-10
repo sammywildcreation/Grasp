@@ -11,7 +11,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { FlashcardDeckHome } from "./FlashcardDeckHome.tsx";
 
-const SUMMARY = { inDeck: 10, dueToday: 6, newCount: 4, learningCount: 4, knownCount: 2, dueTomorrow: 3, nextDueDate: "2026-10-09", nextDueCount: 6 };
+const SUMMARY = { inDeck: 10, dueToday: 6, newCount: 4, learningCount: 4, knownCount: 2, dueTomorrow: 3, nextDueDate: "2026-10-09", nextDueCount: 6, oldestOverdueDays: 0 };
 const render = (props) => renderToStaticMarkup(createElement(FlashcardDeckHome, { today: "2026-10-08", hasSessions: true, ...props }));
 const OLD = ["Generate Flashcards", "Cards written from this document", "Get Started"];
 

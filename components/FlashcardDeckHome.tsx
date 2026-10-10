@@ -11,7 +11,7 @@ import {
   deckScreen,
   deckShape,
   showsDeckRows,
-  showsLargePileNote,
+  showsWaitingNote,
   NO_DECK,
   type DeckSummary,
 } from "@/lib/flashcard-deck";
@@ -71,8 +71,8 @@ export function FlashcardDeckHome({
           {screen === "due" ? (
             <p className="text-body text-text-sub-600">{deckShape(s)}</p>
           ) : null}
-          {showsLargePileNote(s, screen) ? (
-            <p className="max-w-104 text-small text-text-sub-600">{DECK_COPY.largePile}</p>
+          {showsWaitingNote(s, screen) ? (
+            <p className="max-w-104 text-small text-text-sub-600">{DECK_COPY.waitingNote}</p>
           ) : null}
         </div>
         {action ? <Button onClick={onStart}>{action}</Button> : null}
