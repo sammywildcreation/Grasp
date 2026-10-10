@@ -11,11 +11,11 @@ import { FlashcardAllCards } from "./FlashcardAllCards.tsx";
 
 const NOW = Date.parse("2026-10-08T12:00:00Z");
 const cards = [
-  { id: "a", position: 1, question: "QUESTION-A", answer: "ANSWER-A", explanation: "EXPLANATION-A", page: 4, dueAt: "2026-10-08T08:00:00Z", reps: 2 },
-  { id: "b", position: 2, question: "QUESTION-B", answer: "ANSWER-B", explanation: "", page: 7, dueAt: null, reps: 0 },
-  { id: "c", position: 3, question: "QUESTION-C", answer: "ANSWER-C", explanation: "", page: 8, dueAt: "2026-10-13T08:00:00Z", reps: 3 },
-  { id: "d", position: 4, question: "QUESTION-D", answer: "ANSWER-D", explanation: "", page: 9, dueAt: "2026-10-10T12:00:00Z", reps: 0 },
-  { id: "e", position: 5, question: "QUESTION-E", answer: "ANSWER-E", explanation: "", page: 9, dueAt: "2026-10-08T12:10:00Z", reps: 0 },
+  { id: "a", position: 1, question: "QUESTION-A", answer: "ANSWER-A", explanation: "EXPLANATION-A", page: 4, dueAt: "2026-10-08T08:00:00Z", lastRating: "got_it" },
+  { id: "b", position: 2, question: "QUESTION-B", answer: "ANSWER-B", explanation: "", page: 7, dueAt: null, lastRating: null },
+  { id: "c", position: 3, question: "QUESTION-C", answer: "ANSWER-C", explanation: "", page: 8, dueAt: "2026-10-13T08:00:00Z", lastRating: "got_it" },
+  { id: "d", position: 4, question: "QUESTION-D", answer: "ANSWER-D", explanation: "", page: 9, dueAt: "2026-10-10T12:00:00Z", lastRating: "bring_back" },
+  { id: "e", position: 5, question: "QUESTION-E", answer: "ANSWER-E", explanation: "", page: 9, dueAt: "2026-10-08T12:10:00Z", lastRating: "bring_back" },
 ];
 const html = renderToStaticMarkup(createElement(FlashcardAllCards, { cards, now: NOW, tz: "UTC" }));
 
@@ -70,10 +70,12 @@ test("the badge speaks only when it has something to say: a cleared card has non
 test("Show answer reads as a button: the outline pattern, a bound stroke, no fill, and not black", () => {
   const btn = html.match(/<button[^>]*aria-expanded="false"[^>]*>/)[0];
   assert.match(btn, /bg-transparent/);
-  assert.match(btn, /border-stroke-soft-200/);
+  assert.match(btn, /border-fill-primary/, "the stroke is orange, bound to fill/primary");
+  assert.doesNotMatch(btn, /border-stroke-soft-200/);
+  assert.doesNotMatch(btn, /text-fill-primary|text-orange/, "the label stays dark: the outline alone carries it");
   assert.match(btn, /rounded-12/);
   assert.match(btn, /text-text-strong-950/);
-  assert.doesNotMatch(btn, /bg-bg-strong-950|bg-orange|bg-fill-primary/);
+  assert.doesNotMatch(btn, /bg-bg-strong-950|bg-orange|bg-fill-primary/, "no fill");
   const css = readFileSync(new URL("./Button.tsx", import.meta.url), "utf8");
   const outline = css.slice(css.indexOf("  outline:"), css.indexOf("  // \"Back\" on the all-cards"));
   assert.doesNotMatch(outline, /#[0-9a-fA-F]{3,8}/, "the stroke is a token, never a hex");

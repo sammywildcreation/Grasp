@@ -76,6 +76,21 @@ export function addDays(date: string, days: number): string {
 
 const sentence = (w: string) => w.replace(/^on /, "").replace(/^./, (c) => c.toUpperCase());
 
+/** How the reader last rated a card, from the event log (`flashcard_ratings`): null if never. */
+export type LastRating = "got_it" | "bring_back" | null;
+
+/** The latest rating of each card from `flashcard_ratings` rows, by `rated_at`, not by the order they arrive in. */
+export function lastRatings(rows: { card_id: string; rating: string; rated_at: string }[]): Map<string, "got_it" | "bring_back"> {
+  const best = new Map<string, { at: number; rating: "got_it" | "bring_back" }>();
+  for (const r of rows) {
+    if (r.rating !== "got_it" && r.rating !== "bring_back") continue;
+    const at = Date.parse(r.rated_at);
+    const cur = best.get(r.card_id);
+    if (!cur || at > cur.at) best.set(r.card_id, { at, rating: r.rating });
+  }
+  return new Map([...best].map(([k, v]) => [k, v.rating]));
+}
+
 /**
  * The badge on a card of the all-cards screen (12). It speaks ONLY WHEN IT HAS SOMETHING TO SAY
  * (Sam, 11 Oct 2026, from the real session), four cases and no others:
@@ -88,18 +103,23 @@ const sentence = (w: string) => w.replace(/^on /, "").replace(/^./, (c) => c.toU
  *   cleared, nothing waiting                NO BADGE (null)
  *
  * It reports WHAT THE READER ASKED FOR, not what the scheduler decided: a cleared card due Tuesday
- * shows nothing, a card the reader sent to "2 days" shows Tuesday. That asymmetry is intended:
- * you dealt with the card, and the date of a card you cleared is neither actionable nor yours to
- * act on. Do not make it consistent. "Brought back" is `reps === 0` (a bring-back resets the
- * count; a card with a rating on it has reps of 1 or more); "due" is the reader's calendar, as
- * the deck home counts it, so it agrees with the queue.
+ * shows nothing, a card the reader sent to "2 days" shows Tuesday. That asymmetry is intended.
+ *
+ * **"Brought back" is the card's LAST RATING, never `reps === 0` (Sam, 11 Oct 2026).** `reps` exists
+ * to drive the intervals and this badge exists to report intent; they agree today only by the
+ * coincidence of the reset rule, so a scheduling change would silently rewrite what the screen says
+ * with no test watching that link. This function does not read `reps` at all, and a test pins it.
+ * "Due" is the reader's calendar, as the deck home counts it, so it agrees with the queue.
  */
-export function cardStateLabel(c: { dueAt: string | null; reps: number }, now: number, tz: string): string | null {
+export function cardStateLabel(c: { dueAt: string | null; lastRating: LastRating }, now: number, tz: string): string | null {
   if (c.dueAt === null) return "Not seen yet";
   const due = new Date(c.dueAt).getTime();
-  if (c.reps >= 1) return localDate(c.dueAt, tz) <= localDate(now, tz) ? "Due today" : null;
-  if (due <= now) return "Due today";
-  return `Due ${whenFrom(due, now, tz).replace(/^on /, "")}`;
+  if (c.lastRating === "bring_back") {
+    if (due <= now) return "Due today";
+    return `Due ${whenFrom(due, now, tz).replace(/^on /, "")}`;
+  }
+  // got it (or no rating on record): the date is the scheduler's, so only "due now" is said
+  return localDate(c.dueAt, tz) <= localDate(now, tz) ? "Due today" : null;
 }
 
 /**

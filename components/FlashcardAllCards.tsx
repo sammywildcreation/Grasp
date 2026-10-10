@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Button } from "./Button";
 import { scrollToSourcePage } from "@/lib/source-view";
-import { REVIEW_COPY, cardStateLabel } from "@/lib/flashcard-review";
+import { REVIEW_COPY, cardStateLabel, type LastRating } from "@/lib/flashcard-review";
 
 /**
  * All cards in full (screen 12): the whole deck, read-only. Question, Response,
@@ -28,8 +28,8 @@ export type AllCard = {
   explanation: string;
   page: number;
   dueAt: string | null;
-  /** Consecutive got-its; 0 for a card brought back or never rated. */
-  reps: number;
+  /** How the reader last rated it (the badge reports intent, not the scheduler's count). */
+  lastRating: LastRating;
 };
 
 export function FlashcardAllCards({

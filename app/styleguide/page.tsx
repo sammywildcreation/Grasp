@@ -1285,10 +1285,10 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
       <FlashcardAllCards
         now={FIXED_NOW} tz="UTC"
         cards={[
-          { id: "a", position: 1, question: REVIEW_CARD.question, answer: REVIEW_CARD.answer, explanation: "500 people trained is an output. 340 of them still using the skill six months later is an outcome.", page: 1, dueAt: "2026-10-08T08:00:00Z", reps: 2 },
-          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", answer: "Impact is the share of an outcome you can reasonably claim.", explanation: "", page: 1, dueAt: "2026-10-10T08:00:00Z", reps: 0 },
-          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", answer: "It is an output.", explanation: "", page: 2, dueAt: null, reps: 0 },
-          { id: "d", position: 4, question: "A cleared card with nothing waiting shows no badge.", answer: "Right.", explanation: "", page: 3, dueAt: "2026-10-13T08:00:00Z", reps: 3 },
+          { id: "a", position: 1, question: REVIEW_CARD.question, answer: REVIEW_CARD.answer, explanation: "500 people trained is an output. 340 of them still using the skill six months later is an outcome.", page: 1, dueAt: "2026-10-08T08:00:00Z", lastRating: "got_it" },
+          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", answer: "Impact is the share of an outcome you can reasonably claim.", explanation: "", page: 1, dueAt: "2026-10-10T08:00:00Z", lastRating: "bring_back" },
+          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", answer: "It is an output.", explanation: "", page: 2, dueAt: null, lastRating: null },
+          { id: "d", position: 4, question: "A cleared card with nothing waiting shows no badge.", answer: "Right.", explanation: "", page: 3, dueAt: "2026-10-13T08:00:00Z", lastRating: "got_it" },
         ]}
       />
     ),
@@ -1300,10 +1300,10 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     node: (
       <FlashcardAllCardsLive
         cards={[
-          { id: "l1", position: 1, question: "Sent to two days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), reps: 0 },
-          { id: "l2", position: 2, question: "Sent a week and a day out", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 8 * 86_400_000).toISOString(), reps: 0 },
-          { id: "l3", position: 3, question: "Held for ten minutes", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 10 * 60_000).toISOString(), reps: 0 },
-          { id: "l4", position: 4, question: "Cleared, due in three days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), reps: 2 },
+          { id: "l1", position: 1, question: "Sent to two days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), lastRating: "bring_back" },
+          { id: "l2", position: 2, question: "Sent a week and a day out", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 8 * 86_400_000).toISOString(), lastRating: "bring_back" },
+          { id: "l3", position: 3, question: "Held for ten minutes", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 10 * 60_000).toISOString(), lastRating: "bring_back" },
+          { id: "l4", position: 4, question: "Cleared, due in three days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), lastRating: "got_it" },
         ]}
       />
     ),

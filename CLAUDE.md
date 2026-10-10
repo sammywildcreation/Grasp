@@ -3149,13 +3149,12 @@ the dark theme in a session.
 
 From Sam's real session of All cards. Built the same day.
 
-- **12's badge: four cases and no others** (`cardStateLabel(c, now, tz)`, `reps` now travels with the
-  card): never reviewed "Not seen yet"; due right now "Due today"; brought back and not yet returned the
+- **12's badge: four cases and no others** (`cardStateLabel(c, now, tz)`): never reviewed "Not seen yet"; due right now "Due today"; brought back and not yet returned the
   real wait on the ladder ("Due in 10 minutes", "Due later today", "Due tomorrow", "Due Friday", "Due in
   9 days"); **cleared with nothing waiting: NO BADGE.** It reports what the READER ASKED FOR, not what the
   scheduler decided: a cleared card due Tuesday shows nothing, a card the reader sent to "2 days" shows
-  Tuesday. **That asymmetry is intended; do not "fix" it into consistency.** "Brought back" is `reps === 0`
-  (a bring-back resets the count); "due" is the reader's calendar, as the deck home counts it.
+  Tuesday. **That asymmetry is intended; do not "fix" it into consistency.** "Brought back" is the last
+  rating (next bullet); "due" is the reader's calendar, as the deck home counts it.
 - **The ladder has a bottom** (`whenFrom`, `lib/flashcard-deck.ts`): under an hour "in 10 minutes" (real
   minutes, rounded, never "in 0 minutes"), later today "later today", then `whenText` (tomorrow / on Friday
   / in 9 days). Minutes win over the calendar (23:50 to 00:20 is "in 30 minutes"); from an hour up the
@@ -3172,15 +3171,26 @@ From Sam's real session of All cards. Built the same day.
   `["Due tomorrow","Due in 7 days","Due today"]`. The deck-home data is keyed by the date too, so a new
   day refetches the counts. 13 mutants of the clock, the ladder and the badge rules, all caught (one
   survived at first: nothing tested "in 0 minutes", now a test).
-- **"Show answer" is an outlined button** (`Button` variant `outline`): no fill, `stroke/soft-200`
-  (bound, never a hex), radius 12, ink `text/strong-950`, the pattern of the rating chips on 07. Ghost,
-  not the black primary, on purpose and written here: a primary says "do this next", and a read-only list
-  of twenty cards has no next thing, so twenty black buttons would read as a form again. We stripped the
-  strokes off every read-only block on 12 so it would stop looking like a form; a stroke there now has no
-  other job, so it carries "you can press this". Grey, not orange: orange is the one accent.
-  **MEASURED, AND IT IS WEAK: `stroke/soft-200` on the `bg/soft-200` card is 1.04:1 in light and 1.18:1
-  in dark, so the outline is close to invisible; `stroke/sub-300` would be 1.46:1 and 2.19:1, still under
-  3:1.** Built as ruled; Sam to say if the stroke token should change.
+- **"Show answer" is an outlined button** (`Button` variant `outline`): no fill, a 1px stroke bound to
+  `fill/primary` (ORANGE, Sam's ruling, 11 Oct 2026), radius 12, label `text/strong-950`. **This is the one
+  place orange appears as an outline, and why:** on 12 the read-only blocks carry no stroke, so a stroke
+  means "pressable", and to do that job it has to clear 3:1. The label stays dark; making it orange too
+  would make twenty rows shout, so the outline alone carries it. Ghost, not the black primary: a primary
+  says "do this next" and a read-only list has no next thing. **Measured:** the greys failed
+  (`stroke/soft-200` on the `bg/soft-200` card 1.04:1 light and 1.18:1 dark, `stroke/sub-300` 1.46:1 and
+  2.19:1); `fill/primary` on the card is **2.95:1 in light** (3.16:1 on the page) and 6.44:1 in dark. So
+  in light, on the grey card, it sits a hair under the 3:1 line the ruling quoted ("about 3.1:1"): the
+  figure holds on the white page and not on the card the button sits on. Recorded, not hidden.
+- **"Brought back" is read from the card's LAST RATING, never from `reps === 0` (Sam's ruling).** `reps`
+  drives the intervals and the badge reports intent; they agree today only by the coincidence of the reset
+  rule, and a scheduling change would silently rewrite what the screen says with no test watching the
+  link. `cardStateLabel` takes `lastRating` (`"got_it" | "bring_back" | null`, from the event log
+  `flashcard_ratings` through `listFlashcardDeck`, newest by `rated_at` via `lastRatings`) and does not
+  read `reps` at all; a test pins them apart (reps 0 with a Got it shows no badge; a bring-back shows its
+  wait whatever reps holds) and a mutant that reads `reps === 0` turns it red. A card with a due date and
+  no rating on record claims no bring-back. The rating log is read in a second server-side query (the log
+  grows with every review; a view or a column on the state row is the move if that shows as slow). **Not
+  proved against PostgREST** (the `.in("card_id", ids)` read of `flashcard_ratings`): it needs a session.
 - **Still unverified by a person:** Review early, and dark in a session.
 
 ### The 4-minute window is defined once (3 Oct 2026)

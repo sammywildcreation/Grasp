@@ -14,7 +14,7 @@ import {
 import { startBody, type FlashcardForm } from "@/lib/flashcard-setup";
 import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
 import type { DeckSummary } from "@/lib/flashcard-deck";
-import { parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
+import { lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
 // Nothing but async functions may be exported from this file. The limits it
 // enforces live in @/lib/upload for that reason — see the note there.
@@ -617,7 +617,8 @@ export type DeckCard = {
   explanation: string;
   page: number;
   dueAt: string | null;
-  reps: number;
+  /** How the reader last rated it, from the event log; null if never rated. */
+  lastRating: "got_it" | "bring_back" | null;
 };
 
 /** Every card of the deck, with when it comes back, for the all-cards screen (read-only). */
@@ -636,12 +637,21 @@ export async function listFlashcardDeck(
   if (!act?.live_set_run_id) return { ok: true, cards: [] };
   const { data: rows, error } = await supabase
     .from("flashcards")
-    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at, reps)")
+    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at)")
     .eq("run_id", act.live_set_run_id)
     .order("position");
   if (error) return { ok: false, error: error.message };
+  // The last rating of each card, from the event log: what the reader ASKED FOR, which the badge
+  // reports. Two reads on the server, one response to the browser. (The log grows with every
+  // review; a view or a column on the state row is the move if this ever shows up as slow.)
+  const ids = (rows ?? []).map((r) => r.id as string);
+  const { data: rated, error: ratedError } = ids.length
+    ? await supabase.from("flashcard_ratings").select("card_id, rating, rated_at").in("card_id", ids)
+    : { data: [], error: null };
+  if (ratedError) return { ok: false, error: ratedError.message };
+  const last = lastRatings(rated ?? []);
   const cards = (rows ?? []).map((r) => {
-    const st = r.flashcard_card_state as { due_at: string; reps: number } | { due_at: string; reps: number }[] | null;
+    const st = r.flashcard_card_state as { due_at: string } | { due_at: string }[] | null;
     const row = Array.isArray(st) ? st[0] : st;
     const due = row?.due_at;
     return {
@@ -652,7 +662,7 @@ export async function listFlashcardDeck(
       explanation: r.explanation as string,
       page: r.page as number,
       dueAt: due ?? null,
-      reps: row?.reps ?? 0,
+      lastRating: last.get(r.id as string) ?? null,
     };
   });
   return { ok: true, cards };
