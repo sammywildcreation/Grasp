@@ -1,5 +1,6 @@
 "use client";
 
+import { deckName } from "@/lib/flashcard-setup"; // the one naming rule: scope · date, decks and quizzes alike
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -127,6 +128,8 @@ export function QuizPanel({
   const [failureNote, setFailureNote] = useState(false);
   const [mode, setMode] = useState<QuizIntent>(intent);
   const [seenToken, setSeenToken] = useState(openToken);
+  /** A generation just finished and the new quiz's questions are on their way in: show nothing, not the form. */
+  const [landing, setLanding] = useState(false);
   /** An open attempt the server told us about that this panel did not know. */
   const [serverAttempt, setServerAttempt] = useState<{ id: string; answered: number } | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -156,6 +159,13 @@ export function QuizPanel({
   useEffect(() => {
     onState(row);
   }, [row, onState]);
+
+  // If the finished quiz's questions never arrive, stop showing nothing: the form is the honest fallback.
+  useEffect(() => {
+    if (!landing) return;
+    const id = setTimeout(() => setLanding(false), 8_000);
+    return () => clearTimeout(id);
+  }, [landing]);
 
   // The stall is a function of the clock, so something has to move the clock
   // while a run is going. Nothing else would re-render a screen that is waiting.
@@ -206,8 +216,13 @@ export function QuizPanel({
       } else if (wasGoing && (r.status === "ready" || r.status === "partial")) {
         // The new quiz's questions are on the server and not in this page: ask
         // the page to load them. The panel stays mounted, so nothing else resets.
+        //
+        // FINISHING A GENERATION LANDS ON THE RESULT, not on History (Sam, 12 Oct 2026). A chip tapped
+        // is NAVIGATION and opens level 2; a generation completing is the end of an action the reader
+        // started and sat through, and lands on what they made. Do not "fix" one into the other.
         router.refresh();
-        onFinished();
+        setMode("take");
+        setLanding(true);
       }
     },
   });
@@ -228,17 +243,20 @@ export function QuizPanel({
     | "taking"
     | "attempt"
     | "start"
+    | "opening"
     | "setup";
   let screen: Screen;
   if (screenNow === "generating" || screenNow === "stalled") screen = screenNow;
   else if (screenNow === "failed" && !forceSetup) screen = "failed";
   else if (mode === "start") screen = "start";
   else if (mode === "take" && canTake) screen = "taking";
+  else if (landing && mode === "take") screen = "opening";
   else if (openAttempt) screen = "attempt";
   else screen = "setup";
 
   function markGoing(total: number) {
     previousStatus.current = "processing";
+    setLanding(false);
     setForceSetup(false);
     setFailureNote(false);
     setRow((prev) => ({
@@ -259,7 +277,9 @@ export function QuizPanel({
       result = await startQuiz(
         sourceId,
         {
-          title: form.title,
+          // Named, never typed (Sam, 12 Oct 2026): the scope and the date, as a deck is. The server still
+          // requires a title, so the column stays populated and nothing migrates.
+          title: deckName(topics.find((x) => x.id === form.topicId)?.label ?? "This document", new Date(), null),
           count: form.count,
           questionType: form.questionType,
           level: form.level,
@@ -489,6 +509,8 @@ export function QuizPanel({
         />
       ) : screen === "failed" ? (
         <FailedPanel copy={QUIZ_FAILED_COPY} busy={starting} onRetry={retry} />
+      ) : screen === "opening" ? (
+        <div className="min-h-0 flex-1" aria-busy="true" />
       ) : screen === "start" ? (
         <GetStarted
           art={QUIZ_ART}

@@ -142,15 +142,15 @@ export function canGenerateCount(
 }
 
 /**
- * The quiz's gate: the same, plus a typed title. The title is never prefilled:
- * every quiz would end up named after the document.
+ * The quiz's gate: the count and the capacity, and nothing else. The Title field is gone (Sam, 12
+ * Oct 2026): a quiz is named after its scope and the date, like a deck (`deckName`), never typed.
  */
 export function canGenerate(
-  form: { title: string; count: number | null },
+  form: { count: number | null },
   capacity: CapacityState,
   busy: boolean,
 ): boolean {
-  return canGenerateCount(form, capacity, busy) && form.title.trim().length > 0;
+  return canGenerateCount(form, capacity, busy);
 }
 
 /* ----------------------------------------------------------- server replies */

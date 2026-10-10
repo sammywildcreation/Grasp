@@ -3311,6 +3311,31 @@ counts. Two commits (`5b3a20e` extracts, `b7a194e` deletes the duplicates), each
   old names so nothing that imported them changed. `RunCancelled` has one definition. The stale comment
   naming `_shared/set.ts` is fixed.
 
+### Finishing a generation lands on the result; the quiz Title is gone (12 Oct 2026)
+
+From Sam's live run of both functions after the merge (flashcards clean, the quiz generated).
+
+- **Two rules, side by side, and each stays as written. Do not "fix" one into the other** (also in
+  `PANEL-UI.md`): **a chip tapped is NAVIGATION and opens that tool's level 2, always, even when a finished
+  result exists; a generation that completes is not navigation, it is the end of an action the reader started
+  and sat through, and it lands on the RESULT.** The quiz had run them together and landed on History with the
+  new quiz in a list. `QuizPanel` now sets its mode to `take` when a watched run completes (the flashcards
+  already landed on the deck, and the summary lands on its result because Get Started opens it as it writes).
+  A short `opening` screen (nothing, no new copy) covers the moment before the new quiz's questions arrive so
+  the setup form never flashes; it gives up after 8 seconds and the form is the fallback. **A cancel is not a
+  completion and still returns to History with the older result intact** (verified in a real session).
+  `components/QuizPanel.landing.test.mjs` pins all four (completion, no flash, chips untouched, cancel
+  unchanged) and two mutants of it are caught; the click-through is a person's.
+- **The quiz setup form has no Title field** (all four frames, both themes): Topics, How Many Questions?,
+  Question type, Question level, Generate Quiz. A quiz is named like a deck, `deckName(scope label, today)`:
+  "This document \u00b7 12 Oct". **Not "no migration, column nullable" as briefed: `quizzes.title` is
+  `NOT NULL` and `generate-quiz` refuses a request without one (400 "Missing title", pinned by
+  `quiz-request.test.mjs`), so the panel DERIVES the name and still sends it.** The column stays populated, no
+  migration, no server change, nothing redeployed; the form just stops asking. Same-day quizzes of one scope
+  share a name (a deck adds " (2)"; the quiz panel does not know the live quiz's title); if Sam wants the
+  suffix or the source's own title instead of the scope, it is a one-line change. Three tests that asserted
+  the typed title were changed on purpose (the gate is now count and capacity only).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

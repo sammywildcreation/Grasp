@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
-import { Input } from "./Input";
 import { Notice } from "./Notice";
 import { Select } from "./Select";
 import {
@@ -29,9 +28,9 @@ import {
 /**
  * The quiz setup form, from "Document - Quiz form - empty" (380:13884), headed
  * "Generate Quiz" (the "AI" is dropped, 6 Oct 2026), with Generate under the last field
- * as drawn and not pinned to the foot. Corrected 5 Oct 2026: labels Title / Question type / Question level, the
- * placeholder "Name this quiz", and the subtitle "Questions written from this
- * document, each one showing the page it came from."
+ * as drawn and not pinned to the foot. Labels Question type / Question level, and the subtitle
+ * "Questions written from this document, each one showing the page it came from." **There is no Title
+ * field** (Sam, 12 Oct 2026): a quiz is named after its scope and the date, like a deck.
  *
  * **The capacity call comes first and Generate waits for it.** The count field
  * offers 5, 10, 15 and 20 and disables the ones the document's text cannot
@@ -42,9 +41,7 @@ import {
  * for the new one.
  *
  * **Topics defaults to this document**, never to a list of documents: a quiz is
- * an activity of one source. **The title is empty** and Generate stays disabled
- * until it is typed; prefilling with the document's name would end every quiz
- * with the same one.
+ * an activity of one source.
  *
  * It does not start anything on its own. `onGenerate` is the caller's, which is
  * how the style guide can render the form without a server, and how the panel
@@ -66,13 +63,11 @@ export function QuizSetup({
 }) {
   const ids = {
     topic: useId(),
-    title: useId(),
     count: useId(),
     type: useId(),
   };
 
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
-  const [title, setTitle] = useState("");
   const [count, setCount] = useState<number | null>(5);
   const [questionType, setQuestionType] = useState<QuestionTypeChoice>(DEFAULT_TYPE);
   const [level, setLevel] = useState<LevelChoice>(DEFAULT_LEVEL);
@@ -119,7 +114,7 @@ export function QuizSetup({
     };
   }, [asked, topic.scope]);
 
-  const form: QuizForm = { topicId, title, count, questionType, level };
+  const form: QuizForm = { topicId, count, questionType, level };
   const ready = capacity.status === "ready";
   const options = ready ? countOptions(capacity.capacity) : [];
   const line = ready ? capacityLine(capacity.capacity) : null;
@@ -157,16 +152,6 @@ export function QuizSetup({
               </option>
             ))}
           </Select>
-        </Field>
-
-        <Field id={ids.title} label="Title">
-          <Input
-            id={ids.title}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Name this quiz"
-            autoComplete="off"
-          />
         </Field>
 
         <Field id={ids.count} label="How Many Questions?">

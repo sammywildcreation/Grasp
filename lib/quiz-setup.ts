@@ -57,7 +57,6 @@ export function capacityLine(capacity: number): string | null {
 
 export type QuizForm = {
   topicId: string;
-  title: string;
   count: number | null;
   questionType: QuestionTypeChoice;
   level: LevelChoice;

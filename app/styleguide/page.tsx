@@ -498,8 +498,8 @@ State the counterfactual and how confident you are in it.`}
           380:13884, as corrected. The capacity call is asked first and Generate
           waits for it; counts the document cannot support are disabled and the
           reason sits under the field, so the 422 is never sent. Topics defaults to
-          this document and never offers other documents. The title starts empty and
-          Generate stays disabled until it is typed.
+          this document and never offers other documents. There is no Title field: a quiz
+          is named after its scope and the date, like a deck.
         </p>
       </Block>
 
