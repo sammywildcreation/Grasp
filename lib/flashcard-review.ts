@@ -1,0 +1,155 @@
+import type { DeckSummary } from "./flashcard-deck";
+import { dayGap } from "./flashcard-deck";
+import type { Outcome } from "./flashcard-session";
+
+/**
+ * The review and all-cards screens' data and words: screens 07-09 and 12 of
+ * "Flashcards — how it should work". Pure, so the strings and the shapes the database
+ * returns are tested apart from any component.
+ */
+export type ReviewCard = {
+  id: string;
+  position: number;
+  question: string;
+  answer: string;
+  /** Grasp's own words. NOT a quotation, and shown apart from the evidence. */
+  explanation: string;
+  page: number;
+  /** Verbatim sentences from the cited page, as stored. */
+  evidence: { text: string }[];
+  reps: number;
+  isNew: boolean;
+};
+
+const num = (v: unknown): number => (typeof v === "number" ? v : Number(v ?? 0)) || 0;
+
+/** `flashcard_deck_summary` returns one row; every count is an integer, the date a string or null. */
+export function parseSummary(row: Record<string, unknown> | null | undefined): DeckSummary | null {
+  if (!row) return null;
+  return {
+    inDeck: num(row.in_deck),
+    dueToday: num(row.due_today),
+    newCount: num(row.new_count),
+    learningCount: num(row.learning_count),
+    knownCount: num(row.known_count),
+    dueTomorrow: num(row.due_tomorrow),
+    nextDueDate: typeof row.next_due_date === "string" ? row.next_due_date : null,
+    nextDueCount: num(row.next_due_count),
+  };
+}
+
+/** `flashcard_review_queue` rows, in the order the database chose. A row that is not a card is dropped. */
+export function parseQueue(rows: unknown): ReviewCard[] {
+  if (!Array.isArray(rows)) return [];
+  const out: ReviewCard[] = [];
+  for (const r of rows as Record<string, unknown>[]) {
+    if (typeof r?.card_id !== "string" || typeof r.question !== "string" || typeof r.answer !== "string") continue;
+    const ev = Array.isArray(r.evidence) ? (r.evidence as { text?: unknown }[]) : [];
+    out.push({
+      id: r.card_id,
+      position: num(r.card_position),
+      question: r.question,
+      answer: r.answer,
+      explanation: typeof r.explanation === "string" ? r.explanation : "",
+      page: num(r.page),
+      evidence: ev.filter((e) => typeof e?.text === "string").map((e) => ({ text: e.text as string })),
+      reps: num(r.reps),
+      isNew: r.is_new === true,
+    });
+  }
+  return out;
+}
+
+/** The reader's calendar date (YYYY-MM-DD) for an instant, in their time zone. */
+export function localDate(iso: string | Date, tz: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    typeof iso === "string" ? new Date(iso) : iso,
+  );
+}
+
+/**
+ * The badge on a card of the all-cards screen (12): neutral states, not results.
+ * "Due today" and "Due tomorrow" are drawn; "Not seen yet" is the spec's name for a new
+ * card; "In N days" matches the session-done screen's wording and is **mine, flagged**
+ * (the frames draw no further day).
+ */
+export function cardStateLabel(c: { dueAt: string | null }, today: string, tz: string): string {
+  if (c.dueAt === null) return "Not seen yet";
+  const gap = dayGap(localDate(c.dueAt, tz), today);
+  if (gap <= 0) return "Due today";
+  if (gap === 1) return "Due tomorrow";
+  return `In ${gap} days`;
+}
+
+/** The badge on a card of the session-done screen (09). A card left waiting has none drawn. */
+export function outcomeBadge(o: Outcome): string | null {
+  switch (o.kind) {
+    case "cleared":
+      return "Cleared";
+    case "later":
+      return o.days === 1 ? "Tomorrow" : "In 2 days";
+    case "not_seen":
+      return "Not seen yet";
+    case "due_soon":
+      return null;
+  }
+}
+
+const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+/**
+ * Screen 09's paragraph: "You reviewed 10 cards, and 2 came back during the session. Six
+ * are due tomorrow — come back then and they will be waiting." The singular forms, and the
+ * sentences for no returns and nothing due tomorrow, are **mine, flagged**: the frame
+ * draws one case.
+ */
+export function doneLine(reviewed: number, cameBack: number, dueTomorrow: number): string {
+  const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
+  const first =
+    cameBack > 0
+      ? `You reviewed ${cards(reviewed)}, and ${cameBack} came back during the session.`
+      : `You reviewed ${cards(reviewed)}.`;
+  if (dueTomorrow <= 0) return first;
+  const word = dueTomorrow <= 10 ? WORDS[dueTomorrow] : String(dueTomorrow);
+  return `${first} ${word} ${dueTomorrow === 1 ? "is" : "are"} due tomorrow — come back then and ${
+    dueTomorrow === 1 ? "it" : "they"
+  } will be waiting.`;
+}
+
+export const REVIEW_COPY = {
+  // Screen 06 / 07 / 08 strips and buttons, verbatim from the frames.
+  tryStrip: "Try to answer, then check",
+  answerStrip: "Answer",
+  returningStrip: "Back again — you said Again on this one earlier",
+  showAnswer: "Show answer",
+  gotIt: "Got it — next card",
+  bringBack: "Not quite? Bring it back in:",
+  hideExplanation: "Hide Explanation",
+  showExplanation: "Show Explanation",
+  // Screen 09 and 12.
+  doneTitle: "Nice work",
+  reviewed: "Reviewed",
+  cameBack: "Came back",
+  dueTomorrow: "Due tomorrow",
+  inDeck: "In deck",
+  done: "Done",
+  allCards: "All cards",
+  allCardsLine: "Every card in this deck, in full. Read-only — each card stays tied to the page it came from.",
+  back: "Back",
+  question: "Question",
+  response: "Response",
+  explanation: "Explanation",
+  source: "Source",
+  // Mine, flagged: the design has no frame for these two moments.
+  startFailed: "Couldn’t start your review.",
+  saveFailed: "Couldn’t save your last answer.",
+  deckFailed: "Couldn\u2019t load your cards.",
+  tryAgain: "Try again",
+} as const;
+
+export const DELAYS = [
+  { delay: 1, label: "1 min" },
+  { delay: 10, label: "10 min" },
+  { delay: 1440, label: "1 day" },
+  { delay: 2880, label: "2 days" },
+] as const;

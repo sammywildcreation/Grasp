@@ -13,6 +13,8 @@ import {
 } from "@/lib/generation-setup";
 import { startBody, type FlashcardForm } from "@/lib/flashcard-setup";
 import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
+import type { DeckSummary } from "@/lib/flashcard-deck";
+import { parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
 // Nothing but async functions may be exported from this file. The limits it
 // enforces live in @/lib/upload for that reason — see the note there.
@@ -501,4 +503,154 @@ export async function deleteSource(
   revalidatePath("/library");
   revalidatePath("/home");
   return { ok: true };
+}
+
+/* ---------------------------------------------------------------------------
+ * Flashcard review (8 Oct 2026). Each is one round trip from the browser; the
+ * database does the arithmetic (migration 20261008100000): what is due, the
+ * ladder, and the counts the deck home shows. Nothing here decides a due date.
+ */
+
+type FlashcardsActivity = { id: string };
+
+async function flashcardsActivity(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  sourceId: string,
+): Promise<FlashcardsActivity | null> {
+  const { data } = await supabase
+    .from("activities")
+    .select("id")
+    .eq("source_id", sourceId)
+    .eq("kind", "flashcards")
+    .maybeSingle();
+  return (data as FlashcardsActivity | null) ?? null;
+}
+
+/** The deck home's data: the counts, and whether the deck has ever been studied. */
+export async function getFlashcardDeck(
+  sourceId: string,
+  tz: string,
+): Promise<{ ok: true; summary: DeckSummary; hasSessions: boolean } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const act = await flashcardsActivity(supabase, sourceId);
+  if (!act) return { ok: false, error: "No flashcards for this source." };
+  const [summary, sessions] = await Promise.all([
+    supabase.rpc("flashcard_deck_summary", { p_activity: act.id, p_tz: tz }),
+    supabase.from("flashcard_sessions").select("id", { count: "exact", head: true }).eq("activity_id", act.id),
+  ]);
+  if (summary.error) return { ok: false, error: summary.error.message };
+  const parsed = parseSummary((summary.data as Record<string, unknown>[] | null)?.[0]);
+  if (!parsed) return { ok: false, error: "No summary." };
+  return { ok: true, summary: parsed, hasSessions: (sessions.count ?? 0) > 0 };
+}
+
+/**
+ * Begin a review: close any session left open (a closed tab leaves one, and nothing
+ * expires), open a new one, and return the cards. `early` is Review early: exactly the
+ * cards due on the next day the deck has anything due.
+ */
+export async function startFlashcardReview(
+  sourceId: string,
+  tz: string,
+  early: boolean,
+): Promise<{ ok: true; sessionId: string; cards: ReviewCard[] } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return { ok: false, error: "Not signed in." };
+  const act = await flashcardsActivity(supabase, sourceId);
+  if (!act) return { ok: false, error: "No flashcards for this source." };
+
+  await supabase
+    .from("flashcard_sessions")
+    .update({ finished_at: new Date().toISOString() })
+    .eq("activity_id", act.id)
+    .is("finished_at", null);
+
+  const [session, queue] = await Promise.all([
+    supabase.from("flashcard_sessions").insert({ activity_id: act.id, user_id: userId }).select("id").single(),
+    supabase.rpc("flashcard_review_queue", { p_activity: act.id, p_tz: tz, p_early: early }),
+  ]);
+  if (session.error || !session.data) return { ok: false, error: session.error?.message ?? "Could not start." };
+  if (queue.error) return { ok: false, error: queue.error.message };
+  return { ok: true, sessionId: session.data.id as string, cards: parseQueue(queue.data) };
+}
+
+/** One rating. The schedule is applied by `rate_flashcard` in the same transaction. */
+export async function rateFlashcard(input: {
+  sessionId: string;
+  cardId: string;
+  rating: "got_it" | "bring_back";
+  delay: number | null;
+}): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const { error } = await supabase.rpc("rate_flashcard", {
+    p_session: input.sessionId,
+    p_card: input.cardId,
+    p_rating: input.rating,
+    p_delay: input.delay,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function finishFlashcardReview(sessionId: string): Promise<{ ok: boolean }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false };
+  const { error } = await supabase
+    .from("flashcard_sessions")
+    .update({ finished_at: new Date().toISOString() })
+    .eq("id", sessionId)
+    .is("finished_at", null);
+  return { ok: !error };
+}
+
+export type DeckCard = {
+  id: string;
+  position: number;
+  question: string;
+  answer: string;
+  explanation: string;
+  page: number;
+  dueAt: string | null;
+};
+
+/** Every card of the deck, with when it comes back, for the all-cards screen (read-only). */
+export async function listFlashcardDeck(
+  sourceId: string,
+): Promise<{ ok: true; cards: DeckCard[] } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const { data: act } = await supabase
+    .from("activities")
+    .select("id, live_set_run_id")
+    .eq("source_id", sourceId)
+    .eq("kind", "flashcards")
+    .maybeSingle();
+  if (!act?.live_set_run_id) return { ok: true, cards: [] };
+  const { data: rows, error } = await supabase
+    .from("flashcards")
+    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at)")
+    .eq("run_id", act.live_set_run_id)
+    .order("position");
+  if (error) return { ok: false, error: error.message };
+  const cards = (rows ?? []).map((r) => {
+    const st = r.flashcard_card_state as { due_at: string } | { due_at: string }[] | null;
+    const due = Array.isArray(st) ? st[0]?.due_at : st?.due_at;
+    return {
+      id: r.id as string,
+      position: r.position as number,
+      question: r.question as string,
+      answer: r.answer as string,
+      explanation: r.explanation as string,
+      page: r.page as number,
+      dueAt: due ?? null,
+    };
+  });
+  return { ok: true, cards };
 }

@@ -794,7 +794,6 @@ export function SummaryPanel({
           openToken={flashcardsOpenToken}
           active={view === "flashcards"}
           onState={setFlashcards}
-          onFinished={() => openHistory("flashcards")}
         />
       </div>
     </div>

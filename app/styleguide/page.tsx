@@ -14,6 +14,9 @@ import { ActivityPills, type Activity } from "@/components/ActivityPills";
 import { WelcomePanel } from "@/components/WelcomePanel";
 import { FlashcardDeckHome } from "@/components/FlashcardDeckHome";
 import { FlashcardWaiting } from "@/components/FlashcardWaiting";
+import { FlashcardReview } from "@/components/FlashcardReview";
+import { FlashcardDone } from "@/components/FlashcardDone";
+import { FlashcardAllCards } from "@/components/FlashcardAllCards";
 import { DECK_COPY } from "@/lib/flashcard-deck";
 import { panelTitle, type PanelView } from "@/lib/panel-view";
 import { QUIZ_ART, SUMMARY_ART, FLASHCARDS_ART } from "@/lib/start-art";
@@ -543,6 +546,28 @@ State the counterfactual and how confident you are in it.`}
           days&rdquo;, the large-pile threshold (20) and the whole waiting screen are
           mine, flagged. Nothing here is wired to a session: the panel does not show
           this until the review screens exist and the migration is applied.
+        </p>
+      </Block>
+
+      <Block title="Flashcards — review, session done and all cards">
+        <div className="flex flex-wrap gap-4">
+          {REVIEW_FRAMES.map((f) => (
+            <div
+              key={f.name}
+              className="flex h-224 w-114 max-w-full flex-col gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
+            >
+              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <div className="flex min-h-0 flex-1 flex-col">{f.node}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-small text-text-sub-600">
+          5986:8212, 5986:8490, 5986:8786, 5986:9064 and 5986:9917. The strip across the
+          card is on `fill/primary` with `text/on-primary`: the frame draws white 14px text
+          on it (3.16:1), flagged for the design to move. The page and the verbatim
+          evidence sit in their own card as quotations; the explanation (Grasp&apos;s own
+          words) is plain text beside the toggle, and the toggle hides it alone. No
+          control edits or removes a card.
         </p>
       </Block>
 
@@ -1203,6 +1228,48 @@ const DECK_FRAMES: { name: string; node: React.ReactNode }[] = [
   { name: "11 caught up, next in 3 days", node: <FlashcardDeckHome summary={{ ...DECK, dueToday: 0, newCount: 0, nextDueDate: "2026-10-11", nextDueCount: 3 }} hasSessions today="2026-10-08" /> },
   { name: "waiting on the last card (mine)", node: <FlashcardWaiting owed={1} count={1} secondsUntilNext={42} /> },
   { name: "waiting on two cards (mine)", node: <FlashcardWaiting owed={2} count={2} secondsUntilNext={75} /> },
+];
+
+
+const REVIEW_CARD = {
+  id: "c1", position: 1, reps: 0, isNew: true, page: 1,
+  question: "What is the difference between an output and an outcome?",
+  answer: "An output is what you produce; an outcome is what changes for the people you produced it for.",
+  explanation: "An output counts what was delivered; an outcome measures whether anyone\u2019s situation improved.",
+  evidence: [{ text: "500 people trained is an output. 340 of them still using\nthe skill six months later is an outcome." }],
+};
+const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
+  { name: "06 card front", node: <FlashcardReview owed={10} card={REVIEW_CARD} revealed={false} returning={false} explanationShown /> },
+  { name: "07 card back", node: <FlashcardReview owed={10} card={REVIEW_CARD} revealed returning={false} explanationShown /> },
+  { name: "07 explanation hidden", node: <FlashcardReview owed={10} card={REVIEW_CARD} revealed returning={false} explanationShown={false} /> },
+  { name: "08 card comes back", node: <FlashcardReview owed={2} card={REVIEW_CARD} revealed={false} returning explanationShown /> },
+  {
+    name: "09 session done",
+    node: (
+      <FlashcardDone
+        reviewed={10} cameBack={2} dueTomorrow={6} inDeck={10}
+        cards={[
+          { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },
+          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", outcome: { kind: "later", days: 1 } },
+          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", outcome: { kind: "later", days: 2 } },
+          { id: "d", position: 4, question: "What does the counterfactual deduction account for?", outcome: { kind: "cleared" } },
+        ]}
+      />
+    ),
+  },
+  {
+    name: "12 all cards",
+    node: (
+      <FlashcardAllCards
+        today="2026-10-08" tz="UTC"
+        cards={[
+          { id: "a", position: 1, question: REVIEW_CARD.question, answer: REVIEW_CARD.answer, explanation: "500 people trained is an output. 340 of them still using the skill six months later is an outcome.", page: 1, dueAt: "2026-10-08T08:00:00Z" },
+          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", answer: "Impact is the share of an outcome you can reasonably claim.", explanation: "", page: 1, dueAt: "2026-10-09T08:00:00Z" },
+          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", answer: "It is an output.", explanation: "", page: 2, dueAt: null },
+        ]}
+      />
+    ),
+  },
 ];
 
 export default function StyleGuidePage() {

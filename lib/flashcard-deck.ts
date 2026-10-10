@@ -19,7 +19,12 @@ export type DeckSummary = {
   nextDueCount: number;
 };
 
-export type DeckScreen = "ready" | "due" | "caught_up";
+/** "first" is screen 02: no deck yet. One home, four states. */
+export type DeckScreen = "first" | "ready" | "due" | "caught_up";
+
+export const NO_DECK: DeckSummary = {
+  inDeck: 0, dueToday: 0, newCount: 0, learningCount: 0, knownCount: 0, dueTomorrow: 0, nextDueDate: null, nextDueCount: 0,
+};
 
 /**
  * Past this many due cards the pile gets one kind line, so it does not read as
@@ -52,13 +57,15 @@ const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
  * (derived from there being no session, so it needs no flag of its own and cannot
  * stick). With nothing due it is "caught up" whatever else is true.
  */
-export function deckScreen(s: DeckSummary, hasSessions: boolean): DeckScreen {
+export function deckScreen(s: DeckSummary | null, hasSessions: boolean): DeckScreen {
+  if (s === null || s.inDeck === 0) return "first";
   if (!hasSessions && s.dueToday > 0) return "ready";
   return s.dueToday > 0 ? "due" : "caught_up";
 }
 
 /** The headline. Screen 05 reads "10 cards ready"; 10 reads "6 cards due today". */
 export function deckHeadline(s: DeckSummary, screen: DeckScreen): string {
+  if (screen === "first") return DECK_COPY.firstTitle;
   if (screen === "ready") return `${cards(s.inDeck)} ready`;
   if (screen === "due") return `${cards(s.dueToday)} due today`;
   return DECK_COPY.caughtUp;
@@ -76,6 +83,7 @@ export function dayGap(date: string, today: string): number {
  * "tomorrow"; a later day reads "in N days", which is **mine, flagged**.
  */
 export function deckLine(s: DeckSummary, screen: DeckScreen, today: string): string {
+  if (screen === "first") return DECK_COPY.firstBody;
   if (screen === "ready") return DECK_COPY.readyBody;
   if (screen === "due") return `${cards(s.inDeck)} in this deck, from this document.`;
   if (s.nextDueDate === null || s.nextDueCount === 0) return "Nothing due today.";
@@ -95,13 +103,14 @@ export function showsLargePileNote(s: DeckSummary, screen: DeckScreen): boolean 
 
 /** The button: Start review, or Review early when nothing is due and something will be. */
 export function deckAction(s: DeckSummary, screen: DeckScreen): string | null {
+  if (screen === "first") return DECK_COPY.firstCta;
   if (screen === "caught_up") return s.nextDueCount > 0 ? DECK_COPY.reviewEarly : null;
   return DECK_COPY.startReview;
 }
 
 /** The two rows at the foot of screens 10 and 11 (not on 05, which is about starting). */
 export function showsDeckRows(screen: DeckScreen): boolean {
-  return screen !== "ready";
+  return screen === "due" || screen === "caught_up";
 }
 
 /**

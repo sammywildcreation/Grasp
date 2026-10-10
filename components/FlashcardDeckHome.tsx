@@ -12,11 +12,12 @@ import {
   deckShape,
   showsDeckRows,
   showsLargePileNote,
+  NO_DECK,
   type DeckSummary,
 } from "@/lib/flashcard-deck";
 
 /**
- * The flashcards home once a deck exists: screen 05 (never studied), 10 (cards due)
+ * The flashcards home, in four states: 02 (no deck yet), 05 (never studied), 10 (cards due)
  * and 11 (all caught up) of "Flashcards — how it should work". One component, because
  * they are one screen in three states and the words are a function of the counts
  * (`lib/flashcard-deck.ts`).
@@ -30,13 +31,18 @@ export function FlashcardDeckHome({
   summary,
   hasSessions,
   today,
+  loading = false,
   onStart,
   onViewAll,
   onMakeNew,
 }: {
-  summary: DeckSummary;
+  /** Null while the counts are loading, or when there is no deck: the first-time screen. */
+  summary: DeckSummary | null;
   /** Whether this deck has ever been studied: false is screen 05. */
   hasSessions: boolean;
+  /** A deck exists and its counts are on the way: the blob alone, never the first-time words
+      (which would tell a reader with a deck that they have none). */
+  loading?: boolean;
   /** The reader's local date, YYYY-MM-DD. */
   today: string;
   /** Start review, or Review early: the caller knows which from `deckScreen`. */
@@ -44,20 +50,28 @@ export function FlashcardDeckHome({
   onViewAll?: () => void;
   onMakeNew?: () => void;
 }) {
+  if (loading) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-6">
+        <StartBlob art={FLASHCARDS_ART} />
+      </div>
+    );
+  }
   const screen = deckScreen(summary, hasSessions);
-  const action = deckAction(summary, screen);
+  const s = summary ?? NO_DECK;
+  const action = deckAction(s, screen);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
         <StartBlob art={FLASHCARDS_ART} />
         <div className="flex w-full flex-col items-center gap-3">
-          <h3 className="text-cal-2xl text-text-strong-950">{deckHeadline(summary, screen)}</h3>
-          <p className="max-w-104 text-body text-text-sub-600">{deckLine(summary, screen, today)}</p>
+          <h3 className="text-cal-2xl text-text-strong-950">{deckHeadline(s, screen)}</h3>
+          <p className="max-w-104 text-body text-text-sub-600">{deckLine(s, screen, today)}</p>
           {screen === "due" ? (
-            <p className="text-body text-text-sub-600">{deckShape(summary)}</p>
+            <p className="text-body text-text-sub-600">{deckShape(s)}</p>
           ) : null}
-          {showsLargePileNote(summary, screen) ? (
+          {showsLargePileNote(s, screen) ? (
             <p className="max-w-104 text-small text-text-sub-600">{DECK_COPY.largePile}</p>
           ) : null}
         </div>

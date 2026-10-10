@@ -2,7 +2,7 @@
  * The resolve/load hooks registered by tsx-loader.mjs. See the note there.
  *
  * Deliberately small and deliberately not a build system: it resolves what the
- * app's own imports use — `@/*`, extensionless relatives, and `next/link` —
+ * app's own imports use — `@/*`, extensionless relatives, `next/link` and `next/image` —
  * and transpiles .ts/.tsx through the TypeScript already in devDependencies.
  * If a test ever needs more than this, that is a signal to ask whether the
  * thing under test should be a pure function instead.
@@ -30,6 +30,12 @@ function fileFor(base) {
 export async function resolve(specifier, context, nextResolve) {
   // A real file on disk, not a synthetic URL: a module resolved from a
   // non-file base cannot resolve its own imports.
+  if (specifier === "next/image") {
+    return {
+      url: pathToFileURL(resolvePath(ROOT, "scripts/stubs/next-image.mjs")).href,
+      shortCircuit: true,
+    };
+  }
   if (specifier === "next/link") {
     return {
       url: pathToFileURL(resolvePath(ROOT, "scripts/stubs/next-link.mjs")).href,

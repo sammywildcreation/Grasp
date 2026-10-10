@@ -2869,6 +2869,58 @@ nowhere is a button that lies. The panel's flashcards screen is unchanged apart 
   Sans renders lighter than Figma's.
 - **Not proved:** any of it against a real session; the queue has never been driven by a click.
 
+### Flashcards: the review is wired (9-10 Oct 2026)
+
+**The panel's flashcards screen is now one home in four states and the review behind it.**
+Sam's real-session check found the returning path still showing the OLD screen
+("Generate Flashcards / Get Started", no rows): the first-time copy had been updated in a
+separate branch and the deck path fell through to the old component. **There is no longer a
+second component to fall through to**: `FlashcardPanel` renders `FlashcardDeckHome` for every
+home state (no deck / never studied / cards due / caught up) and imports no `GetStarted`;
+`components/FlashcardDeckHome.test.mjs` renders all four and fails if the old words come back
+or the panel grows a path of its own (mutation-proved). **No flashcard history card or row was
+added back**, and none will be.
+
+- **One home, four states (`deckScreen`):** 02 first (no deck, or an empty one), 05 ready (never
+  studied), 10 due, 11 caught up. While a deck's counts load it shows the blob alone, never the
+  first-time words (which would tell a reader with a deck that they have none).
+- **The review screens 06 / 07 / 08** (`FlashcardReview`), **09 session done** (`FlashcardDone`)
+  and **12 all cards** (`FlashcardAllCards`), plus the waiting moment, in `FlashcardPanel`'s
+  stages `home | form | review | done | all`. A chip always returns to the home. Matched side by
+  side with the frames, light.
+- **Data, one round trip each (`app/(app)/actions.ts`):** `getFlashcardDeck` (the counts and
+  whether it was ever studied), `startFlashcardReview` (closes any session left open, opens one,
+  returns the queue), `rateFlashcard` (calls `rate_flashcard`), `finishFlashcardReview`,
+  `listFlashcardDeck`. Nothing in the client decides a due date.
+- **Ratings are saved one at a time, in order, in the background** (a rating builds on the one
+  before it). **A failed save is never silent**: the review shows "Couldn't save your last
+  answer." with Try again, and the session cannot end until the unsaved ratings are saved.
+  Mine, flagged, with "Couldn't start your review." and "Couldn't load your cards."
+- **The explanation is Grasp's, the evidence is the document's, and the toggle hides only the
+  explanation.** The frame draws ONE card under the answer (page chip and a sentence) toggled by
+  "Hide Explanation", and the all-cards frame shows that sentence under "Explanation". The data
+  has two different things (a verbatim, checked quotation and an unchecked explanation), and
+  the product's promise is that the page citation never hides, so the page chip and the quoted
+  evidence are always shown and the explanation is plain text beside the toggle.
+  **Flagged for Sam: this differs from the frame on purpose, which the standing rule bans
+  unless one side moves; the frame should show two things, or say it is one.**
+- **DIVERGENCE #28, for the design to move (not yet ruled):** the strip across the review card
+  is white 14px text on `orange/500` in the frames (3.16:1, fails AA). Built on `text/on-primary`.
+- **Smaller frame differences, noted:** "Done" and "Back" are drawn in soft-400 ink (the
+  disabled look) but do something, so they are the ghost button; the all-cards "Source" is
+  plain text in the frame and the page chip here (it takes the reader to the page); the
+  answer is 14px as drawn.
+- **Mine, flagged:** "In N days" beyond 2; the singular and no-returns sentences of 09's
+  paragraph; the three failure notices above.
+- **Deck data needs the migration.** The panel's returning path calls the RPCs from
+  `20261008100000_flashcard_review_state.sql`. **Apply it before this ships**: until then a
+  reader with a deck sees "Couldn't load your cards." with Try again (visible, not a silent
+  fallback to the old screen).
+- **Not proved:** the whole flow against a real session (no credentials here): the style guide
+  shows each screen's markup against the frames, and the queue is proved as a pure module.
+  Sam's session is the check: Start review, Got it, Bring it back for 1 min and for 1 day,
+  the waiting screen, Finish for now, session done, All cards, Review early.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

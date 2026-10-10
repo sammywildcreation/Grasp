@@ -1,16 +1,31 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { FailedPanel } from "./FailedPanel";
 import { FlashcardSetup } from "./FlashcardSetup";
 import { GeneratingPanel } from "./GeneratingPanel";
-import { GetStarted } from "./GetStarted";
-import { DECK_COPY } from "@/lib/flashcard-deck";
-import { FLASHCARDS_ART } from "@/lib/start-art";
+import { FlashcardAllCards, type AllCard } from "./FlashcardAllCards";
+import { FlashcardDeckHome } from "./FlashcardDeckHome";
+import { FlashcardDone, type DoneCard } from "./FlashcardDone";
+import { FlashcardReview } from "./FlashcardReview";
+import { FlashcardWaiting } from "./FlashcardWaiting";
 import { Notice } from "./Notice";
-import { cancelFlashcards, getFlashcardsCapacity, startFlashcards } from "@/app/(app)/actions";
+import {
+  cancelFlashcards,
+  finishFlashcardReview,
+  getFlashcardDeck,
+  getFlashcardsCapacity,
+  listFlashcardDeck,
+  rateFlashcard,
+  startFlashcardReview,
+  startFlashcards,
+} from "@/app/(app)/actions";
+import type { DeckSummary } from "@/lib/flashcard-deck";
+import { localDate, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
+import * as session from "@/lib/flashcard-session";
+import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import type { StartResult, TopicOption } from "@/lib/generation-setup";
@@ -28,6 +43,17 @@ import {
   hasDeck,
   type FlashcardRowState,
 } from "@/lib/flashcard-view";
+
+type Stage = "home" | "form" | "review" | "done" | "all";
+
+/** The cards rated this session, in deck order, each with how it stands. */
+function doneCards(q: session.SessionState, byId: Record<string, ReviewCard>): DoneCard[] {
+  return Object.keys(q.shown)
+    .map((id) => byId[id])
+    .filter((c): c is ReviewCard => !!c)
+    .sort((a, b) => a.position - b.position)
+    .map((c) => ({ id: c.id, position: c.position, question: c.question, outcome: session.outcome(q, c.id) }));
+}
 
 /**
  * The flashcards view of the source panel, piece 6: the Get Started screen, the
@@ -60,7 +86,6 @@ export function FlashcardPanel({
   openToken,
   active,
   onState,
-  onFinished,
 }: {
   sourceId: string;
   topics: TopicOption[];
@@ -72,8 +97,6 @@ export function FlashcardPanel({
   active: boolean;
   /** Told whenever the row changes, so History and the chips can follow. */
   onState: (row: FlashcardRowState) => void;
-  /** A run reached ready or partial while the reader was here: back to History. */
-  onFinished: () => void;
 }) {
   const router = useRouter();
 
@@ -85,16 +108,45 @@ export function FlashcardPanel({
   /** Try again with nothing remembered: show the form rather than guess. */
   const [forceSetup, setForceSetup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  /** Get Started first; the form once the reader presses it. */
-  const [stage, setStage] = useState<"start" | "form">("start");
+  /** The home first (one component, four states); the form, a review, its end, or the whole deck. */
+  const [stage, setStage] = useState<Stage>("home");
   const [seenToken, setSeenToken] = useState(openToken);
   /** The newest run failed but the older deck is still here: said once, with Try again. */
   const [failureNote, setFailureNote] = useState(false);
 
+  // ---- the deck home's data, the review in progress, and the all-cards list ----------
+  const zone = useRef<{ tz: string; today: string } | null>(null);
+  if (zone.current === null) {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    zone.current = { tz, today: localDate(new Date(), tz) };
+  }
+  const { tz, today } = zone.current;
+  const [deckNonce, setDeckNonce] = useState(0);
+  /** The counts, stored with the key they answered, so "loading" is derived and cannot stick. */
+  const [deck, setDeck] = useState<{
+    key: string;
+    result: { ok: true; summary: DeckSummary; hasSessions: boolean } | { ok: false; error: string };
+  } | null>(null);
+  const [queue, setQueue] = useState<session.SessionState | null>(null);
+  const [cardsById, setCardsById] = useState<Record<string, ReviewCard>>({});
+  const [hiddenExplanations, setHiddenExplanations] = useState<string[]>([]);
+  const [reviewError, setReviewError] = useState<"start" | "save" | null>(null);
+  const [starting2, setStarting2] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const finishingRef = useRef(false);
+  const [doneDeck, setDoneDeck] = useState<DeckSummary | null>(null);
+  const [allCards, setAllCards] = useState<AllCard[] | null>(null);
+  const [allFailed, setAllFailed] = useState(false);
+  /** Ratings not yet saved, in order: a rating builds on the one before it. */
+  const writes = useRef<{ cardId: string; rating: "got_it" | "bring_back"; delay: number | null }[]>([]);
+
   if (openToken !== seenToken) {
     setSeenToken(openToken);
-    setStage("start");
+    // A chip always opens the tool's home, even from the middle of a review: the
+    // rating already saved is saved, and the queue is the reader's to restart.
+    setStage("home");
     setFailureNote(false);
+    setDeckNonce((n) => n + 1);
   }
 
   const rowGate = useRef(createRowGate(initial.updatedAt));
@@ -148,12 +200,14 @@ export function FlashcardPanel({
       if (wasGoing && (r.status === "ready" || r.status === "partial") && r.error_code === RUN_FAILED) {
         // The newest run failed and the function put the reader's older deck back.
         // Nothing is shown over a deck they still have; they are told, once.
-        setStage("start");
+        setStage("home");
         setFailureNote(true);
       } else if (wasGoing && (r.status === "ready" || r.status === "partial")) {
-        // The page's own copy of the row is older than this: ask it to reload.
+        // The page's own copy of the row is older than this: ask it to reload. The new
+        // deck's home (screen 05) is what the reader lands on.
         router.refresh();
-        onFinished();
+        setStage("home");
+        setDeckNonce((n) => n + 1);
       }
     },
   });
@@ -161,7 +215,7 @@ export function FlashcardPanel({
   const replaces = hasDeck(row) || forceReplace;
   const screenNow = generationScreen(row, now);
 
-  let screen: "generating" | "stalled" | "failed" | "start" | "form";
+  let screen: "generating" | "stalled" | "failed" | Stage;
   if (screenNow === "generating" || screenNow === "stalled") screen = screenNow;
   else if (screenNow === "failed" && !forceSetup) screen = "failed";
   else screen = stage;
@@ -267,14 +321,195 @@ export function FlashcardPanel({
         errorCode: result.status === "failed" ? CANCELLED : null,
         updatedAt: new Date().toISOString(),
       }));
-      if (result.status === "ready" || result.status === "partial") onFinished();
+      if (result.status === "ready" || result.status === "partial") {
+        setStage("home");
+        setDeckNonce((n) => n + 1);
+      }
     }
     refresh();
   }
 
+  // ---- deck home data ------------------------------------------------------------------
+  const deckKey = `${row.liveRunId}:${deckNonce}`;
+  const wantDeck = active && stage === "home" && hasDeck(row);
+  useEffect(() => {
+    if (!wantDeck) return;
+    let dead = false;
+    getFlashcardDeck(sourceId, tz).then((result) => {
+      if (!dead) setDeck({ key: deckKey, result });
+    });
+    return () => {
+      dead = true;
+    };
+  }, [wantDeck, deckKey, sourceId, tz]);
+  const deckLoaded = deck !== null && deck.key === deckKey ? deck.result : null;
+
+  // ---- the review ------------------------------------------------------------------------
+  // Ratings are saved one at a time, in order, and callers queue behind each other: a
+  // caller that arrives while a save is in flight waits for it instead of being told no.
+  const flushChain = useRef<Promise<boolean>>(Promise.resolve(true));
+  const flush = useCallback((): Promise<boolean> => {
+    const run = async (): Promise<boolean> => {
+      while (writes.current.length > 0) {
+        const w = writes.current[0];
+        const sid = sessionRef.current;
+        if (!sid) return false;
+        let ok = false;
+        try {
+          ok = (await rateFlashcard({ sessionId: sid, cardId: w.cardId, rating: w.rating, delay: w.delay })).ok;
+        } catch {
+          ok = false;
+        }
+        if (!ok) {
+          setReviewError("save");
+          return false;
+        }
+        writes.current.shift();
+      }
+      setReviewError((e) => (e === "save" ? null : e));
+      return true;
+    };
+    flushChain.current = flushChain.current.then(run, run);
+    return flushChain.current;
+  }, []);
+  const sessionRef = useRef<string | null>(null);
+
+  async function startReview(early: boolean) {
+    setStarting2(true);
+    setReviewError(null);
+    let res: Awaited<ReturnType<typeof startFlashcardReview>>;
+    try {
+      res = await startFlashcardReview(sourceId, tz, early);
+    } catch {
+      res = { ok: false, error: "request failed" };
+    }
+    setStarting2(false);
+    if (!res.ok) {
+      setReviewError("start");
+      return;
+    }
+    if (res.cards.length === 0) {
+      // Nothing to review after all (the counts moved): show the home as it is now.
+      setDeckNonce((n) => n + 1);
+      return;
+    }
+    sessionRef.current = res.sessionId;
+    writes.current = [];
+    setCardsById(Object.fromEntries(res.cards.map((c) => [c.id, c])));
+    setHiddenExplanations([]);
+    setQueue(session.start(res.cards.map((c) => c.id), Date.now()));
+    setStage("review");
+  }
+
+  function rateCurrent(rating: session.Rating) {
+    if (!queue || queue.current === null) return;
+    const cardId = queue.current;
+    writes.current.push({
+      cardId,
+      rating: rating.kind,
+      delay: rating.kind === "bring_back" ? rating.delay : null,
+    });
+    const next = session.rate(queue, rating, Date.now());
+    setQueue(next);
+    void flush();
+    if (session.phase(next) === "done") void finishReview();
+  }
+
+  // The clock moves while the last card waits for its minute, and the card comes back by itself.
+  const waiting = !!queue && session.phase(queue) === "waiting";
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => setQueue((q) => (q ? session.tick(q, Date.now()) : q)), 1000);
+    return () => clearInterval(id);
+  }, [waiting]);
+
+  // Nothing left, or the reader left: save what is unsaved, close the session, and count.
+  // Started from the handler that ended the queue, never from an effect.
+  const reviewOver = stage === "review" && !!queue && session.phase(queue) === "done";
+  const finishReview = useCallback(async () => {
+    if (finishingRef.current) return;
+    finishingRef.current = true;
+    setFinishing(true);
+    const saved = await flush();
+    if (saved) {
+      if (sessionRef.current) await finishFlashcardReview(sessionRef.current).catch(() => ({ ok: false }));
+      const d = await getFlashcardDeck(sourceId, tz).catch(() => null);
+      setDoneDeck(d && d.ok ? d.summary : null);
+      setStage("done");
+    }
+    finishingRef.current = false;
+    setFinishing(false);
+  }, [flush, sourceId, tz]);
+
+  async function openAllCards() {
+    setAllFailed(false);
+    setAllCards(null);
+    setStage("all");
+    const r = await listFlashcardDeck(sourceId).catch(() => null);
+    if (r && r.ok) setAllCards(r.cards);
+    else setAllFailed(true);
+  }
+
   if (!active) return null;
 
-  const showNote = failureNote && (screen === "start" || screen === "form");
+  function renderReview() {
+    if (!queue) return null;
+    const ph = session.phase(queue);
+    if (reviewOver || ph === "done") {
+      return reviewError === "save" ? (
+        <Notice title={REVIEW_COPY.saveFailed}>
+          <div className="pt-2">
+            <Button variant="secondary" onClick={() => void finishReview()} disabled={finishing}>
+              {REVIEW_COPY.tryAgain}
+            </Button>
+          </div>
+        </Notice>
+      ) : null;
+    }
+    if (ph === "waiting") {
+      const info = waitingInfo(queue, Date.now());
+      return (
+        <FlashcardWaiting
+          owed={session.owed(queue)}
+          count={info?.count ?? 1}
+          secondsUntilNext={info?.secondsUntilNext ?? 0}
+          onLeave={() => {
+            setQueue(session.finish(queue));
+            void finishReview();
+          }}
+        />
+      );
+    }
+    const card = queue.current ? cardsById[queue.current] : null;
+    if (!card) return null;
+    return (
+      <>
+        {reviewError === "save" ? (
+          <Notice title={REVIEW_COPY.saveFailed}>
+            <div className="pt-2">
+              <Button variant="secondary" onClick={() => void flush()}>
+                {REVIEW_COPY.tryAgain}
+              </Button>
+            </div>
+          </Notice>
+        ) : null}
+        <FlashcardReview
+          owed={session.owed(queue)}
+          card={card}
+          revealed={queue.revealed}
+          returning={session.isReturning(queue)}
+          explanationShown={!hiddenExplanations.includes(card.id)}
+          onReveal={() => setQueue(session.reveal(queue))}
+          onToggleExplanation={() =>
+            setHiddenExplanations((h) => (h.includes(card.id) ? h.filter((x) => x !== card.id) : [...h, card.id]))
+          }
+          onRate={rateCurrent}
+        />
+      </>
+    );
+  }
+
+  const showNote = failureNote && (screen === "home" || screen === "form");
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3">
@@ -305,16 +540,76 @@ export function FlashcardPanel({
           loadCapacity={(scope) => getFlashcardsCapacity(sourceId, scope)}
           onGenerate={begin}
         />
-      ) : (
-        <GetStarted
-          art={FLASHCARDS_ART}
-          // Screen 02 (5986:7487): no deck yet. With a deck, the deck home replaces this
-          // (not wired until the review screens exist), so for now it keeps the old words.
-          heading={hasDeck(row) ? FLASHCARD_SETUP_COPY.heading : DECK_COPY.firstTitle}
-          subtitle={hasDeck(row) ? FLASHCARD_SETUP_COPY.subtitle : DECK_COPY.firstBody}
-          cta={hasDeck(row) ? FLASHCARD_SETUP_COPY.getStarted : DECK_COPY.firstCta}
-          onStart={() => setStage("form")}
+      ) : screen === "review" && queue ? (
+        renderReview()
+      ) : screen === "done" && queue ? (
+        <FlashcardDone
+          reviewed={session.sessionCounts(queue).reviewed}
+          cameBack={session.sessionCounts(queue).cameBack}
+          dueTomorrow={doneDeck?.dueTomorrow ?? 0}
+          inDeck={doneDeck?.inDeck ?? Object.keys(cardsById).length}
+          cards={doneCards(queue, cardsById)}
+          onDone={() => {
+            setStage("home");
+            setDeckNonce((n) => n + 1);
+          }}
+          onAllCards={openAllCards}
         />
+      ) : screen === "all" ? (
+        allCards ? (
+          <FlashcardAllCards
+            cards={allCards}
+            today={today}
+            tz={tz}
+            onBack={() => {
+              setStage("home");
+              setDeckNonce((n) => n + 1);
+            }}
+          />
+        ) : allFailed ? (
+          <Notice title={REVIEW_COPY.startFailed}>
+            <div className="pt-2">
+              <Button variant="secondary" onClick={openAllCards}>
+                {REVIEW_COPY.tryAgain}
+              </Button>
+            </div>
+          </Notice>
+        ) : null
+      ) : (
+        <>
+          {reviewError === "start" ? (
+            <Notice title={REVIEW_COPY.startFailed}>
+              <div className="pt-2">
+                <Button variant="secondary" onClick={() => startReview(false)} disabled={starting2}>
+                  {REVIEW_COPY.tryAgain}
+                </Button>
+              </div>
+            </Notice>
+          ) : null}
+          {hasDeck(row) && deckLoaded && !deckLoaded.ok ? (
+            <Notice title={REVIEW_COPY.deckFailed}>
+              <div className="pt-2">
+                <Button variant="secondary" onClick={() => setDeckNonce((n) => n + 1)}>
+                  {REVIEW_COPY.tryAgain}
+                </Button>
+              </div>
+            </Notice>
+          ) : (
+          <FlashcardDeckHome
+            loading={hasDeck(row) && deckLoaded === null}
+            summary={hasDeck(row) && deckLoaded && deckLoaded.ok ? deckLoaded.summary : null}
+            hasSessions={deckLoaded && deckLoaded.ok ? deckLoaded.hasSessions : false}
+            today={today}
+            onStart={() => {
+              const s = deckLoaded && deckLoaded.ok ? deckLoaded.summary : null;
+              if (!s) setStage("form");
+              else void startReview(s.dueToday === 0);
+            }}
+            onViewAll={openAllCards}
+            onMakeNew={() => setStage("form")}
+          />
+          )}
+        </>
       )}
     </div>
   );
