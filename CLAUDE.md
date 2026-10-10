@@ -2975,6 +2975,8 @@ kind line simply never shows; nothing breaks).
      and the queue is a pure module, but no click has driven Start review through to session done.
   4. RLS from a real JWT: the proof sets `request.jwt.claim.sub` and `set role authenticated`,
      which is what PostgREST does, but it is a simulation of it.
+  6. **Reviewing early earns the full interval step** (an early success proves less than a due one; a
+     daily early reviewer pushes the whole deck far out). Unpriced, not wrong; see "Screen 11b".
   5. The time zone database: PGlite carries one, and the proof uses four zones; a zone with a
      half-hour offset, or a DST change inside a session, is not exercised.
 - **Mirroring (Sam's standing rule).** Nothing in this stretch changed `flashcard-run.ts`, so
@@ -3181,6 +3183,11 @@ From Sam's real session of All cards. Built the same day.
   2.19:1); `fill/primary` on the card is **2.95:1 in light** (3.16:1 on the page) and 6.44:1 in dark. So
   in light, on the grey card, it sits a hair under the 3:1 line the ruling quoted ("about 3.1:1"): the
   figure holds on the white page and not on the card the button sits on. Recorded, not hidden.
+  **RULED (Sam, 11 Oct 2026): keep it at 2.95:1, do not chase the last 0.05.** The boundary is not the only
+  thing identifying the control (it has a label, a pill shape and a position), and 3:1 is strictest when the
+  boundary alone carries the job. Closing the gap would mean a hand-tuned colour outside the token or moving
+  the button onto the white block, neither worth a rounding error. **If a proper interactive-stroke token is
+  ever added, this is the first place it goes.**
 - **"Brought back" is read from the card's LAST RATING, never from `reps === 0` (Sam's ruling).** `reps`
   drives the intervals and the badge reports intent; they agree today only by the coincidence of the reset
   rule, and a scheduling change would silently rewrite what the screen says with no test watching the
@@ -3191,7 +3198,53 @@ From Sam's real session of All cards. Built the same day.
   no rating on record claims no bring-back. The rating log is read in a second server-side query (the log
   grows with every review; a view or a column on the state row is the move if that shows as slow). **Not
   proved against PostgREST** (the `.in("card_id", ids)` read of `flashcard_ratings`): it needs a session.
+  **Left alone for now (Sam): no users and no volume, so optimising would be guessing. The fix, written down
+  so it is a short job later:** a `last_rating` column on `flashcard_card_state` (`'got_it' | 'bring_back'`),
+  written by `rate_flashcard` in the same statement that writes the rest of the state, read with the state
+  in the one query `listFlashcardDeck` already makes, which removes the second query and `lastRatings`
+  entirely (a backfill from the newest `flashcard_ratings` row per card for any existing state). **A second
+  reason it is the better shape: two separate reads can disagree.** If a rating lands between the card read
+  and the log read, one badge shows stale for a render; it self-corrects on reload and nobody will see it at
+  this scale, but one row cannot disagree with itself.
 - **Still unverified by a person:** Review early, and dark in a session.
+
+### Screen 11b: "All caught up" has two faces (11 Oct 2026)
+
+Frame `11b` (dark `6071:4062`; the light frame was not found by id from here, so light is checked by
+tokens and the dark comparison only), drawn at the slot after 11.
+
+- **There is no state where a deck has cards and nothing scheduled:** Got it does not finish a card, it
+  pushes it further out, so "I have cleared everything" is a deck whose next card is a long way off, and
+  a screen built for "cleared, nothing scheduled" would never appear. **The real variable is how far away
+  the next card is.** One component, two shapes, driven by the real next-due date (`deckFar`), threshold
+  **seven days** (`FAR_AFTER_DAYS`): within the week is screen 11, unchanged, with Review early as the
+  PRIMARY action; a week or more away is 11b, "Nothing comes back for three weeks \u2014 you\u2019ve worked
+  through everything this document gave you." (`farLine`), with **NO PRIMARY ACTION AT ALL**: Review early
+  drops to the outlined treatment the rating chips use (the grey stroke, `ghost`; not the orange outline,
+  which is 12's "Show answer" only) and the two rows carry the rest.
+- **Why no primary:** the only other action the screen could promote is Make new cards, which REPLACES the
+  deck. Promoting a destructive action to hero status on a screen whose whole message is "there is nothing
+  to do" is backwards. When nothing needs doing the screen says so and offers nothing; it does not
+  manufacture a reason to press something. A test fails if anything on 11b is the black primary.
+- **Mine, flagged: how long, in words** (`farSpan`): Sam gave one example ("three weeks"). The scale built
+  to match: "a week" up to ten days, "two weeks" to "eight weeks", then months ("three months"), and "a
+  year" from eleven months. The deck home's old "in 9 days" sentence is gone (seven days or more is 11b);
+  that wording now lives on session done's sentence and the badges.
+- **Proved:** boundaries at 6 and 7 days, only the caught-up screen has a far shape, the scale, and the two
+  buttons; 6 mutants (threshold, strictness, any-screen, always/never primary, wording) all caught.
+
+**LOGGED, NOT TO BE BUILT (Sam, 11 Oct 2026):**
+- **Adding to a deck.** Generating stays replace-only. "More cards about this document" needs a duplicate
+  filter and a way to know which parts of the source are already covered. Its own piece, properly specced.
+- **Reviewing early has an unpriced scheduling cost** (UNPROVED, added to the unproved list): remembering a
+  card you saw yesterday proves less than remembering one you last saw a week ago, so an early success
+  should earn a smaller step than a due one. Today it earns the FULL step, so someone who reviews early
+  daily pushes their whole deck into the far future and stops seeing cards they do not know. Not broken,
+  not urgent; written here so it is not rediscovered as a bug in three months.
+
+**Figma housekeeping (Sam):** the dark Flashcards section lost eleven canvas notes and they were rewritten
+from the spec. The note above 12 says the frame still draws every card open while the build keeps answers
+behind "Show answer"; the redraw is parked deliberately. Keep building the closed state.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

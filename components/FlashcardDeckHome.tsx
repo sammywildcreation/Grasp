@@ -6,6 +6,7 @@ import { FLASHCARDS_ART } from "@/lib/start-art";
 import {
   DECK_COPY,
   deckAction,
+  deckFar,
   deckHeadline,
   deckLine,
   deckScreen,
@@ -75,7 +76,16 @@ export function FlashcardDeckHome({
             <p className="max-w-104 text-small text-text-sub-600">{DECK_COPY.waitingNote}</p>
           ) : null}
         </div>
-        {action ? <Button onClick={onStart}>{action}</Button> : null}
+        {/* Within the week, Review early is the primary action. A week or more away (11b) there is NO
+            primary action: the only other thing the screen could promote is Make new cards, which
+            REPLACES the deck, and promoting a destructive action to hero status on a screen whose
+            whole message is "there is nothing to do" is backwards. Review early drops to the outlined
+            treatment the rating chips use, and the two rows carry everything else. */}
+        {action ? (
+          <Button variant={deckFar(s, screen, today) ? "ghost" : "primary"} onClick={onStart}>
+            {action}
+          </Button>
+        ) : null}
       </div>
       {showsDeckRows(screen) ? (
         <div className="flex shrink-0 flex-col gap-2 pt-4">

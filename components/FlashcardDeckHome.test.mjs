@@ -41,6 +41,24 @@ test("a deck with nothing due: screen 11", () => {
   assert.match(html, /View all cards in full/);
 });
 
+test("11b: a next card a week or more away has NO primary action; Review early is outlined", () => {
+  const far = render({ summary: { ...SUMMARY, dueToday: 0, newCount: 0, nextDueDate: "2026-10-29", nextDueCount: 6 } });
+  assert.match(far, /All caught up/);
+  assert.match(far, /Nothing comes back for three weeks/);
+  assert.doesNotMatch(far, /Your next 6 cards are due/);
+  const review = far.match(/<button[^>]*>Review early<\/button>/)[0];
+  assert.match(review, /border-stroke-soft-200/, "the outlined treatment the rating chips use");
+  assert.doesNotMatch(review, /bg-bg-strong-950/, "no primary");
+  assert.doesNotMatch(far, /bg-bg-strong-950/, "nothing on the screen is promoted to hero status: not Make new cards, not anything");
+  assert.match(far, /View all cards in full/);
+  assert.match(far, /Make new cards/);
+});
+
+test("within the week, Review early is still the primary action (screen 11)", () => {
+  const near = render({ summary: { ...SUMMARY, dueToday: 0, newCount: 0, nextDueDate: "2026-10-14", nextDueCount: 6 } });
+  assert.match(near.match(/<button[^>]*>Review early<\/button>/)[0], /bg-bg-strong-950/);
+});
+
 test("a deck never studied: screen 05, no rows", () => {
   const html = render({ summary: { ...SUMMARY, dueToday: 10, newCount: 10, learningCount: 0, knownCount: 0 }, hasSessions: false });
   assert.match(html, /10 cards ready/);

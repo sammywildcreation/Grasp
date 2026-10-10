@@ -140,11 +140,45 @@ export function whenFrom(due: number | string | Date, now: number | string | Dat
  * Screen 11: "Nothing due today. Your next 6 cards are due tomorrow." With nothing due at all
  * the second sentence is dropped entirely: never "in 0 days", never "none are due".
  */
+/** Seven days: where "All caught up" changes shape (screen 11b). */
+export const FAR_AFTER_DAYS = 7;
+
+/**
+ * The real variable behind "All caught up" is how far away the next card is (Sam, 11 Oct 2026):
+ * a deck with cards and nothing scheduled does not exist, because Got it pushes a card further out
+ * and never finishes it. One screen, two shapes, driven by the real next-due date: within the week
+ * (screen 11) or a week or more away (screen 11b). Held cards are not "next"; the date is the next
+ * day with something due, the same one Review early pulls.
+ */
+export function deckFar(s: DeckSummary, screen: DeckScreen, today: string): boolean {
+  return screen === "caught_up" && s.nextDueDate !== null && s.nextDueCount > 0 && dayGap(s.nextDueDate, today) >= FAR_AFTER_DAYS;
+}
+
+/**
+ * How long until the next card, for 11b's sentence: "a week", "three weeks", "two months". **Mine,
+ * flagged:** Sam gave one example ("three weeks"); the rest of the scale is built to match. Weeks to
+ * eight weeks, months after that, a year from eleven months.
+ */
+export function farSpan(gapDays: number): string {
+  const words = ["zero", "a", "two", "three", "four", "five", "six", "seven", "eight"];
+  const weeks = Math.round(gapDays / 7);
+  if (weeks <= 8) return weeks <= 1 ? "a week" : `${words[weeks]} weeks`;
+  const months = Math.round(gapDays / 30);
+  if (months >= 11) return "a year";
+  return `${["", "a", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][months]} months`;
+}
+
+/** 11b's line. */
+export function farLine(nextDueDate: string, today: string): string {
+  return `Nothing comes back for ${farSpan(dayGap(nextDueDate, today))} \u2014 you\u2019ve worked through everything this document gave you.`;
+}
+
 export function deckLine(s: DeckSummary, screen: DeckScreen, today: string): string {
   if (screen === "first") return DECK_COPY.firstBody;
   if (screen === "ready") return DECK_COPY.readyBody;
   if (screen === "due") return `${cards(s.inDeck)} in this deck, from this document.`;
   if (s.nextDueDate === null || s.nextDueCount === 0) return "Nothing due today.";
+  if (deckFar(s, screen, today)) return farLine(s.nextDueDate, today);
   return `Nothing due today. Your next ${cards(s.nextDueCount)} ${s.nextDueCount === 1 ? "is" : "are"} due ${whenText(s.nextDueDate, today)}.`;
 }
 
