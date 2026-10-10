@@ -3081,6 +3081,39 @@ does not exist"}`). Not a missing table or migration: all 21 applied, the five f
   `search_path = ''` is a promise that everything it can reach is qualified, including policy helpers
   and triggers, and only a call through RLS tests it.
 
+### First time seen working, and the standing rule it bought (11 Oct 2026)
+
+**The flashcard review was run in a real session by a person and it works** (Sam, verified at
+`b0a2a24`, after applying `20261011100000`): deck home, Start review, the flip, grading, a 1 min
+bring-back, the waiting screen, Finish for now, session done, and the deck reopened after a reload.
+It is the first time any part of this product has been seen working by a human; every earlier report
+of the flashcards said "nothing run in a real session". Still unseen: All cards, Review early, and
+the dark theme in a session.
+
+- **STANDING RULE (Sam): every database proof runs as the signed-in reader.** `reader()` in
+  `supabase/diagnostics/prove-flashcard-review.mjs` is the default path (role `authenticated`, the
+  JWT claim set, as PostgREST does). `reset role` is banned unless the test's whole purpose is
+  superuser behaviour, and each use carries a comment saying why. A proof that runs as superuser
+  proves nothing about what a reader sees: superuser bypasses RLS, which is exactly where the
+  `owns_activity` defect lived. In the harness `root()` is setup only (seeding, moving a due date,
+  closing a session as the service role would) and the replace path is the Edge Function by design;
+  the assertions that read `flashcard_card_state` and `flashcard_ratings` now go through the reader.
+- **General shape, it will recur: RLS helpers are re-resolved on every call, so an empty
+  `search_path` anywhere in a chain makes every unqualified name in that chain a runtime error.**
+- **The two lock triggers are qualified (Sam's ruling),** `20261011110000_qualify_trigger_functions.sql`,
+  its own migration so it reverts alone: `refuse_attempt_while_generating()` and
+  `refuse_run_while_attempt_in_progress()`, `public.` on every table reference, bodies otherwise
+  identical (diffed against the versions in force), no data touched. Apply in the SQL Editor and insert
+  the `schema_migrations` row (`version '20261011110000'`, `name 'qualify_trigger_functions'`). Proved
+  through `reader()`: fixture functions with an empty `search_path` fire each trigger (session insert,
+  quiz-attempt insert, run start with an open attempt, a session refused while a run is going); the
+  trigger migration absent and three single-name un-qualifications each turn the harness red. 30
+  mutants caught, none surviving. (The "run lock for sessions kept" mutant needed re-pointing at both
+  redefinitions of the run-lock function, or it survived: the proof's fault, fixed.)
+- **Not built, logged for later (Sam): capture the section heading at generation time so a citation can
+  read "Outputs, outcomes and impact · p 1".** "Key concept" on frame 12 stays unbuilt (nothing writes
+  it and it duplicates Source); Sam has not yet ruled on removing it from the frame.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
