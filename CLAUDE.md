@@ -3336,6 +3336,28 @@ From Sam's live run of both functions after the merge (flashcards clean, the qui
   suffix or the source's own title instead of the scope, it is a one-line change. Three tests that asserted
   the typed title were changed on purpose (the gate is now count and capacity only).
 
+### The old result flashed after a generation: identity, not presence (12 Oct 2026)
+
+Sam saw about two seconds of the PREVIOUS quiz's result (old questions, old score) before the new quiz
+appeared. Confirmed, not assumed: the screen picker asked `mode === "take" && canTake` FIRST, and `canTake`
+was "there are questions and the row is ready". After a generation the old quiz's questions are still in
+`take` until the server's refresh delivers the new ones, so presence was already true and the result view
+rendered whatever was loaded. The `opening` gate I added never got its turn. Nothing was wrong in the
+database; it was a render of stale state.
+
+- **The fix is where the question is asked, once:** `canTake` now requires `takeIsCurrent(take,
+  row.liveRunId)` (`lib/quiz-take.ts`): the loaded quiz's run id must be the one the activity points at. It
+  gates the taking screen, the results view and the start screen's continue. A null pointer means unknown,
+  not a mismatch. Pinned by `QuizPanel.landing.test.mjs` (the pure function, and that `canTake` is never a
+  bare presence check); four mutants (presence only, wrong argument, no identity in the function, null treated
+  as a mismatch) all red. The click-through is a person's.
+- **THE GENERAL SHAPE, because it will come back (the summary panel and anywhere a result screen is reused
+  across generations): "is there something?" is the wrong question when the real one is "is it the RIGHT
+  something?".** Something is always present. This is the same class of bug as the gate that let the setup
+  form flash: both asked about presence. A result screen reused across generations has to be keyed to the
+  identity of what it shows. (The summary today blanks its state when a new run starts, and the flashcards
+  deck is keyed by the live run id, so neither shows this; a new reuse must not assume that.)
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

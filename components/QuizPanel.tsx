@@ -33,7 +33,7 @@ import {
   type QuizRowState,
 } from "@/lib/quiz-view";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
-import { quizResult, type QuizTakeData } from "@/lib/quiz-take";
+import { quizResult, takeIsCurrent, type QuizTakeData } from "@/lib/quiz-take";
 import {
   advance,
   choose,
@@ -229,7 +229,10 @@ export function QuizPanel({
 
   const replaces = row.liveRunId !== null || forceReplace;
   const screenNow = generationScreen(row, now);
-  const canTake = !!take && take.questions.length > 0 && (row.status === "ready" || row.status === "partial");
+  // Only a quiz that IS the live one can be taken or shown: right after a generation the previous
+  // quiz's questions are still in `take`, and presence is the wrong question (see `takeIsCurrent`).
+  const current = takeIsCurrent(take, row.liveRunId) ? take : null;
+  const canTake = !!current && current.questions.length > 0 && (row.status === "ready" || row.status === "partial");
 
   /** The attempt that is open, from what this panel knows or what the server said. */
   const openAttempt = isOpenAttempt(takeState)

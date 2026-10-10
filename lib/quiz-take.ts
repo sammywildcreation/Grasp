@@ -42,6 +42,19 @@ export type QuizTakeData = {
   finished: { id: string; finishedAt: string | null; answers: TakeAnswer[] } | null;
 };
 
+/**
+ * Is this loaded quiz the one the activity points at NOW? IDENTITY, not presence (Sam, 12 Oct 2026).
+ *
+ * After a generation the OLD quiz's questions are still in the page until the server's refresh brings
+ * the new ones, so "are there questions?" is already true the moment it is asked, and the result view
+ * rendered the quiz that was still loaded: two seconds of the old result with the old score. The right
+ * question is whether these questions belong to the quiz just made, and the activity's live-run
+ * pointer says which quiz that is. A null pointer means nothing is known, which is not a mismatch.
+ */
+export function takeIsCurrent(take: { runId: string } | null, liveRunId: string | null): boolean {
+  return !!take && (liveRunId === null || take.runId === liveRunId);
+}
+
 /** `chosen` is an option id. Correctness is always derived, never stored on the client. */
 export type TakeAnswer = { questionId: string; chosen: string };
 

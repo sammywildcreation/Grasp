@@ -32,3 +32,22 @@ test("a CHIP still opens level 2: the navigation rule is untouched", () => {
 test("a cancel still returns to History, as verified in a real session", () => {
   assert.match(panel, /if \(result\.status === "ready" \|\| result\.status === "partial"\) onFinished\(\)/);
 });
+
+import { takeIsCurrent } from "../lib/quiz-take.ts";
+
+test("IDENTITY, not presence: the old quiz is never shown as the one just made", () => {
+  const old = { runId: "old-run", questions: [{ id: "q1" }] };
+  // the generation finished: the activity points at the NEW run, but `take` still holds the old one
+  assert.equal(takeIsCurrent(old, "new-run"), false, "stale questions are present and still not the right ones");
+  assert.equal(takeIsCurrent({ runId: "new-run", questions: [{ id: "q9" }] }, "new-run"), true);
+  assert.equal(takeIsCurrent(null, "new-run"), false);
+  assert.equal(takeIsCurrent(old, null), true, "an unknown pointer is not a mismatch");
+});
+
+test("the result view cannot render a quiz whose id is not the live one", () => {
+  // `canTake` gates the taking screen, the results view and the start screen's continue, and it asks identity
+  assert.match(panel, /const current = takeIsCurrent\(take, row\.liveRunId\) \? take : null;/);
+  assert.match(panel, /const canTake = !!current && /);
+  assert.doesNotMatch(panel, /const canTake = !!take\b/, "never a bare presence check");
+  assert.match(panel, /else if \(mode === "take" && canTake\) screen = "taking"/);
+});
