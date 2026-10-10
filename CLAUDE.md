@@ -3265,7 +3265,7 @@ behind "Show answer"; the redraw is parked deliberately. Keep building the close
 One run pipeline, because a generation run is the same job whatever it produces: ask the model slice by
 slice, halve a batch that truncates, sweep slots that came back empty, hand the rest to a fresh worker when
 time is up, stop at once on a cancel, write what validated as it validates, decide the final state from
-counts. Two commits (`5b3a20e` extracts, `cac477c` deletes the duplicates), each reverts alone.
+counts. Two commits (`5b3a20e` extracts, `b7a194e` deletes the duplicates), each reverts alone.
 
 - **The shape: composition, not a kind switch.** `run-core.ts` takes an ADAPTER (`RunVocab`) with ten
   inputs: the function name and the nouns for a log line (`fn`, `item`, `Items`), `prompt`, `retryNote`,
