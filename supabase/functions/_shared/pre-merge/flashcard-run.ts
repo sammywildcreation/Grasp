@@ -24,8 +24,8 @@
  * Progress is stateless: what has been written is what is stored, so a handover
  * or a resume recomputes what is still owed instead of carrying a cursor.
  *
- * MIRRORED. flashcard-run.ts is a copy of quiz-run.ts on purpose (CLAUDE.md, "Flashcard
- * generator"): a fix to either MUST be made in both until they are generalised.
+ * (The old "MIRRORED" instruction that stood here is deleted: the mirroring rule no longer applies to
+ * the run loop or to cancel, which are one thing now. See CLAUDE.md, "The run merge".)
  */
 import type { Chunk } from "../citations.ts";
 import {

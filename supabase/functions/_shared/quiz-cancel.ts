@@ -1,23 +1,19 @@
 /**
- * What cancelling a quiz run does to the rows, decided without touching any.
- *
- * Cancel is the first control in the product that stops something costing real
- * money, so what it leaves behind has to be exactly right and exactly testable.
- * The glue reads the rows and applies the plan; the decisions live here.
- *
- * **The reader's older quiz survives.** A replacement is written beside the live
- * quiz and only swapped in on success, so cancelling one means deleting what it
- * wrote and putting the activity back the way it was. That is why the status is
- * RESTORED, not set to "failed": a cancelled replacement that left a readable
- * quiz marked failed would be telling the reader something untrue about it.
- *
- * **The live quiz is never deleted by a cancel.** A resume shares the live quiz
- * (it fills the missing slots of the same run), so cancelling one must leave
- * that quiz alone.
- *
- * MIRRORED. quiz-cancel.ts is a copy of flashcard-cancel.ts on purpose (CLAUDE.md, "Flashcard
- * generator"): a fix to either MUST be made in both until they are generalised.
+ * What cancelling a quiz run does to the rows: a THIN SHIM over cancel-core.ts that renames the
+ * core's neutral fields into the quiz's vocabulary and decides NOTHING. The rules (the older quiz
+ * survives, the live quiz is never deleted by a cancel, a failed replacement restores the older one)
+ * are written once, in cancel-core.ts, with their reasons. A decision never belongs in this file.
  */
+import {
+  CANCELLED_CODE,
+  RUN_FAILED_CODE,
+  isCancellable,
+  planCancel as corePlanCancel,
+  planFailure as corePlanFailure,
+  restoreFromLive as coreRestoreFromLive,
+} from "./cancel-core.ts";
+
+export { CANCELLED_CODE, RUN_FAILED_CODE, isCancellable };
 
 export type CancelFacts = {
   /** `activities.status` of the quiz activity. */
@@ -32,95 +28,47 @@ export type CancelFacts = {
   liveSlotCount: number | null;
 };
 
+type CoreActivity = {
+  status: "ready" | "partial" | "failed";
+  error_code: string | null;
+  error_message: null;
+  progress_done: number;
+  progress_total: number;
+  phase: null;
+  phase_pages: null;
+};
+
 export type CancelPlan =
   | { kind: "not_running" }
   | {
       kind: "cancel";
       /** Quiz runs to delete; the cascade removes their questions and rejections. */
       deleteQuizRunIds: string[];
-      activity: {
-        status: "ready" | "partial" | "failed";
-        error_code: string | null;
-        error_message: null;
-        progress_done: number;
-        progress_total: number;
-        phase: null;
-        phase_pages: null;
-      };
+      activity: CoreActivity;
     };
 
-/** A run is going while the row says so; nothing else can be cancelled. */
-export function isCancellable(status: string): boolean {
-  return status === "processing" || status === "pending";
-}
-
-export const CANCELLED_CODE = "cancelled";
-
-/**
- * The activity as the reader's older quiz describes it: complete is `ready`, fewer
- * is `partial`, with its own counts. Null when there is no readable quiz behind
- * `live_run_id` (the pointer is null, or its row is gone).
- *
- * Shared by Cancel and by a failed run, because both have the same job: a run that
- * did not finish must not leave the reader unable to reach a quiz that still exists.
- */
 export function restoreFromLive(
   f: Pick<CancelFacts, "liveRunId" | "liveQuestionCount" | "liveSlotCount">,
 ): { status: "ready" | "partial"; progress_done: number; progress_total: number } | null {
-  if (f.liveRunId === null || f.liveQuestionCount === null || f.liveSlotCount === null) return null;
-  const done = f.liveQuestionCount;
-  const total = f.liveSlotCount;
-  return { status: done >= total ? "ready" : "partial", progress_done: done, progress_total: total };
+  return coreRestoreFromLive({
+    liveRunId: f.liveRunId,
+    liveItemCount: f.liveQuestionCount,
+    liveSlotCount: f.liveSlotCount,
+  });
 }
 
 export function planCancel(f: CancelFacts): CancelPlan {
-  if (!isCancellable(f.status)) return { kind: "not_running" };
-
-  // Everything that is not the live quiz was written by the run being cancelled.
-  const deleteQuizRunIds = f.quizRunIds.filter((id) => id !== f.liveRunId);
-
-  const restored = restoreFromLive(f);
-  if (restored) {
-    return {
-      kind: "cancel",
-      deleteQuizRunIds,
-      activity: {
-        status: restored.status,
-        error_code: null,
-        error_message: null,
-        progress_done: restored.progress_done,
-        progress_total: restored.progress_total,
-        phase: null,
-        phase_pages: null,
-      },
-    };
-  }
-
-  // Nothing readable exists, so the run's own quiz row goes too and the reader
-  // is back at the setup form. `failed` with a code that says why.
-  return {
-    kind: "cancel",
-    deleteQuizRunIds: f.quizRunIds,
-    activity: {
-      status: "failed",
-      error_code: CANCELLED_CODE,
-      error_message: null,
-      progress_done: 0,
-      progress_total: 0,
-      phase: null,
-      phase_pages: null,
-    },
-  };
+  const p = corePlanCancel({
+    status: f.status,
+    liveRunId: f.liveRunId,
+    runIds: f.quizRunIds,
+    liveItemCount: f.liveQuestionCount,
+    liveSlotCount: f.liveSlotCount,
+  });
+  return p.kind === "not_running"
+    ? p
+    : { kind: "cancel", deleteQuizRunIds: p.deleteRunIds, activity: p.activity };
 }
-
-/**
- * The code a RESTORED activity carries when the newest run failed but the reader's
- * older quiz is still readable. The status is the older quiz's (ready or partial),
- * so nothing is shown over a quiz they can still use; this code is how the screen
- * learns that the replacement did not work, so it can say so once. The run's real
- * reason stays on `generation_runs.error_code`.
- */
-export const RUN_FAILED_CODE = "run_failed";
 
 export type FailureFacts = Pick<CancelFacts, "liveRunId" | "liveQuestionCount" | "liveSlotCount"> & {
   /** This run's own quiz, which is only deleted when it is not the live one. */
@@ -145,26 +93,13 @@ export type FailurePlan =
       };
     };
 
-/**
- * What a run that ended `failed` does to the rows. With a readable older quiz it
- * RESTORES the activity (Sam's ruling, 5 Oct 2026): leaving the reader unable to
- * reach a quiz that still exists, because an unrelated attempt to replace it failed,
- * is the product punishing them for its own error. With none, it is a plain failure.
- */
 export function planFailure(f: FailureFacts): FailurePlan {
-  const restored = restoreFromLive(f);
-  if (!restored) return { kind: "failed" };
-  return {
-    kind: "restore",
-    deleteQuizRunId: f.liveRunId === f.quizRunId ? null : f.quizRunId,
-    activity: {
-      status: restored.status,
-      error_code: RUN_FAILED_CODE,
-      error_message: f.errorMessage.slice(0, 500),
-      progress_done: restored.progress_done,
-      progress_total: restored.progress_total,
-      phase: null,
-      phase_pages: null,
-    },
-  };
+  const p = corePlanFailure({
+    liveRunId: f.liveRunId,
+    liveItemCount: f.liveQuestionCount,
+    liveSlotCount: f.liveSlotCount,
+    runId: f.quizRunId,
+    errorMessage: f.errorMessage,
+  });
+  return p.kind === "failed" ? p : { kind: "restore", deleteQuizRunId: p.deleteRunId, activity: p.activity };
 }

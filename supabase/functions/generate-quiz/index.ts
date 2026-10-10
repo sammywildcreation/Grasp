@@ -7,9 +7,15 @@
  *
  * This file is glue. The decisions that matter — how the document is divided,
  * what makes a question valid, when a quiz is complete — are in _shared/quiz.ts
- * and _shared/quiz-run.ts, where they are tested with the model and the
+ * and the shared loop in _shared/run-core.ts (through the thin shim
+ * _shared/quiz-run.ts), where they are tested with the model and the
  * database faked. What is here is what cannot be: the request, the guards, and
  * the statements that touch Supabase.
+ *
+ * MIRRORED with generate-flashcards/index.ts: the one place (with the request files) where the
+ * mirroring rule still applies. A fix here MUST be made in generate-flashcards/index.ts in the same
+ * commit unless it is about what only the quiz does (the attempt lock, the thinking experiment). The
+ * glue has NO automated coverage and cannot be merged until it has some (CLAUDE.md, "The run merge").
  *
  * Three answers are given before any model call is made, because discovering
  * them after the credit is spent is the worst place to find out:

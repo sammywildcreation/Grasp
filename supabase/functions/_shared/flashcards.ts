@@ -35,15 +35,16 @@ import {
 } from "./evidence.ts";
 import { askableChunks, cutSlices } from "./slots.ts";
 
-// Generic helpers that still live in quiz.ts. Re-exported so everything in the
-// flashcard path has one front door; the generalisation piece moves them.
+// The pieces every generation run shares live in run-support.ts, re-exported here so everything in the
+// flashcard path keeps one front door.
 export {
   IN_FLIGHT_BASE,
   inFlightPosition,
   planPositions,
+  rejectedBy,
   replyShape,
   type ReplyShape,
-} from "./quiz.ts";
+} from "./run-support.ts";
 
 /**
  * The model's stated reason for a null card is kept, clipped to this. It is the
@@ -201,15 +202,6 @@ export type RejectReason =
   | "evidence_not_found"
   | "hypothetical"
   | "numbers_not_in_text";
-
-/**
- * Who gave up on the slot. `declined` is the MODEL saying nothing could be asked;
- * every other reason is OUR check refusing a card the model did write. The
- * difference is the whole diagnosis when a set comes out partial.
- */
-export function rejectedBy(reason: RejectReason | "not_stored"): "model" | "check" {
-  return reason === "declined" ? "model" : "check";
-}
 
 /**
  * The reason as one sentence the model can act on, for the retry. Carries the

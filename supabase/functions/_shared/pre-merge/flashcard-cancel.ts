@@ -22,8 +22,8 @@
  * (it fills the missing slots of the same run), so cancelling one must leave
  * that set alone.
  *
- * MIRRORED. flashcard-cancel.ts is a copy of quiz-cancel.ts on purpose (CLAUDE.md, "Flashcard
- * generator"): a fix to either MUST be made in both until they are generalised.
+ * (The old "MIRRORED" instruction that stood here is deleted: the mirroring rule no longer applies to
+ * the run loop or to cancel, which are one thing now. See CLAUDE.md, "The run merge".)
  */
 
 export type CancelFacts = {

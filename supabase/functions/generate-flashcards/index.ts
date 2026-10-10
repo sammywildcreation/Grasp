@@ -6,10 +6,16 @@
  * the text, each carrying the page it came from and a sentence copied from it.
  *
  * This file is glue. The decisions that matter — how the document is divided,
- * what makes a card valid, when a set is complete — are in _shared/set.ts
- * and _shared/set-run.ts, where they are tested with the model and the
+ * what makes a card valid, when a set is complete — are in _shared/flashcards.ts
+ * and the shared loop in _shared/run-core.ts (through the thin shim
+ * _shared/flashcard-run.ts), where they are tested with the model and the
  * database faked. What is here is what cannot be: the request, the guards, and
  * the statements that touch Supabase.
+ *
+ * MIRRORED with generate-quiz/index.ts: the one place (with the request files) where the
+ * mirroring rule still applies. A fix here MUST be made in generate-quiz/index.ts in the same
+ * commit unless it is about what only flashcards do (the session delete after a swap). The glue has
+ * NO automated coverage and cannot be merged until it has some (CLAUDE.md, "The run merge").
  *
  * Three answers are given before any model call is made, because discovering
  * them after the credit is spent is the worst place to find out:

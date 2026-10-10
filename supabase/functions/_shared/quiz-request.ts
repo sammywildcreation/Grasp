@@ -17,8 +17,11 @@
  * Capacity itself is answered before any of this (see the function), because it
  * costs nothing and the form needs it to offer a number.
  *
- * MIRRORED. quiz-request.ts is a copy of flashcard-request.ts on purpose (CLAUDE.md, "Flashcard
- * generator"): a fix to either MUST be made in both until they are generalised.
+ * MIRRORED, and kept as two files ON PURPOSE (Sam, 11 Oct 2026). This pair and the two
+ * `index.ts` glue files are the only place the mirroring rule still applies: a fix to the checks they
+ * share MUST be made in flashcard-request.ts too. They stay apart because the duplication is small and stable,
+ * and because this is where the two tools diverge on POLICY (the quiz refuses while an attempt is open;
+ * flashcards deliberately do not): two files keep that visible instead of burying it in a parameter.
  */
 import { COUNTS, type Difficulty, type QuestionType } from "./quiz.ts";
 import { isRunning } from "./claim.ts";

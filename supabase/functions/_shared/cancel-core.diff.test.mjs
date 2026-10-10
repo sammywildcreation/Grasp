@@ -5,9 +5,9 @@
  * Stays after the merge landed.
  */
 import assert from "node:assert/strict";
-import * as quizNew from "./quiz-cancel-via-core.ts";
+import * as quizNew from "./quiz-cancel.ts";
 import * as quizOld from "./pre-merge/quiz-cancel.ts";
-import * as cardNew from "./flashcard-cancel-via-core.ts";
+import * as cardNew from "./flashcard-cancel.ts";
 import * as cardOld from "./pre-merge/flashcard-cancel.ts";
 
 let pass = 0, fail = 0;

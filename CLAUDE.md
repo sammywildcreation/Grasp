@@ -2212,20 +2212,16 @@ and the Edge Function around them. The prompt version is `flashcards-slotted-202
   was written from the first one. The restore of an older set and the finish both read
   it. Fixed in the flashcard migration before it was applied.
 
-**TEMPORARY DUPLICATION, assigned.** `quiz-run.ts` / `flashcard-run.ts`,
-`quiz-cancel.ts` / `flashcard-cancel.ts`, `quiz-request.ts` / `flashcard-request.ts`
-and the two Edge Functions are copies on purpose (Sam's ruling: sibling first,
-generalise once both exist, so the second caller proves the boundary).
+**THE RUN MERGE LANDED (11 Oct 2026).** The run loop and the cancel/failure planner are ONE thing now:
+`_shared/run-core.ts` and `_shared/cancel-core.ts`. `quiz-run.ts`, `flashcard-run.ts`, `quiz-cancel.ts` and
+`flashcard-cancel.ts` are THIN SHIMS over them. **The mirroring rule NO LONGER APPLIES to the run loop or to
+cancel: a fix there is one fix, made once, in the core. Do not hand-copy fixes into the shims.**
+(See "The run merge" below for the full account.)
 
-- **It is generalised in a named piece: the one that follows piece 8 (result, manage and
-  history), before any third generator is written.** Not "someday". That piece also
-  moves the generic helpers the flashcard path still imports from `quiz.ts`
-  (`planPositions`, `inFlightPosition`, `IN_FLIGHT_BASE`, `replyShape`) and gives
-  `RunCancelled` one definition.
-- **While both exist, a fix to one MUST be mirrored in the other.** Each file's header
-  says so. Divergent copies of one piece of logic is how a bug is fixed once and ships
-  twice. If you change `quiz-run.ts`, `quiz-cancel.ts`, `quiz-request.ts` or
-  `generate-quiz`, change its sibling in the same commit, and its test.
+**WHERE THE MIRRORING RULE STILL APPLIES, and only here:** `quiz-request.ts` / `flashcard-request.ts` and the
+two Edge Function entry points, `generate-quiz/index.ts` / `generate-flashcards/index.ts`. A fix to the shared
+parts of those MUST be made in both files in the same commit, unless it concerns what only one tool does.
+Each file's header says so and names its sibling.
 
 **The two lifts, and what finished them.** `evidence.ts` (`fd29b7d`) and `slots.ts`
 (`5fb0bf4`) are shared. **The `quiz.ts` re-exports were a migration aid and are removed**:
@@ -2960,6 +2956,13 @@ kind line simply never shows; nothing breaks).
   waiting rules. One mutant ("overdue counts new cards") is equivalent and was removed with a
   note; one survived at first because the midnight case had no Review-early check, now added.
 - **WHAT THE PROOF COULD NOT EXERCISE (written down as UNPROVEN, not assumed):**
+  00. **THE LARGEST UNTESTED SURFACE IN THE PROJECT: the two Edge Function entry points, `generate-quiz/index.ts`
+     and `generate-flashcards/index.ts`. 344 lines differ between them out of about 750 each, and NOTHING
+     tests them: no unit test, no runtime here (`deno check` only), no automated coverage of any kind.**
+     Every statement that touches Supabase from the glue (the claim, the store, the finish, the cancel, the
+     swap, the session delete) is proved only by a person running it. It is larger than the concurrency gap,
+     which is why it is first. It was left unmerged for exactly this reason: what cannot be proved is not
+     merged.
   0. **(COVERED 11 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
      The harness read the deck functions as the SUPERUSER it boots as, which bypasses row-level
      security, so a function that failed for every signed-in reader passed.**
@@ -3256,6 +3259,57 @@ tokens and the dark comparison only), drawn at the slot after 11.
 **Figma housekeeping (Sam):** the dark Flashcards section lost eleven canvas notes and they were rewritten
 from the spec. The note above 12 says the frame still draws every card open while the build keeps answers
 behind "Show answer"; the redraw is parked deliberately. Keep building the closed state.
+
+### The run merge (11 Oct 2026)
+
+One run pipeline, because a generation run is the same job whatever it produces: ask the model slice by
+slice, halve a batch that truncates, sweep slots that came back empty, hand the rest to a fresh worker when
+time is up, stop at once on a cancel, write what validated as it validates, decide the final state from
+counts. Two commits (`5b3a20e` extracts, `cac477c` deletes the duplicates), each reverts alone.
+
+- **The shape: composition, not a kind switch.** `run-core.ts` takes an ADAPTER (`RunVocab`) with ten
+  inputs: the function name and the nouns for a log line (`fn`, `item`, `Items`), `prompt`, `retryNote`,
+  `renderSlots`, `resolve` (so the quiz's seed stays inside the quiz's own `resolve`), `itemOf`, `auditRow`
+  (the tool's own columns on a rejection row) and `finishState`. Nothing in the core asks which tool it is
+  serving. **A kind flag asks WHAT IT IS and branches on the answer; a list of inputs the caller supplies is
+  composition. Hold both ideas apart: composition is fine, branching on identity is not.** If the core ever
+  needs `if (kind === ...)`, STOP and report it: that is two different things wearing one coat, and two
+  honest files beat one dishonest abstraction. The same goes for `cancel-core.ts`, which uses neutral field
+  names (`runIds`, `liveItemCount`, `deleteRunIds`) that each shim renames.
+- **THE SHIMS STAY THIN: vocabulary adaptation and nothing else.** If a shim ever grows a decision, that
+  decision belongs in the core (every tool needs it) or in the tool (only this one does), never in the
+  adapter. The shims exist so the ~1,900 lines of existing tests run UNCHANGED, which is the proof: a test
+  edited to make a refactor pass has stopped being a test.
+- **Not merged, on purpose, with the reasons.** `quiz-request.ts` / `flashcard-request.ts`: the
+  duplication is small and stable, and these files are where the tools diverge on POLICY (the quiz refuses
+  while an attempt is open; flashcards deliberately do not, ruled 8 Oct), so two files keep that divergence
+  visible. A guard pipeline the caller supplies would have been legitimate composition, but it is more
+  machinery than the duplication it removes. `index.ts` glue: 344 differing lines of about 750, and it
+  cannot be proved here (see the unproved list), so it is not merged.
+- **Preserved deliberately:** flashcards store `model_reason` and NEVER log it (the model's words may quote
+  the reader's document); the comment sits in `flashcard-run.ts` where `auditRow` supplies it, so nobody
+  removes it as dead weight. `planSwap` and the session delete are flashcard-only and stay in
+  `flashcard-cancel.ts`. The quiz keeps its attempt lock, in `quiz-request.ts`.
+- **The proof, and what it found.** (1) Every existing test passes UNCHANGED (553). (2) A DIFFERENTIAL TEST
+  (`run-core.diff.test.mjs`, `cancel-core.diff.test.mjs`) runs the merged loop and planner, through each
+  shim, against FROZEN byte-for-byte snapshots of the old files (`_shared/pre-merge/`, never imported by the
+  product, never edited) on the same inputs and demands identical traces: every call's prompt, the phases,
+  progress, saves, batch records, rejection rows, final state, handovers, cancel checks and every log line:
+  164 loop scenarios (21 hand-made and 60 random per tool, reaching every ending) and 6,917 cancel/failure
+  plans. **It STAYS after the merge, not just during it.** It CAUGHT A WRONG CLAIM OF MINE before anything
+  shipped: I had classed `finishState` as byte-identical in the two tools, from a diff whose range ended at
+  the signature's own `}`; its stored error codes differ (`questions_not_written` / `no_valid_questions` vs
+  `cards_not_written` / `no_valid_cards`), so `finishState` is now an adapter input, not shared. (3) **Gap
+  report: 26 mutants of the shared loop and 8 of the planner, each required to turn red for BOTH tools
+  independently; a mutant caught by one tool's suite only is a reported gap, not a pass.** Result: none
+  caught by one tool alone, but THREE survived both tools' suites before the merge ("a refused sweep call
+  keeps asking", "the sweep ignores the budget", "an item the database ignored is not counted as rejected in
+  the batch record"). They are gaps in the proof the merge exposed, not caused; `run-core.test.mjs` now pins
+  each for both tools, and all 26 are red for both.
+- **Moved out of `quiz.ts`:** `IN_FLIGHT_BASE`, `inFlightPosition`, `planPositions`, `replyShape`,
+  `rejectedBy` now live in `run-support.ts` and are re-exported from `quiz.ts` and `flashcards.ts` under their
+  old names so nothing that imported them changed. `RunCancelled` has one definition. The stale comment
+  naming `_shared/set.ts` is fixed.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
