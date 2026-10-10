@@ -617,6 +617,7 @@ export type DeckCard = {
   explanation: string;
   page: number;
   dueAt: string | null;
+  reps: number;
 };
 
 /** Every card of the deck, with when it comes back, for the all-cards screen (read-only). */
@@ -635,13 +636,14 @@ export async function listFlashcardDeck(
   if (!act?.live_set_run_id) return { ok: true, cards: [] };
   const { data: rows, error } = await supabase
     .from("flashcards")
-    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at)")
+    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at, reps)")
     .eq("run_id", act.live_set_run_id)
     .order("position");
   if (error) return { ok: false, error: error.message };
   const cards = (rows ?? []).map((r) => {
-    const st = r.flashcard_card_state as { due_at: string } | { due_at: string }[] | null;
-    const due = Array.isArray(st) ? st[0]?.due_at : st?.due_at;
+    const st = r.flashcard_card_state as { due_at: string; reps: number } | { due_at: string; reps: number }[] | null;
+    const row = Array.isArray(st) ? st[0] : st;
+    const due = row?.due_at;
     return {
       id: r.id as string,
       position: r.position as number,
@@ -650,6 +652,7 @@ export async function listFlashcardDeck(
       explanation: r.explanation as string,
       page: r.page as number,
       dueAt: due ?? null,
+      reps: row?.reps ?? 0,
     };
   });
   return { ok: true, cards };

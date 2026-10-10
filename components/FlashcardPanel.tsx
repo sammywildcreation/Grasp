@@ -23,7 +23,8 @@ import {
   startFlashcards,
 } from "@/app/(app)/actions";
 import type { DeckSummary } from "@/lib/flashcard-deck";
-import { laterDue, localDate, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
+import { useReaderClock } from "@/lib/use-reader-clock";
+import { laterDue, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
 import * as session from "@/lib/flashcard-session";
 import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
@@ -115,12 +116,9 @@ export function FlashcardPanel({
   const [failureNote, setFailureNote] = useState(false);
 
   // ---- the deck home's data, the review in progress, and the all-cards list ----------
-  const zone = useRef<{ tz: string; today: string } | null>(null);
-  if (zone.current === null) {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-    zone.current = { tz, today: localDate(new Date(), tz) };
-  }
-  const { tz, today } = zone.current;
+  // The reader's zone, instant and date: recomputed when the tab becomes visible again or the
+  // window regains focus (no timer), so a deck left open overnight does not keep yesterday's badges.
+  const { tz, today, now: readerNow } = useReaderClock();
   const [deckNonce, setDeckNonce] = useState(0);
   /** The counts, stored with the key they answered, so "loading" is derived and cannot stick. */
   const [deck, setDeck] = useState<{
@@ -330,7 +328,7 @@ export function FlashcardPanel({
   }
 
   // ---- deck home data ------------------------------------------------------------------
-  const deckKey = `${row.liveRunId}:${deckNonce}`;
+  const deckKey = `${row.liveRunId}:${deckNonce}:${today}`;
   const wantDeck = active && stage === "home" && hasDeck(row);
   useEffect(() => {
     if (!wantDeck) return;
@@ -549,7 +547,8 @@ export function FlashcardPanel({
           cameBack={session.sessionCounts(queue).cameBack}
           dueTomorrow={doneDeck?.dueTomorrow ?? 0}
           later={laterDue(doneDeck, today)}
-          today={today}
+          now={readerNow}
+          tz={tz}
           inDeck={doneDeck?.inDeck ?? Object.keys(cardsById).length}
           cards={doneCards(queue, cardsById)}
           onDone={() => {
@@ -562,7 +561,7 @@ export function FlashcardPanel({
         allCards ? (
           <FlashcardAllCards
             cards={allCards}
-            today={today}
+            now={readerNow}
             tz={tz}
             onBack={() => {
               setStage("home");

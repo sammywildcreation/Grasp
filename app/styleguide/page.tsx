@@ -17,6 +17,7 @@ import { FlashcardWaiting } from "@/components/FlashcardWaiting";
 import { FlashcardReview } from "@/components/FlashcardReview";
 import { FlashcardDone } from "@/components/FlashcardDone";
 import { FlashcardAllCards } from "@/components/FlashcardAllCards";
+import { FlashcardAllCardsLive } from "@/components/FlashcardAllCardsLive";
 import { DECK_COPY } from "@/lib/flashcard-deck";
 import { panelTitle, type PanelView } from "@/lib/panel-view";
 import { QUIZ_ART, SUMMARY_ART, FLASHCARDS_ART } from "@/lib/start-art";
@@ -1236,6 +1237,7 @@ const DECK_FRAMES: { name: string; node: React.ReactNode }[] = [
 ];
 
 
+const FIXED_NOW = Date.parse("2026-10-08T12:00:00Z");
 const REVIEW_CARD = {
   id: "c1", position: 1, reps: 0, isNew: true, page: 1,
   question: "What is the difference between an output and an outcome?",
@@ -1252,7 +1254,7 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     name: "09 session done",
     node: (
       <FlashcardDone
-        reviewed={10} cameBack={2} dueTomorrow={6} inDeck={10} today="2026-10-08"
+        reviewed={10} cameBack={2} dueTomorrow={6} inDeck={10} now={FIXED_NOW} tz="UTC"
         cards={[
           { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },
           { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", outcome: { kind: "later", days: 1 } },
@@ -1267,7 +1269,7 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     node: (
       <FlashcardDone
         reviewed={10} cameBack={2} dueTomorrow={0} inDeck={10}
-        today="2026-10-08"
+        now={FIXED_NOW} tz="UTC"
         later={{ count: 6, when: "on Friday", tileLabel: "Due Friday" }}
         cards={[
           { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },
@@ -1281,11 +1283,27 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     name: "12 all cards",
     node: (
       <FlashcardAllCards
-        today="2026-10-08" tz="UTC"
+        now={FIXED_NOW} tz="UTC"
         cards={[
-          { id: "a", position: 1, question: REVIEW_CARD.question, answer: REVIEW_CARD.answer, explanation: "500 people trained is an output. 340 of them still using the skill six months later is an outcome.", page: 1, dueAt: "2026-10-08T08:00:00Z" },
-          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", answer: "Impact is the share of an outcome you can reasonably claim.", explanation: "", page: 1, dueAt: "2026-10-09T08:00:00Z" },
-          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", answer: "It is an output.", explanation: "", page: 2, dueAt: null },
+          { id: "a", position: 1, question: REVIEW_CARD.question, answer: REVIEW_CARD.answer, explanation: "500 people trained is an output. 340 of them still using the skill six months later is an outcome.", page: 1, dueAt: "2026-10-08T08:00:00Z", reps: 2 },
+          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", answer: "Impact is the share of an outcome you can reasonably claim.", explanation: "", page: 1, dueAt: "2026-10-10T08:00:00Z", reps: 0 },
+          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", answer: "It is an output.", explanation: "", page: 2, dueAt: null, reps: 0 },
+          { id: "d", position: 4, question: "A cleared card with nothing waiting shows no badge.", answer: "Right.", explanation: "", page: 3, dueAt: "2026-10-13T08:00:00Z", reps: 3 },
+        ]}
+      />
+    ),
+  },
+  {
+    // On the reader's own clock, with dates relative to the moment of rendering, so a browser
+    // test can move the clock past midnight and watch the badges move by a day.
+    name: "12 all cards (live clock)",
+    node: (
+      <FlashcardAllCardsLive
+        cards={[
+          { id: "l1", position: 1, question: "Sent to two days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 2 * 86_400_000).toISOString(), reps: 0 },
+          { id: "l2", position: 2, question: "Sent a week and a day out", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 8 * 86_400_000).toISOString(), reps: 0 },
+          { id: "l3", position: 3, question: "Held for ten minutes", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 10 * 60_000).toISOString(), reps: 0 },
+          { id: "l4", position: 4, question: "Cleared, due in three days", answer: "a", explanation: "", page: 1, dueAt: new Date(Date.now() + 3 * 86_400_000).toISOString(), reps: 2 },
         ]}
       />
     ),

@@ -34,7 +34,7 @@ export function reQueues(delay: BringBackDelay): boolean {
 }
 
 type Waiting = { id: string; readyAt: number };
-type Last = { rating: "got_it" | "bring_back"; delay: BringBackDelay | null };
+type Last = { rating: "got_it" | "bring_back"; delay: BringBackDelay | null; /** when it was rated (ms) */ at: number };
 
 export type SessionState = {
   /** Cards not yet shown, in the order they will be. */
@@ -120,7 +120,7 @@ export function rate(s: SessionState, rating: Rating, now: number): SessionState
   const id = s.current;
   const last: Record<string, Last> = {
     ...s.last,
-    [id]: rating.kind === "got_it" ? { rating: "got_it", delay: null } : { rating: "bring_back", delay: rating.delay },
+    [id]: rating.kind === "got_it" ? { rating: "got_it", delay: null, at: now } : { rating: "bring_back", delay: rating.delay, at: now },
   };
   const held = rating.kind === "bring_back" && reQueues(rating.delay);
   const waiting = held ? [...s.waiting, { id, readyAt: now + rating.delay * 60_000 }] : s.waiting;
@@ -157,7 +157,8 @@ export function isReturning(s: SessionState): boolean {
 export type Outcome =
   | { kind: "cleared" }
   | { kind: "later"; days: 1 | 2 }
-  | { kind: "due_soon" }
+  /** brought back for minutes and still waiting: `readyAt` is when it comes back (ms), the real wait */
+  | { kind: "due_soon"; readyAt: number }
   | { kind: "not_seen" };
 
 /** How a card stands at the end: the badge on the session-done screen. */
@@ -167,7 +168,7 @@ export function outcome(s: SessionState, id: string): Outcome {
   if (l.rating === "got_it") return { kind: "cleared" };
   if (l.delay === 1440) return { kind: "later", days: 1 };
   if (l.delay === 2880) return { kind: "later", days: 2 };
-  return { kind: "due_soon" };
+  return { kind: "due_soon", readyAt: l.at + (l.delay ?? 0) * 60_000 };
 }
 
 /**

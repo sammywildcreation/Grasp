@@ -28,17 +28,19 @@ export type AllCard = {
   explanation: string;
   page: number;
   dueAt: string | null;
+  /** Consecutive got-its; 0 for a card brought back or never rated. */
+  reps: number;
 };
 
 export function FlashcardAllCards({
   cards,
-  today,
+  now,
   tz,
   onBack,
 }: {
   cards: AllCard[];
-  /** The reader's local date, YYYY-MM-DD. */
-  today: string;
+  /** The reader's clock (ms), kept current by `useReaderClock`: the badges are worked out from it. */
+  now: number;
   tz: string;
   onBack?: () => void;
 }) {
@@ -62,13 +64,16 @@ export function FlashcardAllCards({
         <ul className="flex flex-col gap-3">
           {cards.map((c) => {
             const shown = open.has(c.id);
+            const badge = cardStateLabel(c, now, tz);
             return (
               <li key={c.id} className="flex flex-col gap-4 rounded-14 bg-bg-soft-200 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-ui-label text-text-sub-600">Card {c.position}</span>
-                  <span className="rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption text-text-strong-950">
-                    {cardStateLabel(c, today, tz)}
-                  </span>
+                  {badge ? (
+                    <span className="rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption text-text-strong-950">
+                      {badge}
+                    </span>
+                  ) : null}
                 </div>
                 <Field label={REVIEW_COPY.question}>{c.question}</Field>
                 <div className="flex flex-col gap-2">
@@ -86,7 +91,7 @@ export function FlashcardAllCards({
                 {/* The response and the explanation sit behind the card's own "Show answer", so an
                     answer cannot be read by scrolling and can always be had in one tap. */}
                 <div>
-                  <Button variant="ghost" onClick={() => toggle(c.id)} aria-expanded={shown}>
+                  <Button variant="outline" onClick={() => toggle(c.id)} aria-expanded={shown}>
                     {shown ? REVIEW_COPY.hideAnswer : REVIEW_COPY.showAnswer}
                   </Button>
                 </div>

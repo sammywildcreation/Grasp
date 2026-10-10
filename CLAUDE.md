@@ -3145,6 +3145,44 @@ the dark theme in a session.
   edges, all caught; driven in a real browser (closed: no answer text on the page; one tap opens that card
   only; the second tap hides it). Dark side by side with `6006:10385`: surfaces measure the same.
 
+### The badge speaks only when it has something to say, the ladder's bottom, the clock (11 Oct 2026)
+
+From Sam's real session of All cards. Built the same day.
+
+- **12's badge: four cases and no others** (`cardStateLabel(c, now, tz)`, `reps` now travels with the
+  card): never reviewed "Not seen yet"; due right now "Due today"; brought back and not yet returned the
+  real wait on the ladder ("Due in 10 minutes", "Due later today", "Due tomorrow", "Due Friday", "Due in
+  9 days"); **cleared with nothing waiting: NO BADGE.** It reports what the READER ASKED FOR, not what the
+  scheduler decided: a cleared card due Tuesday shows nothing, a card the reader sent to "2 days" shows
+  Tuesday. **That asymmetry is intended; do not "fix" it into consistency.** "Brought back" is `reps === 0`
+  (a bring-back resets the count); "due" is the reader's calendar, as the deck home counts it.
+- **The ladder has a bottom** (`whenFrom`, `lib/flashcard-deck.ts`): under an hour "in 10 minutes" (real
+  minutes, rounded, never "in 0 minutes"), later today "later today", then `whenText` (tomorrow / on Friday
+  / in 9 days). Minutes win over the calendar (23:50 to 00:20 is "in 30 minutes"); from an hour up the
+  reader's calendar decides, so an hour and a half across midnight is "tomorrow". Tested at 1, 59, 60 and
+  61 minutes and across local midnight in UTC, Lagos and Los Angeles. It is the one wording on all four
+  surfaces: the deck home and session-done sentences (date rungs, held cards excluded), 09's badges
+  (`outcomeBadge(o, now, tz)`: a card left waiting shows its real wait, because a session now records WHEN
+  each card was rated and `due_soon` carries `readyAt`) and 12's badges.
+- **The reader's clock, no timer** (`lib/reader-clock.ts`, `useReaderClock`): the instant and calendar
+  date are recomputed on `visibilitychange` (only when the page is visible) and window `focus`. Proved
+  twice: the controller (mount, pass midnight, nothing moves on its own, return to the tab, the badges
+  move by one day) and in a real browser against the style guide's live block with Playwright's clock:
+  `["Due Monday","Due in 8 days","Due in 10 minutes"]` stays put after +24h until the event, then
+  `["Due tomorrow","Due in 7 days","Due today"]`. The deck-home data is keyed by the date too, so a new
+  day refetches the counts. 13 mutants of the clock, the ladder and the badge rules, all caught (one
+  survived at first: nothing tested "in 0 minutes", now a test).
+- **"Show answer" is an outlined button** (`Button` variant `outline`): no fill, `stroke/soft-200`
+  (bound, never a hex), radius 12, ink `text/strong-950`, the pattern of the rating chips on 07. Ghost,
+  not the black primary, on purpose and written here: a primary says "do this next", and a read-only list
+  of twenty cards has no next thing, so twenty black buttons would read as a form again. We stripped the
+  strokes off every read-only block on 12 so it would stop looking like a form; a stroke there now has no
+  other job, so it carries "you can press this". Grey, not orange: orange is the one accent.
+  **MEASURED, AND IT IS WEAK: `stroke/soft-200` on the `bg/soft-200` card is 1.04:1 in light and 1.18:1
+  in dark, so the outline is close to invisible; `stroke/sub-300` would be 1.46:1 and 2.19:1, still under
+  3:1.** Built as ruled; Sam to say if the stroke token should change.
+- **Still unverified by a person:** Review early, and dark in a session.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

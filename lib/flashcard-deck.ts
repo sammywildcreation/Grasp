@@ -99,6 +99,42 @@ export function whenText(nextDueDate: string, today: string): string {
   return `in ${gap} days`;
 }
 
+/** The reader's calendar date (YYYY-MM-DD) for an instant. Local copy: this file must not import review. */
+function localDay(at: number, tz: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+}
+
+/**
+ * THE ONE WORDING LADDER, with a bottom (Sam, 11 Oct 2026), for when something comes back:
+ *
+ *   under an hour      "in 10 minutes"   (real minutes, rounded; "in 1 minute")
+ *   today, an hour+    "later today"
+ *   tomorrow           "tomorrow"
+ *   2 to 6 days        "on Friday"
+ *   7 or more days     "in 9 days"
+ *
+ * It started at "tomorrow", so a card held for ten minutes had no wording and fell through to a
+ * date. The minute rung wins over the calendar (23:50 to 00:20 is "in 30 minutes", not
+ * "tomorrow"); from an hour up it is the reader's calendar: "later today" only if the local date
+ * is still today, so an hour and a half across midnight reads "tomorrow". The date rungs are
+ * `whenText`, so the deck home, session done and the all-cards badge cannot disagree.
+ * Something already due is the caller's case ("Due today"); this returns "now" for it.
+ */
+export function whenFrom(due: number | string | Date, now: number | string | Date, tz: string): string {
+  const d = new Date(due).getTime();
+  const n = new Date(now).getTime();
+  const mins = Math.round((d - n) / 60_000);
+  if (d <= n) return "now";
+  if (mins < 60) {
+    const m = Math.max(1, mins);
+    return `in ${m} ${m === 1 ? "minute" : "minutes"}`;
+  }
+  const dueDay = localDay(d, tz);
+  const today = localDay(n, tz);
+  if (dueDay === today) return "later today";
+  return whenText(dueDay, today);
+}
+
 /**
  * The line under the headline. Screen 10: "10 cards in this deck, from this document."
  * Screen 11: "Nothing due today. Your next 6 cards are due tomorrow." With nothing due at all

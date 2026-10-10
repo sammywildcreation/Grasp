@@ -18,7 +18,8 @@ export function FlashcardDone({
   dueTomorrow,
   inDeck,
   later = null,
-  today,
+  now,
+  tz,
   cards,
   onDone,
   onAllCards,
@@ -29,8 +30,9 @@ export function FlashcardDone({
   inDeck: number;
   /** Nothing is due tomorrow but cards come back later (09b). */
   later?: LaterDue | null;
-  /** The reader's local date, YYYY-MM-DD: a card's badge is its real due date. */
-  today: string;
+  /** The reader's clock: a card's badge is its real due date or its real wait. */
+  now: number;
+  tz: string;
   cards: DoneCard[];
   onDone?: () => void;
   onAllCards?: () => void;
@@ -67,7 +69,7 @@ export function FlashcardDone({
 
         <ul className="flex flex-col gap-2 border-t border-dashed border-stroke-soft-200 pt-4">
           {cards.map((c) => {
-            const badge = outcomeBadge(c.outcome, today);
+            const badge = outcomeBadge(c.outcome, now, tz);
             return (
               <li key={c.id} className="flex flex-col gap-3 rounded-12 bg-bg-soft-200 p-4">
                 <div className="flex items-center justify-between gap-3">

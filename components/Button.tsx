@@ -34,6 +34,7 @@ export type ButtonVariant =
   | "destructive"
   | "ghost"
   | "ghostSoft"
+  | "outline"
   | "inverse"
   | "surface";
 
@@ -52,6 +53,14 @@ const variants: Record<ButtonVariant, string> = {
     "bg-fill-error text-text-white-0 enabled:hover:bg-hover-error",
   ghost:
     "bg-bg-white-0 text-text-strong-950 border border-stroke-soft-200 enabled:hover:bg-hover-weak",
+  // The outlined button: no fill, the stroke carries "you can press this". Its first use is the
+  // per-card "Show answer" on the all-cards screen (12), where every read-only block had its
+  // stroke stripped (Sam, 11 Oct 2026) so the screen would stop looking like a form: a stroke
+  // there now has no other job. A primary would say "do this next", and a read-only list has no
+  // next thing. Grey (stroke/soft-200), not orange: orange is the one accent. Ink strong-950,
+  // radius 12 from the base, the same pattern as the rating chips on 07.
+  outline:
+    "bg-transparent text-text-strong-950 border border-stroke-soft-200 enabled:hover:bg-hover-weak",
   // "Back" on the all-cards screen (12), drawn in text/soft-400 on purpose and left
   // that way (Sam, 10 Oct 2026): 12 and 09 differ, 09's Done is the enabled ghost.
   ghostSoft:

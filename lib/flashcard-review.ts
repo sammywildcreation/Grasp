@@ -1,5 +1,5 @@
 import type { DeckSummary } from "./flashcard-deck";
-import { dayGap, weekdayName, whenText } from "./flashcard-deck";
+import { dayGap, weekdayName, whenFrom, whenText } from "./flashcard-deck";
 import type { Outcome } from "./flashcard-session";
 
 /**
@@ -62,7 +62,7 @@ export function parseQueue(rows: unknown): ReviewCard[] {
 }
 
 /** The reader's calendar date (YYYY-MM-DD) for an instant, in their time zone. */
-export function localDate(iso: string | Date, tz: string): string {
+export function localDate(iso: string | Date | number, tz: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     typeof iso === "string" ? new Date(iso) : iso,
   );
@@ -74,42 +74,54 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+const sentence = (w: string) => w.replace(/^on /, "").replace(/^./, (c) => c.toUpperCase());
+
 /**
- * The badge on a card of the all-cards screen (12): the card's REAL next due date, worked
- * out from `dueAt` every time it is drawn and never a stored label, on the one wording
- * ladder the deck home and session done use (`whenText`): tomorrow, a weekday from two to
- * six days, "in 9 days" from seven. A card reviewed this morning is not due today, so "Due
- * today" only ever appears on a card genuinely waiting; the one badge that stays a word is
- * "Not seen yet", for a card never reviewed.
+ * The badge on a card of the all-cards screen (12). It speaks ONLY WHEN IT HAS SOMETHING TO SAY
+ * (Sam, 11 Oct 2026, from the real session), four cases and no others:
+ *
+ *   never reviewed                          "Not seen yet"
+ *   due right now                           "Due today"
+ *   brought back, not yet returned          the real wait, on the one ladder (`whenFrom`):
+ *                                           "Due in 10 minutes", "Due later today", "Due tomorrow",
+ *                                           "Due Friday", "Due in 9 days"
+ *   cleared, nothing waiting                NO BADGE (null)
+ *
+ * It reports WHAT THE READER ASKED FOR, not what the scheduler decided: a cleared card due Tuesday
+ * shows nothing, a card the reader sent to "2 days" shows Tuesday. That asymmetry is intended:
+ * you dealt with the card, and the date of a card you cleared is neither actionable nor yours to
+ * act on. Do not make it consistent. "Brought back" is `reps === 0` (a bring-back resets the
+ * count; a card with a rating on it has reps of 1 or more); "due" is the reader's calendar, as
+ * the deck home counts it, so it agrees with the queue.
  */
-export function cardStateLabel(c: { dueAt: string | null }, today: string, tz: string): string {
+export function cardStateLabel(c: { dueAt: string | null; reps: number }, now: number, tz: string): string | null {
   if (c.dueAt === null) return "Not seen yet";
-  const date = localDate(c.dueAt, tz);
-  const gap = dayGap(date, today);
-  if (gap <= 0) return "Due today";
-  if (gap === 1) return "Due tomorrow";
-  return `Due ${gap <= 6 ? weekdayName(date) : `in ${gap} days`}`;
+  const due = new Date(c.dueAt).getTime();
+  if (c.reps >= 1) return localDate(c.dueAt, tz) <= localDate(now, tz) ? "Due today" : null;
+  if (due <= now) return "Due today";
+  return `Due ${whenFrom(due, now, tz).replace(/^on /, "")}`;
 }
 
 /**
- * The badge on a card of the session-done screen (09). A card left waiting has none drawn.
- * A card brought back for a day or two reads from its real due date (today plus the days) on
- * the same ladder as everything else, so the same card cannot say "Friday" here and "In 2 days"
- * beside it: tomorrow, then the weekday.
+ * The badge on a card of the session-done screen (09). A card brought back for a day or two reads
+ * from its real due date on the same ladder as everything else, so the same card cannot say
+ * "Friday" here and "In 2 days" beside it: tomorrow, then the weekday. A card left waiting on its
+ * minutes shows the real wait ("In 10 minutes", "Later today"), or "Due today" once it is up.
+ * A card cleared has "Cleared", and a card never seen is "Not seen yet".
  */
-export function outcomeBadge(o: Outcome, today: string): string | null {
+export function outcomeBadge(o: Outcome, now: number, tz: string): string | null {
   switch (o.kind) {
     case "cleared":
       return "Cleared";
     case "later": {
+      const today = localDate(now, tz);
       const date = addDays(today, o.days);
-      const gap = dayGap(date, today);
-      return gap <= 1 ? "Tomorrow" : gap <= 6 ? weekdayName(date) : `In ${gap} days`;
+      return sentence(whenText(date, today));
     }
     case "not_seen":
       return "Not seen yet";
     case "due_soon":
-      return null;
+      return o.readyAt <= now ? "Due today" : sentence(whenFrom(o.readyAt, now, tz));
   }
 }
 
