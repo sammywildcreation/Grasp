@@ -3405,12 +3405,19 @@ which no code or reader needs. Pinned by `lib/flashcard-title.test.mjs` (the coe
 lookup by title, never shown): a unique constraint on the title, a lookup by it, or a screen that shows it
 turns a test red, and THEN the suffix becomes load-bearing and must stay.
 
-- **Not removed (Sam: "if yes, the suffix stays").** The literal rule says YES means it stays, and I have not
-  overridden it. **Recommendation: it is safe to remove**, on the quiz's reasoning plus these facts; the only
-  cost of keeping it is a "(2)" in a name nobody sees. Sam's call.
-- **If it ever matters:** the day a deck's title is shown (a Manage screen, a rename, a history list of decks),
-  two coexisting rows with one name would be visible in the window, and the suffix (or not displaying a
-  not-yet-live deck) is what prevents it.
+- **RULED (Sam, 12 Oct 2026): THE SUFFIX STAYS.** The quiz's Title was a field a person had to fill in before
+  they could get anything at all, so removing it bought something. The deck suffix costs two characters in a
+  string nobody sees, so removing it buys nothing, and it guards a state that is real today: two deck rows with
+  the same source and date exist together for the ENTIRE length of every generation. The only reason that is
+  harmless is that no screen shows a deck title, which is a fact about today's UI and not about the data, and UIs
+  grow screens. **The rule: remove a guard when removing it buys something. This one is free to keep and the
+  condition it guards is live.**
+- **THE REAL POINT: the suffix is a symptom, not the thing.** It exists because a replace creates the new deck
+  BESIDE the old one and prunes at the end. That overlap window is the actual design decision. **The suffix can go
+  when the replace stops creating both rows at once, and not before.** If anyone wants it gone, the fix is to close
+  the overlap, not to delete the guard and hope no screen ever lists decks.
+- **What the test cannot catch:** a new screen that displays deck titles. No test fails that day; the suffix is
+  what keeps it from mattering. (`lib/flashcard-title.test.mjs` says so in its header.)
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
