@@ -10,6 +10,7 @@ const DIR = new URL("../migrations", import.meta.url).pathname;
 const NEWF = "20261008100000_flashcard_review_state.sql";
 const NEWF2 = "20261010100000_flashcard_held_and_overdue.sql";
 const NEWF3 = "20261011100000_qualify_owns_activity.sql";
+const NEWF4 = "20261011110000_qualify_trigger_functions.sql";
 const files = readdirSync(DIR).filter((f) => f.endsWith(".sql")).sort();
 
 const U = "00000000-0000-0000-0000-0000000000a1";
@@ -36,6 +37,11 @@ async function boot(upTo, patch) {
 }
 
 const as = (db, who) => db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${who ?? ""}',false);`);
+// STANDING RULE (Sam, 11 Oct 2026): every database proof runs as the signed-in reader, through
+// reader() below. `reset role` is banned unless the test's whole purpose is superuser behaviour,
+// and each use says why. Here it is SETUP ONLY: seeding rows, moving a due date into the past,
+// closing a session the way the Edge Function's service role would. No ASSERTION is read through
+// it, except the replace path, which is the Edge Function (service role) by design.
 const root = (db) => db.exec(`reset role;`);
 // THE READ FUNCTIONS ARE CALLED AS THE SIGNED-IN READER, as production does (PostgREST runs a
 // request as `authenticated` with the user's JWT), never as the superuser this harness boots as:
@@ -72,7 +78,7 @@ async function suite(patch) {
   /* rating and scheduling, as the owner */
   await as(db, U);
   const rate = (card, rating, delay) => db.query(`select rate_flashcard($1,$2,$3,$4) d`, [sess, card, rating, delay ?? null]);
-  const state = async (card) => { await root(db); const r = (await db.query(`select reps, interval_minutes, extract(epoch from (due_at - now())) secs from flashcard_card_state where card_id=$1`, [card])).rows[0]; await as(db, U); return r; };
+  const state = async (card) => { const r = (await reader(db, U, `select reps, interval_minutes, extract(epoch from (due_at - now())) secs from flashcard_card_state where card_id=$1`, [card])).rows[0]; await as(db, U); return r; };
   const near = (secs, mins) => Math.abs(secs - mins * 60) < 30;
   const c1 = cards[0];
   const expectDays = [1, 3, 7, 14, 30, 60, 120, 120];
@@ -88,8 +94,7 @@ async function suite(patch) {
   s = await state(c1);
   ok(s.reps === 1 && s.interval_minutes === 1440, `got_it after a bring-back starts the ladder again (reps ${s.reps})`);
   for (const d of [1, 1440, 2880]) { await rate(cards[1], "bring_back", d); s = await state(cards[1]); ok(s.interval_minutes === d && near(s.secs, d), `bring_back ${d}`); }
-  await root(db);
-  const ev = (await db.query(`select rating, delay_minutes from flashcard_ratings where card_id=$1 order by rated_at`, [c1])).rows;
+  const ev = (await reader(db, U, `select rating, delay_minutes from flashcard_ratings where card_id=$1 order by rated_at`, [c1])).rows;
   ok(ev.length === 10 && ev[8].rating === "bring_back" && ev[8].delay_minutes === 10 && ev[0].delay_minutes === null, `every rating is an event, in order (${ev.length})`);
   await as(db, U);
   for (const [r, d, label] of [["got_it", 5, "got_it with a delay"], ["bring_back", null, "bring_back without"], ["bring_back", 5, "bring_back 5 min"], ["hard", null, "unknown rating"]]) {
@@ -144,6 +149,29 @@ async function suite(patch) {
   ok(own === null, `owns_activity resolves under an empty search_path (${own && own.msg})`);
   const rs = await err(() => reader(db, U, `select * from flashcard_deck_summary($1,'UTC')`, [fa]));
   ok(rs === null, `the reader can load the deck summary through row-level security (${rs && rs.msg})`);
+
+  /* the lock triggers, fired from inside functions with an EMPTY search_path (the shape that
+     broke owns_activity). Fixture functions are created as setup; every call is the reader's. */
+  await db.exec(`
+    create function t_start_session(a uuid) returns void language plpgsql set search_path = '' as $$
+      begin insert into public.flashcard_sessions (activity_id, user_id) values (a, auth.uid()); end $$;
+    create function t_start_run(a uuid) returns void language plpgsql set search_path = '' as $$
+      begin update public.activities set status = 'processing' where id = a; end $$;
+    create function t_quiz_attempt(a uuid, r uuid) returns void language plpgsql set search_path = '' as $$
+      begin insert into public.quiz_attempts (activity_id, run_id, user_id) values (a, r, auth.uid()); end $$;`);
+  const qrun = (await db.query(`select gen_random_uuid() r`)).rows[0].r;
+  await db.query(`insert into quizzes (run_id, activity_id, title, question_type, difficulty, requested_count, slot_count) values ($1,$2,'q','mixed','mixed',1,1)`, [qrun, qa]);
+  const rcall = (sql, args) => err(() => reader(db, U, sql, args));
+  let t = await rcall(`select t_start_session($1)`, [fa]);
+  ok(t === null, `session trigger runs inside an empty search_path (${t && t.msg})`);
+  t = await rcall(`select t_quiz_attempt($1,$2)`, [qa, qrun]);
+  ok(t === null, `quiz-attempt trigger runs inside an empty search_path (${t && t.msg})`);
+  t = await rcall(`select t_start_run($1)`, [qa]);
+  ok(t && t.code === "55000" && /quiz_attempt_in_progress/.test(t.msg), `run-start trigger refuses an open attempt, inside an empty search_path (${t && t.code} ${t && t.msg})`);
+  await db.exec(`update activities set status = 'processing' where id = '${fa}'`);
+  t = await rcall(`select t_start_session($1)`, [fa]);
+  ok(t && t.code === "55000" && /flashcards_locked/.test(t.msg), `a session is refused while a run is going, inside an empty search_path (${t && t.code} ${t && t.msg})`);
+  await db.exec(`update activities set status = 'ready' where id = '${fa}'; delete from quiz_attempts; delete from quizzes where run_id = '${qrun}'; delete from flashcard_sessions where id <> '${sess}'; update activities set status = 'ready' where id = '${qa}';`);
 
   /* due, counts and the early queue, in several time zones */
   const mkState = (card, reps, dueSql) => db.query(`insert into flashcard_card_state (card_id,user_id,due_at,interval_minutes,reps,last_rated_at) values ($1,$2,${dueSql},1440,$3,now()) on conflict (card_id) do update set due_at=excluded.due_at, reps=excluded.reps`, [card, U, reps]);
@@ -327,6 +355,7 @@ async function guard() {
 const in1 = (fn) => (s, f) => (f === NEWF ? fn(s) : s);
 const in2 = (fn) => (s, f) => (f === NEWF2 ? fn(s) : s);
 const in3 = (fn) => (s, f) => (f === NEWF3 ? fn(s) : s);
+const in4 = (fn) => (s, f) => (f === NEWF4 ? fn(s) : s);
 const MUT = {
   "ladder starts at 2 days": in1((s) => s.replace("array[1, 3, 7", "array[2, 3, 7")),
   "bring_back keeps the count": in1((s) => s.replace("v_new_reps := 0;\n    v_minutes  := p_delay;", "v_new_reps := coalesce(v_reps, 0);\n    v_minutes  := p_delay;")),
@@ -337,7 +366,9 @@ const MUT = {
   "session ownership unchecked": in1((s) => s.replace("if not found or v_session.user_id <> v_user then", "if not found then")),
   "live deck unchecked": in1((s) => s.replace(/     or not exists \(\n       select 1 from public.activities a\n       where a.id = v_card.activity_id and a.live_set_run_id = v_card.run_id\n     \)\n/, "\n")),
   "cards stay writable": in1((s) => s.replace('drop policy "flashcards follow their activity" on flashcards;', "-- kept")),
-  "run lock for sessions kept": in1((s) => s.slice(0, s.indexOf("create or replace function refuse_run_while_attempt_in_progress"))),
+  // the run-lock function is redefined in two migrations now (20261008100000 and, qualified,
+  // 20261011110000); keeping the flashcard session lock means neither redefinition is in force.
+  "run lock for sessions kept": (s, f) => (f === NEWF || f === NEWF4 ? s.slice(0, s.indexOf("create or replace function refuse_run_while_attempt_in_progress")) : s),
   "finished session accepted": in1((s) => s.replace(/  if v_session.finished_at is not null then\n    raise exception 'flashcard_session_finished: that session is over' using errcode = '55000';\n  end if;\n/, "")),
   "tomorrow is two days": in2((s) => s.replace("not is_held and due_date = today.d + 1)::int", "not is_held and due_date = today.d + 2)::int")),
   "known from three": in2((s) => s.replace("reps >= 4)::int", "reps >= 3)::int").replace("reps < 4)::int", "reps < 3)::int")),
@@ -345,6 +376,10 @@ const MUT = {
   "state writable by owner": in1((s) => s + `\ncreate policy "x" on flashcard_card_state for all using (true) with check (true);`),
   // 11 Oct 2026: the empty search_path. One qualified name put back to unqualified must turn the
   // reader's calls red; if it stays green the harness is not matching production.
+  "trigger migration absent (production as it was)": in4(() => "select 1;"),
+  "attempt trigger unqualified again": in4((s) => s.replace("perform 1 from public.activities a", "perform 1 from activities a")),
+  "attempt trigger status check unqualified": in4((s) => s.replace("select 1 from public.activities a\n    where", "select 1 from activities a\n    where")),
+  "run trigger unqualified again": in4((s) => s.replace("from public.quiz_attempts t", "from quiz_attempts t")),
   "the fix migration absent (production as it was)": in3(() => "select 1;"),
   "owns_activity unqualified again": in3((s) => s.replace("select 1 from public.activities a", "select 1 from activities a")),
   // 10 Oct 2026: held cards and overdue age
