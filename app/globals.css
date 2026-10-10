@@ -531,3 +531,46 @@
   color: var(--text-strong-950);
   transition: color 200ms ease;
 }
+
+/* The flashcard turn (lib/flashcard-flip.ts). One card, two faces in one grid cell: the
+   inner element turns about the vertical axis and each face hides its own back. Under
+   prefers-reduced-motion nothing turns: the faces cross-fade instead. The duration is a
+   custom property so the CSS and the state machine's timer read the same number. */
+.flip-scene {
+  perspective: 1200px;
+}
+.flip-inner {
+  transform-style: preserve-3d;
+  transition: transform var(--flip-ms, 350ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+.flip-inner[data-face="back"] {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.flip-face-back {
+  transform: rotateY(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip-scene {
+    perspective: none;
+  }
+  .flip-inner,
+  .flip-inner[data-face="back"] {
+    transform: none;
+    transform-style: flat;
+    transition: none;
+  }
+  .flip-face,
+  .flip-face-back {
+    transform: none;
+    backface-visibility: visible;
+    transition: opacity var(--flip-ms, 150ms) linear;
+  }
+  .flip-inner[data-face="front"] .flip-face-back,
+  .flip-inner[data-face="back"] .flip-face-front {
+    opacity: 0;
+  }
+}

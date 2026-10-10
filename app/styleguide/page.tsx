@@ -1263,6 +1263,20 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     ),
   },
   {
+    name: "09b session done, later than tomorrow",
+    node: (
+      <FlashcardDone
+        reviewed={10} cameBack={2} dueTomorrow={0} inDeck={10}
+        later={{ count: 6, when: "on Friday", tileLabel: "Due Friday" }}
+        cards={[
+          { id: "a", position: 1, question: "What is the difference between an output and an outcome?", outcome: { kind: "cleared" } },
+          { id: "b", position: 2, question: "What is impact, as distinct from an outcome?", outcome: { kind: "later", days: 2 } },
+          { id: "c", position: 3, question: "Why is \u201c1,200 books distributed\u201d a weak headline number?", outcome: { kind: "later", days: 2 } },
+        ]}
+      />
+    ),
+  },
+  {
     name: "12 all cards",
     node: (
       <FlashcardAllCards

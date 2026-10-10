@@ -2981,6 +2981,63 @@ kind line simply never shows; nothing breaks).
   flashcard-specific (a quiz attempt is deleted by its run's cascade). If `flashcard-run.ts` or
   `quiz-run.ts` changes, change its sibling in the same commit.
 
+### Flashcards: the card turns, and the design sweep, 10 Oct 2026
+
+Sam's rulings after `ef80c90`; built the same day. Frames re-pulled, light and dark:
+05 `5992:7624`/`6006:10700`, 06 `5986:8212`/`6006:8679`, 07 `5986:8490`/`6006:8957`, 08
+`5986:8786`/`6006:9254`, 08b `6033:3773`/`6042:3815`, 09 `5986:9064`/`6006:9532`, 09b
+`6033:4051`/`6042:4093`, 10 `5986:9431`/`6006:9879`, 11 `5986:9674`/`6006:10132`, 12
+`5986:9917`/`6006:10385`.
+
+- **The card flips** (`lib/flashcard-flip.ts`, `FlashcardReview`). Show answer turns it over,
+  "Show question" turns it back: one card, two faces in one grid cell, each carrying its own
+  orange strip. A horizontal turn of 350ms (`FLIP_MS`); under `prefers-reduced-motion` the faces
+  cross-fade in 150ms instead (CSS in `globals.css`, the same duration read by the timer through
+  `--flip-ms`). **Grading is impossible mid-turn**: `canRate` is true only with the back facing
+  and the turn landed, and `rate` refuses otherwise, in the controller and not only in a
+  `disabled` attribute. A turn is presentation only: it tells the caller "the answer was shown"
+  once, the first time, and nothing else, so five round trips change no state, re-fetch nothing,
+  re-order nothing and count as no review. The hidden face is `inert` and `aria-hidden`.
+  **"Show question" is mine, flagged** (the old 5 Oct wording; the frames draw no control to
+  turn back).
+- **Two cards on the back (ruled).** The page chip and the quotation are in the upper card and are
+  never hidden; "Hide Explanation" sits directly above the lower card and hides that card alone.
+  A checked quotation tied to a page and Grasp's unchecked prose share neither a container nor a
+  toggle. The quotation lost its 3px left rule: the frame has none and the card, the quotation
+  marks and the page chip carry the distinction.
+- **Proof.** 9 mutants of the flip module and the component, all caught (two survived at first and
+  were the proof's fault: a test that sliced by the text being mutated, and none that asserted every
+  rating goes through the guard). Driven in a real browser: the buttons are disabled in the first
+  frame after Show answer and enabled once it lands, the turn is a real `rotateY`, reduced motion is
+  an opacity fade with no transform.
+- **Frames 08b and 09b exist now and are built.** 08b: the card shell with the title in the strip,
+  the front-face illustration and "It comes back in 0:42." as the body, Finish for now below.
+  09b ("later than tomorrow"): when nothing is due tomorrow but cards come back later, the
+  paragraph reads "Six come back on Friday — open the deck then and they will be waiting." and the
+  tile reads "Due Friday" (`laterDue`, the next-due wording ruling applied; "Due in 9 days" from
+  seven). **The 09b frame draws "Friday" on a card badge beside "In 2 days" on another, which one rule
+  cannot produce; the badges are unchanged (Tomorrow / In 2 days).**
+- **Screen 12 as ruled:** "Source" is plain text (still scrolls to the page), "Back" stays in
+  `text/soft-400` (`Button` variant `ghostSoft`, deliberately unlike 09's Done, which is the enabled
+  ghost). **Frame `5986:9917` currently draws something else**: every field in a white box with a red
+  required asterisk, Source as a drop-down with a chevron, and "Key concept" again. That reads as an
+  editable form, which contradicts read-only, and is not what an earlier pull of the same node drew
+  or what Sam described, so it was NOT built. Sam to say which is the frame of record.
+- **Surfaces now follow the frames.** The card body, the deck-home rows, 09's tile well and card
+  rows, and 12's cards are `bg/soft-200` (`#f7f7f7` / `#202427`), as the frames bind them; they were
+  `bg/weak-50`, which is `#101010` in dark and put every one of them darker than its page where the
+  frame draws them lighter. Measured off the frames' pixels, not by eye.
+- **Frame differences left, each with an owner (Sam):**
+  1. **The strip's fill is a raw `#fa5d19` in both themes** in the frames, bound to no variable. The
+     token (`fill/primary`) is `#ff8447` in dark, so the dark strip in the build is lighter than the
+     dark frame. The build follows the token; the design should bind the strip.
+  2. **07's lower (explanation) card in dark is `#202427`, the body's own colour (no fill), where
+     light draws it white.** One token cannot do both; the build uses `bg/white-0` (`#18181b` in dark).
+  3. "Hide Explanation" is drawn 12/16 medium at 37px; the build matches it, but `Compact Button`
+     (`5986:9362`) is still not exported, so it is a local class set.
+  4. The Start review button's gradient overlay and Cal Sans's weight in headlines are the known
+     font and overlay differences, unchanged.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

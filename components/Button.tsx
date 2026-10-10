@@ -33,6 +33,7 @@ export type ButtonVariant =
   | "secondary"
   | "destructive"
   | "ghost"
+  | "ghostSoft"
   | "inverse"
   | "surface";
 
@@ -51,6 +52,10 @@ const variants: Record<ButtonVariant, string> = {
     "bg-fill-error text-text-white-0 enabled:hover:bg-hover-error",
   ghost:
     "bg-bg-white-0 text-text-strong-950 border border-stroke-soft-200 enabled:hover:bg-hover-weak",
+  // "Back" on the all-cards screen (12), drawn in text/soft-400 on purpose and left
+  // that way (Sam, 10 Oct 2026): 12 and 09 differ, 09's Done is the enabled ghost.
+  ghostSoft:
+    "bg-bg-white-0 text-text-soft-400 border border-stroke-soft-200 enabled:hover:bg-hover-weak",
   inverse:
     "bg-surface-inverse text-surface-inverse-text enabled:hover:bg-hover-strong",
   surface: "bg-bg-surface-800 text-text-white-0 enabled:hover:bg-hover-strong",

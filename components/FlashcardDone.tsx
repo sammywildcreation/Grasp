@@ -1,5 +1,5 @@
 import { Button } from "./Button";
-import { REVIEW_COPY, doneLine, outcomeBadge } from "@/lib/flashcard-review";
+import { REVIEW_COPY, doneLine, outcomeBadge, type LaterDue } from "@/lib/flashcard-review";
 import type { Outcome } from "@/lib/flashcard-session";
 
 /**
@@ -17,6 +17,7 @@ export function FlashcardDone({
   cameBack,
   dueTomorrow,
   inDeck,
+  later = null,
   cards,
   onDone,
   onAllCards,
@@ -25,6 +26,8 @@ export function FlashcardDone({
   cameBack: number;
   dueTomorrow: number;
   inDeck: number;
+  /** Nothing is due tomorrow but cards come back later (09b). */
+  later?: LaterDue | null;
   cards: DoneCard[];
   onDone?: () => void;
   onAllCards?: () => void;
@@ -32,7 +35,7 @@ export function FlashcardDone({
   const tiles: [string, number][] = [
     [REVIEW_COPY.reviewed, reviewed],
     [REVIEW_COPY.cameBack, cameBack],
-    [REVIEW_COPY.dueTomorrow, dueTomorrow],
+    [later ? later.tileLabel : REVIEW_COPY.dueTomorrow, later ? later.count : dueTomorrow],
     [REVIEW_COPY.inDeck, inDeck],
   ];
   return (
@@ -40,10 +43,10 @@ export function FlashcardDone({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <div className="flex flex-col gap-2">
           <h3 className="text-cal-2xl text-text-strong-950">{REVIEW_COPY.doneTitle}</h3>
-          <p className="text-body text-text-sub-600">{doneLine(reviewed, cameBack, dueTomorrow)}</p>
+          <p className="text-body text-text-sub-600">{doneLine(reviewed, cameBack, dueTomorrow, later)}</p>
         </div>
 
-        <div className="rounded-14 bg-bg-weak-50 p-2">
+        <div className="rounded-14 bg-bg-soft-200 p-2">
           <dl className="grid grid-cols-4 rounded-12 bg-bg-white-0 py-3">
             {tiles.map(([label, n], i) => (
               <div
@@ -63,7 +66,7 @@ export function FlashcardDone({
           {cards.map((c) => {
             const badge = outcomeBadge(c.outcome);
             return (
-              <li key={c.id} className="flex flex-col gap-3 rounded-12 bg-bg-weak-50 p-4">
+              <li key={c.id} className="flex flex-col gap-3 rounded-12 bg-bg-soft-200 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-ui-label text-text-sub-600">Card {c.position}</span>
                   {badge ? (

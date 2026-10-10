@@ -100,7 +100,7 @@ function DeckRow({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-12 bg-bg-weak-50 p-2 text-left transition-colors hover:bg-hover-weak"
+      className="flex w-full items-center gap-3 rounded-12 bg-bg-soft-200 p-2 text-left transition-colors hover:bg-hover-weak"
     >
       <span className="flex size-11 shrink-0 items-center justify-center rounded-10 bg-bg-white-0 text-text-strong-950">
         <FeatureIcon feature="flashcards" className="size-5" />

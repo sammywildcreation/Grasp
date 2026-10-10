@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { Button } from "./Button";
+import { FlashcardCard } from "./FlashcardCard";
 import { WAITING_LEAVE, leftLabel, waitingCopy } from "@/lib/flashcard-deck";
 
 /**
@@ -29,16 +31,20 @@ export function FlashcardWaiting({
 }) {
   const copy = waitingCopy(count, secondsUntilNext);
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 border-t border-dashed border-stroke-soft-200 pt-4">
       <h3 className="text-cal-2xl text-text-strong-950">{leftLabel(owed)}</h3>
-      <div
-        className="flex flex-1 flex-col items-center justify-center gap-2 text-center"
-        role="status"
-        aria-live="polite"
-      >
-        <p className="text-cal-lg text-text-strong-950">{copy.title}</p>
-        <p className="text-small text-text-sub-600">{copy.line}</p>
-      </div>
+      {/* The card of the review screens, with what it is waiting on in the strip (08b). */}
+      <FlashcardCard strip={copy.title} className="flex-1">
+        <div
+          className="flex flex-1 flex-col items-center justify-center gap-5.5 px-5.5 py-10 text-center"
+          role="status"
+          aria-live="polite"
+        >
+          <Image src="/illustrations/card-front.png" alt="" width={118} height={118} className="rounded-full dark:hidden" />
+          <Image src="/illustrations/card-front-dark.png" alt="" width={118} height={118} className="hidden rounded-full dark:block" />
+          <p className="text-onest-medium-xl text-text-strong-950">{copy.line}</p>
+        </div>
+      </FlashcardCard>
       <Button onClick={onLeave}>{WAITING_LEAVE}</Button>
     </div>
   );

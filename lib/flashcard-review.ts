@@ -1,5 +1,5 @@
 import type { DeckSummary } from "./flashcard-deck";
-import { dayGap } from "./flashcard-deck";
+import { dayGap, weekdayName, whenText } from "./flashcard-deck";
 import type { Outcome } from "./flashcard-session";
 
 /**
@@ -97,24 +97,54 @@ export function outcomeBadge(o: Outcome): string | null {
 }
 
 const WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const word = (n: number) => (n <= 10 ? WORDS[n] : String(n));
+
+/**
+ * Session done when nothing is due tomorrow but something is coming later (frame 09b,
+ * "Session done: later than tomorrow"): the same sentence with the real day in it, and the
+ * tile that said "Due tomorrow" says "Due Friday". It is the next-due wording ruling
+ * (`whenText`) applied here: "on Friday" from two to six days, "in 9 days" from seven.
+ */
+export type LaterDue = { count: number; when: string; tileLabel: string };
+
+export function laterDue(
+  deck: { dueTomorrow: number; nextDueDate: string | null; nextDueCount: number } | null,
+  today: string,
+): LaterDue | null {
+  if (!deck || deck.dueTomorrow > 0 || deck.nextDueDate === null || deck.nextDueCount <= 0) return null;
+  const gap = dayGap(deck.nextDueDate, today);
+  if (gap < 2) return null;
+  return {
+    count: deck.nextDueCount,
+    when: whenText(deck.nextDueDate, today),
+    tileLabel: gap <= 6 ? `Due ${weekdayName(deck.nextDueDate)}` : `Due in ${gap} days`,
+  };
+}
 
 /**
  * Screen 09's paragraph: "You reviewed 10 cards, and 2 came back during the session. Six
  * are due tomorrow — come back then and they will be waiting." The singular forms, and the
  * sentences for no returns and nothing due tomorrow, are **mine, flagged**: the frame
- * draws one case.
+ * draws one case. With nothing tomorrow but cards later (09b): "Six come back on Friday —
+ * open the deck then and they will be waiting."
  */
-export function doneLine(reviewed: number, cameBack: number, dueTomorrow: number): string {
+export function doneLine(reviewed: number, cameBack: number, dueTomorrow: number, later: LaterDue | null = null): string {
   const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
   const first =
     cameBack > 0
       ? `You reviewed ${cards(reviewed)}, and ${cameBack} came back during the session.`
       : `You reviewed ${cards(reviewed)}.`;
-  if (dueTomorrow <= 0) return first;
-  const word = dueTomorrow <= 10 ? WORDS[dueTomorrow] : String(dueTomorrow);
-  return `${first} ${word} ${dueTomorrow === 1 ? "is" : "are"} due tomorrow — come back then and ${
-    dueTomorrow === 1 ? "it" : "they"
-  } will be waiting.`;
+  if (dueTomorrow > 0) {
+    return `${first} ${word(dueTomorrow)} ${dueTomorrow === 1 ? "is" : "are"} due tomorrow — come back then and ${
+      dueTomorrow === 1 ? "it" : "they"
+    } will be waiting.`;
+  }
+  if (later) {
+    return `${first} ${word(later.count)} ${later.count === 1 ? "comes" : "come"} back ${later.when} — open the deck then and ${
+      later.count === 1 ? "it" : "they"
+    } will be waiting.`;
+  }
+  return first;
 }
 
 export const REVIEW_COPY = {
@@ -123,6 +153,7 @@ export const REVIEW_COPY = {
   answerStrip: "Answer",
   returningStrip: "Back again — you said Again on this one earlier",
   showAnswer: "Show answer",
+  showQuestion: "Show question",
   gotIt: "Got it — next card",
   bringBack: "Not quite? Bring it back in:",
   hideExplanation: "Hide Explanation",

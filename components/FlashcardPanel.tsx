@@ -23,7 +23,7 @@ import {
   startFlashcards,
 } from "@/app/(app)/actions";
 import type { DeckSummary } from "@/lib/flashcard-deck";
-import { localDate, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
+import { laterDue, localDate, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
 import * as session from "@/lib/flashcard-session";
 import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
@@ -494,6 +494,7 @@ export function FlashcardPanel({
           </Notice>
         ) : null}
         <FlashcardReview
+          key={`${card.id}:${queue.shown[card.id] ?? 0}`}
           owed={session.owed(queue)}
           card={card}
           revealed={queue.revealed}
@@ -547,6 +548,7 @@ export function FlashcardPanel({
           reviewed={session.sessionCounts(queue).reviewed}
           cameBack={session.sessionCounts(queue).cameBack}
           dueTomorrow={doneDeck?.dueTomorrow ?? 0}
+          later={laterDue(doneDeck, today)}
           inDeck={doneDeck?.inDeck ?? Object.keys(cardsById).length}
           cards={doneCards(queue, cardsById)}
           onDone={() => {
