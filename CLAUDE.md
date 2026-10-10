@@ -3389,6 +3389,29 @@ database; it was a render of stale state.
 - `PANEL-UI.md`, `FLASHCARDS-UI.md` and `SUMMARY-UI.md` are committed (`ac44df4`). **There is still no
   `QUIZ-UI.md`; quiz is the only tool without a written spec, so quiz rules live in this file until one exists.**
 
+### Why the deck's "(2)" suffix exists, and the answer (12 Oct 2026)
+
+Sam's question, asked before removing it: **during a replace, does the new deck row exist at the same time as
+the old one?** **YES.** `generate-flashcards` inserts the new `flashcard_sets` row at the START of the run
+(the claim), beside the live one, and prunes the old only when the new one finishes (swap on success), so two
+decks of one source coexist for the whole generation (tens of seconds, or a retry). The "only the latest is
+kept" argument holds once the swap lands, not during the run.
+
+**But the suffix is not load-bearing, and it is NOT protecting anything functional.** A set is found by its
+`run_id` or the activity's live pointer, never by title; `flashcard_sets.title` has no unique constraint or
+index; nothing queries by it; and the deck's title is never displayed (it is only carried, as `liveTitle`, so
+the NEXT deck's name can differ from it). What the suffix does is keep the two coexisting rows' names apart,
+which no code or reader needs. Pinned by `lib/flashcard-title.test.mjs` (the coexistence, no key on the title, no
+lookup by title, never shown): a unique constraint on the title, a lookup by it, or a screen that shows it
+turns a test red, and THEN the suffix becomes load-bearing and must stay.
+
+- **Not removed (Sam: "if yes, the suffix stays").** The literal rule says YES means it stays, and I have not
+  overridden it. **Recommendation: it is safe to remove**, on the quiz's reasoning plus these facts; the only
+  cost of keeping it is a "(2)" in a name nobody sees. Sam's call.
+- **If it ever matters:** the day a deck's title is shown (a Manage screen, a rename, a history list of decks),
+  two coexisting rows with one name would be visible in the window, and the suffix (or not displaying a
+  not-yet-live deck) is what prevents it.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
