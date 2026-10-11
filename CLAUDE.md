@@ -3386,8 +3386,9 @@ database; it was a render of stale state.
   CHANGED ON PURPOSE is a different thing: the Title field was removed deliberately, so the tests that asserted
   the old behaviour changed with it. **A behaviour change carrying its tests is fine; a refactor carrying its
   tests is not.**
-- `PANEL-UI.md`, `FLASHCARDS-UI.md` and `SUMMARY-UI.md` are committed (`ac44df4`). **There is still no
-  `QUIZ-UI.md`; quiz is the only tool without a written spec, so quiz rules live in this file until one exists.**
+- `PANEL-UI.md`, `FLASHCARDS-UI.md` and `SUMMARY-UI.md` are committed (`ac44df4`). **`QUIZ-UI.md` is the quiz
+  spec**: every built quiz screen, its frames (light and dark), the copy gaps and the open questions. The rulings
+  that decide differences still live in this file and are cited from it.
 
 ### Why the deck's "(2)" suffix exists, and the answer (12 Oct 2026)
 
