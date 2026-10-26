@@ -2212,7 +2212,7 @@ and the Edge Function around them. The prompt version is `flashcards-slotted-202
   was written from the first one. The restore of an older set and the finish both read
   it. Fixed in the flashcard migration before it was applied.
 
-**THE RUN MERGE LANDED (11 Oct 2026).** The run loop and the cancel/failure planner are ONE thing now:
+**THE RUN MERGE LANDED (10 Oct 2026).** The run loop and the cancel/failure planner are ONE thing now:
 `_shared/run-core.ts` and `_shared/cancel-core.ts`. `quiz-run.ts`, `flashcard-run.ts`, `quiz-cancel.ts` and
 `flashcard-cancel.ts` are THIN SHIMS over them. **The mirroring rule NO LONGER APPLIES to the run loop or to
 cancel: a fix there is one fix, made once, in the core. Do not hand-copy fixes into the shims.**
@@ -2763,9 +2763,9 @@ that blocks us. **Do NOT invent error copy for it.** If the build hits one of th
 the design exists, fail visibly and tell Sam rather than writing a message. (Links are Phase 7;
 nothing fetches one yet.)
 
-### Flashcards as spaced repetition: the schema (8 Oct 2026)
+### Flashcards as spaced repetition: the schema (7 Oct 2026)
 
-`20261008100000_flashcard_review_state.sql`, `FLASHCARDS-UI.md` (corrected 8 Oct) and Sam's
+`20261008100000_flashcard_review_state.sql`, `FLASHCARDS-UI.md` (corrected 7 Oct) and Sam's
 rulings. **Applied and deployed (Sam, 10 Oct 2026):** the migration was run through the Supabase SQL
 Editor (port 5432 is blocked from his machine, so psql and `supabase db push` do not work; the
 matching `schema_migrations` row was inserted by hand) and `generate-flashcards` is deployed with
@@ -2828,7 +2828,7 @@ on this project ("has no branches"): do not retry it, deploy with `--project-ref
 - **Not proved:** concurrency (PGlite has one connection; `rate_flashcard` takes a row lock on
   the state before rewriting it), and the Edge Function as a whole (`deno check` only).
 
-### Flashcards: the session queue and the deck home (8 Oct 2026)
+### Flashcards: the session queue and the deck home (7 Oct 2026)
 
 `lib/flashcard-session.ts` (pure queue), `lib/flashcard-deck.ts` (what the home says),
 `FlashcardDeckHome`, `FlashcardWaiting`. **Built and proved; NOT wired into the panel**: it
@@ -2963,7 +2963,7 @@ kind line simply never shows; nothing breaks).
      swap, the session delete) is proved only by a person running it. It is larger than the concurrency gap,
      which is why it is first. It was left unmerged for exactly this reason: what cannot be proved is not
      merged.
-  0. **(COVERED 11 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
+  0. **(COVERED 10 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
      The harness read the deck functions as the SUPERUSER it boots as, which bypasses row-level
      security, so a function that failed for every signed-in reader passed.**
   1. **Concurrency, first.** PGlite has one connection. **Two sessions grading the same card
@@ -3046,7 +3046,7 @@ Sam's rulings after `ef80c90`; built the same day. Frames re-pulled, light and d
   4. The Start review button's gradient overlay and Cal Sans's weight in headlines are the known
      font and overlay differences, unchanged.
 
-### The empty search_path: a green suite and a dead screen (11 Oct 2026)
+### The empty search_path: a green suite and a dead screen (10 Oct 2026)
 
 A real session found what 527 tests, 24 SQL mutants and a full dark pass did not: opening a deck
 returned "Couldn't load your cards." (HTTP 200, body `{"ok":false,"error":"relation \"activities\"
@@ -3086,7 +3086,7 @@ does not exist"}`). Not a missing table or migration: all 21 applied, the five f
   `search_path = ''` is a promise that everything it can reach is qualified, including policy helpers
   and triggers, and only a call through RLS tests it.
 
-### First time seen working, and the standing rule it bought (11 Oct 2026)
+### First time seen working, and the standing rule it bought (10 Oct 2026)
 
 **The flashcard review was run in a real session by a person and it works** (Sam, verified at
 `b0a2a24`, after applying `20261011100000`): deck home, Start review, the flip, grading, a 1 min
@@ -3119,7 +3119,7 @@ the dark theme in a session.
   read "Outputs, outcomes and impact · p 1".** "Key concept" on frame 12 stays unbuilt (nothing writes
   it and it duplicates Source); Sam has not yet ruled on removing it from the frame.
 
-### Screen 12 as ruled, and one badge ladder (11 Oct 2026)
+### Screen 12 as ruled, and one badge ladder (10 Oct 2026)
 
 - **12 is read-only.** Frame `5986:9917` / `6006:10385` (re-pulled after Sam stripped the edit signals):
   every value sits in a white block (`bg/white-0`, no stroke) on the `bg/soft-200` card, no asterisks, no
@@ -3133,7 +3133,7 @@ the dark theme in a session.
   screen change with the date and breaks "every card in this deck, in full". **"Hide answer" is mine,
   flagged** (the frames draw only "Show answer"), and the button is the ghost, not the black primary, so
   a deck of twenty is not a wall of black buttons: Sam to say if it should be the primary.
-- **"Key concept" is REMOVED from the frame in both themes (Sam, 11 Oct 2026). Screen 12 has four
+- **"Key concept" is REMOVED from the frame in both themes (Sam, 10 Oct 2026). Screen 12 has four
   fields: Question, Response, Explanation, Source.** The build has exactly those four (a test fails if a
   fifth appears). The section-heading idea is a future piece and will change what Source SAYS, not bring
   a fifth row back.
@@ -3150,7 +3150,7 @@ the dark theme in a session.
   edges, all caught; driven in a real browser (closed: no answer text on the page; one tap opens that card
   only; the second tap hides it). Dark side by side with `6006:10385`: surfaces measure the same.
 
-### The badge speaks only when it has something to say, the ladder's bottom, the clock (11 Oct 2026)
+### The badge speaks only when it has something to say, the ladder's bottom, the clock (10 Oct 2026)
 
 From Sam's real session of All cards. Built the same day.
 
@@ -3177,7 +3177,7 @@ From Sam's real session of All cards. Built the same day.
   day refetches the counts. 13 mutants of the clock, the ladder and the badge rules, all caught (one
   survived at first: nothing tested "in 0 minutes", now a test).
 - **"Show answer" is an outlined button** (`Button` variant `outline`): no fill, a 1px stroke bound to
-  `fill/primary` (ORANGE, Sam's ruling, 11 Oct 2026), radius 12, label `text/strong-950`. **This is the one
+  `fill/primary` (ORANGE, Sam's ruling, 10 Oct 2026), radius 12, label `text/strong-950`. **This is the one
   place orange appears as an outline, and why:** on 12 the read-only blocks carry no stroke, so a stroke
   means "pressable", and to do that job it has to clear 3:1. The label stays dark; making it orange too
   would make twenty rows shout, so the outline alone carries it. Ghost, not the black primary: a primary
@@ -3186,7 +3186,7 @@ From Sam's real session of All cards. Built the same day.
   2.19:1); `fill/primary` on the card is **2.95:1 in light** (3.16:1 on the page) and 6.44:1 in dark. So
   in light, on the grey card, it sits a hair under the 3:1 line the ruling quoted ("about 3.1:1"): the
   figure holds on the white page and not on the card the button sits on. Recorded, not hidden.
-  **RULED (Sam, 11 Oct 2026): keep it at 2.95:1, do not chase the last 0.05.** The boundary is not the only
+  **RULED (Sam, 10 Oct 2026): keep it at 2.95:1, do not chase the last 0.05.** The boundary is not the only
   thing identifying the control (it has a label, a pill shape and a position), and 3:1 is strictest when the
   boundary alone carries the job. Closing the gap would mean a hand-tuned colour outside the token or moving
   the button onto the white block, neither worth a rounding error. **If a proper interactive-stroke token is
@@ -3213,7 +3213,7 @@ From Sam's real session of All cards. Built the same day.
   review from the caught-up state, as intended). Dark was seen once and is provisionally fine, **not yet
   properly reviewed**; Sam has a closer pass to come.
 
-### Screen 11b: "All caught up" has two faces (11 Oct 2026)
+### Screen 11b: "All caught up" has two faces (10 Oct 2026)
 
 Frame `11b` (dark `6071:4062`; the light frame was not found by id from here, so light is checked by
 tokens and the dark comparison only), drawn at the slot after 11.
@@ -3231,7 +3231,7 @@ tokens and the dark comparison only), drawn at the slot after 11.
   deck. Promoting a destructive action to hero status on a screen whose whole message is "there is nothing
   to do" is backwards. When nothing needs doing the screen says so and offers nothing; it does not
   manufacture a reason to press something. A test fails if anything on 11b is the black primary.
-- **How long, in words (`farSpan`), RULED (Sam, 11 Oct 2026): one rounding rule, no bands, so there are no
+- **How long, in words (`farSpan`), RULED (Sam, 10 Oct 2026): one rounding rule, no bands, so there are no
   gaps to test.** 7 to 24 days round to the nearest week ("a week", "two weeks", "three weeks"); 25 days
   onward round to the nearest month ("a month", "two months", ...; a month is 30 days); 11 months on is "a
   year". Nobody counts past about three weeks before switching to months: a deck back in eight weeks reads
@@ -3247,7 +3247,7 @@ tokens and the dark comparison only), drawn at the slot after 11.
 - **Proved:** boundaries at 6 and 7 days, only the caught-up screen has a far shape, the scale, and the two
   buttons; 6 mutants (threshold, strictness, any-screen, always/never primary, wording) all caught.
 
-**LOGGED, NOT TO BE BUILT (Sam, 11 Oct 2026):**
+**LOGGED, NOT TO BE BUILT (Sam, 10 Oct 2026):**
 - **Adding to a deck.** Generating stays replace-only. "More cards about this document" needs a duplicate
   filter and a way to know which parts of the source are already covered. Its own piece, properly specced.
 - **Reviewing early has an unpriced scheduling cost** (UNPROVED, added to the unproved list): remembering a
@@ -3260,7 +3260,7 @@ tokens and the dark comparison only), drawn at the slot after 11.
 from the spec. The note above 12 says the frame still draws every card open while the build keeps answers
 behind "Show answer"; the redraw is parked deliberately. Keep building the closed state.
 
-### The run merge (11 Oct 2026)
+### The run merge (10 Oct 2026)
 
 One run pipeline, because a generation run is the same job whatever it produces: ask the model slice by
 slice, halve a batch that truncates, sweep slots that came back empty, hand the rest to a fresh worker when
@@ -3311,7 +3311,7 @@ counts. Two commits (`5b3a20e` extracts, `b7a194e` deletes the duplicates), each
   old names so nothing that imported them changed. `RunCancelled` has one definition. The stale comment
   naming `_shared/set.ts` is fixed.
 
-### Finishing a generation lands on the result; the quiz Title is gone (12 Oct 2026)
+### Finishing a generation lands on the result; the quiz Title is gone (10 Oct 2026)
 
 From Sam's live run of both functions after the merge (flashcards clean, the quiz generated).
 
@@ -3336,7 +3336,7 @@ From Sam's live run of both functions after the merge (flashcards clean, the qui
   suffix or the source's own title instead of the scope, it is a one-line change. Three tests that asserted
   the typed title were changed on purpose (the gate is now count and capacity only).
 
-### The old result flashed after a generation: identity, not presence (12 Oct 2026)
+### The old result flashed after a generation: identity, not presence (10 Oct 2026)
 
 Sam saw about two seconds of the PREVIOUS quiz's result (old questions, old score) before the new quiz
 appeared. Confirmed, not assumed: the screen picker asked `mode === "take" && canTake` FIRST, and `canTake`
@@ -3358,7 +3358,7 @@ database; it was a render of stale state.
   identity of what it shows. (The summary today blanks its state when a new run starts, and the flashcards
   deck is keyed by the live run id, so neither shows this; a new reuse must not assume that.)
 
-### The quiz opening state, the quiz's name, and two rules made sharp (12 Oct 2026)
+### The quiz opening state, the quiz's name, and two rules made sharp (10 Oct 2026)
 
 - **The opening state NEVER falls through to the setup form** (Sam). If the new quiz's questions have not
   arrived, the quiz still EXISTS, and a Generate Quiz button under the reader's thumb would replace what they
@@ -3380,7 +3380,11 @@ database; it was a render of stale state.
   not store. A rise can mean the model is writing worse items or the database is losing writes. Said in
   `run-core.ts` where it is computed, in `supabase/diagnostics/last-summary.sql`, and on the column itself
   (`20261012100000_items_rejected_comment.sql`, comment only: apply it in the SQL Editor and insert the
-  `schema_migrations` row, version `20261012100000`, name `items_rejected_comment`; nothing else changes).
+  `schema_migrations` row, version `20261012100000`, name `items_rejected_comment`; nothing else changes). **Four applied migrations
+  carry a version that runs ahead of the day it was written: `20261008100000` (written 7 Oct), `20261011100000` and
+  `20261011110000` (written 10 Oct) and `20261012100000` (written 10 Oct). Each is applied and recorded in
+  `schema_migrations` under that number, so all four keep their numbers on purpose; renaming a file would desync it
+  from the database record. The comments inside the files are left alone.**
 - **The test rule, stated precisely so it stays sharp: never edit a test to make a REFACTOR pass.** A refactor
   whose tests need editing has changed behaviour and is hiding it. Editing a test because the behaviour was
   CHANGED ON PURPOSE is a different thing: the Title field was removed deliberately, so the tests that asserted
@@ -3390,7 +3394,7 @@ database; it was a render of stale state.
   spec**: every built quiz screen, its frames (light and dark), the copy gaps and the open questions. The rulings
   that decide differences still live in this file and are cited from it.
 
-### Why the deck's "(2)" suffix exists, and the answer (12 Oct 2026)
+### Why the deck's "(2)" suffix exists, and the answer (10 Oct 2026)
 
 Sam's question, asked before removing it: **during a replace, does the new deck row exist at the same time as
 the old one?** **YES.** `generate-flashcards` inserts the new `flashcard_sets` row at the START of the run
@@ -3406,7 +3410,7 @@ which no code or reader needs. Pinned by `lib/flashcard-title.test.mjs` (the coe
 lookup by title, never shown): a unique constraint on the title, a lookup by it, or a screen that shows it
 turns a test red, and THEN the suffix becomes load-bearing and must stay.
 
-- **RULED (Sam, 12 Oct 2026): THE SUFFIX STAYS.** The quiz's Title was a field a person had to fill in before
+- **RULED (Sam, 10 Oct 2026): THE SUFFIX STAYS.** The quiz's Title was a field a person had to fill in before
   they could get anything at all, so removing it bought something. The deck suffix costs two characters in a
   string nobody sees, so removing it buys nothing, and it guards a state that is real today: two deck rows with
   the same source and date exist together for the ENTIRE length of every generation. The only reason that is
@@ -5237,6 +5241,11 @@ a licence to invent one.
   guesses at a shape nobody has seen, and stops us finding out what the model is
   actually doing.
 
+- **Dates come from the clock, never from memory (Sam, 26 Oct 2026).** Run `date` before writing any date. Take a
+  ruling's date from the clock or from the git log of the commit that records it, never from the session's date
+  line, memory or the previous entry. If they disagree, `date` wins. Migration versions come from
+  `date -u +%Y%m%d%H%M%S`. (On 10 Oct work was dated 11 and 12 Oct from the session's date line and from counting
+  forward; the date pass of 26 Oct corrected it.)
 - **Run it before saying it works.** Start the dev server, open the page, check the
   console. "Should work" is not a status.
 - **Small commits with real messages.** A commit per working piece, not per session.

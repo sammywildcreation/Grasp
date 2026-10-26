@@ -105,7 +105,7 @@ export function planFailure(f: FailureFacts): FailurePlan {
 }
 
 /**
- * What a successful finish does to the reader's study sessions (8 Oct 2026).
+ * What a successful finish does to the reader's study sessions (7 Oct 2026).
  *
  * A REPLACEMENT (the live set changes) deletes every session of the deck, explicitly:
  * the "session in progress" lock is gone, so someone may have a session open when a

@@ -1,5 +1,5 @@
 /**
- * THE DIFFERENTIAL TEST for the run merge (11 Oct 2026), and it STAYS after the merge landed.
+ * THE DIFFERENTIAL TEST for the run merge (10 Oct 2026), and it STAYS after the merge landed.
  *
  * Runs the merged loop (`run-core.ts`, through each tool's thin shim) against FROZEN snapshots of the
  * two loops as they were before the merge (`pre-merge/quiz-run.ts`, `pre-merge/flashcard-run.ts`),

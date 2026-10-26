@@ -1,6 +1,6 @@
 /**
  * Behaviour of the shared run loop that the two tools' own suites did not pin, found by the merge's
- * mutation pass (11 Oct 2026): three loop mutants survived BOTH suites, which is a gap in the proof the
+ * mutation pass (10 Oct 2026): three loop mutants survived BOTH suites, which is a gap in the proof the
  * merge exposed and did not cause. Each test runs for BOTH tools through their shims: a rule of the shared
  * loop is asserted for each tool it serves, or the merge has hidden a gap behind a green suite.
  */

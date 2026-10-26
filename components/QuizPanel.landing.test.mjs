@@ -1,5 +1,5 @@
 /**
- * Finishing a generation lands on the RESULT, not on History (Sam, 12 Oct 2026). A chip tapped is
+ * Finishing a generation lands on the RESULT, not on History (Sam, 10 Oct 2026). A chip tapped is
  * navigation and opens level 2; a generation completing is the end of an action the reader sat through.
  * Source-level, because the panel needs a live row to drive; the browser proof is a person's session.
  */

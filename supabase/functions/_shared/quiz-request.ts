@@ -17,7 +17,7 @@
  * Capacity itself is answered before any of this (see the function), because it
  * costs nothing and the form needs it to offer a number.
  *
- * MIRRORED, and kept as two files ON PURPOSE (Sam, 11 Oct 2026). This pair and the two
+ * MIRRORED, and kept as two files ON PURPOSE (Sam, 10 Oct 2026). This pair and the two
  * `index.ts` glue files are the only place the mirroring rule still applies: a fix to the checks they
  * share MUST be made in flashcard-request.ts too. They stay apart because the duplication is small and stable,
  * and because this is where the two tools diverge on POLICY (the quiz refuses while an attempt is open;

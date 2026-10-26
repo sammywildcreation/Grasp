@@ -63,7 +63,7 @@ export type QuizForm = {
 };
 
 /**
- * What a quiz is called, never typed (Sam, 12 Oct 2026): the source's own title and the date for a
+ * What a quiz is called, never typed (Sam, 10 Oct 2026): the source's own title and the date for a
  * quiz of the whole source ("Measuring Social Impact: A Practical Guide \u00b7 12 Oct"), the scope's label
  * for one scoped to something narrower. The name is internal today; if it ever surfaces, the source's title
  * is the one that means something. No same-day suffix: only the latest quiz per source is kept, so there
@@ -80,5 +80,5 @@ export function quizName(
   return `${label} \u00b7 ${shortDate(date)}`;
 }
 
-/** The moment a quiz exists but its questions have not arrived (Sam, 12 Oct 2026: "Still loading" with Try again). */
+/** The moment a quiz exists but its questions have not arrived (Sam, 10 Oct 2026: "Still loading" with Try again). */
 export const QUIZ_OPENING_COPY = { late: "Still loading", tryAgain: "Try again" } as const;

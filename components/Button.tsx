@@ -55,7 +55,7 @@ const variants: Record<ButtonVariant, string> = {
     "bg-bg-white-0 text-text-strong-950 border border-stroke-soft-200 enabled:hover:bg-hover-weak",
   // The outlined button: no fill, a 1px stroke bound to fill/primary (ORANGE), radius 12 from the
   // base, label text/strong-950. Its first use is the per-card "Show answer" on the all-cards
-  // screen (12), where every read-only block has no stroke (Sam, 11 Oct 2026), so a stroke there
+  // screen (12), where every read-only block has no stroke (Sam, 10 Oct 2026), so a stroke there
   // means "pressable" and has to clear 3:1 to do that job. This is the ONE place orange appears as
   // an outline, and the label stays dark so the row does not shout. Measured: fill/primary on the
   // screen's card is 2.95:1 in light (3.16:1 on the page) and 6.44:1 in dark; the greys were 1.04

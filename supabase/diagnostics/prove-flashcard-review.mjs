@@ -37,7 +37,7 @@ async function boot(upTo, patch) {
 }
 
 const as = (db, who) => db.exec(`set role authenticated; select set_config('request.jwt.claim.sub','${who ?? ""}',false);`);
-// STANDING RULE (Sam, 11 Oct 2026): every database proof runs as the signed-in reader, through
+// STANDING RULE (Sam, 10 Oct 2026): every database proof runs as the signed-in reader, through
 // reader() below. `reset role` is banned unless the test's whole purpose is superuser behaviour,
 // and each use says why. Here it is SETUP ONLY: seeding rows, moving a due date into the past,
 // closing a session the way the Edge Function's service role would. No ASSERTION is read through
@@ -46,7 +46,7 @@ const root = (db) => db.exec(`reset role;`);
 // THE READ FUNCTIONS ARE CALLED AS THE SIGNED-IN READER, as production does (PostgREST runs a
 // request as `authenticated` with the user's JWT), never as the superuser this harness boots as:
 // a superuser bypasses row-level security, and the policy on public.flashcards is where the
-// 11 Oct 2026 defect lived. The first harness read them as root and was green while the screen
+// 10 Oct 2026 defect lived. The first harness read them as root and was green while the screen
 // was dead. This helper switches role for the one call and back, so setup writes stay root.
 const reader = async (db, who, sql, args) => {
   await as(db, who);
@@ -374,7 +374,7 @@ const MUT = {
   "known from three": in2((s) => s.replace("reps >= 4)::int", "reps >= 3)::int").replace("reps < 4)::int", "reps < 3)::int")),
   "direct rating insert allowed": in1((s) => s + `\ncreate policy "x" on flashcard_ratings for insert with check (true);`),
   "state writable by owner": in1((s) => s + `\ncreate policy "x" on flashcard_card_state for all using (true) with check (true);`),
-  // 11 Oct 2026: the empty search_path. One qualified name put back to unqualified must turn the
+  // 10 Oct 2026: the empty search_path. One qualified name put back to unqualified must turn the
   // reader's calls red; if it stays green the harness is not matching production.
   "trigger migration absent (production as it was)": in4(() => "select 1;"),
   "attempt trigger unqualified again": in4((s) => s.replace("perform 1 from public.activities a", "perform 1 from activities a")),

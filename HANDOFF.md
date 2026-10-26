@@ -1,6 +1,6 @@
 # Handoff
 
-Current as of 11 Oct 2026, branch `phase-1-foundation`, head `994c0c2`.
+Current as of 26 Oct 2026, branch `phase-1-foundation`.
 
 **Read `CLAUDE.md` first.** Every ruling, measurement and unproved item lives there with its reason; this file is the short version. The UI specs are the design's written source of truth: `PANEL-UI.md`, `FLASHCARDS-UI.md`, `SUMMARY-UI.md`, `QUIZ-UI.md`.
 
@@ -57,14 +57,13 @@ Reader, summary and quiz are complete. Flashcards are now real spaced repetition
 - Port 5432 is blocked from this machine. Migrations go through the Supabase SQL Editor with a hand-inserted `supabase_migrations.schema_migrations` row. `supabase link` fails with "has no branches"; deploy with `npx supabase functions deploy <name> --project-ref <ref>`.
 - `items_rejected` counts database drops and our own validation rejections under one name.
 - macOS has no `timeout`.
-- **`QUIZ-UI.md` is stale.** It still says "One quiz, one title" and describes the Title field; Title was removed on 11 Oct. A spec that contradicts a shipped ruling will be followed by someone.
+- Dates come from the clock: run `date` before writing any date; take a ruling's date from the clock or from the git log of the commit that records it, never from the session's date line, memory or the previous entry; if they disagree, `date` wins. Migration versions come from `date -u +%Y%m%d%H%M%S`.
 
 ## Open
 
-- Does Sam want `QUIZ-UI.md` brought up to date — the Title removal, the landing-on-result rule, and the derived name?
 - Screen 12's closed-state redraw is parked by Sam, who asked to be reminded rather than have it done.
 - Dark mode needs a deliberate pass rather than the single look it has had.
 
 ## Next
 
-Correct `QUIZ-UI.md` so it stops contradicting the current rulings. Then the substantial piece: bring the Edge Function glue under test, because 344 untested lines sit between every generation and the database.
+The substantial piece: bring the Edge Function glue under test, because 344 untested lines sit between every generation and the database.

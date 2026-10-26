@@ -1,6 +1,6 @@
 /**
  * The reader's clock: their time zone, the instant, and their calendar date, kept current
- * WITHOUT a timer (Sam, 11 Oct 2026). A deck left open overnight must not keep yesterday's
+ * WITHOUT a timer (Sam, 10 Oct 2026). A deck left open overnight must not keep yesterday's
  * badges (laptops stay open), so the snapshot is recomputed when the page becomes visible again
  * and when the window regains focus: the two moments a reader returns to a screen that may have
  * been asleep. Between those events nothing runs, and the snapshot object is stable (it only

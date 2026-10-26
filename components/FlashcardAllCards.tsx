@@ -12,12 +12,12 @@ import { REVIEW_COPY, cardStateLabel, type LastRating } from "@/lib/flashcard-re
  * from, and letting someone rewrite one while keeping its page reference would break
  * that quietly. (The database enforces it too: cards are select-only for their owner.)
  *
- * **Reveal on tap (Sam, 11 Oct 2026):** each row shows its question, its page and its state; the
+ * **Reveal on tap (Sam, 10 Oct 2026):** each row shows its question, its page and its state; the
  * response and the explanation are behind the card's own "Show answer" (the same verb as the
  * review card). Rejected: hiding answers only for cards that are due, which makes the screen change
  * with the date and breaks "every card in this deck, in full".
  *
- * Four fields, no more (Sam, 11 Oct 2026): Question, Response, Explanation, Source. "Key concept" is
+ * Four fields, no more (Sam, 10 Oct 2026): Question, Response, Explanation, Source. "Key concept" is
  * removed from the frame; the section-heading idea will change what Source says, not add a row.
  */
 export type AllCard = {

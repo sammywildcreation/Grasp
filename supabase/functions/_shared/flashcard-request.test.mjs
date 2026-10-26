@@ -47,7 +47,7 @@ t("every count the form offers is accepted", () => {
   for (const count of [5, 10, 15, 20]) assert.equal(decide({ body: { ...GOOD, count } }).kind, "new");
 });
 
-console.log("an open session no longer matters (Sam, 8 Oct 2026)");
+console.log("an open session no longer matters (Sam, 7 Oct 2026)");
 t("decideStart takes no session: a replacement is decided on the request alone", () => {
   assert.equal(decide({ prior: liveSet(), body: { ...GOOD, replace: true } }).kind, "new");
   assert.deepEqual(refusal(decide({ prior: liveSet() })), [409, "would_replace"]);

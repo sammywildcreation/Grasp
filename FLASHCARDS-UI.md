@@ -18,7 +18,7 @@ The design's own copy already asked for the fix — the history row read *"24 ca
 
 **This changes a locked rule: "only the latest activity of each kind is kept" no longer applies to flashcards.** Quizzes and summaries keep it.
 
-**What "persists" means, precisely — corrected 8 Oct.** An earlier draft said the deck "accumulates". It does not. Cards are never added to an existing deck, because no screen offers that: *Make new cards* replaces. What persists is **each card's review state** — its due date, its interval, how many times it has been remembered — across sessions, days and weeks. That is the thing the old design threw away and the thing that makes spaced repetition work.
+**What "persists" means, precisely — corrected 7 Oct.** An earlier draft said the deck "accumulates". It does not. Cards are never added to an existing deck, because no screen offers that: *Make new cards* replaces. What persists is **each card's review state** — its due date, its interval, how many times it has been remembered — across sessions, days and weeks. That is the thing the old design threw away and the thing that makes spaced repetition work.
 
 Generating is therefore **replace-only**. If an "add cards to this deck" entry is ever designed, the duplicate-filter rule comes back with it; until then it has nothing to guard.
 

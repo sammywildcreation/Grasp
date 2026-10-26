@@ -65,9 +65,9 @@ The source half comes from what was picked on the new-source screen and never ch
 ## Navigation
 
 - **A chip always goes to that tool's level 2**, from anywhere — mid-quiz, mid-review, from a history view. That rule governs NAVIGATION.
-- **A generation that completes lands on the RESULT** (Sam, 12 Oct 2026): the finished quiz, the finished summary, the deck. Finishing is not navigation: it is the end of an action the reader started and sat through, so it lands on what they made, never on a history list to go and find it in.
+- **A generation that completes lands on the RESULT** (Sam, 10 Oct 2026): the finished quiz, the finished summary, the deck. Finishing is not navigation: it is the end of an action the reader started and sat through, so it lands on what they made, never on a history list to go and find it in.
 
-  **These are two different rules and each must stay as written. Do not "fix" one into the other.** Chip tapped -> level 2, unchanged. Generation completes -> the finished result. (Flashcards already landed on the deck; the quiz landed on History until 12 Oct; the summary lands on its result because Get Started opens it as it writes.) A CANCEL is not a completion and still returns to History with the older result intact (verified in a real session).
+  **These are two different rules and each must stay as written. Do not "fix" one into the other.** Chip tapped -> level 2, unchanged. Generation completes -> the finished result. (Flashcards already landed on the deck; the quiz landed on History until 10 Oct; the summary lands on its result because Get Started opens it as it writes.) A CANCEL is not a completion and still returns to History with the older result intact (verified in a real session).
 - **There is no "← History" back button on the tool screens.** Remove it. The chips are the navigation.
 - The back control **inside a viewed past activity**, returning to the history list, stays. That one is locked and is a different control.
 - The **minimise (–)** in the header is still unbuilt. It is its own piece, numbered 9 in CLAUDE.md.

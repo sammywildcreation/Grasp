@@ -66,7 +66,7 @@ Strings: all four in the frame. **No gap.**
 
 **Build:** `QuizSetup`. Matches, plus:
 
-- **No Title field** (Sam, 12 Oct; all four setup frames agree). The quiz is named by `quizName`: the source's own title and the short date, e.g. "Measuring Social Impact: A Practical Guide · 12 Oct"; a narrower scope uses the scope's label. The server still requires a title, so the panel derives and sends one. (*CLAUDE.md §Finishing a generation…* and *§The quiz opening state, the quiz's name*)
+- **No Title field** (Sam, 10 Oct; all four setup frames agree). The quiz is named by `quizName`: the source's own title and the short date, e.g. "Measuring Social Impact: A Practical Guide · 12 Oct"; a narrower scope uses the scope's label. The server still requires a title, so the panel derives and sends one. (*CLAUDE.md §Finishing a generation…* and *§The quiz opening state, the quiz's name*)
 - **Capacity gates the count.** 5, 10, 15, 20 always listed; those above the document's capacity disabled; **one reason line under the field**, not per option. Below 5 every count is disabled and Generate is disabled, not hidden. Asked on arrival and on every Topics change. (*CLAUDE.md §Quiz UI piece 1*)
 - **Topics defaults to "This document"**, then the document's own sections. (Ruled over the old frame's "All documents".)
 - **Medium preselected; Mixed default type; 5 default count.**
@@ -128,7 +128,7 @@ A cancelled run is the setup form (first quiz) or the History view with the olde
 
 ## 6 · Opening / "Still loading" — no frame
 
-After a generation completes, nothing is shown for the moment before the new quiz's questions arrive (no new copy), and the setup form never flashes. After 8 seconds the screen says `Still loading` with `Try again`, which re-asks the server and **never routes to the form**. **Origin: Sam (12 Oct).** (*CLAUDE.md §The quiz opening state*; the identity rule is *§The old result flashed… identity, not presence*.) Verified by Sam in a session: the stale flash is gone; the 8-second fallback has not been seen.
+After a generation completes, nothing is shown for the moment before the new quiz's questions arrive (no new copy), and the setup form never flashes. After 8 seconds the screen says `Still loading` with `Try again`, which re-asks the server and **never routes to the form**. **Origin: Sam (10 Oct).** (*CLAUDE.md §The quiz opening state*; the identity rule is *§The old result flashed… identity, not presence*.) Verified by Sam in a session: the stale flash is gone; the 8-second fallback has not been seen.
 
 ---
 
@@ -228,7 +228,7 @@ The same screen as taking, read-only: every option in its final state, the resul
 
 ## 13 · History row and level 3 — frames stale
 
-`5631:8102` (and its dark `5644:15809`) still draw `Question N °1`, `3X Streak 🔥` over a wrong answer, and no quoted evidence. **Do not build from them.** The row the build shows is flat, no card, no chevron-less button look:
+`5631:8102` (and its dark `5644:15809`) still draw `Question N °1`, `3X Streak 🔥` over a wrong answer, and no quoted evidence. **Do not build from them.** The row the build shows (`components/SourceHistory.tsx`, `QuizRowBody`) is a card and a button: a bordered white card (`bg/white-0`, `stroke/soft-200`, radius 14), a 36px rounded icon tile (`bg/weak-50`) holding the quiz icon, the word `Quiz` in strong ink with the line below it in `text/sub-600`, and an `arrow-right-02` chevron at the right. Pressing it opens the quiz: its results if it has been taken, the quiz itself if not. (An earlier version was flat, with no chevron, while nothing could be taken. That was replaced in piece 3, and this file wrongly described the old one until now.) The line under `Quiz` is:
 
 | State | String | Origin |
 |---|---|---|
@@ -238,7 +238,7 @@ The same screen as taking, read-only: every option in its final state, the resul
 | Running | `Writing now` | **build string, no frame, no ruling** |
 | Failed | `Stopped before finishing` | **build string, no frame, no ruling** |
 
-A running or failed quiz opens the quiz view, where Cancel and Try again live. "New quiz" is disabled while a run is going and live again once it stalls.
+The row is the same button in every state, so a quiz that is running or has failed also opens the quiz view, where Cancel and Try again live. "New quiz" is disabled while a run is going and live again once it stalls.
 
 ---
 

@@ -93,7 +93,7 @@ export function lastRatings(rows: { card_id: string; rating: string; rated_at: s
 
 /**
  * The badge on a card of the all-cards screen (12). It speaks ONLY WHEN IT HAS SOMETHING TO SAY
- * (Sam, 11 Oct 2026, from the real session), four cases and no others:
+ * (Sam, 10 Oct 2026, from the real session), four cases and no others:
  *
  *   never reviewed                          "Not seen yet"
  *   due right now                           "Due today"
@@ -105,7 +105,7 @@ export function lastRatings(rows: { card_id: string; rating: string; rated_at: s
  * It reports WHAT THE READER ASKED FOR, not what the scheduler decided: a cleared card due Tuesday
  * shows nothing, a card the reader sent to "2 days" shows Tuesday. That asymmetry is intended.
  *
- * **"Brought back" is the card's LAST RATING, never `reps === 0` (Sam, 11 Oct 2026).** `reps` exists
+ * **"Brought back" is the card's LAST RATING, never `reps === 0` (Sam, 10 Oct 2026).** `reps` exists
  * to drive the intervals and this badge exists to report intent; they agree today only by the
  * coincidence of the reset rule, so a scheduling change would silently rewrite what the screen says
  * with no test watching that link. This function does not read `reps` at all, and a test pins it.

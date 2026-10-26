@@ -212,7 +212,7 @@ export function QuizPanel({
         // The new quiz's questions are on the server and not in this page: ask
         // the page to load them. The panel stays mounted, so nothing else resets.
         //
-        // FINISHING A GENERATION LANDS ON THE RESULT, not on History (Sam, 12 Oct 2026). A chip tapped
+        // FINISHING A GENERATION LANDS ON THE RESULT, not on History (Sam, 10 Oct 2026). A chip tapped
         // is NAVIGATION and opens level 2; a generation completing is the end of an action the reader
         // started and sat through, and lands on what they made. Do not "fix" one into the other.
         router.refresh();
@@ -231,7 +231,7 @@ export function QuizPanel({
    * A quiz exists and is being opened, but its questions are not here yet: right after a generation
    * (the previous quiz's questions are still loaded and are not the live one), or any time the reader
    * opens a quiz the page has not loaded. **This state NEVER falls through to the setup form, however
-   * long it lasts** (Sam, 12 Oct 2026): the quiz still exists, and a Generate Quiz button under the
+   * long it lasts** (Sam, 10 Oct 2026): the quiz still exists, and a Generate Quiz button under the
    * reader's thumb would replace the one they just made. After a wait it says so and offers Try again.
    */
   const opening = isOpening({ mode, canTake, liveRunId: row.liveRunId, status: row.status });
@@ -289,7 +289,7 @@ export function QuizPanel({
       result = await startQuiz(
         sourceId,
         {
-          // Named, never typed (Sam, 12 Oct 2026): the SOURCE'S title and the date, "Measuring Social Impact: A
+          // Named, never typed (Sam, 10 Oct 2026): the SOURCE'S title and the date, "Measuring Social Impact: A
           // Practical Guide \u00b7 12 Oct", and only a quiz scoped to something narrower than the whole source
           // is named for that scope. No "(2)" suffix: only the latest quiz per source is kept, so a second
           // one replaces the first and there is never a pair to tell apart. The server still requires a

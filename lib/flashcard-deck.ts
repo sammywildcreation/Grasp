@@ -105,7 +105,7 @@ function localDay(at: number, tz: string): string {
 }
 
 /**
- * THE ONE WORDING LADDER, with a bottom (Sam, 11 Oct 2026), for when something comes back:
+ * THE ONE WORDING LADDER, with a bottom (Sam, 10 Oct 2026), for when something comes back:
  *
  *   under an hour      "in 10 minutes"   (real minutes, rounded; "in 1 minute")
  *   today, an hour+    "later today"
@@ -144,7 +144,7 @@ export function whenFrom(due: number | string | Date, now: number | string | Dat
 export const FAR_AFTER_DAYS = 7;
 
 /**
- * The real variable behind "All caught up" is how far away the next card is (Sam, 11 Oct 2026):
+ * The real variable behind "All caught up" is how far away the next card is (Sam, 10 Oct 2026):
  * a deck with cards and nothing scheduled does not exist, because Got it pushes a card further out
  * and never finishes it. One screen, two shapes, driven by the real next-due date: within the week
  * (screen 11) or a week or more away (screen 11b). Held cards are not "next"; the date is the next
@@ -155,7 +155,7 @@ export function deckFar(s: DeckSummary, screen: DeckScreen, today: string): bool
 }
 
 /**
- * How long until the next card, for 11b's sentence. ONE rounding rule, no bands (Sam, 11 Oct 2026):
+ * How long until the next card, for 11b's sentence. ONE rounding rule, no bands (Sam, 10 Oct 2026):
  *
  *   7 to 24 days     the nearest week:   "a week", "two weeks", "three weeks"
  *   25 days onward   the nearest month:  "a month", "two months", ...

@@ -43,7 +43,7 @@ export type QuizTakeData = {
 };
 
 /**
- * Is this loaded quiz the one the activity points at NOW? IDENTITY, not presence (Sam, 12 Oct 2026).
+ * Is this loaded quiz the one the activity points at NOW? IDENTITY, not presence (Sam, 10 Oct 2026).
  *
  * After a generation the OLD quiz's questions are still in the page until the server's refresh brings
  * the new ones, so "are there questions?" is already true the moment it is asked, and the result view
@@ -57,7 +57,7 @@ export function takeIsCurrent(take: { runId: string } | null, liveRunId: string 
 
 /**
  * A quiz exists and is being opened, but its questions are not here yet. In this state the reader is NEVER
- * shown the setup form, however long it lasts (Sam, 12 Oct 2026): the quiz still exists, and a Generate Quiz
+ * shown the setup form, however long it lasts (Sam, 10 Oct 2026): the quiz still exists, and a Generate Quiz
  * button under their thumb would replace the one they just made.
  */
 export function isOpening(a: {

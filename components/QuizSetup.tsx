@@ -30,7 +30,7 @@ import {
  * "Generate Quiz" (the "AI" is dropped, 6 Oct 2026), with Generate under the last field
  * as drawn and not pinned to the foot. Labels Question type / Question level, and the subtitle
  * "Questions written from this document, each one showing the page it came from." **There is no Title
- * field** (Sam, 12 Oct 2026): a quiz is named after its scope and the date, like a deck.
+ * field** (Sam, 10 Oct 2026): a quiz is named after its scope and the date, like a deck.
  *
  * **The capacity call comes first and Generate waits for it.** The count field
  * offers 5, 10, 15 and 20 and disables the ones the document's text cannot

@@ -13,14 +13,14 @@
  *   4. a set exists          — 409, until `replace: true`
  *   5. go
  *
- * There is no "session in progress" refusal any more (Sam, 8 Oct 2026): a daily-
+ * There is no "session in progress" refusal any more (Sam, 7 Oct 2026): a daily-
  * review product has abandoned sessions constantly, so an open session must not
  * stop anyone making new cards. A replacement deletes the reader's sessions
  * explicitly instead (`planSwap`), and the replace warning already says the cards go.
  * Capacity itself is answered before any of this (see the function), because it
  * costs nothing and the form needs it to offer a number.
  *
- * MIRRORED, and kept as two files ON PURPOSE (Sam, 11 Oct 2026). This pair and the two
+ * MIRRORED, and kept as two files ON PURPOSE (Sam, 10 Oct 2026). This pair and the two
  * `index.ts` glue files are the only place the mirroring rule still applies: a fix to the checks they
  * share MUST be made in quiz-request.ts too. They stay apart because the duplication is small and stable,
  * and because this is where the two tools diverge on POLICY (the quiz refuses while an attempt is open;

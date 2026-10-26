@@ -1,6 +1,6 @@
 /**
  * The review session's queue: pure state, no clock of its own (every operation is told
- * the time), no network. The rules are Sam's, FLASHCARDS-UI.md (8 Oct 2026).
+ * the time), no network. The rules are Sam's, FLASHCARDS-UI.md (7 Oct 2026).
  *
  * **The counter is cards still owed in THIS session, including the one on screen.**
  *   - Got it                      -> the card is settled; the counter DROPS.
