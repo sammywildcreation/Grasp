@@ -438,8 +438,9 @@ The scope is still four things. Nothing else.
 - Mobile (auth, home, new source, source page): built to the frames and checked at
   360 and 390 in a desktop browser. Never opened on a handset.
 - Dark mode: seen once and looked right; it has not had a proper pass.
-- The Edge Function glue (`generate-*/index.ts`): untested of any kind and the largest
-  untested surface in the project.
+- The Edge Function glue: `generate-quiz` and `generate-flashcards` are under a harness
+  (27 Oct, mutation-proved) that does not prove PostgREST, the model or the edge runtime;
+  `generate-summary/index.ts` (984 lines) and `extract-document` have no test of any kind.
 - Concurrency (two readers grading one card), and the quiz failure screen.
 
 **Planned, not started.** Each is already written down above.
@@ -455,7 +456,7 @@ The scope is still four things. Nothing else.
 - Waits, as before: settings pages, share sheets, subscription, the account menu,
   the eight interaction states, the full empty-state set.
 
-**Next:** bring the Edge Function glue under test.
+**Next:** the summary glue (`generate-summary`), on the same harness.
 
 A finished design system is not a to-do list. When something feels like it belongs
 in scope, it probably does not. Ask.
@@ -3000,8 +3001,11 @@ kind line simply never shows; nothing breaks).
   00. **THE LARGEST UNTESTED SURFACE IN THE PROJECT: the two Edge Function entry points, `generate-quiz/index.ts`
      and `generate-flashcards/index.ts`. 344 lines differ between them out of about 750 each, and NOTHING
      tests them: no unit test, no runtime here (`deno check` only), no automated coverage of any kind.**
-     Every statement that touches Supabase from the glue (the claim, the store, the finish, the cancel, the
-     swap, the session delete) is proved only by a person running it. It is larger than the concurrency gap,
+     **UPDATE 27 Oct 2026: covered for these two functions by the glue harness (`npm run test:glue`, mutation-proved 60 of 60;
+     see "The Edge Function glue comes under test"), with the limits recorded there: it proves `index.ts` through supabase-js
+     and an emulated PostgREST, not PostgREST, the model or the edge runtime.** What follows is the original text, kept so the
+     gap stays on record. Every statement that touches Supabase from the glue (the claim, the store, the finish, the cancel, the
+     swap, the session delete) was proved only by a person running it. It is larger than the concurrency gap,
      which is why it is first. It was left unmerged for exactly this reason: what cannot be proved is not
      merged.
   00b. **`generate-summary/index.ts`: 984 lines, untested, and larger than either file above.** It carries the
@@ -3515,6 +3519,30 @@ Sam's rulings on the plan:
 - **The two concurrency gaps are NOT reachable by this harness**, and are kept on the unproved list (see "WHAT THE
   PROOF COULD NOT EXERCISE") with what a real proof needs. Of the glue's own races it can test the HANDLING of a lost
   claim insert (by inserting the loser's row between the check and the claim), not the race.
+
+**BUILT (27 Oct 2026).** `npm run test:glue` (`deno test`, in `verify`), files in `supabase/functions/_testing/`:
+`postgrest.ts` (the translator), `postgrest.test.ts` (20 tests of the translator alone), `harness.ts` (PGlite with the real
+migrations, the fetch router, the fake Claude, `Deno.serve` capture) and `glue.test.ts` (86 scenarios, one table run for both
+functions, plus quiz-only and flashcards-only blocks). **The spike passed** (Deno 2.9.7, `npm:@electric-sql/pglite@0.5.8` and
+`jsr:@supabase/supabase-js@2` round-trip), so no fallback was needed and `index.ts` was NOT touched.
+- **The translator's own tests found a real bug in it on their first run** (an `update … returning "id"` ambiguous against the
+  source row), and the first glue run found that supabase-js sends a bulk insert's `columns` quoted. Unsupported syntax is
+  recorded as a harness violation that every scenario asserts empty, because supabase-js swallows a failed fetch into an
+  error object and the glue would otherwise read a refusal as "nothing found".
+- **Proof: `npm run mutate:glue`** copies the functions aside, breaks ONE thing in ONE function's real `index.ts`, and requires
+  a red glue run: **60 of 60 mutants caught, each by at least one failing test (a crash is not a catch and is reported
+  as one), for each function separately.** The first pass left SEVEN alive, and each was the tests' fault, not the code's: a
+  mutant I had written wrongly (operator precedence), a test that asserted only a status that two different branches share, and
+  three guards that a second guard (the foreign key behind a deleted row) was hiding. They gained: a test that a junk
+  `thinking` value is refused as invalid, a cancelled RESUME (which deletes nothing, so only the liveness check stops it), and
+  injected races for each conditional flip (a cancel landing between the liveness check and the swap, before a failed
+  run's restore, before a first run's plain failure, and a cancel that loses to the finish).
+- **What the harness cannot know is the same as before and is not hidden:** the emulator's reading of `or=(…)` is not
+  PostgREST's; the edge runtime's limits are not simulated; `--allow-all` is used for the test run (the code under test is
+  ours, but it is wider than it needs to be). A few waits are 100 ms real time (a worker that must NOT act has no event to
+  wait for); if one proves flaky on a slow machine, widen it rather than remove it.
+- **Still untested:** `generate-summary/index.ts` and `extract-document/index.ts` (see the unproved list), and anything
+  that needs two connections.
 
 ### The build is the record on the quiz divergences (Sam, 27 Oct 2026)
 
