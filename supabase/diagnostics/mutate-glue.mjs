@@ -15,9 +15,10 @@ import { join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const DENO = process.env.DENO || `${process.env.HOME}/.deno/bin/deno`;
-const FNS = ["generate-quiz", "generate-flashcards", "generate-summary"];
-const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary" };
+const FNS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document"];
+const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract" };
 const SUMMARY = ["generate-summary"];
+const EXTRACT = ["extract-document"];
 const ONLY = process.argv[2];
 
 const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
@@ -25,8 +26,8 @@ const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
 /** Entries with no function list apply to the quiz and flashcards only (the pair they were written for). */
 const PAIR = ["generate-quiz", "generate-flashcards"];
 const M = [
-  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", [...PAIR, ...SUMMARY]],
-  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", [...PAIR, ...SUMMARY]],
+  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", [...PAIR, ...SUMMARY, ...EXTRACT]],
+  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", [...PAIR, ...SUMMARY, ...EXTRACT]],
   ["source readiness not checked", 'if (source.status !== "ready") {', "if (false) {", [...PAIR, ...SUMMARY]],
   ["capacity is not answered early", 'if (body.action === "capacity") return json({ capacity }, 200);', ""],
   ["refusals from the decision are ignored", 'if (decision.kind === "refuse") {', "if (false) {"],
@@ -58,9 +59,32 @@ const M = [
   ["a replacement does not end the old deck's sessions", "if (swap.deleteSessions) {", "if (false) {", ["generate-flashcards"]],
   ["a resume wipes the sessions too", "if (swap.deleteSessions) {", "if (true) {", ["generate-flashcards"]],
 
+
+  /* ------------------------------------------------------------------------------- extract-document only */
+  ["extract: any kind of source is accepted", 'if (source.kind !== "document") {', "if (false) {", EXTRACT],
+  ["extract: a source with no file is accepted", 'if (!source.storage_path) return json({ error: "Source has no file" }, 400);', "", EXTRACT],
+  ["extract: the source is not marked processing", 'status: "processing", error_code: null, error_message: null', 'error_code: null, error_message: null', EXTRACT],
+  ["extract: the work is never started", "EdgeRuntime.waitUntil(extract(sourceId, source.storage_path));", "", EXTRACT],
+  ["extract: a missing file is not noticed", "if (dlError || !file) {", "if (false) {", EXTRACT],
+  ["extract: a PDF with no text is accepted", "if (!hasText) {", "if (false) {", EXTRACT],
+  ["extract: empty pages get a row", ".filter((r) => r.text.length > 0);", ";", EXTRACT],
+  ["extract: page numbers are off by one", "page: i + 1,", "page: i,", EXTRACT],
+  // KNOWN EQUIVALENT, not run: removing the `.trim()` on a page's text changes nothing against unpdf 0.12.1, which already returns
+  // trimmed text (a test with padded and whitespace-only pages passes with or without it). The trim is belt and braces TODAY;
+  // an unpdf that stops normalising would turn the trimming test red, which is the dependency warning working.
+  ["extract: a retry appends instead of replacing", 'await db.from("source_pages").delete().eq("source_id", sourceId);', "", EXTRACT],
+  ["extract: an insert failure is ignored", 'if (insertError) return fail("extract_failed", insertError.message);', "", EXTRACT],
+  ["extract: a bookmark by bare page index is not understood", 'return typeof ref === "number" ? ref + 1 : null;', "return null;", EXTRACT],
+  ["extract: a named destination is not looked up", 'typeof dest === "string" ? await pdf.getDestination(dest) : dest', "dest", EXTRACT],
+  ["extract: a malformed outline fails the extraction", "      outline = [];\n    }", "      throw new Error('outline');\n    }", EXTRACT],
+  ["extract: the page count is not stored", "page_count: totalPages,", "page_count: null,", EXTRACT],
+  ["extract: the outline is not stored", "        outline,\n", "", EXTRACT],
+  ["extract: a finished source is not marked ready", 'status: "ready",', 'status: "processing",', EXTRACT],
+  ["extract: a failure is not marked failed", '.update({ status: "failed", error_code: code, error_message: message })', '.update({ status: "processing", error_code: code, error_message: message })', EXTRACT],
+  ["extract: a failure loses its code", '.update({ status: "failed", error_code: code, error_message: message })', '.update({ status: "failed", error_message: message })', EXTRACT],
   /* --------------------------------------------------------------------------------- the summary only */
   ["summary: a missing API key is not noticed", 'if (!apiKey) return fail("no_api_key", "ANTHROPIC_API_KEY is not set");', "", SUMMARY],
-  ["summary: the run id is not linked to the activity", "if (runRow?.id) {", "if (false) {", SUMMARY],
+  ["summary: the run id is not linked to the activity", 'await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);', "", SUMMARY],
   ["summary: a regenerate appends to the last summary", "if (!resuming) {", "if (false) {", SUMMARY],
   ["summary: a resume wipes what worked", "if (!resuming) {", "if (true) {", SUMMARY],
   ["summary: a partial summary is never resumed", 'prior?.status === "partial" &&', "false &&", SUMMARY],

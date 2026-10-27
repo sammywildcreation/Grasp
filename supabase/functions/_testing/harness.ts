@@ -21,7 +21,7 @@ import { errorResponse, translate, Unsupported } from "./postgrest.ts";
 import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */
@@ -181,6 +181,10 @@ export class World {
   beforeRequest: ((r: { method: string; table: string; query: string; body: string }) => Promise<void> | void) | null = null;
   /** Make the next matching write fail with this error (SQLSTATE and message). */
   failNext: { method: string; table: string; code: string; message: string } | null = null;
+  /** Files in Storage, keyed "bucket/path". The only Storage call the glue makes is a download. */
+  files = new Map<string, Uint8Array>();
+  /** Held until opened: lets a test look at the world while a download is in flight. */
+  downloadGate: Promise<void> | null = null;
   /** Every write the functions sent, with how many model calls had been made when it was sent. */
   writes: Array<{ method: string; table: string; body: string; modelCallsSoFar: number }> = [];
   /** Runs at the moment a function hands over, before the fresh worker starts: lets a test read the state the handover left. */
@@ -242,6 +246,7 @@ export class World {
     const url = new URL(req.url);
     if (url.origin === new URL(SUPABASE_URL).origin) {
       if (url.pathname.startsWith("/rest/v1/")) return await this.rest(req, url);
+      if (url.pathname.startsWith("/storage/v1/object/")) return await this.storage(req, url);
       const m = url.pathname.match(/^\/functions\/v1\/([a-z-]+)$/);
       if (m) {
         const h = this.handlers.get(m[1]);
@@ -260,6 +265,21 @@ export class World {
   private refuse(why: string): Response {
     this.violations.push(why);
     return new Response(JSON.stringify({ message: `harness: ${why}` }), { status: 501 });
+  }
+
+  /** A download, as supabase-js's storage.download sends it: GET /storage/v1/object/<bucket>/<path>. */
+  private async storage(req: Request, url: URL): Promise<Response> {
+    if (req.method !== "GET") return this.refuse(`storage ${req.method} ${url.pathname}`);
+    if (this.downloadGate) await this.downloadGate;
+    const key = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
+    const bytes = this.files.get(key);
+    if (!bytes) {
+      return new Response(JSON.stringify({ statusCode: "404", error: "not_found", message: "Object not found" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(bytes as unknown as BodyInit, { status: 200, headers: { "Content-Type": "application/pdf" } });
   }
 
   private async anthropic(req: Request): Promise<Response> {
@@ -440,4 +460,17 @@ export function gate() {
   let open!: () => void;
   const opened = new Promise<void>((r) => (open = r));
   return { opened, open };
+}
+
+/** A document source that still needs extracting: a file in Storage, no pages yet. */
+export async function seedDocument(
+  db: PGlite,
+  userId: string,
+  over: { kind?: string; storagePath?: string | null; status?: string } = {},
+): Promise<string> {
+  await seedUser(db, userId);
+  return (await db.query<{ id: string }>(
+    `insert into public.sources (user_id, kind, title, status, storage_path) values ($1,$2,'Doc',$3,$4) returning id`,
+    [userId, over.kind ?? "document", over.status ?? "pending", over.storagePath === undefined ? `${userId}/doc.pdf` : over.storagePath],
+  )).rows[0].id;
 }

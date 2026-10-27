@@ -165,6 +165,10 @@ catches nothing about touch. A LAN address did not reach the phone and a
 Cloudflare tunnel did not either, and that hunt was stopped rather than
 continued.
 
+**The Document view is verified at a narrow width (Sam, 27 Oct 2026):** he toggled the source page to Document view at **440px** and
+the rendered PDF displays correctly. Recorded because every earlier mobile screenshot was the TEXT view, and that was nearly mistaken
+for the whole reader. It is a narrow width, not a handset: nothing about touch is covered.
+
 Specifically untested, in the order they matter:
 
 1. **Whether sign-out is reachable from the drawer on a phone.** This is the
@@ -422,7 +426,9 @@ The scope is still four things. Nothing else.
   landing on the finished quiz.
 - Flashcards: deck home in all four states, the flip, grading, bring-back, the
   waiting screen, session done, All cards, Review early.
-- Summary: generation on real documents and its live updating (3–4 Oct).
+- Summary: generation on real documents and its live updating (3–4 Oct), and a 152-page PDF run through `generate-summary` after the
+  liveness fix (27 Oct): complete, coverage reported, no duplicated sections.
+- The Document view (the rendered PDF) at a 440px width (27 Oct); a narrow width, not a handset.
 - Read aloud: heard on real audio (29 Sep, 3 Oct) for reading, highlighting and
   follow mode.
 - Migrations applied through `20261012100000`; both Edge Functions deployed.
@@ -438,9 +444,9 @@ The scope is still four things. Nothing else.
 - Mobile (auth, home, new source, source page): built to the frames and checked at
   360 and 390 in a desktop browser. Never opened on a handset.
 - Dark mode: seen once and looked right; it has not had a proper pass.
-- The Edge Function glue: `generate-quiz`, `generate-flashcards` and `generate-summary` are
-  under a harness (27 Oct, mutation-proved) that does not prove PostgREST, the model or the
-  edge runtime; `extract-document` has no test of any kind. The summary worker has a known
+- The Edge Function glue: all four functions (`generate-quiz`, `generate-flashcards`,
+  `generate-summary`, `extract-document`) are under a harness (27 Oct, mutation-proved) that
+  does not prove PostgREST, the model or the edge runtime. The summary worker has a known
   defect the harness found, now fixed in the code (and its silent run-row insert; both need `generate-summary` redeployed; see "The summary glue").
 - Concurrency (two readers grading one card), and the quiz failure screen.
 
@@ -457,7 +463,8 @@ The scope is still four things. Nothing else.
 - Waits, as before: settings pages, share sheets, subscription, the account menu,
   the eight interaction states, the full empty-state set.
 
-**Next:** `extract-document` on the same harness.
+**Next:** no piece is queued. The two concurrency gaps stay on the unproved list (a real Postgres is deliberately not being installed).
+Ask before starting anything.
 
 A finished design system is not a to-do list. When something feels like it belongs
 in scope, it probably does not. Ask.
@@ -3013,7 +3020,7 @@ kind line simply never shows; nothing breaks).
      `covering` / `finishing` heartbeat (`activities.phase` writes that bump `updated_at`, the thing that stops a false
      stall) and the grouped coverage sweep's wiring, which exist nowhere else. `deno check` is all that touches it.
      Named here (27 Oct 2026) so it is not a surprise later; it is a follow-up to the quiz/flashcards glue harness,
-     which it can reuse. `extract-document/index.ts` is in the same state.
+     which it can reuse. `extract-document/index.ts` was in the same state and is covered too (below).
   0. **(COVERED 10 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
      The harness read the deck functions as the SUPERUSER it boots as, which bypasses row-level
      security, so a function that failed for every signed-in reader passed.**
@@ -3564,8 +3571,13 @@ alive, each the tests' fault: a resume that wiped the first batch was repaired b
 repairing the damage hides it: assert the repair did not run**); a prune with no section beyond the cursor to prune; a refused group
 with no second group to stop; and a handover cursor write the batch bookkeeping had already made, observable only at the moment of
 handover.
-- **DEFECT FOUND BY THE HARNESS, THEN FIXED (Sam's ruling, 27 Oct 2026; the fix is in the code but `generate-summary` must be
-  REDEPLOYED to take effect).** The summary worker had NO liveness check. The quiz and flashcards workers ask `isLive` before and after every model call; the summary asks nothing.
+- **DEFECT FOUND BY THE HARNESS, FIXED (Sam's ruling, 27 Oct 2026), DEPLOYED AND VERIFIED BY A PERSON AT SCALE (Sam, 27 Oct 2026):
+  he ran a 152-PAGE PDF through `generate-summary`. It completed, reported its coverage including the pages with nothing to
+  summarise, and showed NO duplicated sections.** A document that size runs past the worker's time budget, so this almost certainly
+  exercised a HANDOVER (a fresh worker picking up a run in flight), which is the condition the defect needed. "Almost certainly" is
+  inference: no log was read to confirm a handover happened. **The condition only appears at scale, which is why the page count is
+  recorded: a small document cannot show this.** Whether that deployed build also carried the run-row fix below (`3a86330`) is not
+  recorded. The summary worker had NO liveness check. The quiz and flashcards workers ask `isLive` before and after every model call; the summary asks nothing.
   When a stalled run (silent four minutes, which one long model call can be) is claimed over, the OLD worker wakes when its call
   returns and keeps writing into the same `summaries` row. **Measured: the summary doubled from 12 sections to 24, and the old worker
   made its own further model calls.** Same family as the seven-runs incident (two workers on one source, both paid for). **The fix is the SAME SHAPE as the other two
@@ -3577,7 +3589,8 @@ handover.
   written first and ignored is un-ignored and green, and there is one test per guard, each making the run stop being live at a
   DIFFERENT moment so no guard hides behind another (7 new mutants, all caught). **Deploy:**
   `npx supabase functions deploy generate-summary --project-ref <ref>`.
-- **THE SILENT `generation_runs` INSERT, FIXED in its own commit (Sam's ruling, 27 Oct 2026; also needs the redeploy).** The summary
+- **THE SILENT `generation_runs` INSERT, FIXED in its own commit (Sam's ruling, 27 Oct 2026; it ships in the same function, so it needs
+  that function deployed, and is not itself verified by a person).** The summary
   did not read the error of that insert: if the write failed, the worker ran with no run id and the summary completed with NO run
   record, so nothing could cancel it, no handover bookkeeping applied, and nothing on screen said so. It was first pinned as
   today's behaviour; Sam ruled that silence was the wrong part. **Now: the start fails with a 500 `Could not start generation`, the
@@ -3598,6 +3611,54 @@ Anything built FROM those frames later, MOBILE above all, will inherit the stale
 build back to a frame on these items without Sam reopening it. When building from a quiz frame, read the build for
 these points, not the frame. (`QUIZ-UI.md` still lists the questions as open; it is the list of what the frames
 say, not a statement that the frames win.)
+
+### No OCR: Grasp does not read the words inside images (RULING, Sam, 27 Oct 2026)
+
+**Grasp does not read the words inside images. This is a decision, not a backlog item, and it is not to be logged as a future
+piece.**
+
+**The reason, which is the part that must survive: honestly empty beats unreliably filled.** A page that reports "nothing here" tells
+the reader exactly where they stand. A page of garbled OCR does not: neither the reader nor the summary built on top of it can tell
+which words were read correctly and which were invented. That is strictly worse than the position we are in now.
+
+It is the same principle as the heading rule (CLAUDE.md, "What extraction can and cannot recover"): missing a real heading costs a wall
+of text, which is honest; inventing one puts words on screen that are not in the document. It is the same principle as the citation
+rule and "never assert a page is empty without evidence", seen from the other side.
+
+It is already covered for the reader: **Document view shows every image as published**, so nothing is hidden from the person. Only the
+generators are affected, and the coverage report names the pages they could not use. `extract-document` already says so in words when
+a PDF has no text layer at all: "Grasp does not read text from images."
+
+**Reopens only on evidence:** a reader reporting a summary that missed something they could plainly see on the page. Not before.
+
+**Observed limit (Sam, 27 Oct 2026, the 152-page run), NOT a defect:** pages that are images extract as empty and are reported as having
+nothing to summarise. A PDF text layer has no words for an image, so the generators have nothing to read, and the coverage report
+naming those pages is the correct behaviour.
+
+### `extract-document` under test (27 Oct 2026)
+
+The fourth Edge Function, on the same harness: `extract.test.ts` (20 scenarios), parsing REAL tiny PDFs built byte by byte
+(`pdf.ts`) with the REAL `npm:unpdf@0.12.1`. **unpdf is not faked (Sam's ruling):** faking it means changing `index.ts`, and running the
+real file unmodified is what makes the harness worth having; and a PDF extractor's faults live in parsing, so a fake would test
+everything except the risky part. The harness gained one route (a Storage download, bytes from a per-test map) and nothing else.
+- **THESE TESTS DEPEND ON unpdf's BEHAVIOUR. A red after an unpdf (or pdf.js) upgrade may be the parser reading a page differently,
+  not a regression of ours.** The import is pinned to an exact version, so this changes only when someone bumps it on purpose; when
+  they do, read the failing assertion before suspecting `index.ts`. It is an early warning, which is a feature, but it must be
+  recognised as one.
+- **Pinned:** only documents with a file are accepted; `processing` the moment the request is answered; every page's text in order with
+  the true page count; a page with no text layer is skipped but counted and the others keep their own page numbers; a PDF with no text
+  anywhere fails as `no_text_layer` and never reaches generation; the PDF's own bookmarks become the outline with depth (an object
+  reference, a bare page index and a named destination all resolve), an unresolvable bookmark is dropped and never guessed, and a PDF
+  with no bookmarks has an EMPTY outline (not null); a malformed outline does not fail the extraction; `download_failed` and
+  `extract_failed` with the parser's or the database's own reason; a retry replaces the pages instead of appending and clears a failure.
+- **Mutation: 18 mutants of `extract-document/index.ts`, all caught** (plus the shared auth and ownership ones). **The whole `npm run mutate:glue` pass is now 127 mutants across the four functions, 0 surviving, 1 known equivalent not run.** (A full pass also caught a summary mutant whose target text my own run-row fix had removed: it reported SKIP, and was re-pointed at the new line.) The first pass left one
+  alive and it turned out to be **a KNOWN EQUIVALENT, not run:** the `.trim()` on a page's text changes nothing against unpdf 0.12.1,
+  which already returns trimmed text (a test of padded and whitespace-only pages passes with or without it). Today it is belt and
+  braces; an unpdf that stops normalising turns the trimming test red.
+- **Observed, pinned as today's behaviour, reported and not changed:** the old pages are deleted BEFORE the new ones are inserted, in
+  two requests. If the insert fails, a source that had pages loses them (the source says `failed`, so it is not silent, and extraction
+  runs on a fresh upload, not on a source someone is reading). Also: a malformed outline drops the WHOLE outline, the good entries
+  with it.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
