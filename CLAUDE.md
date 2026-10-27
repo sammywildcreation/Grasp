@@ -438,9 +438,10 @@ The scope is still four things. Nothing else.
 - Mobile (auth, home, new source, source page): built to the frames and checked at
   360 and 390 in a desktop browser. Never opened on a handset.
 - Dark mode: seen once and looked right; it has not had a proper pass.
-- The Edge Function glue: `generate-quiz` and `generate-flashcards` are under a harness
-  (27 Oct, mutation-proved) that does not prove PostgREST, the model or the edge runtime;
-  `generate-summary/index.ts` (984 lines) and `extract-document` have no test of any kind.
+- The Edge Function glue: `generate-quiz`, `generate-flashcards` and `generate-summary` are
+  under a harness (27 Oct, mutation-proved) that does not prove PostgREST, the model or the
+  edge runtime; `extract-document` has no test of any kind. The summary worker has a known
+  defect the harness found (no liveness check; see "The summary glue").
 - Concurrency (two readers grading one card), and the quiz failure screen.
 
 **Planned, not started.** Each is already written down above.
@@ -456,7 +457,7 @@ The scope is still four things. Nothing else.
 - Waits, as before: settings pages, share sheets, subscription, the account menu,
   the eight interaction states, the full empty-state set.
 
-**Next:** the summary glue (`generate-summary`), on the same harness.
+**Next:** Sam's ruling on the summary worker's missing liveness check; then `extract-document` on the same harness.
 
 A finished design system is not a to-do list. When something feels like it belongs
 in scope, it probably does not. Ask.
@@ -3008,7 +3009,7 @@ kind line simply never shows; nothing breaks).
      swap, the session delete) was proved only by a person running it. It is larger than the concurrency gap,
      which is why it is first. It was left unmerged for exactly this reason: what cannot be proved is not
      merged.
-  00b. **`generate-summary/index.ts`: 984 lines, untested, and larger than either file above.** It carries the
+  00b. **(COVERED 27 Oct 2026 by the same harness; ONE DEFECT FOUND, see "The summary glue".) `generate-summary/index.ts`: 984 lines, was untested, larger than either file above.** It carries the
      `covering` / `finishing` heartbeat (`activities.phase` writes that bump `updated_at`, the thing that stops a false
      stall) and the grouped coverage sweep's wiring, which exist nowhere else. `deno check` is all that touches it.
      Named here (27 Oct 2026) so it is not a surprise later; it is a follow-up to the quiz/flashcards glue harness,
@@ -3544,8 +3545,35 @@ functions, plus quiz-only and flashcards-only blocks). **The spike passed** (Den
   PostgREST's; the edge runtime's limits are not simulated. **KNOWN LOOSENESS, left as a choice (Sam, 27 Oct 2026):** the test
   run uses `--allow-all`; it is test-only and tightening it buys nothing today. A few waits are 100 ms real time (a worker that must NOT act has no event to
   wait for); if one proves flaky on a slow machine, widen it rather than remove it.
-- **Still untested:** `generate-summary/index.ts` and `extract-document/index.ts` (see the unproved list), and anything
-  that needs two connections.
+- **Still untested:** `extract-document/index.ts` and anything that needs two connections.
+
+**THE SUMMARY GLUE (27 Oct 2026), on the same harness.** `summary.test.ts`: 34 scenarios plus one ignored (the defect below). The
+harness gained a scripted fake for the summary's four prompts (batch, one-page sweep, grouped sweep, overview: told apart by their
+opening words, pages read from the fixture text), an `onHandover` hook, and `support.ts` (the scenario scaffolding moved out of
+`glue.test.ts`, helpers unchanged). **The harness expressed everything the summary needed; nothing had to be worked around.**
+Pinned: the claim and its window, one generation at a time, a regenerate that starts empty, truncation halving with the smaller
+size sticking, a model failure that keeps what was written and records the resume point, a resume that prunes what it will write
+again, the coverage sweep (one page, grouped, a page missing from a group reply asked again alone, an unreadable group falling
+back page by page, a refused group stopping the sweep), the three ways a gap is described (`pages_without_content`,
+`pages_not_summarised`, `incomplete_coverage`) and why the model's word is never the evidence, the overview (a failing one does
+not fail the summary; a truncated one is dropped AND recorded), the `covering` and `finishing` heartbeat writes landing BEFORE
+the call they cover, and the handover. **Mutation: 96 mutants across the three functions (`npm run mutate:glue`). The full pass
+caught 94; the two it did not were fixed and rerun caught** (a summary test that asserted nothing distinguishing a user token
+from a continuation, and the summary's own ids check, whose text differs from the pair's). The first summary-only pass left FOUR
+alive, each the tests' fault: a resume that wiped the first batch was repaired by the coverage sweep and passed (**a later stage
+repairing the damage hides it: assert the repair did not run**); a prune with no section beyond the cursor to prune; a refused group
+with no second group to stop; and a handover cursor write the batch bookkeeping had already made, observable only at the moment of
+handover.
+- **KNOWN DEFECT, found by the harness on code it was not designed around, NOT fixed (report before applying):** the summary worker
+  has NO liveness check. The quiz and flashcards workers ask `isLive` before and after every model call; the summary asks nothing.
+  When a stalled run (silent four minutes, which one long model call can be) is claimed over, the OLD worker wakes when its call
+  returns and keeps writing into the same `summaries` row. **Measured: the summary doubled from 12 sections to 24, and the old worker
+  made its own further model calls.** Same family as the seven-runs incident (two workers on one source, both paid for). The test of
+  the behaviour that SHOULD hold is written and ignored (`summary: [KNOWN DEFECT, ignored] …`), so a fix starts from a failing test;
+  confirmed to fail on the doubling when un-ignored. A fix is Sam's to rule on: an `isLive`-style check in `run()` against the
+  activity's `run_id`, which the summary never needed while it had no cancel.
+- **Also pinned as today's behaviour, so a change is a decision:** the summary does not read the error of its `generation_runs`
+  insert; if that write fails the worker runs with no run id and the summary completes with no run record.
 
 ### The build is the record on the quiz divergences (Sam, 27 Oct 2026)
 

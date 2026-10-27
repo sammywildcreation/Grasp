@@ -15,24 +15,28 @@ import { join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const DENO = process.env.DENO || `${process.env.HOME}/.deno/bin/deno`;
-const FNS = ["generate-quiz", "generate-flashcards"];
+const FNS = ["generate-quiz", "generate-flashcards", "generate-summary"];
+const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary" };
+const SUMMARY = ["generate-summary"];
 const ONLY = process.argv[2];
 
 const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
 /** [name, find (string or RegExp), replace, which functions it applies to] */
+/** Entries with no function list apply to the quiz and flashcards only (the pair they were written for). */
+const PAIR = ["generate-quiz", "generate-flashcards"];
 const M = [
-  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', ""],
-  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', ""],
-  ["source readiness not checked", 'if (source.status !== "ready") {', "if (false) {"],
+  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", [...PAIR, ...SUMMARY]],
+  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", [...PAIR, ...SUMMARY]],
+  ["source readiness not checked", 'if (source.status !== "ready") {', "if (false) {", [...PAIR, ...SUMMARY]],
   ["capacity is not answered early", 'if (body.action === "capacity") return json({ capacity }, 200);', ""],
   ["refusals from the decision are ignored", 'if (decision.kind === "refuse") {', "if (false) {"],
-  ["a lost claim is not reported as already_running", "return alreadyRunning(claimed.activityId);", 'return json({ error: "x" }, 500);'],
+  ["a lost claim is not reported as already_running", "return alreadyRunning(claimed.activityId);", 'return json({ error: "x" }, 500);', [...PAIR, ...SUMMARY]],
   ["the claim is not released when the run row cannot be written", 'await release(runError?.message ?? "Could not record the run");', ""],
   ["the claim is not released when the set row cannot be written", /await release\((quizError|setError)\.message\);/, ""],
   ["the run id is not linked to the activity", 'await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);', ""],
-  ["the worker never runs", "async function run(job: Job) {", "async function run(job: Job) {\n  if (job) return;"],
-  ["a user token can pose as a continuation", /auth === `Bearer \$\{Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)\}`/, "true"],
-  ["a continuation's ids are not checked", /if \(!job\.sourceId \|\| [^)]*\) \{/, "if (false) {"],
+  ["the worker never runs", "async function run(job: Job) {", "async function run(job: Job) {\n  if (job) return;", [...PAIR, ...SUMMARY]],
+  ["a user token can pose as a continuation", /auth === `Bearer \$\{Deno\.env\.get\("SUPABASE_SERVICE_ROLE_KEY"\)\}`/, "true", [...PAIR, ...SUMMARY]],
+  ["a continuation's ids are not checked", /if \(!job\.sourceId \|\| [^)]*\) (\{|return)/, "if (false) $1", [...PAIR, ...SUMMARY]],
   ["the experiment gate is open", 'if (Deno.env.get("QUIZ_THINKING_EXPERIMENT") !== "1") {', "if (false) {", ["generate-quiz"]],
   ["an invalid thinking value is accepted", 'if (body.thinking !== "disabled") return json({ error: "thinking is not valid" }, 400);', "", ["generate-quiz"]],
   ["the experiment arm is not recorded", "thinking_mode: thinking,", 'thinking_mode: "default",', ["generate-quiz"]],
@@ -53,11 +57,42 @@ const M = [
   ["the time budget never runs out", "const BUDGET_MS = 90_000;", "const BUDGET_MS = 90_000_000;"],
   ["a replacement does not end the old deck's sessions", "if (swap.deleteSessions) {", "if (false) {", ["generate-flashcards"]],
   ["a resume wipes the sessions too", "if (swap.deleteSessions) {", "if (true) {", ["generate-flashcards"]],
+
+  /* --------------------------------------------------------------------------------- the summary only */
+  ["summary: a missing API key is not noticed", 'if (!apiKey) return fail("no_api_key", "ANTHROPIC_API_KEY is not set");', "", SUMMARY],
+  ["summary: the run id is not linked to the activity", "if (runRow?.id) {", "if (false) {", SUMMARY],
+  ["summary: a regenerate appends to the last summary", "if (!resuming) {", "if (false) {", SUMMARY],
+  ["summary: a resume wipes what worked", "if (!resuming) {", "if (true) {", SUMMARY],
+  ["summary: a partial summary is never resumed", 'prior?.status === "partial" &&', "false &&", SUMMARY],
+  ["summary: a resume does not prune from the cursor", "if (job.prune && job.cursor > 0 && job.cursor < chunks.length) {", "if (false) {", SUMMARY],
+  ["summary: a later batch replaces the earlier ones", "const merged = [...((existing?.sections ?? []) as Section[]), ...accepted];", "const merged = accepted;", SUMMARY],
+  ["summary: progress is not recorded", "progress_done: cursor,", "progress_done: 0,", SUMMARY],
+  ["summary: the smaller batch size does not stick", "workingSize = attempt.size;", "", SUMMARY],
+  ["summary: a stopped run is not remembered", "stopped = attempt.error;", "stopped = null;", SUMMARY],
+  ["summary: no coverage sweep", "if (!stopped && missing.length > 0) {", "if (false) {", SUMMARY],
+  ["summary: a page's own text is not consulted before calling it empty", "if (length <= EMPTY_PAGE_MAX_CHARS) {", "if (true) {", SUMMARY],
+  ["summary: nothing is ever called empty", "if (length <= EMPTY_PAGE_MAX_CHARS) {", "if (false) {", SUMMARY],
+  ["summary: a swept page is not counted as asked", "swept.add(page);", "", SUMMARY],
+  ["summary: a refused group does not stop the sweep", "sweepRefused = true;", "", SUMMARY],
+  ["summary: an unreadable group is not retried page by page", "if (!outcomes) {", "if (false) {", SUMMARY],
+  ["summary: a page missing from a group reply is not asked again", "for (const page of unasked) {", "for (const page of []) {", SUMMARY],
+  ["summary: a truncated overview is kept", 'if (overviewTruncated) overview = "";', "", SUMMARY],
+  ["summary: a truncated overview is not recorded", "update({ overview_truncated: true })", "update({ overview_truncated: false })", SUMMARY],
+  ["summary: a failing overview fails the summary", "console.warn(`generate-summary overview failed: ${String(e)}`);", "throw e;", SUMMARY],
+  ["summary: an incomplete summary is called ready", 'status: incomplete ? "partial" : "ready",', 'status: "ready",', SUMMARY],
+  ["summary: pages with nothing on them are told apart from pages that failed", '? "pages_without_content"', '? "pages_not_summarised"', SUMMARY],
+  ["summary: the resume point is not stored", "resume_cursor: resumeAt >= 0 ? resumeAt : stopped ? cursor : null,", "resume_cursor: null,", SUMMARY],
+  ["summary: all-rejected reports the wrong reason", '"all_citations_rejected"', '"x"', SUMMARY],
+  ["summary: the cursor is not stored before the handover", ".update({ resume_cursor: cursor })", ".update({ resume_cursor: 0 })", SUMMARY],
+  ["summary: the handover is not made", 'await selfInvoke("generate-summary", { ...job, cursor, batchSize: workingSize });', "", SUMMARY],
+  ["summary: the time budget never runs out", "const BUDGET_MS = 90_000;", "const BUDGET_MS = 90_000_000;", SUMMARY],
+  ["summary: there is no heartbeat write", /const setPhase = async \(([^)]*)\) => \{/, "const setPhase = async ($1) => {\n    return;", SUMMARY],
+  ["summary: the heartbeat drops the pages it names", "update({ phase, phase_pages: phasePages })", "update({ phase })", SUMMARY],
   ["a lost claim to the attempt lock is a 500", "if (refusal) return json(refusal.body, refusal.status);", "", ["generate-quiz"]],
 ];
 
-function run(dir) {
-  const r = spawnSync(DENO, ["test", "--no-check", "--allow-all", "_testing/glue.test.ts"], { cwd: join(dir, "supabase/functions"), encoding: "utf8", timeout: 240_000 });
+function run(dir, file = "glue") {
+  const r = spawnSync(DENO, ["test", "--no-check", "--allow-all", `_testing/${file}.test.ts`], { cwd: join(dir, "supabase/functions"), encoding: "utf8", timeout: 240_000 });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
   const failed = [...plain.matchAll(/^(.*?) \.\.\. FAILED/gm)].map((m) => m[1]);
@@ -83,7 +118,7 @@ console.log("baseline green");
 let survived = 0, caught = 0, skipped = 0;
 for (const [name, find, replace, only] of M) {
   if (ONLY && !name.includes(ONLY)) continue;
-  for (const fn of only ?? FNS) {
+  for (const fn of only ?? PAIR) {
     const dir = fresh();
     const file = join(dir, `supabase/functions/${fn}/index.ts`);
     const src = readFileSync(file, "utf8");
@@ -95,7 +130,7 @@ for (const [name, find, replace, only] of M) {
       continue;
     }
     writeFileSync(file, typeof find === "string" ? src.replace(find, () => replace) : src.replace(find, replace));
-    const r = run(dir);
+    const r = run(dir, TESTS[fn]);
     rmSync(dir, { recursive: true, force: true });
     if (r.code !== 0 && r.failed.length === 0) {
       survived++;

@@ -17,6 +17,7 @@ import {
   bootDb, call, callRaw, gate, goodReply, jwt, resetDb, seedSource, seedUser, settle, until, userToken, World,
   SERVICE_KEY, USER_A, USER_B, type ClaudeCall, type FnName,
 } from "./harness.ts";
+import { support } from "./support.ts";
 
 const db = await bootDb();
 
@@ -56,37 +57,7 @@ const TOOLS: Tool[] = [
   },
 ];
 
-/* --------------------------------------------------------------------------------------------- scenario */
-
-type Ctx = { w: World; hold: () => ReturnType<typeof gate> };
-
-function scenario(name: string, fn: (c: Ctx) => Promise<void>, env?: Record<string, string | undefined>) {
-  Deno.test(name, async () => {
-    await resetDb(db);
-    const w = new World(db);
-    const un = w.install(env);
-    const realNow = Date.now;
-    const gates: ReturnType<typeof gate>[] = [];
-    try {
-      await fn({ w, hold: () => { const g = gate(); gates.push(g); return g; } });
-      for (const g of gates) g.open();
-      await settle();
-      assert.deepEqual(w.violations, [], "the harness refused something");
-    } finally {
-      for (const g of gates) g.open();
-      Date.now = realNow;
-      try { await settle(); } finally { un(); }
-    }
-  });
-}
-
-const one = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T> =>
-  (await db.query(sql, params)).rows[0] as T;
-const n = async (sql: string, params: unknown[] = []): Promise<number> =>
-  (await db.query<{ n: number }>(`select count(*)::int as n from (${sql}) q`, params)).rows[0].n;
-const activity = (sid: string, kind: string) =>
-  one<{ id: string; status: string; error_code: string | null; run_id: string | null; progress_done: number; progress_total: number; phase: string | null; updated_at: Date } & Record<string, unknown>>(
-    `select * from public.activities where source_id = $1 and kind = $2`, [sid, kind]);
+const { scenario, one, n, activity, backdate } = support(db);
 
 /** Starts a run for the tool and waits for it to finish. Returns the start response. */
 async function runToEnd(t: Tool, w: World, sid: string, over: Record<string, unknown> = {}) {
@@ -94,13 +65,6 @@ async function runToEnd(t: Tool, w: World, sid: string, over: Record<string, unk
   assert.equal(r.status, 202, JSON.stringify(r.json));
   await settle();
   return r;
-}
-
-/** Backdates a row's updated_at the way time would, past the trigger that keeps it honest. */
-async function backdate(activityId: string, minutes: number) {
-  await db.exec(`set session_replication_role = replica;
-    update public.activities set updated_at = now() - interval '${minutes} minutes' where id = '${activityId}';
-    set session_replication_role = origin;`);
 }
 
 /* ----------------------------------------------------------------------------- requests that start a run */

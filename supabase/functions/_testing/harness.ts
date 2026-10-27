@@ -21,7 +21,7 @@ import { errorResponse, translate, Unsupported } from "./postgrest.ts";
 import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */
@@ -92,6 +92,71 @@ export function goodReply(call: ClaudeCall): ClaudeReply {
   return { text: "{}" };
 }
 
+/* ------------------------------------------------------------------------------ the summary's fake model */
+
+/**
+ * What the fake model does with each of the summary's four prompts. The prompts are told apart by their own
+ * opening words, and the pages come from the fixture text ("Page N explains…"), so a scenario says only WHICH
+ * pages the model fails to write about, never what the JSON looks like.
+ */
+export type SummaryPlan = {
+  /** Pages the main pass writes nothing about (the model consolidated them away). */
+  skipInBatch?: (page: number) => boolean;
+  /** What a one-page sweep answers: a section, `{"sections": []}`, text that is not JSON, or a status. */
+  sweepOne?: (page: number) => "answer" | "nothing" | "garbage" | "truncated" | number;
+  /** What a grouped sweep answers for the page named: a section, null, or no entry at all. */
+  sweepMany?: (page: number) => "answer" | "null" | "omit";
+  /** The whole grouped reply: normally built from sweepMany; "garbage" is unparseable; a number is a refusal status. */
+  groupReply?: "garbage" | "truncated" | number;
+  /** The overview call: its text, a truncation, or a status. */
+  overview?: "ok" | "truncated" | number;
+  /** The main pass cites a chunk id it was never shown. */
+  invalidCitations?: boolean;
+};
+
+const section = (page: number, chunk: string) => ({ heading: `Page ${page}`, body: `Page ${page} is summarised here in plain words.`, chunk_id: chunk });
+
+export function summaryResponder(plan: SummaryPlan = {}): (call: ClaudeCall) => ClaudeReply {
+  return (call) => {
+    const sys = call.system;
+    // The overview, from the section texts.
+    if (sys.includes('"overview" is 2 to 3 sentences')) {
+      const o = plan.overview ?? "ok";
+      if (typeof o === "number") return { status: o, body: "scripted" };
+      return { text: JSON.stringify({ overview: "A plain overview of the whole document." }), stop: o === "truncated" ? "max_tokens" : "end_turn" };
+    }
+    // The grouped sweep: "=== Page N ===" headings, each followed by that page's chunks.
+    if (sys.includes("grouped under page headings")) {
+      if (typeof plan.groupReply === "number") return { status: plan.groupReply, body: "scripted" };
+      if (plan.groupReply === "garbage") return { text: "I could not do that." };
+      if (plan.groupReply === "truncated") return { text: "{", stop: "max_tokens" };
+      const groups = [...call.user.matchAll(/=== Page (\d+) ===\n\[(c\d+)\]/g)].map((m) => ({ page: Number(m[1]), chunk: m[2] }));
+      const entries = groups.flatMap(({ page, chunk }) => {
+        const how = plan.sweepMany?.(page) ?? "answer";
+        if (how === "omit") return [];
+        return [{ page, section: how === "null" ? null : section(page, chunk) }];
+      });
+      return { text: JSON.stringify({ pages: entries }) };
+    }
+    // The one-page sweep.
+    const one = sys.match(/chunks that make up page (\d+) of a document/);
+    if (one) {
+      const page = Number(one[1]);
+      const how = plan.sweepOne?.(page) ?? "answer";
+      if (typeof how === "number") return { status: how, body: "scripted" };
+      if (how === "garbage") return { text: "I could not do that." };
+      if (how === "truncated") return { text: "{", stop: "max_tokens" };
+      if (how === "nothing") return { text: JSON.stringify({ sections: [] }) };
+      const chunk = call.user.match(/\[(c\d+)\]/)![1];
+      return { text: JSON.stringify({ sections: [section(page, chunk)] }) };
+    }
+    // The main pass: chunks "[cNNN]\nPage N explains…".
+    const chunks = [...call.user.matchAll(/\[(c\d+)\]\nPage (\d+) explains/g)].map((m) => ({ chunk: m[1], page: Number(m[2]) }));
+    if (plan.invalidCitations) return { text: JSON.stringify({ sections: chunks.map((c) => section(c.page, "c999")) }) };
+    return { text: JSON.stringify({ sections: chunks.filter((c) => !plan.skipInBatch?.(c.page)).map((c) => section(c.page, c.chunk)) }) };
+  };
+}
+
 type Handler = (req: Request) => Promise<Response>;
 
 /** A module is imported once per process, so its captured handler is too. */
@@ -118,6 +183,8 @@ export class World {
   failNext: { method: string; table: string; code: string; message: string } | null = null;
   /** Every write the functions sent, with how many model calls had been made when it was sent. */
   writes: Array<{ method: string; table: string; body: string; modelCallsSoFar: number }> = [];
+  /** Runs at the moment a function hands over, before the fresh worker starts: lets a test read the state the handover left. */
+  onHandover: (() => Promise<void> | void) | null = null;
   /** Every self-invoke the functions made, in order. */
   handovers: Array<{ fn: string; authorization: string; body: Record<string, unknown> }> = [];
   get handlers() { return HANDLERS; }
@@ -181,6 +248,7 @@ export class World {
         if (!h) return this.refuse(`no handler loaded for function ${m[1]}`);
         const text = await req.text();
         this.handovers.push({ fn: m[1], authorization: req.headers.get("authorization") ?? "", body: JSON.parse(text) });
+        if (this.onHandover) await this.onHandover();
         return await h(new Request(`http://function.test/${m[1]}`, { method: req.method, headers: req.headers, body: text }));
       }
       return this.refuse(`unrouted Supabase path ${url.pathname}`);
@@ -308,7 +376,14 @@ export async function seedUser(db: PGlite, id: string) {
 }
 
 /** A ready document of `pages` pages, each with enough text to be askable. */
-export async function seedSource(db: PGlite, userId: string, pages = 12, status = "ready"): Promise<string> {
+export async function seedSource(
+  db: PGlite,
+  userId: string,
+  pages = 12,
+  status = "ready",
+  /** Page text overrides, for a cover page that really is nearly empty. */
+  texts: Record<number, string> = {},
+): Promise<string> {
   await seedUser(db, userId);
   const id = (await db.query<{ id: string }>(
     `insert into public.sources (user_id, kind, title, status, page_count) values ($1,'document','Source',$2,$3) returning id`,
@@ -318,7 +393,7 @@ export async function seedSource(db: PGlite, userId: string, pages = 12, status 
     await db.query(`insert into public.source_pages (source_id, page, text) values ($1,$2,$3)`, [
       id,
       p,
-      `Page ${p} explains that an output is what you produce and an outcome is what changes for people.${FILLER}`,
+      texts[p] ?? `Page ${p} explains that an output is what you produce and an outcome is what changes for people.${FILLER}`,
     ]);
   }
   return id;
