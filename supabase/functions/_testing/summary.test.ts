@@ -428,18 +428,30 @@ for (const [status, code] of [[401, "generation_auth_failed"], [429, "generation
   });
 }
 
-scenario("summary: a run row that cannot be written does not stop the summary (and is recorded as no run)", async ({ w }) => {
-  // Today's behaviour, pinned so a change is a decision: the insert's error is not read, the worker runs with runId null.
+scenario("summary: a run row that cannot be written fails the start with a code and a 500: no model call, the claim released", async ({ w }) => {
+  // Changed on purpose (Sam, 27 Oct 2026). It used to be pinned the other way: the insert's error was not read and the
+  // summary completed with no run record, silently. A run nobody can track must not run.
   w.claude = summaryResponder();
   w.failNext = { method: "POST", table: "generation_runs", code: "XX000", message: "scripted insert failure" };
   const sid = await seedSource(db, USER_A, 6);
   const r = await call(w, FN, start(sid));
-  assert.equal(r.status, 202);
-  await settle();
+  assert.equal(r.status, 500);
+  assert.equal(r.json.error, "Could not start generation");
   const a = await activity(sid, "summary");
-  assert.equal(a.status, "ready");
-  assert.equal(a.run_id, null, "no run row to link");
+  assert.equal(a.status, "failed");
+  assert.equal(a.error_code, "generation_failed");
+  assert.match(String(a.error_message), /scripted insert failure/);
+  assert.equal(a.phase, null);
+  assert.equal(w.claudeCalls.length, 0, "no model call was made for a run that could not be recorded");
   assert.equal(await n(`select 1 from public.generation_runs`), 0);
+  // The released claim lets the retry through, and that run IS recorded.
+  const retry = await call(w, FN, start(sid));
+  assert.equal(retry.status, 202);
+  await settle();
+  const done = await activity(sid, "summary");
+  assert.equal(done.status, "ready");
+  assert.ok(done.run_id, "and this one has its run record");
+  assert.equal(await n(`select 1 from public.generation_runs`), 1);
 });
 
 /* ---------------------------------------------------------------------------------------- handover */

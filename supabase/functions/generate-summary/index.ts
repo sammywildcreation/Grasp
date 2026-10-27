@@ -971,7 +971,7 @@ Deno.serve(async (req) => {
 
   // The run row is written only once the claim has been won, so a refused
   // request leaves no phantom run behind to be counted as an attempt.
-  const { data: runRow } = await db
+  const { data: runRow, error: runError } = await db
     .from("generation_runs")
     .insert({
       source_id: sourceId,
@@ -984,9 +984,26 @@ Deno.serve(async (req) => {
     .select("id")
     .single();
 
-  if (runRow?.id) {
-    await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);
+  /* A run that cannot be recorded does not run (Sam's ruling, 27 Oct 2026). Without its run row a summary could
+     be cancelled by nobody, carries no handover bookkeeping and leaves no trace of the work, and nothing on screen
+     would say so. The claim is won, so it must be released: left as `processing` it would refuse every retry for the
+     next four minutes. There is deliberately no recovery here: a half-tracked run that finishes is worse than one that
+     stops and says why. Same answer as the quiz and the flashcards give. */
+  if (runError || !runRow) {
+    await db
+      .from("activities")
+      .update({
+        status: "failed",
+        error_code: "generation_failed",
+        error_message: (runError?.message ?? "Could not record the run").slice(0, 500),
+        phase: null,
+        phase_pages: null,
+      })
+      .eq("id", activityId);
+    return json({ error: "Could not start generation" }, 500);
   }
+
+  await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);
 
   // A regenerate starts from an empty summary, not on top of the last one.
   // A resume keeps what is already written and appends to it.
@@ -996,7 +1013,7 @@ Deno.serve(async (req) => {
 
   console.log(
     `generate-summary start: source=${sourceId} activity=${activityId} ` +
-      `run=${runRow?.id ?? "none"} resuming=${resuming}`,
+      `run=${runRow.id} resuming=${resuming}`,
   );
 
   EdgeRuntime.waitUntil(
@@ -1004,7 +1021,7 @@ Deno.serve(async (req) => {
       sourceId,
       userId: source.user_id,
       activityId,
-      runId: runRow?.id ?? null,
+      runId: runRow.id,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
     }),

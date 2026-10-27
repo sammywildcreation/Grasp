@@ -441,7 +441,7 @@ The scope is still four things. Nothing else.
 - The Edge Function glue: `generate-quiz`, `generate-flashcards` and `generate-summary` are
   under a harness (27 Oct, mutation-proved) that does not prove PostgREST, the model or the
   edge runtime; `extract-document` has no test of any kind. The summary worker has a known
-  defect the harness found, now fixed in the code (redeploy needed; see "The summary glue").
+  defect the harness found, now fixed in the code (and its silent run-row insert; both need `generate-summary` redeployed; see "The summary glue").
 - Concurrency (two readers grading one card), and the quiz failure screen.
 
 **Planned, not started.** Each is already written down above.
@@ -457,7 +457,7 @@ The scope is still four things. Nothing else.
 - Waits, as before: settings pages, share sheets, subscription, the account menu,
   the eight interaction states, the full empty-state set.
 
-**Next:** the summary's silent `generation_runs` insert (ruled: fail with a code, no recovery); then `extract-document` on the same harness.
+**Next:** `extract-document` on the same harness.
 
 A finished design system is not a to-do list. When something feels like it belongs
 in scope, it probably does not. Ask.
@@ -3577,8 +3577,15 @@ handover.
   written first and ignored is un-ignored and green, and there is one test per guard, each making the run stop being live at a
   DIFFERENT moment so no guard hides behind another (7 new mutants, all caught). **Deploy:**
   `npx supabase functions deploy generate-summary --project-ref <ref>`.
-- **Also pinned as today's behaviour, so a change is a decision:** the summary does not read the error of its `generation_runs`
-  insert; if that write fails the worker runs with no run id and the summary completes with no run record.
+- **THE SILENT `generation_runs` INSERT, FIXED in its own commit (Sam's ruling, 27 Oct 2026; also needs the redeploy).** The summary
+  did not read the error of that insert: if the write failed, the worker ran with no run id and the summary completed with NO run
+  record, so nothing could cancel it, no handover bookkeeping applied, and nothing on screen said so. It was first pinned as
+  today's behaviour; Sam ruled that silence was the wrong part. **Now: the start fails with a 500 `Could not start generation`, the
+  activity goes `failed` with `generation_failed` and the message, the claim is released so a retry works, and no model call is
+  made.** NO recovery was built, deliberately: a half-tracked run that finishes is worse than one that stops and says why. The
+  same answer the quiz and flashcards give. The pinned test was changed on purpose (a behaviour change carries its tests) and 4 mutants
+  were added (107 in all), all caught. `Job.runId` stays `string | null` only so a continuation already in flight at deploy time does
+  not break; a new job always has one.
 
 ### The build is the record on the quiz divergences (Sam, 27 Oct 2026)
 
