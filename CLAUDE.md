@@ -3525,6 +3525,9 @@ Sam's rulings on the plan:
 migrations, the fetch router, the fake Claude, `Deno.serve` capture) and `glue.test.ts` (86 scenarios, one table run for both
 functions, plus quiz-only and flashcards-only blocks). **The spike passed** (Deno 2.9.7, `npm:@electric-sql/pglite@0.5.8` and
 `jsr:@supabase/supabase-js@2` round-trip), so no fallback was needed and `index.ts` was NOT touched.
+- **WHY THE TRANSLATOR KEEPS ITS OWN TESTS, so nobody folds them into the scenario suite as duplication (Sam, 27 Oct 2026):**
+  without them a bug in the emulator would surface as a bug in the glue, and nothing would distinguish the two. They are not
+  a smaller copy of the glue tests; they are the thing that makes a red or green glue test mean something.
 - **The translator's own tests found a real bug in it on their first run** (an `update … returning "id"` ambiguous against the
   source row), and the first glue run found that supabase-js sends a bulk insert's `columns` quoted. Unsupported syntax is
   recorded as a harness violation that every scenario asserts empty, because supabase-js swallows a failed fetch into an
@@ -3538,8 +3541,8 @@ functions, plus quiz-only and flashcards-only blocks). **The spike passed** (Den
   injected races for each conditional flip (a cancel landing between the liveness check and the swap, before a failed
   run's restore, before a first run's plain failure, and a cancel that loses to the finish).
 - **What the harness cannot know is the same as before and is not hidden:** the emulator's reading of `or=(…)` is not
-  PostgREST's; the edge runtime's limits are not simulated; `--allow-all` is used for the test run (the code under test is
-  ours, but it is wider than it needs to be). A few waits are 100 ms real time (a worker that must NOT act has no event to
+  PostgREST's; the edge runtime's limits are not simulated. **KNOWN LOOSENESS, left as a choice (Sam, 27 Oct 2026):** the test
+  run uses `--allow-all`; it is test-only and tightening it buys nothing today. A few waits are 100 ms real time (a worker that must NOT act has no event to
   wait for); if one proves flaky on a slow machine, widen it rather than remove it.
 - **Still untested:** `generate-summary/index.ts` and `extract-document/index.ts` (see the unproved list), and anything
   that needs two connections.
@@ -5384,6 +5387,12 @@ a licence to invent one.
 - **When you hit a product question, stop and ask.** Sam designed all of this on
   purpose; guessing at intent throws that away. A blocked question is cheaper than
   a wrong feature.
+- **A guard behind a guard is untested by construction (27 Oct 2026, from the glue mutation pass).** Symptom: a mutant
+  survives because an earlier check short-circuits the one being mutated: the second guard is unreachable in the fixture,
+  not in production. Three of the first seven surviving glue mutants were this (a late reply to a cancelled run was stopped by the
+  foreign key behind the deleted row before the liveness check was ever asked). The suite goes green because the code never gets
+  there. The fix is a fixture that reaches the second guard (a run whose rows are NOT deleted, such as a cancelled resume), not a
+  louder assertion on the first.
 - **Do not add dependencies casually.** Each one is a thing that breaks later.
 - When a decision gets made in conversation, add it to this file in the same
   session. This file is how the next session knows what today's session learned.

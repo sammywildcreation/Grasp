@@ -301,6 +301,8 @@ for (const t of TOOLS) {
     // The first worker's reply arrives while the second run is STILL going. It must find it is no longer the
     // run the activity points at and stop: no further model call, nothing written.
     g1.open();
+    // 100 ms of real time: the worker under test must NOT act, so there is no event to wait for. If this flakes on a slow
+    // machine, WIDEN it. Never remove it: without it the assertion below can pass before the worker has had its chance.
     await new Promise((r) => setTimeout(r, 100));
     assert.equal(w.claudeCalls.length, 2, "the old worker asked for nothing more");
     assert.equal(await n(`select 1 from public.${t.itemTable}`), 0, "and wrote no items");
@@ -501,6 +503,7 @@ for (const t of TOOLS) {
     assert.equal(r.status, 200);
     assert.equal(r.json.status, "partial", "restored to what it was");
     g.open();
+    // 100 ms of real time, for the same reason as the wait in the stalled-run scenario: widen on flake, never remove.
     await new Promise((res) => setTimeout(res, 100));
     await settle();
     assert.equal(await n(`select 1 from public.${t.itemTable}`), 4, "the late reply wrote nothing into the shared run");

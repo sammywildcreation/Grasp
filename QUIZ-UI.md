@@ -1,5 +1,7 @@
 # Quiz UI — every built screen
 
+**The build is the record on the open questions below. Sam ruled on 27 Oct that the frames carry placeholder copy and values that were never decisions. Nothing here reopens unless he reopens it. See CLAUDE.md, 27 Oct 2026, "The build is the record on the quiz divergences".**
+
 **Status:** rewritten 11 Oct 2026 for Sam's review. **Not committed.** Replaces the 5 Oct file, which covered five frames and stopped before the results screen, the failure screen, review, the attempt lock and everything shipped since.
 
 **How to read it.** Each screen gives: the frame (light and dark node ids), what the frame draws (strings exactly as they appear in the frame), what the build does, and which ruling decides any difference. **Where no ruling covers a difference it is listed under "Open questions" and nothing was resolved.** Where the build shows a string no frame carries, it is flagged "build string" with its origin.
