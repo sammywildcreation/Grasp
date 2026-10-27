@@ -26,7 +26,7 @@ Reader, summary and quiz are complete. Flashcards are now real spaced repetition
 
 **Verified by Sam in a real session.** Quiz: generation, setup, generating, cancel, taking, results, review, retake, History; after generating, the panel lands on the finished quiz with no flash of the previous result. Flashcards: deck home in all four states, the card flip with grading blocked mid-turn, Got it, a 1 min bring-back holding the counter, the waiting screen, Finish for now, session done, a held card still due immediately after a page reload, All cards with reveal-on-tap, and Review early. Migrations applied through `20261012100000`; both Edge Functions deployed.
 
-**Built, unverified.** The Edge Function glue for the quiz, flashcards and summary is under a harness (`npm run test:glue`, mutation-proved with `npm run mutate:glue`) that fakes the HTTP boundary over PGlite; it does not prove PostgREST, the model or the edge runtime. `extract-document` has no test of any kind. **Known defect, not fixed:** the summary worker has no liveness check, so a claimed-over worker keeps writing and doubles the summary (an ignored test describes the fix).
+**Built, unverified.** The Edge Function glue for the quiz, flashcards and summary is under a harness (`npm run test:glue`, mutation-proved with `npm run mutate:glue`) that fakes the HTTP boundary over PGlite; it does not prove PostgREST, the model or the edge runtime. `extract-document` has no test of any kind. The summary worker's missing liveness check (a claimed-over worker doubled the summary) is FIXED in the code and needs `generate-summary` redeployed.
 
 **Planned, not started.** Screen 12 redrawn to its closed (reveal-on-tap) state — deliberately deferred by Sam, and he asked to be reminded. Adding cards to an existing deck. Pricing the cost of reviewing early. Link failure states (paywall, login wall, unfetchable PDF) — do not invent the error copy. Panel minimise control; the ask-thread table; the `resolveQuestions` decline-classification flaw; the lean Cal Sans cut rendering headings lighter than Figma.
 
@@ -66,4 +66,4 @@ Reader, summary and quiz are complete. Flashcards are now real spaced repetition
 
 ## Next
 
-Sam's ruling on the summary worker's missing liveness check, then `extract-document` on the same harness. The two concurrency gaps in `rate_flashcard` are a separate piece that needs a real Postgres with two connections.
+Fix the silent `generation_runs` insert in the summary, then `extract-document` on the same harness. The two concurrency gaps in `rate_flashcard` are a separate piece that needs a real Postgres with two connections.

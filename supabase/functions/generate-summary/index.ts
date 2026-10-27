@@ -41,6 +41,7 @@ import {
 } from "../_shared/generation.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
+import { RunCancelled } from "../_shared/run-core.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "summary-batched-2026-10-03";
@@ -234,7 +235,7 @@ async function run(job: Job) {
   const started = Date.now();
 
   const fail = async (code: string, message: string) => {
-    await db
+    const failing = db
       .from("activities")
       .update({
         status: "failed",
@@ -245,6 +246,8 @@ async function run(job: Job) {
         phase_pages: null,
       })
       .eq("id", job.activityId);
+    // Only this run's own failure: a worker that has been claimed over must not mark the NEW run failed.
+    await (job.runId ? failing.eq("run_id", job.runId) : failing);
     if (job.runId) {
       await db.from("generation_runs").update({ error_code: code }).eq("id", job.runId);
     }
@@ -270,6 +273,31 @@ async function run(job: Job) {
   try {
     const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
     if (!apiKey) return fail("no_api_key", "ANTHROPIC_API_KEY is not set");
+
+    /**
+     * Is this still the run the reader is waiting for? The same question, and the same answer, as the quiz's and the
+     * flashcards' workers: the activity's `run_id` is this run and it is still going. A stalled run that has been
+     * claimed over leaves the activity pointing at the NEW run, and without this its old worker woke up when its
+     * model call returned and kept writing into the same summary (measured: 12 sections became 24).
+     * A job with no run id (started before the run row was mandatory) cannot be asked, and is treated as live.
+     */
+    const isLive = async () => {
+      if (!job.runId) return true;
+      const { data } = await db
+        .from("activities")
+        .select("status, run_id")
+        .eq("id", job.activityId)
+        .maybeSingle();
+      return !!data && data.run_id === job.runId && (data.status === "processing" || data.status === "pending");
+    };
+
+    /** Every model call is asked before and after. A reply for a run that is no longer ours is thrown away unread. */
+    const ask = async (system: string, user: string, maxTokens: number) => {
+      if (!(await isLive())) throw new RunCancelled();
+      const result = await callClaude(apiKey, system, user, maxTokens);
+      if (!(await isLive())) throw new RunCancelled();
+      return result;
+    };
 
     const { data: pages } = await db
       .from("source_pages")
@@ -319,9 +347,7 @@ async function run(job: Job) {
           // reply's ceiling — those were tied together until the ceiling went
           // flat, which is what let one wrong assumption set both.
           const maxSections = sectionsForBatch(pagesCovered(batch));
-          return callClaude(
-            apiKey,
-            sectionsPrompt(maxSections),
+          return ask(sectionsPrompt(maxSections),
             renderChunks(batch),
             MAX_OUTPUT_TOKENS,
           );
@@ -336,6 +362,7 @@ async function run(job: Job) {
     while (cursor < chunks.length) {
       // Checked before starting a batch, never in the middle of one.
       if (cursor > job.cursor && Date.now() - started > BUDGET_MS) {
+        if (!(await isLive())) throw new RunCancelled();
         await db
           .from("activities")
           .update({ resume_cursor: cursor })
@@ -562,9 +589,7 @@ async function run(job: Job) {
       const t0 = Date.now();
       let sweepText: string;
       try {
-        const result = await callClaude(
-          apiKey,
-          sweepPrompt(page),
+        const result = await ask(sweepPrompt(page),
           renderChunks(pageChunks),
           MAX_OUTPUT_TOKENS,
         );
@@ -575,6 +600,7 @@ async function run(job: Job) {
         }
         sweepText = result.text;
       } catch (e) {
+        if (e instanceof RunCancelled) throw e;
         // A sweep failure is not worth losing the whole summary over. The
         // page stays uncovered and is reported as uncovered.
         console.warn(`generate-summary sweep: page ${page} failed — ${String(e)}`);
@@ -618,9 +644,7 @@ async function run(job: Job) {
       const t0 = Date.now();
       let outcomes: SweepOutcome[] | null = null;
       try {
-        const result = await callClaude(
-          apiKey,
-          sweepManyPrompt(group),
+        const result = await ask(sweepManyPrompt(group),
           renderSweepGroup(group, groupChunks),
           MAX_OUTPUT_TOKENS,
         );
@@ -633,6 +657,7 @@ async function run(job: Job) {
           outcomes = resolveSweepReply(parseJsonObject(result.text), group, groupChunks);
         }
       } catch (e) {
+        if (e instanceof RunCancelled) throw e;
         if (e instanceof GenerationError) {
           // The API refused. The same request one page at a time would be
           // refused the same way, once per page.
@@ -724,9 +749,7 @@ async function run(job: Job) {
     let overview = "";
     let overviewTruncated = false;
     try {
-      const result = await callClaude(
-        apiKey,
-        OVERVIEW_PROMPT,
+      const result = await ask(OVERVIEW_PROMPT,
         finalSections.map((s) => `${s.heading}\n${s.body}`).join("\n\n"),
         MAX_OVERVIEW_TOKENS,
       );
@@ -736,6 +759,7 @@ async function run(job: Job) {
       // A cut-off overview is half a sentence, which is worse than none.
       if (overviewTruncated) overview = "";
     } catch (e) {
+      if (e instanceof RunCancelled) throw e;
       // The sections are the substance. Losing the overview is not worth
       // failing a summary that is otherwise complete and cited. It is still
       // recorded rather than swallowed.
@@ -785,7 +809,7 @@ async function run(job: Job) {
       }
     }
 
-    await db
+    const finishing = db
       .from("activities")
       .update({
         status: incomplete ? "partial" : "ready",
@@ -814,7 +838,13 @@ async function run(job: Job) {
         phase_pages: null,
       })
       .eq("id", job.activityId);
+    // Compare-and-set: a worker claimed over while it finished must not write its result over the new run's.
+    await (job.runId ? finishing.eq("run_id", job.runId) : finishing);
   } catch (e) {
+    if (e instanceof RunCancelled) {
+      console.log(`generate-summary: run ${job.runId} is no longer the live run; stopped without writing`);
+      return;
+    }
     if (e instanceof GenerationError) return fail(e.code, e.message);
     await fail("generation_failed", e instanceof Error ? e.message : String(e));
   }

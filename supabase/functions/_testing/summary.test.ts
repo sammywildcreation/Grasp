@@ -486,14 +486,11 @@ scenario("summary: a user token claiming to be a continuation is not one: the re
 
 /* ------------------------------------------------------------------------------------- KNOWN DEFECT */
 
-// KNOWN DEFECT, found by this harness on 27 Oct 2026 and NOT fixed (report before applying; Sam rules).
-// The quiz and flashcards workers ask `isLive` before and after every model call and stop when the activity has been
-// claimed over. The summary worker asks nothing. So when a stalled run is claimed over (silent for four minutes, which
-// a long single model call can be), the OLD worker wakes up when its call returns and keeps writing into the same
-// `summaries` row: measured, the summary doubled from 12 sections to 24 and the old worker made its own further calls.
-// This is written as the behaviour that SHOULD hold, ignored until the defect is ruled on, so the fix starts with a
-// failing test instead of a description.
-scenario("summary: [KNOWN DEFECT, ignored] a worker whose run was claimed over stops and writes nothing more", async ({ w, hold }) => {
+// FIXED 27 Oct 2026 (Sam's ruling). Found by this harness, which measured it: a stalled summary run that was claimed over
+// left its OLD worker alive, and when its model call returned it kept writing into the same `summaries` row (12 sections
+// became 24, and it made further model calls of its own). The quiz and flashcards workers ask `isLive` around every model call;
+// the summary now asks the same question in the same shape. This test was written first, ignored, and failed on the doubling.
+scenario("summary: a worker whose run was claimed over stops and writes nothing more", async ({ w, hold }) => {
   const sid = await seedSource(db, USER_A, 12);
   const g1 = hold();
   const real = summaryResponder();
@@ -510,4 +507,116 @@ scenario("summary: [KNOWN DEFECT, ignored] a worker whose run was claimed over s
   const { sections } = await summary(sid);
   assert.deepEqual(pagesOf(sections), range(1, 12), "no section was written twice");
   assert.equal(w.claudeCalls.length, callsThen, "and the old worker asked for nothing more");
-}, undefined, { ignore: true });
+}, undefined);
+
+/* ----------------------------------------------------------- the liveness check, one guard at a time
+   Each test below makes the run stop being the live one at a DIFFERENT moment, so each guard is reached on its own. A test
+   that supersedes the run only while a model call is held reaches the check after that call and never the one before the
+   next, which is how a guard behind a guard goes untested. */
+
+/** The activity now points at some other run, as it does when a stalled one is claimed over. */
+async function supersede(sid: string) {
+  const a = await activity(sid, "summary");
+  const other = await one<{ id: string }>(
+    `insert into public.generation_runs (source_id, user_id, kind, model, prompt_version, activity_id)
+     values ($1, $2, 'summary', 'm', 'p', $3) returning id`, [sid, USER_A, a.id]);
+  await db.query(`update public.activities set run_id = $1 where id = $2`, [other.id, a.id]);
+}
+
+scenario("summary: a run superseded BETWEEN batches makes no further model call (the check before a call)", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 12);
+  w.claude = summaryResponder();
+  // After the first batch's bookkeeping and before the second batch is asked for.
+  w.beforeRequest = async (r) => {
+    if (r.method === "PATCH" && r.table === "generation_runs") {
+      w.beforeRequest = null;
+      await supersede(sid);
+    }
+  };
+  await call(w, FN, start(sid));
+  await settle();
+  assert.equal(w.claudeCalls.length, 1, "the second batch was never asked for: one call, not two");
+  const { a, sections } = await summary(sid);
+  assert.equal(a.status, "processing", "and the old worker left the row to the run that owns it");
+  assert.deepEqual(pagesOf(sections), range(1, 8), "it wrote what its one reply held and nothing after");
+});
+
+scenario("summary: a reply that arrives for a superseded run is thrown away unread (the check after a call)", async ({ w, hold }) => {
+  const sid = await seedSource(db, USER_A, 12);
+  const g = hold();
+  const real = summaryResponder();
+  w.claude = async (c) => { if (c.n === 1) await g.opened; return real(c); };
+  await call(w, FN, start(sid));
+  await until(() => w.claudeCalls.length >= 1, "the first call, held");
+  await supersede(sid);
+  g.open();
+  await settle();
+  const { a, sections } = await summary(sid);
+  assert.equal(sections.length, 0, "the late reply wrote nothing");
+  assert.equal(a.status, "processing");
+  assert.equal(w.claudeCalls.length, 1);
+});
+
+scenario("summary: a run whose activity is no longer processing stops (the status half of the check)", async ({ w, hold }) => {
+  const sid = await seedSource(db, USER_A, 12);
+  const g = hold();
+  const real = summaryResponder();
+  w.claude = async (c) => { if (c.n === 1) await g.opened; return real(c); };
+  await call(w, FN, start(sid));
+  await until(() => w.claudeCalls.length >= 1, "held");
+  await db.query(`update public.activities set status = 'failed', error_code = 'by_hand' where source_id = $1`, [sid]);
+  g.open();
+  await settle();
+  const { a, sections } = await summary(sid);
+  assert.equal(sections.length, 0);
+  assert.equal(a.error_code, "by_hand", "and its own result did not overwrite the row");
+});
+
+scenario("summary: a run superseded at the moment it would hand over does not hand over, and does not write a cursor", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 12);
+  const real = Date.now;
+  let skew = 0;
+  Date.now = () => real() + skew;
+  const plan = summaryResponder();
+  w.claude = (c) => { if (c.n === 1) skew = 120_000; return plan(c); };
+  w.beforeRequest = async (r) => {
+    if (r.method === "PATCH" && r.table === "generation_runs") {
+      w.beforeRequest = null;
+      await supersede(sid);
+    }
+  };
+  await call(w, FN, start(sid));
+  await settle();
+  assert.equal(w.handovers.length, 0, "no fresh worker was started for a run that is no longer the live one");
+  assert.ok(!w.writes.some((x) => x.table === "activities" && x.body.includes('"resume_cursor":8') && x.body.length < 40), "and no cursor was written over the new run's row");
+});
+
+scenario("summary: a worker superseded just before it finishes does not write its result over the new run's row", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 6);
+  w.claude = summaryResponder();
+  w.beforeRequest = async (r) => {
+    if (r.method === "PATCH" && r.table === "activities" && r.body.includes('"status":"ready"')) {
+      w.beforeRequest = null;
+      await supersede(sid);
+    }
+  };
+  await call(w, FN, start(sid));
+  await settle();
+  assert.equal((await activity(sid, "summary")).status, "processing", "compare-and-set: the new run's row is not overwritten with ready");
+});
+
+scenario("summary: a superseded worker's FAILURE does not mark the new run failed", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 6);
+  w.claude = () => ({ status: 401, body: "scripted" });
+  w.beforeRequest = async (r) => {
+    if (r.method === "PATCH" && r.table === "activities" && r.body.includes('"status":"failed"')) {
+      w.beforeRequest = null;
+      await supersede(sid);
+    }
+  };
+  await call(w, FN, start(sid));
+  await settle();
+  const a = await activity(sid, "summary");
+  assert.equal(a.status, "processing", "the new run is still going");
+  assert.equal(a.error_code, null);
+});
