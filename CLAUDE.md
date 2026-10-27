@@ -401,23 +401,64 @@ mobile exactly as they do on desktop.
 
 ## Scope right now
 
-**Next: mobile, before Phase 3.** Phase 2 is finished. The existing screens
-come down to mobile against the frames in **Mobile** below, in the order auth,
-home, new source, source page. Phase 3 does not start until that lands.
+Stated 26 Oct 2026, from what this file and HANDOFF.md record. **"Verified" means a
+person used it; passing tests is "built, unverified".** Where a status is not
+recorded below, it is not known.
 
-Build four things. Nothing else.
+The scope is still four things. Nothing else.
 
 1. **Bring in a source** — upload a document, upload audio or video, paste a link.
+   *Documents: built. Audio and video, and links: not started* (the tiles render
+   disabled with "Not available yet"; the link field is inert until Phase 7).
 2. **Record and transcribe** — record in the browser, transcribe on stop.
+   *Not started.* Nothing writes transcripts yet.
 3. **Generate** — summary, quiz, flashcards, each citing its page or timestamp.
-4. **Library and per-file history** — with the latest-of-each-kind rule and the
-   delete cascade.
+   *Built, all three.*
+4. **Library and per-file history** — with the latest-of-each-kind rule (flashcards
+   are the recorded exception) and the delete cascade. *Built.*
 
-Everything else waits: settings pages, share sheets, subscription, the eight
-interaction states, read-aloud, dark mode polish, the full empty-state set. They
-are designed and they are not urgent. A finished design system is not a to-do list.
+**Verified by Sam in a real session.**
+- Quiz: setup, generating, cancel, taking, results, review, retake, History, and the
+  landing on the finished quiz.
+- Flashcards: deck home in all four states, the flip, grading, bring-back, the
+  waiting screen, session done, All cards, Review early.
+- Summary: generation on real documents and its live updating (3–4 Oct).
+- Read aloud: heard on real audio (29 Sep, 3 Oct) for reading, highlighting and
+  follow mode.
+- Migrations applied through `20261012100000`; both Edge Functions deployed.
 
-When something feels like it belongs in scope, it probably does not. Ask.
+**Built, unverified.**
+- Auth, recorded as "verified end to end against the live project" (22 Sep); it does
+  not say by whom.
+- The reader (Document and Text views, page jump, search, index, zoom). Sam used the
+  Document view and found the selection defect, but no full pass is recorded.
+- The read-aloud selection menu (4c): never heard, never tried on a real PDF.
+- Library, per-file history and the delete cascade. The cascade is proved against
+  the migrations, not the live database.
+- Mobile (auth, home, new source, source page): built to the frames and checked at
+  360 and 390 in a desktop browser. Never opened on a handset.
+- Dark mode: seen once and looked right; it has not had a proper pass.
+- The Edge Function glue (`generate-*/index.ts`): untested of any kind and the largest
+  untested surface in the project.
+- Concurrency (two readers grading one card), and the quiz failure screen.
+
+**Planned, not started.** Each is already written down above.
+- Recording and transcription, audio/video upload, links, and their failure states
+  (no error copy exists; do not invent it).
+- The panel's minimise control; the ask box and the ask-thread table.
+- Adding cards to an existing deck; the scheduling cost of reviewing early.
+- The closed-state redraw of screen 12 in Figma (Sam parked it and asked to be
+  reminded).
+- Capturing the section heading at generation time; the `last_rating` column; an
+  interactive-stroke token.
+- The `resolveQuestions` decline-classification flaw.
+- Waits, as before: settings pages, share sheets, subscription, the account menu,
+  the eight interaction states, the full empty-state set.
+
+**Next:** bring the Edge Function glue under test.
+
+A finished design system is not a to-do list. When something feels like it belongs
+in scope, it probably does not. Ask.
 
 ---
 
@@ -2963,6 +3004,11 @@ kind line simply never shows; nothing breaks).
      swap, the session delete) is proved only by a person running it. It is larger than the concurrency gap,
      which is why it is first. It was left unmerged for exactly this reason: what cannot be proved is not
      merged.
+  00b. **`generate-summary/index.ts`: 984 lines, untested, and larger than either file above.** It carries the
+     `covering` / `finishing` heartbeat (`activities.phase` writes that bump `updated_at`, the thing that stops a false
+     stall) and the grouped coverage sweep's wiring, which exist nowhere else. `deno check` is all that touches it.
+     Named here (27 Oct 2026) so it is not a surprise later; it is a follow-up to the quiz/flashcards glue harness,
+     which it can reuse. `extract-document/index.ts` is in the same state.
   0. **(COVERED 10 Oct 2026, see "The empty search_path" below; kept here so the gap stays on record.)
      The harness read the deck functions as the SUPERUSER it boots as, which bypasses row-level
      security, so a function that failed for every signed-in reader passed.**
@@ -2972,7 +3018,11 @@ kind line simply never shows; nothing breaks).
      that is reasoning about Postgres's documented behaviour, not a test. The first rating of a
      card with no state row has no row to lock, so two simultaneous first ratings race on the
      insert (`on conflict do update` keeps it from erroring; which rating's count wins is
-     unproven).
+     unproven). **A real proof needs a real Postgres, two connections and a deterministic interleave.** It is a
+     different surface from the Edge Function glue (the gaps live in `rate_flashcard`, called from the Next server
+     actions), so the glue harness does not reach it, and Postgres is deliberately NOT being installed for it
+     (Sam, 27 Oct 2026: a new dependency outside the repo that still could not run in `verify`, and there are no
+     users, so the gap costs nothing today). A separate piece, for whoever picks it up.
   2. The Edge Function glue as a whole (`deno check` only; no edge runtime here).
   3. The panel against a real session: every screen is matched to its frame on the style guide
      and the queue is a pure module, but no click has driven Start review through to session done.
@@ -3423,6 +3473,60 @@ turns a test red, and THEN the suffix becomes load-bearing and must stay.
   the overlap, not to delete the guard and hope no screen ever lists decks.
 - **What the test cannot catch:** a new screen that displays deck titles. No test fails that day; the suffix is
   what keeps it from mattering. (`lib/flashcard-title.test.mjs` says so in its header.)
+
+### The Edge Function glue comes under test: the plan (27 Oct 2026)
+
+`generate-quiz/index.ts` (788 lines) and `generate-flashcards/index.ts` (748) are the largest untested surface in
+the project: 344 lines differ, `deno check` is all that touches them, and a failure in them is found by a reader.
+Sam's rulings on the plan:
+
+- **Approach: fake at the HTTP boundary, the REAL `index.ts` unmodified, PGlite behind it.** The outside world
+  of the glue is only HTTP (Anthropic, PostgREST through supabase-js, the self-invoke handover), so
+  `globalThis.fetch` is replaced: Anthropic goes to a scripted fake, Supabase to a small in-process PostgREST
+  SUBSET over PGlite loaded with the real migrations (real triggers, unique indexes, RLS and swap SQL), and the
+  handover loops back into the captured `Deno.serve` handler. The emulator authenticates as PostgREST does (user
+  JWT becomes role `authenticated` plus the `sub` claim), so ownership is checked AS THE READER, per the standing
+  rule. **Rejected:** injecting fake clients (restructures two 750-line files, needs a differential proof, and
+  tests a hand-written fake builder), and a real local Postgres/Supabase (not installed, cannot run in `verify`).
+  Because `index.ts` is not restructured there is no restructuring commit and no differential test.
+- **THE LIMIT, stated as accepted:** this proves `index.ts` through supabase-js, through the emulator's reading
+  of the request, into real SQL. **It does not prove PostgREST.** The `or=(status.not.in…)` claim filter stays on
+  the unproved list. Unsupported syntax FAILS LOUDLY; it is never guessed.
+- **The emulator has its own proof (Sam's addition).** A PostgREST subset is load-bearing the moment it exists: a bug
+  in it is a false green or a false red in every test that runs through it. So each filter shape the glue uses
+  (`eq`, `in`, `is`, `neq`, `or`, and the ordering, limit, count and upsert shapes) has a small test of the
+  TRANSLATOR: given this request, the SQL it means. Not a test of the glue.
+- **Runner: `deno test`, spike first.** Deno, PGlite and supabase-js must round-trip before anything is built on
+  them. **If the spike fails it is reported, and the Node-loader fallback is NOT taken by default** (further from
+  production; a trade to make deliberately).
+- **Scope: quiz and flashcards only.** `generate-summary` (984 lines) and `extract-document` are on the unproved
+  list as a follow-up. **Categories covered:** a request that starts a run (auth, ownership through RLS, source not
+  ready, capacity with zero model calls, `would_replace`, `already_running` writing no run row and making no model
+  call, `attempt_in_progress`, the happy path to `ready`); the claim and the swap (first claim, stalled versus fresh,
+  the lost-insert `23505`, the trigger refusal `55000` as 409, prune on success, restore on a failed replacement,
+  flashcards: a replacement deletes open sessions and a resume must not); cancel (not running, mid-run, the late
+  reply discarded, losing to a finish); failure (no API key, Claude 401/429/overloaded/5xx, an unparseable reply,
+  `release()` after a forced insert failure); the heartbeat and the handover. Every scenario's detail lives in the
+  test file and its names, where it stays true by construction. **Every test is proved red by mutating the real
+  `index.ts` (copy aside, mutate, run, restore) for BOTH functions independently; a mutant caught by one only is a
+  reported gap.**
+- **Not covered, and why:** the real model's output; real PostgREST semantics (above); the edge runtime itself
+  (wall-clock and CPU limits, `waitUntil` lifetime, cold boot, gateway JWT verification, the real CORS preflight).
+- **The two concurrency gaps are NOT reachable by this harness**, and are kept on the unproved list (see "WHAT THE
+  PROOF COULD NOT EXERCISE") with what a real proof needs. Of the glue's own races it can test the HANDLING of a lost
+  claim insert (by inserting the loser's row between the check and the claim), not the race.
+
+### The build is the record on the quiz divergences (Sam, 27 Oct 2026)
+
+**On the fourteen quiz divergences between the frames and the build (the open questions of `QUIZ-UI.md`):
+THE BUILD IS THE RECORD.** The frames carry placeholder copy and values that were never real decisions, so the
+build's version stands and no frame is to be chased.
+
+**The consequence, which is the part that bites:** the frames are now KNOWINGLY BEHIND the build on these points.
+Anything built FROM those frames later, MOBILE above all, will inherit the stale values. Nobody is to "fix" the
+build back to a frame on these items without Sam reopening it. When building from a quiz frame, read the build for
+these points, not the frame. (`QUIZ-UI.md` still lists the questions as open; it is the list of what the frames
+say, not a statement that the frames win.)
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
@@ -3970,7 +4074,7 @@ Three slides on a six-second cross-fade, illustration static above them.
   mobile — a locked decision — so the panel, the slides and the dots are all
   absent at 390. Nothing to pause, nothing to reach.
 
-### The Library row's ground, and the border that was not there### The Library row's ground, and the border that was not there (28 Sep 2026)
+### The Library row's ground, and the border that was not there (28 Sep 2026)
 
 The corrected frame gives the row `bg/soft-200` and a `stroke/soft-200` border
 at radius 10. The ground is built; **the border is not**.
