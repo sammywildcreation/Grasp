@@ -3540,6 +3540,10 @@ functions, plus quiz-only and flashcards-only blocks). **The spike passed** (Den
   source row), and the first glue run found that supabase-js sends a bulk insert's `columns` quoted. Unsupported syntax is
   recorded as a harness violation that every scenario asserts empty, because supabase-js swallows a failed fetch into an
   error object and the glue would otherwise read a refusal as "nothing found".
+- **A SKIP in `npm run mutate:glue` is a result to INVESTIGATE, never a pass.** A mutant whose target text a later fix removed reports
+  SKIP (found 0 times) rather than failing, so it can rot silently and a guard goes unproved with nothing red. It happened once: the
+  run-row fix removed the line a summary mutant targeted, and only the full pass showed it. The runner exits 1 on a SKIP for this
+  reason; re-point the mutant at the new line.
 - **Proof: `npm run mutate:glue`** copies the functions aside, breaks ONE thing in ONE function's real `index.ts`, and requires
   a red glue run: **60 of 60 mutants caught, each by at least one failing test (a crash is not a catch and is reported
   as one), for each function separately.** The first pass left SEVEN alive, and each was the tests' fault, not the code's: a
@@ -3576,8 +3580,8 @@ handover.
   summarise, and showed NO duplicated sections.** A document that size runs past the worker's time budget, so this almost certainly
   exercised a HANDOVER (a fresh worker picking up a run in flight), which is the condition the defect needed. "Almost certainly" is
   inference: no log was read to confirm a handover happened. **The condition only appears at scale, which is why the page count is
-  recorded: a small document cannot show this.** Whether that deployed build also carried the run-row fix below (`3a86330`) is not
-  recorded. The summary worker had NO liveness check. The quiz and flashcards workers ask `isLive` before and after every model call; the summary asks nothing.
+  recorded: a small document cannot show this.** **Resolved (Sam, 27 Oct 2026): that deployed build DID carry the run-row fix below
+  (`3a86330`):** he deployed with the command from the report that announced both commits, run from the repo with both committed. The summary worker had NO liveness check. The quiz and flashcards workers ask `isLive` before and after every model call; the summary asks nothing.
   When a stalled run (silent four minutes, which one long model call can be) is claimed over, the OLD worker wakes when its call
   returns and keeps writing into the same `summaries` row. **Measured: the summary doubled from 12 sections to 24, and the old worker
   made its own further model calls.** Same family as the seven-runs incident (two workers on one source, both paid for). **The fix is the SAME SHAPE as the other two
@@ -3622,7 +3626,9 @@ the reader exactly where they stand. A page of garbled OCR does not: neither the
 which words were read correctly and which were invented. That is strictly worse than the position we are in now.
 
 It is the same principle as the heading rule (CLAUDE.md, "What extraction can and cannot recover"): missing a real heading costs a wall
-of text, which is honest; inventing one puts words on screen that are not in the document. It is the same principle as the citation
+of text, which is honest; inventing one puts words on screen that are not in the document. **That principle (honestly empty beats
+unreliably filled) is now load-bearing in THREE places and should read that way: the heading rule, no OCR, and a malformed outline
+dropped whole rather than half-trusted (see "`extract-document` under test").** It is the same principle as the citation
 rule and "never assert a page is empty without evidence", seen from the other side.
 
 It is already covered for the reader: **Document view shows every image as published**, so nothing is hidden from the person. Only the
@@ -3655,10 +3661,13 @@ everything except the risky part. The harness gained one route (a Storage downlo
   alive and it turned out to be **a KNOWN EQUIVALENT, not run:** the `.trim()` on a page's text changes nothing against unpdf 0.12.1,
   which already returns trimmed text (a test of padded and whitespace-only pages passes with or without it). Today it is belt and
   braces; an unpdf that stops normalising turns the trimming test red.
-- **Observed, pinned as today's behaviour, reported and not changed:** the old pages are deleted BEFORE the new ones are inserted, in
-  two requests. If the insert fails, a source that had pages loses them (the source says `failed`, so it is not silent, and extraction
-  runs on a fresh upload, not on a source someone is reading). Also: a malformed outline drops the WHOLE outline, the good entries
-  with it.
+- **Two behaviours pinned as they stand, and RULED to STAY (Sam, 27 Oct 2026):**
+  1. **The old pages are deleted BEFORE the new ones are inserted, in two requests, so a failed insert loses a source's pages.** It
+     stays because a retry replaces the pages cleanly and the state says `failed` rather than going quiet. The loss is recoverable by
+     the path that already exists, so a transaction rewrite buys little. **If retry ever stops recovering it, this reopens.**
+  2. **A malformed outline drops the WHOLE outline, the good entries included.** It stays, and this is an INSTANCE of the principle
+     in "No OCR" (honestly empty beats unreliably filled), not a separate judgement: a partly-parsed outline whose structure we could
+     not read may point at the wrong pages, and a reader cannot tell which entries to trust.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
