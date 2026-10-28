@@ -53,6 +53,13 @@ const KIND_ICONS: Record<string, IconName> = {
   link: "link-05",
 };
 
+/**
+ * Audio and video share a card kind, and its glyph (play-list) reads as video. A row says which it is, so audio takes
+ * the microphone. MINE, flagged: no audio glyph is exported; mic-02 is the recording icon, so a dedicated one is a
+ * design question.
+ */
+const ROW_ICONS: Record<string, IconName> = { audio: "mic-02" };
+
 export function LibraryRow({
   source,
   onDelete,
@@ -61,7 +68,7 @@ export function LibraryRow({
   /** Omitted on the style guide, where the menu would open onto nothing. */
   onDelete?: (source: LibrarySource) => void;
 }) {
-  const icon = KIND_ICONS[cardKind(source.kind)] ?? "file-02";
+  const icon = ROW_ICONS[source.kind] ?? KIND_ICONS[cardKind(source.kind)] ?? "file-02";
   // Shared with the delete confirm so the two cannot disagree about what has
   // been made — including a transcript, which is not an activity.
   const made = deletableKinds(source.activities, source.has_transcript).map(

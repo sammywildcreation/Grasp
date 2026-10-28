@@ -9,6 +9,7 @@ import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { nextUploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
@@ -61,7 +62,7 @@ export function DocumentUpload() {
     enabled: Boolean(sourceId),
     isTerminal: (row) => row.status === "ready" || row.status === "failed",
     onRow: (row) => {
-      setStatus(row.status);
+      setStatus((current) => nextUploadStatus(current, row.status));
       if (row.status === "failed") {
         setError(row.error_message ?? "Processing failed.");
       }
@@ -114,11 +115,14 @@ export function DocumentUpload() {
 
     const upload = classifyUpload(file.name, file.type);
     if (!upload) {
-      setError("That file type isn't supported yet.");
+      // Copy ruled 29 Oct 2026.
+      setError("Grasp can't read this file. Try MP3, M4A or WAV.");
       return;
     }
     if (file.size > maxBytesFor(upload.kind)) {
-      setError(upload.kind === "audio" ? "That file is over 25MB." : "That file is over 50MB.");
+      setError(upload.kind === "audio"
+          ? "That's too big for now — try an audio file under 25 MB."
+          : "That file is over 50MB.");
       return;
     }
     setKind(upload.kind);
@@ -175,12 +179,12 @@ export function DocumentUpload() {
   if (status === "uploading" || status === "processing") {
     return (
       <ProcessingState
-        title="Processing"
+        title={status === "uploading" ? "Uploading" : kind === "audio" ? "Listening to your audio" : "Processing"}
         status={
           status === "uploading"
-            ? "Uploading..."
+            ? "Getting your file across. This part is quick."
             : kind === "audio"
-              ? "Transcribing..."
+              ? "Grasp is writing down every word. A long recording takes a few minutes."
               : "Reading the pages..."
         }
       />

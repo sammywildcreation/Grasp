@@ -185,7 +185,7 @@ async function run(job: Job) {
 
     const transcript: Transcription | null = readTranscription(result.body);
     if (!transcript) return fail("transcription_unreadable", "The reply could not be read as a transcript");
-    if (!hasSpeech(transcript)) return fail("no_speech", "No speech was found in this file.");
+    if (!hasSpeech(transcript)) return fail("no_speech", "Grasp couldn't hear any speech in this file.");
 
     // Saved before the title is attempted: a title failure must never cost the transcript.
     const { data: saved } = await mine()

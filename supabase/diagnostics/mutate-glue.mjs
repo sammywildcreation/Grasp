@@ -167,7 +167,7 @@ const M = [
   ["transcribe: a rejected file is not told apart", "if (res.status === 400) return", "if (false) return", TRANSCRIBE],
   ["transcribe: an unreadable body loses its code", "code: \"transcription_unreadable\", message: \"The reply was not JSON\"", "code: \"x\", message: \"The reply was not JSON\"", TRANSCRIBE],
   ["transcribe: an unreadable transcript is accepted", "if (!transcript) return fail(\"transcription_unreadable\", \"The reply could not be read as a transcript\");", "", TRANSCRIBE],
-  ["transcribe: silence is saved as a transcript", "if (!hasSpeech(transcript)) return fail(\"no_speech\", \"No speech was found in this file.\");", "", TRANSCRIBE],
+  ["transcribe: silence is saved as a transcript", "if (!hasSpeech(transcript)) return fail(\"no_speech\", \"Grasp couldn't hear any speech in this file.\");", "", TRANSCRIBE],
   ["transcribe: a pause is not stored as paused", ".update({ status: \"paused\", phase: null, paused_until: until,", ".update({ status: \"processing\", phase: null, paused_until: until,", TRANSCRIBE],
   ["transcribe: the time to come back is not stored", "phase: null, paused_until: until,", "phase: null, paused_until: null,", TRANSCRIBE],
   ["transcribe: a pause is not conditional on the run", "error_code: \"rate_limited\", error_message: null })\n        .eq(\"source_id\", job.sourceId)\n        .eq(\"run_id\", job.runId)", "error_code: \"rate_limited\", error_message: null })\n        .eq(\"source_id\", job.sourceId)", TRANSCRIBE],
