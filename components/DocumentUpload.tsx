@@ -8,8 +8,13 @@ import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { createUpload, startExtraction } from "@/app/(app)/actions";
-import { MAX_UPLOAD_BYTES } from "@/lib/upload";
+import { createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
+import {
+  formatResumeTime,
+  TRANSCRIPTION_PAUSED_TITLE,
+  transcriptionPausedBody,
+} from "@/lib/transcription-copy";
 
 type Status = "idle" | "uploading" | "processing" | "ready" | "failed";
 
@@ -35,6 +40,12 @@ export function DocumentUpload() {
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
+  // the tab only decides what the picker offers.
+  const [tab, setTab] = useState<"document" | "audio">("document");
+  const [kind, setKind] = useState<UploadClass["kind"]>("document");
+  // Set while the transcript row says paused: the real time the provider said to come back after.
+  const [pausedUntil, setPausedUntil] = useState<string | null>(null);
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -43,7 +54,7 @@ export function DocumentUpload() {
   // extraction before the channel existed, so a fast job finished before
   // anyone was listening and the screen waited forever for an event that had
   // already been emitted.
-  useWatchedRow<{ status: Status; error_message: string | null }>({
+  const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null }>({
     table: "sources",
     select: "status, error_message",
     filter: `id=eq.${sourceId ?? ""}`,
@@ -55,12 +66,13 @@ export function DocumentUpload() {
         setError(row.error_message ?? "Processing failed.");
       }
       if (row.status === "ready" && sourceId) {
-        router.push(`/sources/${sourceId}`);
+        // There is no transcript view yet, so an audio source lands in the Library, where it now carries its title.
+        router.push(kind === "audio" ? "/library" : `/sources/${sourceId}`);
       }
     },
     start: async () => {
       if (!sourceId) return;
-      const started = await startExtraction(sourceId);
+      const started = kind === "audio" ? await startTranscription(sourceId) : await startExtraction(sourceId);
       if (!started.ok) {
         setStatus("failed");
         setError(started.error ?? "Could not start processing.");
@@ -68,13 +80,48 @@ export function DocumentUpload() {
     },
   });
 
+  // A transcription that is paused is the transcript row's state, not the source's (Sam, 28 Oct 2026): the source stays
+  // `processing`, so this second watcher is the only way the screen learns of it.
+  const { refresh: refreshTranscript } = useWatchedRow<{ status: string; paused_until: string | null }>({
+    table: "transcripts",
+    select: "status, paused_until",
+    filter: `source_id=eq.${sourceId ?? ""}`,
+    enabled: Boolean(sourceId) && kind === "audio",
+    isTerminal: (row) => row.status === "ready" || row.status === "failed" || row.status === "paused",
+    onRow: (row) => {
+      setPausedUntil(row.status === "paused" ? row.paused_until : null);
+    },
+  });
+
+  // Restarting a paused transcription is the same call that started it; the function decides whether there is anything to do.
+  const resume = useCallback(async () => {
+    if (!sourceId) return;
+    setError(null);
+    setPausedUntil(null);
+    setStatus("processing");
+    const started = await startTranscription(sourceId);
+    if (!started.ok) {
+      setStatus("failed");
+      setError(started.error ?? "Could not start processing.");
+      return;
+    }
+    refreshTranscript();
+    refreshSource();
+  }, [sourceId, refreshTranscript, refreshSource]);
+
   const handleFile = useCallback(async (file: File) => {
     setError(null);
 
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError("That file is over 50MB.");
+    const upload = classifyUpload(file.name, file.type);
+    if (!upload) {
+      setError("That file type isn't supported yet.");
       return;
     }
+    if (file.size > maxBytesFor(upload.kind)) {
+      setError(upload.kind === "audio" ? "That file is over 25MB." : "That file is over 50MB.");
+      return;
+    }
+    setKind(upload.kind);
 
     setStatus("uploading");
 
@@ -111,11 +158,31 @@ export function DocumentUpload() {
     }
   }, []);
 
+  if (pausedUntil && status === "processing") {
+    const time = formatResumeTime(pausedUntil);
+    return (
+      <div className="mx-auto flex max-w-120 flex-col items-start gap-4 py-24">
+        <Notice title={TRANSCRIPTION_PAUSED_TITLE}>
+          {time ? transcriptionPausedBody(time) : null}
+        </Notice>
+        <Button variant="secondary" onClick={() => void resume()}>
+          Try again
+        </Button>
+      </div>
+    );
+  }
+
   if (status === "uploading" || status === "processing") {
     return (
       <ProcessingState
         title="Processing"
-        status={status === "uploading" ? "Uploading..." : "Reading the pages..."}
+        status={
+          status === "uploading"
+            ? "Uploading..."
+            : kind === "audio"
+              ? "Transcribing..."
+              : "Reading the pages..."
+        }
       />
     );
   }
@@ -134,6 +201,7 @@ export function DocumentUpload() {
             setStatus("idle");
             setError(null);
             setSourceId(null);
+            setPausedUntil(null);
           }}
         >
           Try again
@@ -144,6 +212,43 @@ export function DocumentUpload() {
 
   return (
     <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
+      {/* The frame's three tabs. Record is not built: rendered disabled, as the Home tiles are, not hidden. */}
+      <div role="tablist" aria-label="Source type" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
+        {(
+          [
+            ["document", "Document"],
+            ["audio", "Audio & video"],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={tab === value}
+            onClick={() => setTab(value)}
+            className={`rounded-10 px-4 py-2 text-ui-label ${
+              tab === value
+                ? "bg-bg-white-0 text-text-strong-950"
+                : "text-text-sub-600 hover:text-text-strong-950"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          aria-disabled="true"
+          aria-label="Record, not available yet"
+          title="Not available yet"
+          disabled
+          className="rounded-10 px-4 py-2 text-ui-label text-text-soft-400"
+        >
+          Record
+        </button>
+      </div>
+
       <div className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
         <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
           Upload file
@@ -177,20 +282,29 @@ export function DocumentUpload() {
         </span>
 
         <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-xl">
-          <span className="sm:hidden">Choose a document</span>
-          <span className="hidden sm:inline">Drag and drop your document</span>
+          {tab === "audio" ? (
+            <>
+              <span className="sm:hidden">Choose an audio file</span>
+              <span className="hidden sm:inline">Drag and drop your audio file</span>
+            </>
+          ) : (
+            <>
+              <span className="sm:hidden">Choose a document</span>
+              <span className="hidden sm:inline">Drag and drop your document</span>
+            </>
+          )}
         </h1>
         {/* The frame reads "PDF, DOCX or TXT, up to 50MB." Kept at PDF only:
             DOCX and TXT are not implemented and the accept filter is
             application/pdf, so the frame's line is ahead of the build. */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
-          PDF, up to 50MB.
+          {tab === "audio" ? "MP3, M4A, WAV, FLAC or OGG, up to 25MB." : "PDF, up to 50MB."}
         </p>
 
         <input
           ref={fileInput}
           type="file"
-          accept="application/pdf"
+          accept={tab === "audio" ? AUDIO_ACCEPT : "application/pdf"}
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { ACCEPTED_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/upload";
+import { classifyUpload, maxBytesFor } from "@/lib/upload";
 import {
   FLASHCARDS_START,
   interpretCapacity,
@@ -33,11 +33,16 @@ export async function createUpload(
   size: number,
   mimeType: string,
 ): Promise<UploadTicket> {
-  if (!ACCEPTED_MIME_TYPES.has(mimeType)) {
-    return { ok: false, error: "Only PDF is supported so far." };
+  // The server decides what an upload is, from what it was told; the client's own check is a courtesy.
+  const upload = classifyUpload(name, mimeType);
+  if (!upload) {
+    return { ok: false, error: "That file type isn't supported yet." };
   }
-  if (size > MAX_UPLOAD_BYTES) {
-    return { ok: false, error: "That file is over 50MB." };
+  if (size > maxBytesFor(upload.kind)) {
+    return {
+      ok: false,
+      error: upload.kind === "audio" ? "That file is over 25MB." : "That file is over 50MB.",
+    };
   }
 
   const supabase = await createClient();
@@ -54,7 +59,7 @@ export async function createUpload(
     .from("sources")
     .insert({
       user_id: String(user.sub),
-      kind: "document",
+      kind: upload.kind,
       title: name.replace(/\.[^.]+$/, ""),
       original_name: name,
       mime_type: mimeType,
@@ -68,9 +73,11 @@ export async function createUpload(
     return { ok: false, error: insertError?.message ?? "Could not create source." };
   }
 
-  // sources/{user_id}/{source_id}/original.pdf — the owner is the first path
-  // segment, which is what the storage policy checks.
-  const path = `${String(user.sub)}/${source.id}/original.pdf`;
+  // sources/{user_id}/{source_id}/original.{ext} — the owner is the first path
+  // segment, which is what the storage policy checks. A document's is always
+  // original.pdf; an audio file keeps its own extension, which is what Groq
+  // reads the format from.
+  const path = `${String(user.sub)}/${source.id}/original.${upload.ext}`;
   const { data: signed, error: signError } = await supabase.storage
     .from("sources")
     .createSignedUploadUrl(path);
@@ -98,6 +105,28 @@ export async function startExtraction(
     body: { sourceId },
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * Hands an audio source to the transcription function. Same shape as the other starts: it answers 202 and keeps
+ * working, and a 409 is not a failure. A run already going is something to attach to, and a retry after a pause lands
+ * here too, since a restart is exactly this call.
+ */
+export async function startTranscription(
+  sourceId: string,
+): Promise<{ ok: boolean; error?: string; alreadyRunning?: boolean }> {
+  const supabase = await createClient();
+  const { error } = await supabase.functions.invoke("transcribe-source", {
+    body: { sourceId },
+  });
+  if (!error) return { ok: true };
+
+  const response = (error as { context?: Response }).context;
+  if (response && response.status === 409) {
+    const body = await response.json().catch(() => null);
+    if (body?.error === "already_running") return { ok: true, alreadyRunning: true };
+  }
+  return { ok: false, error: error.message };
 }
 
 /**

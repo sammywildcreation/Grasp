@@ -1,0 +1,740 @@
+/**
+ * transcribe-source under test: the REAL `transcribe-source/index.ts`, unmodified, through the same harness as the other
+ * four functions. Groq is a scripted fake at the fetch boundary (`world.groq`); nothing here reaches the real service.
+ *
+ * What is NOT proved: the real Groq's reply shape (the page documents the segment fields and is silent on the top-level
+ * shape), real 429 behaviour, and the edge runtime. The first real transcription is the proof of the first.
+ *
+ * The liveness tests deliberately make a run stop being live in DIFFERENT ways (a status flip, a run_id flip, an
+ * injected flip just before one write), because a guard behind a guard is untested by construction (CLAUDE.md): a run_id
+ * flip alone would be caught by the conditional write behind the `isLive` check, and the check itself would go unproved.
+ *
+ * Proof that these would notice a broken index.ts: `npm run mutate:glue`.
+ */
+import assert from "node:assert/strict";
+import { bootDb, call, callRaw, goodTranscript, seedAudio, seedDocument, settle, until, userToken, USER_A, USER_B, seedUser, type World } from "./harness.ts";
+import { support } from "./support.ts";
+import { MAX_AUDIO_BYTES, GROQ_MODEL } from "../_shared/transcription.ts";
+
+const db = await bootDb();
+const { scenario, one, n } = support(db);
+const FN = "transcribe-source" as const;
+const PATH = `${USER_A}/audio/original.m4a`;
+const AUDIO = new Uint8Array(2048).fill(7);
+
+type Tr = {
+  status: string; phase: string | null; error_code: string | null; error_message: string | null; run_id: string | null;
+  paused_until: Date | null; full_text: string; segments: Array<Record<string, unknown>>; language: string | null;
+  provider: string; model: string | null; updated_at: Date;
+};
+const tr = (sid: string) => one<Tr>(`select * from public.transcripts where source_id = $1`, [sid]);
+const src = (sid: string) =>
+  one<{ status: string; title: string; duration_ms: number | null; error_code: string | null; error_message: string | null }>(
+    `select status, title, duration_ms, error_code, error_message from public.sources where id = $1`, [sid]);
+const runs = () => db.query<{ id: string; kind: string; model: string; prompt_version: string; error_code: string | null; items_returned: number; duration_ms: number | null }>(
+  `select * from public.generation_runs order by created_at, id`).then((r) => r.rows);
+
+async function fresh(w: World, over: Parameters<typeof seedAudio>[2] = {}) {
+  const sid = await seedAudio(db, USER_A, over);
+  if (over.storagePath !== null) w.files.set(`sources/${over.storagePath ?? PATH}`, AUDIO);
+  return sid;
+}
+const begin = async (w: World, sid: string, as: string | null = USER_A) => {
+  const r = await call(w, FN, { sourceId: sid }, as);
+  assert.equal(r.status, 202, JSON.stringify(r.json));
+  return r;
+};
+async function started(w: World, sid: string) {
+  await begin(w, sid);
+  await settle();
+}
+const title = (w: World, text: string) => { w.claude = () => ({ text }); };
+/** Stops the run being live by status alone: the run id still matches, so only an `isLive` check can notice. */
+const flipStatus = (sid: string) => db.query(`update public.transcripts set status = 'failed' where source_id = $1`, [sid]);
+/** Claims the row over, as a second request would: another run id, still processing. */
+const claimOver = async (sid: string) => {
+  // A real run row, because run_id is a foreign key: a second request's run, as it would have written it.
+  const run = await db.query<{ id: string }>(
+    `insert into public.generation_runs (user_id, source_id, kind, model, prompt_version)
+     select user_id, id, 'transcription', 'whisper-large-v3-turbo', 'other' from public.sources where id = $1 returning id`, [sid]);
+  await db.query(`update public.transcripts set run_id = $2 where source_id = $1`, [sid, run.rows[0].id]);
+};
+
+/* -------------------------------------------------------------------------------------------- the request */
+
+scenario("transcribe: a missing Authorization header is 401, and nothing is touched", async ({ w }) => {
+  const sid = await fresh(w);
+  const r = await call(w, FN, { sourceId: sid }, null);
+  assert.equal(r.status, 401);
+  assert.equal(w.groqCalls.length, 0);
+  assert.equal(await n(`select 1 from public.transcripts`), 0);
+  assert.equal((await src(sid)).status, "pending");
+});
+
+scenario("transcribe: a body that is not JSON is 400, a missing sourceId is 400, a preflight is answered", async ({ w }) => {
+  const bad = await callRaw(w, FN, "not json", { Authorization: `Bearer ${userToken(USER_A)}` });
+  assert.equal(bad.status, 400);
+  assert.equal((await call(w, FN, {})).json.error, "Missing sourceId");
+  assert.equal((await callRaw(w, FN, "", {}, "OPTIONS")).status, 200);
+});
+
+scenario("transcribe: someone else's source is 404 through row-level security and is left alone", async ({ w }) => {
+  const sid = await fresh(w);
+  await seedUser(db, USER_B);
+  const r = await call(w, FN, { sourceId: sid }, USER_B);
+  assert.equal(r.status, 404);
+  assert.equal((await src(sid)).status, "pending", "not flipped to processing by a stranger");
+  assert.equal(await n(`select 1 from public.transcripts`), 0);
+  assert.equal(w.groqCalls.length, 0);
+});
+
+scenario("transcribe: only audio is transcribed, only with a file, and not again once it is ready", async ({ w }) => {
+  const doc = await seedDocument(db, USER_A, { kind: "document" });
+  const a = await call(w, FN, { sourceId: doc });
+  assert.equal(a.status, 400);
+  assert.equal(a.json.error, "transcribe-source does not handle document");
+
+  const none = await seedAudio(db, USER_A, { storagePath: null });
+  const b = await call(w, FN, { sourceId: none });
+  assert.equal(b.status, 400);
+  assert.equal(b.json.error, "Source has no file");
+
+  const done = await fresh(w, { status: "ready" });
+  const c = await call(w, FN, { sourceId: done });
+  assert.equal(c.status, 409);
+  assert.equal(c.json.error, "Source is already transcribed");
+  assert.equal(w.groqCalls.length, 0);
+  assert.equal(await n(`select 1 from public.transcripts`), 0, "nothing was claimed by any refusal");
+});
+
+scenario("transcribe: a file over Groq's cap is refused before anything is claimed or sent", async ({ w }) => {
+  const sid = await fresh(w, { size: MAX_AUDIO_BYTES + 1 });
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error, "file_too_large");
+  assert.equal(await n(`select 1 from public.transcripts`), 0);
+  assert.equal(w.groqCalls.length, 0);
+});
+
+/* ---------------------------------------------------------------------------------------------- the happy path */
+
+scenario("transcribe: one small file goes to Groq and comes back as a saved transcript, a duration and a ready source", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  const r = await begin(w, sid);
+  assert.equal(r.json.status, "processing");
+  await settle();
+
+  assert.equal(w.groqCalls.length, 1);
+  const g = w.groqCalls[0];
+  assert.equal(g.model, GROQ_MODEL);
+  assert.equal(g.model, "whisper-large-v3-turbo");
+  assert.equal(g.responseFormat, "verbose_json");
+  assert.deepEqual(g.granularities, ["segment", "word"]);
+  assert.equal(g.filename, "audio.m4a", "the extension is what Groq reads the format from");
+  assert.equal(g.bytes, AUDIO.length);
+  assert.equal(g.authorization, "Bearer gsk-test");
+  assert.equal(g.prompt, null, "no subject hint, no prompt");
+
+  const t = await tr(sid);
+  assert.equal(t.status, "ready");
+  assert.equal(t.phase, null);
+  assert.equal(t.provider, "groq");
+  assert.equal(t.model, GROQ_MODEL);
+  assert.equal(t.language, "en");
+  assert.ok(t.full_text.startsWith("Today we look at"), "the text is saved, trimmed");
+  assert.equal(t.segments.length, 3);
+  assert.deepEqual(
+    t.segments.map((s) => [s.start_ms, s.end_ms]),
+    [[0, 6200], [6200, 9800], [9800, 12000]],
+    "times are milliseconds",
+  );
+  assert.equal(t.segments[0].avg_logprob, -0.12, "confidence is kept per segment");
+  assert.equal(t.segments[0].no_speech_prob, 0.01);
+  assert.equal(t.segments[0].compression_ratio, 1.4);
+  assert.deepEqual((t.segments[1].words as Array<{ t: string }>).map((x) => x.t), ["First,"], "each word lands in the segment it began in");
+
+  const s = await src(sid);
+  assert.equal(s.status, "ready");
+  assert.equal(s.duration_ms, 42_500, "duration_ms is filled from the reply");
+  assert.equal(s.error_code, null);
+
+  const rs = await runs();
+  assert.equal(rs.length, 1);
+  assert.equal(rs[0].kind, "transcription");
+  assert.equal(rs[0].model, GROQ_MODEL);
+  assert.equal(rs[0].items_returned, 3);
+  assert.equal(rs[0].error_code, null);
+  assert.equal(t.run_id, rs[0].id, "the transcript row points at its run");
+});
+
+scenario("transcribe: the subject hint is sent as Groq's prompt, and only when there is one", async ({ w }) => {
+  const sid = await fresh(w, { subjectHint: "A talk about Theory of Change, Kigali and ImpactHub" });
+  await started(w, sid);
+  assert.equal(w.groqCalls[0].prompt, "A talk about Theory of Change, Kigali and ImpactHub");
+
+  const blank = await fresh(w, { subjectHint: "   ", storagePath: `${USER_A}/b/original.mp3` });
+  await started(w, blank);
+  assert.equal(w.groqCalls[1].prompt, null);
+  assert.equal(w.groqCalls[1].filename, "audio.mp3");
+});
+
+scenario("transcribe: while Groq works the source and transcript are processing, the phase says so, and the run is linked", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  const g = hold();
+  w.groq = async () => { await g.opened; return { status: 200, body: goodTranscript() }; };
+  await begin(w, sid);
+  await until(() => w.groqCalls.length === 1, "groq reached");
+  const t = await tr(sid);
+  assert.equal(t.status, "processing");
+  assert.equal(t.phase, "transcribing", "the heartbeat write: also what stops a busy run looking stalled");
+  assert.equal((await src(sid)).status, "processing");
+  assert.ok(t.run_id, "the run row is linked before the work");
+  g.open();
+});
+
+/* --------------------------------------------------------------------------------------------------- the title */
+
+scenario("transcribe: the title is written from what was said and swapped in, after the transcript is saved", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "  \"Measuring social impact.\"\n");
+  await started(w, sid);
+  assert.equal((await src(sid)).title, "Measuring social impact", "quotes and the full stop are stripped");
+  assert.equal(w.claudeCalls.length, 1);
+  assert.ok(w.claudeCalls[0].user.includes("Today we look at"), "written from the transcript");
+  assert.equal(w.claudeCalls[0].maxTokens, 1000);
+  // Transcript first, title second: the write that saves the text happens before the model is asked.
+  const saveAt = w.writes.findIndex((x) => x.table === "transcripts" && x.body.includes("full_text"));
+  const titleAt = w.writes.findIndex((x) => x.table === "sources" && x.body.includes('"title"'));
+  assert.ok(saveAt >= 0 && titleAt > saveAt);
+  assert.equal(w.writes[saveAt].modelCallsSoFar, 0, "saved before the title model call");
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+scenario("transcribe: a title that breaks a rule is rejected, never trimmed, and the file name stays", async ({ w }) => {
+  for (const [i, bad] of ["One two three four five six seven", "NONE", "none.", "Untitled recording", "{}", "", "x".repeat(81)].entries()) {
+    const path = `${USER_A}/t${i}/original.m4a`;
+    const sid = await fresh(w, { storagePath: path, title: `file-${i}` });
+    title(w, bad);
+    await started(w, sid);
+    assert.equal((await src(sid)).title, `file-${i}`, `kept for ${JSON.stringify(bad)}`);
+    assert.equal((await src(sid)).status, "ready");
+    assert.equal((await tr(sid)).status, "ready", "a title that is refused never costs the transcript");
+  }
+});
+
+scenario("transcribe: six words is the limit, and is allowed", async ({ w }) => {
+  const sid = await fresh(w, { title: "interview-2" });
+  title(w, "How impact investors measure real change");
+  await started(w, sid);
+  assert.equal((await src(sid)).title, "How impact investors measure real change");
+});
+
+scenario("transcribe: a failing title call keeps the file name and keeps the transcript", async ({ w }) => {
+  const sid = await fresh(w);
+  w.claude = () => ({ status: 500, body: "overloaded" });
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.status, "ready");
+  assert.ok(t.full_text.length > 0 && t.segments.length === 3, "the transcript is whole");
+  assert.equal((await src(sid)).title, "interview-2");
+  assert.equal((await src(sid)).status, "ready");
+});
+
+scenario("transcribe: a truncated title reply is dropped, not shown half-written", async ({ w }) => {
+  const sid = await fresh(w);
+  w.claude = () => ({ text: "Measuring social", stop: "max_tokens" });
+  await started(w, sid);
+  assert.equal((await src(sid)).title, "interview-2");
+});
+
+scenario("transcribe: a transcript too short to be about anything is not titled, and costs no model call", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 200, body: goodTranscript({ text: "Hello, testing one two three.", segments: [{ id: 0, start: 0, end: 3, text: " Hello, testing one two three." }], words: [] }) });
+  title(w, "A title that must not be used");
+  await started(w, sid);
+  assert.equal(w.claudeCalls.length, 0);
+  assert.equal((await src(sid)).title, "interview-2");
+  assert.equal((await src(sid)).status, "ready");
+});
+
+scenario("transcribe: no Anthropic key means no title and no failure", async ({ w }) => {
+  const sid = await fresh(w);
+  await started(w, sid);
+  assert.equal(w.claudeCalls.length, 0);
+  assert.equal((await src(sid)).title, "interview-2");
+  assert.equal((await src(sid)).status, "ready");
+}, { ANTHROPIC_API_KEY: undefined });
+
+scenario("transcribe: a title is only ever swapped in over the file-derived one, never over a name someone set", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  const g = hold();
+  w.groq = async () => { await g.opened; return { status: 200, body: goodTranscript() }; };
+  await begin(w, sid);
+  await until(() => w.groqCalls.length === 1, "groq reached");
+  await db.query(`update public.sources set title = 'My own name' where id = $1`, [sid]);
+  g.open();
+  await settle();
+  assert.equal((await src(sid)).title, "My own name");
+  assert.equal((await src(sid)).status, "ready");
+});
+
+/* ---------------------------------------------------------------------------------------------------- the 429 */
+
+scenario("transcribe: a short limit is waited out inside the run, and the work finishes", async ({ w }) => {
+  const sid = await fresh(w);
+  let calls = 0;
+  w.groq = () => (++calls === 1 ? { status: 429, headers: { "retry-after": "0" } } : { status: 200, body: goodTranscript() });
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 2);
+  assert.equal((await tr(sid)).status, "ready");
+  assert.equal(await n(`select 1 from public.generation_runs`), 1, "a wait is not a second run");
+});
+
+scenario("transcribe: a limit that keeps saying wait is not waited out for ever: after two waits it pauses", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429, headers: { "retry-after": "0" } });
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 3, "the first try and two waits");
+  assert.equal((await tr(sid)).status, "paused");
+});
+
+scenario("transcribe: a long limit stops cleanly, keeps its place and says when, without touching the source", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429, headers: { "retry-after": "7200" }, body: { error: { message: "limit", type: "tokens" } } });
+  const before = Date.now();
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 1, "a long limit is not retried");
+  const t = await tr(sid);
+  assert.equal(t.status, "paused");
+  assert.equal(t.error_code, "rate_limited");
+  assert.equal(t.phase, null);
+  assert.ok(t.paused_until, "the time to come back is stored");
+  const waitMs = t.paused_until!.getTime() - before;
+  assert.ok(waitMs > 7_190_000 && waitMs < 7_210_000, `paused_until is now + retry-after (${waitMs}ms)`);
+  assert.equal(t.full_text, "", "nothing half-written");
+  assert.equal((await src(sid)).status, "processing", "a pause is the transcript's state, not a new source status");
+  assert.equal((await src(sid)).error_code, null);
+  assert.equal((await runs())[0].error_code, "rate_limited");
+});
+
+scenario("transcribe: a limit just past the short ceiling is a long one", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429, headers: { "retry-after": "31" } });
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 1);
+  assert.equal((await tr(sid)).status, "paused");
+});
+
+scenario("transcribe: a limit with no readable retry-after pauses for a minute rather than inventing a failure", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429 });
+  const before = Date.now();
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.status, "paused");
+  const waitMs = t.paused_until!.getTime() - before;
+  assert.ok(waitMs > 55_000 && waitMs < 65_000, `${waitMs}`);
+  assert.equal(w.groqCalls.length, 1);
+});
+
+scenario("transcribe: a paused transcription is restarted by asking again, and finishes", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  let limited = true;
+  w.groq = () => (limited ? { status: 429, headers: { "retry-after": "3600" } } : { status: 200, body: goodTranscript() });
+  await started(w, sid);
+  assert.equal((await tr(sid)).status, "paused");
+  limited = false;
+  const again = await call(w, FN, { sourceId: sid });
+  assert.equal(again.status, 202, "a pause is not 'already running'");
+  await settle();
+  const t = await tr(sid);
+  assert.equal(t.status, "ready");
+  assert.equal(t.paused_until, null, "the pause is cleared");
+  assert.equal(t.error_code, null);
+  assert.equal((await src(sid)).status, "ready");
+  assert.equal((await src(sid)).title, "Measuring social impact");
+  assert.equal(await n(`select 1 from public.generation_runs`), 2, "a restart is its own run");
+});
+
+scenario("transcribe: restarting a paused transcription clears the pause at once, not only at the end", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429, headers: { "retry-after": "3600" } });
+  await started(w, sid);
+  assert.ok((await tr(sid)).paused_until);
+  const g = hold();
+  w.groq = async () => { await g.opened; return { status: 200, body: goodTranscript() }; };
+  await begin(w, sid);
+  await until(() => w.groqCalls.length === 2, "the second run reached groq");
+  const t = await tr(sid);
+  assert.equal(t.status, "processing");
+  assert.equal(t.paused_until, null, "a screen that reads the row mid-run must not see the old pause");
+  assert.equal(t.error_code, null);
+  g.open();
+});
+
+/* ------------------------------------------------------------------------------------ one run at a time */
+
+scenario("transcribe: a second request while one is running is 409 and makes no call and no run row", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  const g = hold();
+  w.groq = async () => { await g.opened; return { status: 200, body: goodTranscript() }; };
+  await begin(w, sid);
+  await until(() => w.groqCalls.length === 1, "groq reached");
+  const writesBefore = w.writes.length;
+  const second = await call(w, FN, { sourceId: sid });
+  assert.equal(second.status, 409);
+  assert.equal(second.json.error, "already_running");
+  assert.equal(w.groqCalls.length, 1);
+  assert.equal(await n(`select 1 from public.generation_runs`), 1, "a refused request leaves no phantom run");
+  assert.equal(w.writes.length, writesBefore, "the cheap check refuses before the claim is even attempted");
+  g.open();
+});
+
+scenario("transcribe: a request that loses the claim to one that landed after its check is 409 and changes nothing", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 500, body: "oops" });
+  await started(w, sid); // leaves a failed, idle row: the cheap check lets the next request through
+  assert.equal((await tr(sid)).status, "failed");
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  const callsBefore = w.groqCalls.length;
+  let raced = false;
+  w.beforeRequest = async (r) => {
+    if (!raced && r.method === "PATCH" && r.table === "transcripts") {
+      raced = true; // the other request's claim lands between our check and our claim, thirty seconds ago by the clock:
+      // fresh against the real window and stale against a zero one, which is what makes the window observable
+      await db.exec(`set session_replication_role = replica;
+        update public.transcripts set status = 'processing', updated_at = now() - interval '30 seconds' where source_id = '${sid}';
+        set session_replication_role = origin;`);
+    }
+  };
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.error, "already_running");
+  await settle();
+  assert.equal(w.groqCalls.length, callsBefore, "the loser spends nothing");
+  assert.equal(await n(`select 1 from public.generation_runs`), 1, "and writes no run row");
+});
+
+scenario("transcribe: a run silent for more than four minutes is stalled, and may be claimed over", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  const g = hold();
+  let calls = 0;
+  w.groq = async () => { if (++calls === 1) await g.opened; return { status: 200, body: goodTranscript() }; };
+  await begin(w, sid);
+  await until(() => w.groqCalls.length === 1, "groq reached");
+  await db.exec(`set session_replication_role = replica;
+    update public.transcripts set updated_at = now() - interval '5 minutes' where source_id = '${sid}';
+    set session_replication_role = origin;`);
+  const second = await call(w, FN, { sourceId: sid });
+  assert.equal(second.status, 202, "past the window the run is gone");
+  await until(async () => (await tr(sid)).status === "ready", "the new run finished");
+  g.open();
+  await settle();
+  // The old worker's reply is thrown away: one ready transcript, one set of segments, written once.
+  const t = await tr(sid);
+  assert.equal(t.segments.length, 3);
+  assert.equal(await n(`select 1 from public.generation_runs`), 2);
+});
+
+scenario("transcribe: the first request losing the insert race is 409 and attaches", async ({ w }) => {
+  const sid = await fresh(w);
+  let injected = false;
+  w.beforeRequest = async (r) => {
+    if (!injected && r.method === "POST" && r.table === "transcripts") {
+      injected = true;
+      await db.query(`insert into public.transcripts (source_id, provider, status) values ($1, 'groq', 'processing')`, [sid]);
+    }
+  };
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 409);
+  assert.equal(r.json.error, "already_running");
+  assert.equal(w.groqCalls.length, 0);
+  assert.equal(await n(`select 1 from public.generation_runs`), 0);
+});
+
+scenario("transcribe: a run row that cannot be written fails the start with a code and releases the claim", async ({ w }) => {
+  const sid = await fresh(w);
+  w.failNext = { method: "POST", table: "generation_runs", code: "23514", message: "boom" };
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 500);
+  assert.equal(r.json.error, "Could not start transcription");
+  assert.equal(w.groqCalls.length, 0, "no untracked run");
+  const t = await tr(sid);
+  assert.equal(t.status, "failed");
+  assert.equal(t.error_code, "transcription_failed");
+  assert.equal((await src(sid)).status, "failed");
+  // Released: a retry is not refused for four minutes.
+  const again = await call(w, FN, { sourceId: sid });
+  assert.equal(again.status, 202);
+  await settle();
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+/* --------------------------------------------------------------------------------------------- failures */
+
+const FAILURES: Array<[string, () => { status: number; body?: unknown; headers?: Record<string, string> }, string]> = [
+  ["an API key Groq refuses", () => ({ status: 401, body: { error: { message: "Invalid API Key", type: "invalid_request_error" } } }), "transcription_auth_failed"],
+  ["a forbidden key", () => ({ status: 403, body: { error: { message: "no", type: "x" } } }), "transcription_auth_failed"],
+  ["a body that is too large", () => ({ status: 413, body: { error: { message: "too big", type: "x" } } }), "file_too_large"],
+  ["a file Groq cannot read", () => ({ status: 400, body: { error: { message: "could not process file", type: "invalid_request_error" } } }), "transcription_rejected"],
+  ["a server error", () => ({ status: 500, body: "oops" }), "transcription_unavailable"],
+  ["a reply that is not JSON", () => ({ status: 200, body: "<html>" }), "transcription_unreadable"],
+  ["a reply with no segments", () => ({ status: 200, body: { text: "hello there" } }), "transcription_unreadable"],
+  ["a segment with no times", () => ({ status: 200, body: { text: "x", segments: [{ text: "hello" }] } }), "transcription_unreadable"],
+  ["a file with no speech", () => ({ status: 200, body: { text: "", language: "en", duration: 9, segments: [] } }), "no_speech"],
+  ["a file of silence labelled with nothing", () => ({ status: 200, body: { text: " ", duration: 9, segments: [{ id: 0, start: 0, end: 9, text: "  " }] } }), "no_speech"],
+];
+for (const [what, reply, code] of FAILURES) {
+  scenario(`transcribe: ${what} fails the run as ${code}, on the transcript and the source, and writes no transcript`, async ({ w }) => {
+    const sid = await fresh(w);
+    w.groq = reply;
+    await started(w, sid);
+    const t = await tr(sid);
+    assert.equal(t.status, "failed");
+    assert.equal(t.error_code, code);
+    assert.equal(t.full_text, "", "a failed run saves no transcript");
+    assert.equal(t.segments.length, 0);
+    const s = await src(sid);
+    assert.equal(s.status, "failed");
+    assert.equal(s.error_code, code);
+    assert.ok(s.error_message && s.error_message.length > 0, "a reason the screen can show");
+    assert.equal((await runs())[0].error_code, code);
+    assert.equal(w.claudeCalls.length, 0, "no title for a transcript that does not exist");
+  });
+}
+
+scenario("transcribe: a failed transcription is restarted by asking again, and the failure is cleared", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 500, body: "oops" });
+  await started(w, sid);
+  assert.equal((await tr(sid)).status, "failed");
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.status, "ready");
+  assert.equal(t.error_code, null);
+  assert.equal(t.error_message, null);
+  const s = await src(sid);
+  assert.equal(s.status, "ready");
+  assert.equal(s.error_code, null);
+});
+
+scenario("transcribe: a missing Groq key is a clear failure and nothing is sent", async ({ w }) => {
+  const sid = await fresh(w);
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 0);
+  assert.equal((await tr(sid)).error_code, "no_api_key");
+  assert.equal((await src(sid)).status, "failed");
+}, { GROQ_API_KEY: undefined });
+
+scenario("transcribe: a file missing from Storage, an empty one, an oversized one and an unknown type each fail before Groq", async ({ w }) => {
+  const missing = await seedAudio(db, USER_A, { storagePath: `${USER_A}/gone/original.m4a` });
+  await started(w, missing);
+  assert.equal((await tr(missing)).error_code, "download_failed");
+
+  const empty = await seedAudio(db, USER_A, { storagePath: `${USER_A}/empty/original.m4a` });
+  w.files.set(`sources/${USER_A}/empty/original.m4a`, new Uint8Array(0));
+  await started(w, empty);
+  assert.equal((await tr(empty)).error_code, "download_failed");
+
+  const big = await seedAudio(db, USER_A, { storagePath: `${USER_A}/big/original.m4a`, size: 1000 });
+  w.files.set(`sources/${USER_A}/big/original.m4a`, new Uint8Array(MAX_AUDIO_BYTES + 1));
+  await started(w, big);
+  assert.equal((await tr(big)).error_code, "file_too_large", "the stored size is checked, not only the claimed one");
+
+  const odd = await seedAudio(db, USER_A, { storagePath: `${USER_A}/odd/original.exe` });
+  w.files.set(`sources/${USER_A}/odd/original.exe`, AUDIO);
+  await started(w, odd);
+  assert.equal((await tr(odd)).error_code, "unsupported_file");
+
+  assert.equal(w.groqCalls.length, 0);
+  for (const sid of [missing, empty, big, odd]) assert.equal((await src(sid)).status, "failed");
+});
+
+/* ------------------------------------------------------------------------ a run that is no longer the live run */
+
+scenario("transcribe: a run that stopped being live before the call does not make it (isLive, before)", async ({ w }) => {
+  const sid = await fresh(w);
+  const g = hold(w);
+  await begin(w, sid);
+  await until(() => g.waiting, "the download is held");
+  await flipStatus(sid);
+  g.release();
+  await settle();
+  assert.equal(w.groqCalls.length, 0, "a worker that is no longer the run does not spend the audio seconds");
+  const t = await tr(sid);
+  assert.equal(t.full_text, "");
+});
+
+scenario("transcribe: a worker claimed over before the call makes no call either (isLive names the run)", async ({ w }) => {
+  const sid = await fresh(w);
+  const g = hold(w);
+  await begin(w, sid);
+  await until(() => g.waiting, "the download is held");
+  await claimOver(sid);
+  g.release();
+  await settle();
+  assert.equal(w.groqCalls.length, 0);
+  assert.equal((await tr(sid)).full_text, "");
+});
+
+scenario("transcribe: a reply for a run that stopped being live is thrown away unread (isLive, after)", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = async () => { await flipStatus(sid); return { status: 200, body: goodTranscript() }; };
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.full_text, "", "not saved");
+  assert.equal(t.segments.length, 0);
+  assert.equal((await src(sid)).status, "processing", "and nothing marked the source ready");
+});
+
+scenario("transcribe: a 429 for a run that stopped being live does not pause or wait", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = async () => { await flipStatus(sid); return { status: 429, headers: { "retry-after": "7200" } }; };
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 1);
+  assert.equal((await tr(sid)).status, "failed", "left as it was: nobody overwrote it with paused");
+});
+
+scenario("transcribe: a worker claimed over while the model works writes nothing (run id)", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = async () => { await claimOver(sid); return { status: 200, body: goodTranscript() }; };
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.full_text, "");
+  assert.equal((await src(sid)).status, "processing");
+  assert.equal((await src(sid)).duration_ms, null);
+});
+
+scenario("transcribe: a heartbeat that landed nowhere stops the run at once, before the download and the liveness read", async ({ w }) => {
+  const sid = await fresh(w);
+  let reads = -1;
+  w.beforeRequest = async (r) => {
+    if (reads < 0 && r.method === "PATCH" && r.table === "transcripts" && r.body === '{"phase":"transcribing"}') {
+      reads = w.requests.filter((q) => q.startsWith("GET transcripts")).length;
+      await claimOver(sid);
+    }
+  };
+  await started(w, sid);
+  assert.ok(reads >= 0, "the injection ran");
+  assert.equal(w.requests.filter((q) => q.startsWith("GET transcripts")).length, reads, "no isLive read followed: the heartbeat itself stopped it");
+  assert.equal(w.groqCalls.length, 0);
+});
+
+scenario("transcribe: the save of the text is conditional on the run still being this run", async ({ w }) => {
+  const sid = await fresh(w);
+  let done = false;
+  w.beforeRequest = async (r) => {
+    if (!done && r.method === "PATCH" && r.table === "transcripts" && r.body.includes("full_text")) {
+      done = true;
+      await claimOver(sid);
+    }
+  };
+  await started(w, sid);
+  assert.equal((await tr(sid)).full_text, "", "the save landed on zero rows");
+  assert.equal((await src(sid)).status, "processing");
+  assert.equal(w.claudeCalls.length, 0, "and no title was asked for on the strength of a save that did not happen");
+  // Stops AT the save: a later guard would have stopped it too, one write further on, and that is the repair hiding the damage.
+  assert.ok(!w.writes.some((x) => x.table === "transcripts" && x.body === '{"phase":"titling"}'), "it did not go on to the title's heartbeat");
+});
+
+scenario("transcribe: the finishing write is conditional on the run still being this run", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  let done = false;
+  w.beforeRequest = async (r) => {
+    if (!done && r.method === "PATCH" && r.table === "transcripts" && r.body.includes('"status":"ready"')) {
+      done = true;
+      await claimOver(sid);
+    }
+  };
+  await started(w, sid);
+  assert.notEqual((await tr(sid)).status, "ready", "a worker claimed over while it finished does not mark it ready");
+  assert.equal((await src(sid)).status, "processing", "and does not mark the source ready under the new run");
+  assert.equal((await src(sid)).duration_ms, null);
+});
+
+scenario("transcribe: a failure from a worker that has been claimed over does not fail the new run", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 500, body: "oops" });
+  let done = false;
+  w.beforeRequest = async (r) => {
+    if (!done && r.method === "PATCH" && r.table === "transcripts" && r.body.includes('"status":"failed"')) {
+      done = true;
+      await claimOver(sid);
+    }
+  };
+  await started(w, sid);
+  assert.equal((await tr(sid)).status, "processing", "the new run's row is left alone");
+  assert.equal((await src(sid)).status, "processing", "and the source is not marked failed");
+});
+
+scenario("transcribe: a pause from a worker that has been claimed over does not pause the new run", async ({ w }) => {
+  const sid = await fresh(w);
+  w.groq = () => ({ status: 429, headers: { "retry-after": "7200" } });
+  let done = false;
+  w.beforeRequest = async (r) => {
+    if (!done && r.method === "PATCH" && r.table === "transcripts" && r.body.includes('"status":"paused"')) {
+      done = true;
+      await claimOver(sid);
+    }
+  };
+  await started(w, sid);
+  const t = await tr(sid);
+  assert.equal(t.status, "processing");
+  assert.equal(t.paused_until, null);
+  assert.equal((await runs())[0].error_code, null, "the run row is not marked rate-limited either");
+});
+
+scenario("transcribe: the title step is asked before and after, so a run that stops being live in it finishes nothing", async ({ w }) => {
+  const sid = await fresh(w);
+  w.claude = async () => { await flipStatus(sid); return { text: "Measuring social impact" }; };
+  await started(w, sid);
+  assert.equal((await src(sid)).title, "interview-2", "the title is not swapped in by a worker that is no longer the run");
+  assert.equal((await src(sid)).status, "processing");
+  assert.equal((await tr(sid)).status, "failed", "left as it was");
+});
+
+scenario("transcribe: a run that stopped being live before the title is asked for does not ask", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  let done = false;
+  w.beforeRequest = async (r) => {
+    if (!done && r.method === "PATCH" && r.table === "transcripts" && r.body === '{"phase":"titling"}') {
+      done = true;
+      await flipStatus(sid); // the run id still matches, so the heartbeat write lands: only isLive can notice
+    }
+  };
+  await started(w, sid);
+  assert.equal(w.claudeCalls.length, 0, "no title spend for a run nobody is waiting for");
+  assert.equal((await src(sid)).title, "interview-2");
+  assert.equal((await src(sid)).status, "processing");
+});
+
+scenario("transcribe: the title step writes its own phase, the heartbeat before the model call", async ({ w, hold }) => {
+  const sid = await fresh(w);
+  const g = hold();
+  w.claude = async () => { await g.opened; return { text: "Measuring social impact" }; };
+  await begin(w, sid);
+  await until(() => w.claudeCalls.length === 1, "the title model reached");
+  const t = await tr(sid);
+  assert.equal(t.phase, "titling");
+  assert.ok(t.full_text.length > 0, "the transcript is already saved while the title is being written");
+  assert.equal(t.status, "processing");
+  g.open();
+});
+
+/* ---------------------------------------------------------------------------------------------- helpers */
+
+/** Holds the Storage download until released, and reports when something is waiting on it. */
+function hold(w: World) {
+  let release!: () => void;
+  const opened = new Promise<void>((r) => (release = r));
+  const state = { waiting: false, release, opened };
+  w.downloadGate = opened;
+  Object.defineProperty(state, "waiting", { get: () => w.requests.some((q) => q.includes("PATCH transcripts")) && w.files.size > 0 });
+  return state as { waiting: boolean; release: () => void };
+}

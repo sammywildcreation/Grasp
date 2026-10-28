@@ -15,10 +15,11 @@ import { join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const DENO = process.env.DENO || `${process.env.HOME}/.deno/bin/deno`;
-const FNS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document"];
-const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract" };
+const FNS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source"];
+const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract", "transcribe-source": "transcribe" };
 const SUMMARY = ["generate-summary"];
 const EXTRACT = ["extract-document"];
+const TRANSCRIBE = ["transcribe-source"];
 const ONLY = process.argv[2];
 
 const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
@@ -26,8 +27,8 @@ const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
 /** Entries with no function list apply to the quiz and flashcards only (the pair they were written for). */
 const PAIR = ["generate-quiz", "generate-flashcards"];
 const M = [
-  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", [...PAIR, ...SUMMARY, ...EXTRACT]],
-  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", [...PAIR, ...SUMMARY, ...EXTRACT]],
+  ["no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", [...PAIR, ...SUMMARY, ...EXTRACT, ...TRANSCRIBE]],
+  ["no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", [...PAIR, ...SUMMARY, ...EXTRACT, ...TRANSCRIBE]],
   ["source readiness not checked", 'if (source.status !== "ready") {', "if (false) {", [...PAIR, ...SUMMARY]],
   ["capacity is not answered early", 'if (body.action === "capacity") return json({ capacity }, 200);', ""],
   ["refusals from the decision are ignored", 'if (decision.kind === "refuse") {', "if (false) {"],
@@ -124,6 +125,78 @@ const M = [
   ["summary: there is no heartbeat write", /const setPhase = async \(([^)]*)\) => \{/, "const setPhase = async ($1) => {\n    return;", SUMMARY],
   ["summary: the heartbeat drops the pages it names", "update({ phase, phase_pages: phasePages })", "update({ phase })", SUMMARY],
   ["a lost claim to the attempt lock is a 500", "if (refusal) return json(refusal.body, refusal.status);", "", ["generate-quiz"]],
+  /* --------------------------------------------------------------------------- transcribe-source only */
+  ["transcribe: kind is not checked", "if (source.kind !== \"audio\") return json(", "if (false) return json(", TRANSCRIBE],
+  ["transcribe: a source with no file is accepted", "if (!source.storage_path) return json({ error: \"Source has no file\" }, 400);", "", TRANSCRIBE],
+  ["transcribe: a ready source is transcribed again", "if (source.status === \"ready\") return json({ error: \"Source is already transcribed\" }, 409);", "", TRANSCRIBE],
+  ["transcribe: the claimed size is not checked", "if (typeof source.size_bytes === \"number\" && source.size_bytes > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: the cheap running check is gone", "if (prior && isRunning(prior, RUNNING_WINDOW_MS)) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: the claim's window is zero", "windowMs: RUNNING_WINDOW_MS,", "windowMs: 0,", TRANSCRIBE],
+  ["transcribe: a refusal is not 409", "json({ error: \"already_running\", status: \"processing\", sourceId }, 409)", "json({ error: \"already_running\", status: \"processing\", sourceId }, 200)", TRANSCRIBE],
+  ["transcribe: a lost insert is not reported as already running", "\"transcribe-source refused: first-run insert lost the race\",\n    );\n    return alreadyRunning();", "\"transcribe-source refused: first-run insert lost the race\",\n    );\n    return json({ error: \"x\" }, 500);", TRANSCRIBE],
+  ["transcribe: the source is not marked processing", ".update({ status: \"processing\", error_code: null, error_message: null })\n    .eq(\"id\", sourceId);", ".update({ status: \"pending\", error_code: null, error_message: null })\n    .eq(\"id\", sourceId);", TRANSCRIBE],
+  ["transcribe: a run row that cannot be written is ignored", "if (runError || !runRow) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: the claim is left processing when the run row cannot be written", ".update({ status: \"failed\", error_code: \"transcription_failed\", error_message: message, phase: null })", ".update({ status: \"processing\", error_code: \"transcription_failed\", error_message: message, phase: null })", TRANSCRIBE],
+  ["transcribe: the run id is not linked to the transcript", "await db.from(\"transcripts\").update({ run_id: runRow.id }).eq(\"source_id\", sourceId);", "", TRANSCRIBE],
+  ["transcribe: the pause is not cleared at the claim", "      paused_until: null,\n      model: GROQ_MODEL,", "      model: GROQ_MODEL,", TRANSCRIBE],
+  ["transcribe: the start is not accepted with 202", "return json({ status: \"processing\", sourceId }, 202);", "return json({ status: \"processing\", sourceId }, 200);", TRANSCRIBE],
+  ["transcribe: the worker never runs", "async function run(job: Job) {", "async function run(job: Job) {\n  if (job) return;", TRANSCRIBE],
+  ["transcribe: the subject hint is not passed on", "subjectHint: source.subject_hint ?? null,", "subjectHint: null,", TRANSCRIBE],
+  ["transcribe: the file-derived title is not remembered", "fileTitle: source.title,", "fileTitle: \"\",", TRANSCRIBE],
+  ["transcribe: a missing Groq key is not noticed", "if (!groqKey) return fail(\"no_api_key\", \"GROQ_API_KEY is not set\");", "", TRANSCRIBE],
+  ["transcribe: there is no heartbeat write", "const setPhase = async (phase: \"transcribing\" | \"titling\") => {", "const setPhase = async (phase: \"transcribing\" | \"titling\") => {\n    return;", TRANSCRIBE],
+  ["transcribe: a heartbeat that landed nowhere is carried on from", "if (!data || data.length === 0) throw new RunCancelled();", "", TRANSCRIBE],
+  ["transcribe: a missing file is not noticed", "if (dlError || !file) return fail(", "if (false) return fail(", TRANSCRIBE],
+  ["transcribe: an empty file is sent", "if (file.size === 0) return fail(\"download_failed\", \"The file is empty\");", "", TRANSCRIBE],
+  ["transcribe: an oversized stored file is sent", "if (file.size > MAX_AUDIO_BYTES) return fail(\"file_too_large\", \"The file is over 25MB\");", "", TRANSCRIBE],
+  ["transcribe: an unknown file type is sent", "if (!filename) return fail(\"unsupported_file\"", "if (false) return fail(\"unsupported_file\"", TRANSCRIBE],
+  ["transcribe: no liveness check before the call", "if (!(await isLive())) throw new RunCancelled();\n        const form = new FormData();", "const form = new FormData();", TRANSCRIBE],
+  ["transcribe: no liveness check after the call", "const bodyText = await res.text();\n        if (!(await isLive())) throw new RunCancelled();", "const bodyText = await res.text();", TRANSCRIBE],
+  ["transcribe: liveness ignores which run this is", "data.run_id === job.runId &&", "", TRANSCRIBE],
+  ["transcribe: liveness ignores the transcript's status", /\(data\.status === "processing" \|\| data\.status === "pending"\)/, "true", TRANSCRIBE],
+  ["transcribe: the model is not Whisper turbo", "form.append(\"model\", GROQ_MODEL);", "form.append(\"model\", \"whisper-large-v3\");", TRANSCRIBE],
+  ["transcribe: the format is not verbose_json", "form.append(\"response_format\", \"verbose_json\");", "form.append(\"response_format\", \"json\");", TRANSCRIBE],
+  ["transcribe: segment timestamps are not asked for", "form.append(\"timestamp_granularities[]\", \"segment\");", "", TRANSCRIBE],
+  ["transcribe: word timestamps are not asked for", "form.append(\"timestamp_granularities[]\", \"word\");", "", TRANSCRIBE],
+  ["transcribe: the prompt is not sent", "if (prompt) form.append(\"prompt\", prompt);", "", TRANSCRIBE],
+  ["transcribe: the key is not sent", "headers: { Authorization: `Bearer ${groqKey}` }", "headers: { Authorization: `Bearer x` }", TRANSCRIBE],
+  ["transcribe: a short limit is never waited out", "if (decision.kind === \"pause\") return { kind: \"paused\", seconds: decision.seconds };", "return { kind: \"paused\", seconds: decision.seconds };", TRANSCRIBE],
+  ["transcribe: retry-after is not read", "retryAfterS: parseRetryAfter(res.headers.get(\"retry-after\")),", "retryAfterS: null,", TRANSCRIBE],
+  ["transcribe: a bad key is not told apart", "if (res.status === 401 || res.status === 403) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: a too-large body is not told apart", "if (res.status === 413) return", "if (false) return", TRANSCRIBE],
+  ["transcribe: a rejected file is not told apart", "if (res.status === 400) return", "if (false) return", TRANSCRIBE],
+  ["transcribe: an unreadable body loses its code", "code: \"transcription_unreadable\", message: \"The reply was not JSON\"", "code: \"x\", message: \"The reply was not JSON\"", TRANSCRIBE],
+  ["transcribe: an unreadable transcript is accepted", "if (!transcript) return fail(\"transcription_unreadable\", \"The reply could not be read as a transcript\");", "", TRANSCRIBE],
+  ["transcribe: silence is saved as a transcript", "if (!hasSpeech(transcript)) return fail(\"no_speech\", \"No speech was found in this file.\");", "", TRANSCRIBE],
+  ["transcribe: a pause is not stored as paused", ".update({ status: \"paused\", phase: null, paused_until: until,", ".update({ status: \"processing\", phase: null, paused_until: until,", TRANSCRIBE],
+  ["transcribe: the time to come back is not stored", "phase: null, paused_until: until,", "phase: null, paused_until: null,", TRANSCRIBE],
+  ["transcribe: a pause is not conditional on the run", "error_code: \"rate_limited\", error_message: null })\n        .eq(\"source_id\", job.sourceId)\n        .eq(\"run_id\", job.runId)", "error_code: \"rate_limited\", error_message: null })\n        .eq(\"source_id\", job.sourceId)", TRANSCRIBE],
+  ["transcribe: a pause is recorded on the run even when it did not land", "if (data && data.length > 0) {\n        await db.from(\"generation_runs\").update({ error_code: \"rate_limited\" })", "if (true) {\n        await db.from(\"generation_runs\").update({ error_code: \"rate_limited\" })", TRANSCRIBE],
+  ["transcribe: the text is not saved", "full_text: transcript.text,", "full_text: \"\",", TRANSCRIBE],
+  ["transcribe: the segments are not saved", "segments: transcript.segments,", "segments: [],", TRANSCRIBE],
+  ["transcribe: the language is not saved", "language: transcript.language,", "language: null,", TRANSCRIBE],
+  ["transcribe: the save is not conditional on the run", "phase: \"titling\",\n      })\n      .eq(\"source_id\", job.sourceId)\n      .eq(\"run_id\", job.runId)\n", "phase: \"titling\",\n      })\n      .eq(\"source_id\", job.sourceId)\n", TRANSCRIBE],
+  ["transcribe: a save that landed nowhere is carried on from", "if (!saved || saved.length === 0) throw new RunCancelled();", "", TRANSCRIBE],
+  ["transcribe: the finishing write is not conditional on the run", ".update({ status: \"ready\", phase: null, paused_until: null, error_code: null, error_message: null })\n      .eq(\"source_id\", job.sourceId)\n      .eq(\"run_id\", job.runId)", ".update({ status: \"ready\", phase: null, paused_until: null, error_code: null, error_message: null })\n      .eq(\"source_id\", job.sourceId)", TRANSCRIBE],
+  ["transcribe: a finish that landed nowhere is carried on from", "if (!finished || finished.length === 0) throw new RunCancelled();", "", TRANSCRIBE],
+  ["transcribe: the source is not marked ready", ".update({ status: \"ready\", duration_ms: transcript.durationMs,", ".update({ status: \"processing\", duration_ms: transcript.durationMs,", TRANSCRIBE],
+  ["transcribe: the duration is not stored", "duration_ms: transcript.durationMs,", "duration_ms: null,", TRANSCRIBE],
+  ["transcribe: the run's segment count is not recorded", "items_returned: transcript.segments.length,", "items_returned: 0,", TRANSCRIBE],
+  ["transcribe: a failure write is not conditional on the run", "phase: null, paused_until: null })\n      .eq(\"source_id\", job.sourceId)\n      .eq(\"run_id\", job.runId)", "phase: null, paused_until: null })\n      .eq(\"source_id\", job.sourceId)", TRANSCRIBE],
+  ["transcribe: a failure loses its code", "error_code: code, error_message: message.slice(0, 500), phase: null, paused_until: null })", "error_message: message.slice(0, 500), phase: null, paused_until: null })", TRANSCRIBE],
+  ["transcribe: a failure is not recorded on the run", "await db.from(\"generation_runs\").update({ error_code: code }).eq(\"id\", job.runId);", "", TRANSCRIBE],
+  ["transcribe: a failure does not fail the source", "    if (data && data.length > 0) {\n      await db\n        .from(\"sources\")", "    if (false) {\n      await db\n        .from(\"sources\")", TRANSCRIBE],
+  ["transcribe: a failure fails the source even when it did not land", "    if (data && data.length > 0) {\n      await db\n        .from(\"sources\")", "    if (true) {\n      await db\n        .from(\"sources\")", TRANSCRIBE],
+  ["transcribe: a title is asked for a short transcript", "if (!worthTitling(text)) return;", "", TRANSCRIBE],
+  ["transcribe: a title is attempted without a key", "if (!anthropicKey) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: no heartbeat before the title", "await setPhase(\"titling\");", "", TRANSCRIBE],
+  ["transcribe: no liveness check before the title", "if (!(await live())) throw new RunCancelled();\n      const reply", "const reply", TRANSCRIBE],
+  ["transcribe: no liveness check after the title", "MAX_TITLE_TOKENS);\n      if (!(await live())) throw new RunCancelled();", "MAX_TITLE_TOKENS);", TRANSCRIBE],
+  ["transcribe: a truncated title is used", "const title = reply.truncated ? null : cleanTitle(reply.text);", "const title = cleanTitle(reply.text);", TRANSCRIBE],
+  ["transcribe: a title overwrites a name someone set", ".update({ title }).eq(\"id\", j.sourceId).eq(\"title\", j.fileTitle);", ".update({ title }).eq(\"id\", j.sourceId);", TRANSCRIBE],
+  ["transcribe: a title is never written", "await db.from(\"sources\").update({ title }).eq(\"id\", j.sourceId).eq(\"title\", j.fileTitle);", "", TRANSCRIBE],
+  ["transcribe: a failing title fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(", "throw e;\n      console.error(", TRANSCRIBE],
+  ["transcribe: a cancelled run is swallowed by the title step", "if (e instanceof RunCancelled) throw e;\n      console.error(", "console.error(", TRANSCRIBE],
 ];
 
 function run(dir, file = "glue") {

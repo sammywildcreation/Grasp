@@ -129,7 +129,8 @@ export default async function SourcePage({
   const flashcardsLiveRunId = flashcardsActivity?.live_set_run_id ?? null;
   const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }] = await Promise.all(
   [
-    source.storage_path
+    // Only a document is a PDF the Document view can open; an audio file's signed URL would be handed to pdf.js.
+    source.storage_path && source.kind === "document"
       ? time(
           "sign",
           supabase.storage

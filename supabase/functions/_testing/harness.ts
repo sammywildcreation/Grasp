@@ -19,9 +19,10 @@
 import { PGlite } from "npm:@electric-sql/pglite@0.5.8";
 import { errorResponse, translate, Unsupported } from "./postgrest.ts";
 import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
+import { GROQ_URL } from "../_shared/transcription.ts";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */
@@ -170,7 +171,44 @@ export async function settle() {
   while (pending.length) await Promise.allSettled(pending.splice(0));
 }
 
+/* ------------------------------------------------------------------------------- the fake speech-to-text */
+
+/** One request to Groq, as the function sent it (the multipart form read back). Never the audio itself, only its size. */
+export type GroqCall = {
+  n: number;
+  model: string;
+  responseFormat: string;
+  granularities: string[];
+  prompt: string | null;
+  filename: string;
+  bytes: number;
+  authorization: string;
+};
+export type GroqReply = { status: number; body?: unknown; headers?: Record<string, string> };
+
+/** A transcript Groq would plausibly return: three segments, some of their words, a duration. */
+export function goodTranscript(over: Record<string, unknown> = {}): unknown {
+  return {
+    text: " Today we look at how a venture shows that the change it claims is real. First, outputs and outcomes. Then impact.",
+    language: "en",
+    duration: 42.5,
+    segments: [
+      { id: 0, start: 0, end: 6.2, text: " Today we look at how a venture shows that the change it claims is real.", avg_logprob: -0.12, compression_ratio: 1.4, no_speech_prob: 0.01 },
+      { id: 1, start: 6.2, end: 9.8, text: " First, outputs and outcomes.", avg_logprob: -0.2, compression_ratio: 1.2, no_speech_prob: 0.02 },
+      { id: 2, start: 9.8, end: 12, text: " Then impact.", avg_logprob: -0.6, compression_ratio: 1.0, no_speech_prob: 0.03 },
+    ],
+    words: [
+      { word: "Today", start: 0, end: 0.4 }, { word: "we", start: 0.4, end: 0.5 }, { word: "First,", start: 6.3, end: 6.7 },
+      { word: "Then", start: 9.9, end: 10.2 }, { word: "impact.", start: 10.2, end: 10.8 },
+    ],
+    ...over,
+  };
+}
+
 export class World {
+  /** The speech-to-text, scripted. */
+  groq: (call: GroqCall) => GroqReply | Promise<GroqReply> = () => ({ status: 200, body: goodTranscript() });
+  groqCalls: GroqCall[] = [];
   claude: (call: ClaudeCall) => ClaudeReply | Promise<ClaudeReply> = goodReply;
   claudeCalls: ClaudeCall[] = [];
   /** Things the harness refused or could not read. Every test asserts this is empty. */
@@ -203,6 +241,7 @@ export class World {
       SUPABASE_ANON_KEY: ANON_KEY,
       SUPABASE_SERVICE_ROLE_KEY: SERVICE_KEY,
       ANTHROPIC_API_KEY: "sk-test",
+      GROQ_API_KEY: "gsk-test",
       QUIZ_THINKING_EXPERIMENT: undefined,
       ...env,
     };
@@ -259,6 +298,7 @@ export class World {
       return this.refuse(`unrouted Supabase path ${url.pathname}`);
     }
     if (url.href === "https://api.anthropic.com/v1/messages") return await this.anthropic(req);
+    if (url.href === GROQ_URL) return await this.groqRoute(req);
     return this.refuse(`outbound request to ${url.href}`);
   }
 
@@ -280,6 +320,28 @@ export class World {
       });
     }
     return new Response(bytes as unknown as BodyInit, { status: 200, headers: { "Content-Type": "application/pdf" } });
+  }
+
+  private async groqRoute(req: Request): Promise<Response> {
+    const form = await req.formData();
+    const file = form.get("file");
+    const call: GroqCall = {
+      n: this.groqCalls.length + 1,
+      model: String(form.get("model") ?? ""),
+      responseFormat: String(form.get("response_format") ?? ""),
+      granularities: form.getAll("timestamp_granularities[]").map(String),
+      prompt: form.get("prompt") === null ? null : String(form.get("prompt")),
+      filename: file instanceof File ? file.name : "",
+      bytes: file instanceof File ? file.size : 0,
+      authorization: req.headers.get("authorization") ?? "",
+    };
+    this.groqCalls.push(call);
+    const r = await this.groq(call);
+    const headers: Record<string, string> = { "Content-Type": "application/json", ...(r.headers ?? {}) };
+    return new Response(typeof r.body === "string" ? r.body : JSON.stringify(r.body ?? { error: { message: "scripted", type: "error" } }), {
+      status: r.status,
+      headers,
+    });
   }
 
   private async anthropic(req: Request): Promise<Response> {
@@ -472,5 +534,27 @@ export async function seedDocument(
   return (await db.query<{ id: string }>(
     `insert into public.sources (user_id, kind, title, status, storage_path) values ($1,$2,'Doc',$3,$4) returning id`,
     [userId, over.kind ?? "document", over.status ?? "pending", over.storagePath === undefined ? `${userId}/doc.pdf` : over.storagePath],
+  )).rows[0].id;
+}
+
+/** An audio source that still needs transcribing: a small file in Storage, no transcript yet. */
+export async function seedAudio(
+  db: PGlite,
+  userId: string,
+  over: { kind?: string; storagePath?: string | null; status?: string; title?: string; size?: number | null; subjectHint?: string | null } = {},
+): Promise<string> {
+  await seedUser(db, userId);
+  return (await db.query<{ id: string }>(
+    `insert into public.sources (user_id, kind, title, status, storage_path, size_bytes, subject_hint)
+     values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [
+      userId,
+      over.kind ?? "audio",
+      over.title ?? "interview-2",
+      over.status ?? "pending",
+      over.storagePath === undefined ? `${userId}/audio/original.m4a` : over.storagePath,
+      over.size === undefined ? 1_000_000 : over.size,
+      over.subjectHint ?? null,
+    ],
   )).rows[0].id;
 }
