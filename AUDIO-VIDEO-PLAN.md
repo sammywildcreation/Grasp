@@ -1,6 +1,6 @@
 # Audio and video: plan (28 Oct 2026)
 
-Planning only. Nothing here is built, no migration is written, and every choice marked **RULING NEEDED** is Sam's.
+**Status (28 Oct 2026): all nine rulings are answered (section 7) and slice one is built. Where an earlier section below disagrees with section 7, section 7 wins; the plan is kept as it was written so the reasoning stays readable.**
 
 Already decided (Sam): Groq `whisper-large-v3-turbo` on the free tier; time-range citations ("00:30 - 00:50") for time-based sources, same chip component with one branch on source type, **not in this pass**; sources are never numbered (file name while work runs, then Grasp writes a title of six words or fewer from what was actually said, file name stays if the audio gives nothing); the right-hand panel is source-agnostic and is not rebuilt.
 
@@ -95,7 +95,7 @@ Constraint that decides things: **Groq's cap is 25 MB per file on free**, and Gr
 - **Running ffmpeg (or any native binary) in a Deno Edge Function: no.** There is no way to ship or spawn a native binary there. An ffmpeg compiled to WebAssembly can be loaded in principle, but I would not rely on it: it needs the whole input in memory and a lot of CPU, and Supabase Edge Functions have tight memory and CPU limits (from my knowledge, roughly 256 MB memory and 2 s CPU per request, with a wall-clock cap; **I did not re-verify these numbers in this pass, so check the Supabase limits page before anything depends on them**). An hour of video does not fit that.
 - Splitting a file **without decoding it** is possible for some formats (MP3 frames, WAV bytes) and not for others (MP4/M4A need their index and cannot be cut by bytes). That is why Option C is narrow.
 
-### Option A: extract and compress the audio in the browser, upload small chunks (recommended)
+### Option A: extract and compress the audio in the browser, upload small chunks (RULED, with C as its fast path)
 
 The browser decodes the file's audio (WebCodecs / Web Audio, or ffmpeg.wasm as a fallback), downmixes to 16 kHz mono, cuts it into chunks at quiet points, encodes each chunk compactly, and uploads the chunks (not the original video) to Storage. A new transcription Edge Function reads the chunk ledger and sends one chunk at a time to Groq with the claim/liveness pattern.
 
@@ -177,17 +177,21 @@ After the transcript is complete, one small Claude call writes a title of **six 
 
 ---
 
-## 7. Rulings needed from Sam, before any code
+## 7. The nine rulings (Sam, 28 Oct 2026)
 
-1. **Which option**: my recommendation is A (section 8).
-2. **Confidence marking**: segment-level only with Groq, or keep AssemblyAI for this feature (section 4).
-3. **Confirm the four Groq numbers** in the real account's limits page and which plan the key is on (section 1c).
-4. **Paused state shape**: new `sources.status` value vs separate job row (section 5).
-5. **A scheduler** for resume (`pg_cron` or scheduled function): yes/no (section 5).
-6. **Fairness**: per-file or per-user cap on the shared daily quota, or none for now (section 5).
-7. **Keep the original video?** Under A the original never leaves the phone (cheap for the user), but the locked "raw audio is saved" is satisfied by the stored chunks only. Keeping originals costs Storage and, on mobile data, a slow upload. My lean: store the chunks, not the video.
-8. **Limit on file length/size** for uploads (the 50 MB document cap does not carry over): needs a number.
-9. **Accepted types**: the browser decides what it can decode; do we publish a list, and what does an undecodable file say? (No copy exists; none is invented.)
+1. **Option A, with C as its fast path.** Audio is compressed, not WAV. The encoder is a later spike; Groq will not take bare Opus, so it must sit in ogg or webm.
+2. **Confidence is per segment (lines).** Groq stays, AssemblyAI does not come back for this. CLAUDE.md's locked line now says "low-confidence lines".
+3. **Groq's numbers are confirmed on Sam's own account:** 20 RPM, 2K RPD, 7.2K ASH, 28.8K ASD. Eight audio-hours a day, shared across the whole account.
+4. **State on the existing `transcripts` row**, not a new `sources.status` value and not a job table. Checked against the real schema first: it holds with one migration (`20261028175617_transcription_job_state.sql`), because the row had no state and its two content columns were NOT NULL. Section 5's "new status" option is therefore not taken.
+5. **No scheduler.** A long 429 stops the run cleanly, keeps its progress, and the reader restarts it: resume is a button. Section 5's `pg_cron` and global pause row are not built. Revisit when there are users.
+6. **No fairness caps; recorded in CLAUDE.md as a launch blocker, not a build task.**
+7. **The original video is kept on the server** (the design's video screens need a picture to play). Later shape: extract audio, start transcribing at once, upload the original in the background behind it. Slice one does not need it and does not design it out.
+8. **Files cap at 2 hours of audio.** The byte cap for the original video is proposed when the video slice gets there.
+9. **An undecodable file says "Grasp can't read this file / Try MP4, MOV, M4A, MP3 or WAV."** Not in slice one.
+
+### Slice one: what is built
+
+One small audio file (MP3, M4A, WAV, FLAC or OGG, under 25 MB), end to end. No chunking, no browser extraction, no stitching, no new screens. `transcribe-source` reuses generate-summary's pattern (claim, mandatory run row, heartbeat, `isLive` around every call, conditional finishing writes), calls Groq once, writes the transcript, fills `duration_ms`, writes a six-words-or-fewer title in code-enforced form, and pauses cleanly on a long 429 with Sam's exact copy and the real time. The full account, with what is proved and what is not, is in CLAUDE.md, "Audio and video: the nine rulings, and slice one".
 
 ## 8. Not in this pass, and not to be assumed done
 

@@ -94,8 +94,10 @@ running, say so and wait for an answer.
   fixed.
 - **Raw audio is saved before transcription starts.** If transcription fails the
   recording is not lost.
-- The finished transcript is **editable**, with **low-confidence words marked** so
-  the user knows where to look.
+- The finished transcript is **editable**, with **low-confidence lines marked** so
+  the user knows where to look. (Was "words" until 28 Oct 2026: Groq, the chosen
+  provider, reports confidence per segment and not per word, and AssemblyAI is not
+  coming back for this. See "Audio and video: the nine rulings".)
 - Processing reveals the summary **chapter by chapter** rather than sitting on a
   spinner.
 
@@ -412,7 +414,8 @@ recorded below, it is not known.
 The scope is still four things. Nothing else.
 
 1. **Bring in a source** — upload a document, upload audio or video, paste a link.
-   *Documents: built. Audio and video, and links: not started* (the tiles render
+   *Documents: built. Audio: slice one built, unverified (28 Oct 2026): one small file, no
+   chunking, no transcript view. Video and links: not started* (the Home tiles still render
    disabled with "Not available yet"; the link field is inert until Phase 7).
 2. **Record and transcribe** — record in the browser, transcribe on stop.
    *Not started.* Nothing writes transcripts yet.
@@ -477,9 +480,10 @@ in scope, it probably does not. Ask.
 - **Tailwind CSS** with the design tokens below mapped into the theme.
 - **Supabase** — Postgres, Auth, and Storage. Row Level Security on from the first
   table, not retrofitted.
-- **AssemblyAI** for transcription (async, not streaming — matches the
-  transcribe-on-stop decision, and it returns per-word confidence which the
-  transcript editor needs).
+- **Groq `whisper-large-v3-turbo`** for transcription (free tier; async, not streaming,
+  which matches the transcribe-on-stop decision). Chosen over AssemblyAI on 28 Oct 2026;
+  the cost is that confidence is per segment, not per word. See "Audio and video: the
+  nine rulings".
 - **Claude** for summary, quiz and flashcard generation.
 - **Vercel** for hosting.
 
@@ -3668,6 +3672,108 @@ everything except the risky part. The harness gained one route (a Storage downlo
   2. **A malformed outline drops the WHOLE outline, the good entries included.** It stays, and this is an INSTANCE of the principle
      in "No OCR" (honestly empty beats unreliably filled), not a separate judgement: a partly-parsed outline whose structure we could
      not read may point at the wrong pages, and a reader cannot tell which entries to trust.
+
+### Audio and video: the nine rulings, and slice one (28 Oct 2026)
+
+`AUDIO-VIDEO-PLAN.md` holds the plan, the Groq facts with their URLs and the options weighed. Sam answered
+all nine rulings it asked for; this records them so the next session does not reopen them.
+
+1. **Option A, with C as its fast path.** The browser extracts and compresses the audio and uploads small
+   chunks; a file already under the cap goes as it is. **Audio is compressed, not WAV** (Sam's users are on
+   mobile data and WAV is about ten times the bytes). The encoder is a later spike; **Groq will not take bare
+   Opus, so it must sit in ogg or webm.**
+2. **Confidence is per segment (lines), not per word.** Groq stays; AssemblyAI does not come back for this.
+   Groq's words carry timing and no confidence, its segments carry `avg_logprob`, `no_speech_prob` and
+   `compression_ratio`. The locked "low-confidence words marked" became "lines" above for that reason. Word-level
+   confidence is never faked.
+3. **Groq's limits, confirmed on Sam's own account (28 Oct 2026):** 20 requests a minute, 2K a day, 7.2K audio
+   seconds an hour, 28.8K a day. **Eight audio-hours a day, shared across the whole account, not per user.**
+4. **Transcription state lives on the existing per-source `transcripts` row.** Not a new `sources.status`
+   value, not a new job table: a paused transcription must not redefine what a source is to the Library, the
+   upload watcher and the source page. **Checked against the real schema first, and it holds with one
+   migration:** `transcripts` had no state (it existed only for a finished transcript, `full_text` and
+   `segments` NOT NULL), so `20261028175617_transcription_job_state.sql` adds `status`
+   (pending/processing/ready/failed/paused), `error_code`, `error_message`, `run_id`, `phase`, `paused_until`
+   and `model`, gives the two NOT NULL columns defaults so the row can be claimed before the work, adds the
+   table to the Realtime publication, and lets `generation_runs.kind` be `transcription`. The `sources` row stays
+   `processing` from upload until the transcript is saved and the title step has run, then `ready`; **a pause
+   leaves the source `processing` and says so on the transcript row.**
+5. **No scheduler.** No pg_cron, no global pause row, no waking worker. A long 429 stops the run cleanly, keeps
+   what exists, and the reader restarts it. **Resume is a button, not infrastructure.** Revisit when there are
+   users.
+6. **No fairness caps, and that is a LAUNCH BLOCKER, not a build task.** Eight audio-hours a day is one pool for
+   everyone, so one long recording can spend every user's day. Nothing limits that. Before any real user is
+   let in, a per-file or per-user cap has to exist, and until it does this is a known hole.
+7. **The original video IS kept on the server.** Without it every video screen in the design has no picture to
+   play. The intended later shape: extract audio, start transcribing at once, upload the original in the
+   background behind it. Slice one does not need it; it must not be designed out.
+8. **Files cap at 2 hours of audio.** The byte cap for the original video is proposed when the slice that
+   takes video gets there.
+9. **An undecodable file says "Grasp can't read this file / Try MP4, MOV, M4A, MP3 or WAV."** Not needed in slice
+   one, and slice one accepts none of MP4 or MOV, so its own refusal reads "That file type isn't supported yet."
+   (mine, flagged).
+
+**Slice one (built 28 Oct 2026, unverified by a person): one small audio file, end to end.** No chunking, no
+browser extraction, no stitching, no new screens.
+
+- **`transcribe-source` is generate-summary's pattern unchanged in shape.** Answer 202 and keep working; one
+  claim as a single conditional statement on the transcript row (`transcript-claim-store.ts`, the same
+  `claimActivity` and `RUNNING_WINDOW_MS` the generators use, so a transcription is refused for four minutes
+  while one is alive and the UI's stall threshold is unchanged); a mandatory run row (`generation_runs`, kind
+  `transcription`: a start that cannot write it fails with a 500 and releases the claim); `transcripts.phase`
+  as the heartbeat, whose write is conditional on `run_id`; `isLive` asked before and after every Groq call and
+  before and after the title call; finishing, failure and pause writes conditional on `run_id`. No handover:
+  one request does not need one, and the chunking slice adds it.
+- **Groq is called once** with `whisper-large-v3-turbo`, `response_format=verbose_json` and both `segment` and
+  `word` granularities, and `sources.subject_hint` as the `prompt` (clipped to 500 characters; Groq limits it to
+  224 tokens). The file keeps its extension (`audio.m4a`), which is what Groq reads the format from.
+  **Nothing in the reply's top-level shape is documented by Groq** (the page documents the segment fields and
+  says words carry only "word, start, and end"); `readTranscription` follows the OpenAI-compatible shape, is
+  tolerant where the page is silent (`duration` and `words` optional) and strict where the product depends on
+  it. **The first real transcription is the proof.**
+- **The transcript row carries** full text, language, and `segments`: `{id, text, start_ms, end_ms,
+  avg_logprob, no_speech_prob, compression_ratio, words:[{t, start_ms, end_ms}]}`. `sources.duration_ms` is
+  filled from the reply. A transcript with no letters in it is `no_speech`, never a transcript.
+- **The title step** is one Claude call after the transcript is saved, from the first 6000 characters, six
+  words or fewer. **Enforced in code (`cleanTitle`), not trusted to the prompt:** non-empty, at most six words,
+  at most 80 characters, at least one letter, not NONE, not "Untitled". **A reply that breaks a rule is rejected,
+  never trimmed to fit.** The update is conditional on the title still being the file-derived one. A transcript
+  under 15 words is not titled at all. Every way the step can go wrong ends with the file name staying and the
+  transcript untouched. It runs before the source is marked `ready`, so the reader lands with the title in place.
+  (15 words, 6000 characters and the 1000-token ceiling are untuned.)
+- **The 429 path.** `retry-after` is seconds. **30 seconds or less is waited out inside the run, at most twice
+  (untuned); anything longer, a third short wait, or a wait that would not fit the 90 s budget pauses the run:**
+  `transcripts.status = 'paused'`, `paused_until = now + retry-after`, `error_code = 'rate_limited'`, nothing
+  half-written. A 429 with no readable `retry-after` pauses for 60 seconds rather than inventing a failure.
+  Groq's rate-limit headers do not say how much audio quota is left, so the first sign of the limit is the 429.
+  The screen reads, verbatim: **"Transcription is paused"** / **"Grasp has used up today's speech-to-text
+  allowance. Nothing is lost — pick this up again after <time>."** with a Try again button, the time on the
+  reader's own clock (`lib/transcription-copy.ts`: a time today, a weekday tomorrow, a date past a week). Try
+  again is the same call that started it; a pause is not "already running".
+- **The upload path.** `lib/upload.ts` classifies an upload (`classifyUpload`: type first, extension second,
+  nothing guessed). A PDF is unchanged: `original.pdf`, 50 MB. Audio is MP3, M4A, WAV, FLAC or OGG, **25 MB**
+  (Groq's free-tier cap; the function carries the same number and a test fails if they drift), stored as
+  `original.<ext>`. **No video, no bare webm.** The upload page gained the frame's tab row (Document, Audio &
+  video, Record with Record disabled, as the Home tiles are), and the screen watches the `transcripts` row as well
+  as the source, because the source stays `processing` through a pause.
+- **Where the reader lands.** There is no transcript view, so a finished audio source goes to the Library,
+  where it carries its title. **Opening it from there reaches the source page, which is still page-shaped and
+  shows an empty reader.** That is a known gap of slice one, not an oversight: the page no longer signs the
+  audio file's URL for pdf.js (it would have been handed an mp3), and nothing else on it was touched.
+- **Not built in slice one, and not to be assumed:** chunking, browser extraction, stitching, handover, video,
+  the Record tab, the "what is this about?" field on upload (the column exists and nothing sets it from the
+  upload screen yet), the transcript view, the player, chapters, trim, and time-range citations. How the
+  generators read a transcript is undecided: **do not fake pages out of a transcript.**
+- **Copy that is mine, flagged:** the audio tab's heading and format line ("Choose an audio file", "MP3, M4A,
+  WAV, FLAC or OGG, up to 25MB."), "Transcribing...", "That file is over 25MB.", "That file type isn't
+  supported yet.", the failure message "No speech was found in this file.", and the Record tab's accessible name.
+- **Proved:** `npm run test:glue` runs `transcribe.test.ts` (the real `index.ts`, Groq faked at the fetch
+  boundary, never called); `transcription.test.mjs`, `upload.test.mjs` and `transcription-copy.test.mjs` cover the
+  pure halves. **Mutation: 73 mutants of `transcribe-source/index.ts` (71 of its own and the shared authorization and ownership ones), all caught by at least one failing test; the rest of `npm run mutate:glue` was not rerun and the other four functions' files were not touched.** The first pass left TWO alive and skipped ONE (a skip is a result to investigate, never a pass): the claim window set to zero survived because the injected rival row was newer than the zero window's cutoff, so the fixture could not tell the windows apart (it now backdates the rival thirty seconds, fresh against four minutes and stale against nothing); the "save landed nowhere" throw survived because the heartbeat guard behind it stopped the run one write later anyway (**a later guard repairing the damage and hiding it**: the test now asserts the run stopped AT the save, by the absence of the next write); and one mutant's search text was wrong. The same assertion was added for the first heartbeat, with its own mutant. `lib/phase-copy.test.mjs` was changed on purpose (a behaviour change carries its tests): it read every migration's `phase in (...)` as the activities phase list and now counts only statements about `activities`, because `transcripts.phase` is another table's column with its own values. **Not proved:** the real
+  Groq (reply shape, real 429s), the edge runtime, and the screens against a real session.
+- **Guards that overlap here, and are each proved by what they stop FIRST:** the heartbeat's "landed on zero rows"
+  throw, the save's, and `isLive` all stop a worker that has been claimed over, one write apart. Each has its own
+  test asserting the run stopped at that guard and not at the next; none is declared equivalent.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 
