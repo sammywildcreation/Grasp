@@ -149,3 +149,48 @@ test("the model is whisper-large-v3-turbo and the endpoint is Groq's transcripti
   assert.match(src, /GROQ_MODEL = "whisper-large-v3-turbo"/);
   assert.match(src, /https:\/\/api\.groq\.com\/openai\/v1\/audio\/transcriptions/);
 });
+
+import { readChapters, worthChaptering, chaptersInput } from "./transcription.ts";
+
+const SEGS = [
+  { start_ms: 0, end_ms: 6000, text: "a" },
+  { start_ms: 6000, end_ms: 9000, text: "b" },
+  { start_ms: 9000, end_ms: 12000, text: "c" },
+];
+const ch = (over = {}) => ({ title: "Why proof matters", start_ms: 0, end_ms: 9000, description: "What it covers.", ...over });
+
+test("chapters: timestamps must be real segment boundaries, or the whole reply is refused", () => {
+  assert.deepEqual(readChapters({ chapters: [ch()] }, SEGS), [ch()]);
+  assert.equal(readChapters({ chapters: [ch({ start_ms: 1 })] }, SEGS), null);
+  assert.equal(readChapters({ chapters: [ch({ end_ms: 8999 })] }, SEGS), null);
+  assert.equal(readChapters({ chapters: [ch({ start_ms: 9000, end_ms: 6000 })] }, SEGS), null);
+  // a start must be a segment START and an end a segment END: 6000 is both here, 9000 too, but not for a mid-pair swap
+  assert.equal(readChapters({ chapters: [ch({ start_ms: 12000, end_ms: 12000 })] }, SEGS), null, "12000 starts no segment");
+});
+
+test("chapters: ordered and non-overlapping, and one bad chapter refuses all", () => {
+  const a = ch({ start_ms: 0, end_ms: 6000 });
+  const b = ch({ title: "Next", start_ms: 6000, end_ms: 12000 });
+  assert.equal(readChapters({ chapters: [a, b] }, SEGS)?.length, 2);
+  assert.equal(readChapters({ chapters: [b, a] }, SEGS), null, "out of order");
+  assert.equal(readChapters({ chapters: [ch({ start_ms: 0, end_ms: 9000 }), ch({ start_ms: 6000, end_ms: 12000 })] }, SEGS), null, "overlap");
+  assert.equal(readChapters({ chapters: [a, ch({ title: "" })] }, SEGS), null);
+});
+
+test("chapters: an empty list is an answer, anything not a list is not", () => {
+  assert.deepEqual(readChapters({ chapters: [] }, SEGS), []);
+  for (const bad of [null, undefined, "x", 3, {}, { chapters: "no" }, { chapters: [null] }]) assert.equal(readChapters(bad, SEGS), null);
+});
+
+test("chapters: titles and descriptions are tidied, never trimmed to fit", () => {
+  assert.equal(readChapters({ chapters: [ch({ title: "  Real   change  " })] }, SEGS)?.[0].title, "Real change");
+  assert.equal(readChapters({ chapters: [ch({ title: "a b c d e f g h i j k" })] }, SEGS), null);
+  assert.equal(readChapters({ chapters: [ch({ description: "x".repeat(601) })] }, SEGS), null);
+  assert.equal(readChapters({ chapters: [ch({ title: "123" })] }, SEGS), null, "a title needs a letter");
+});
+
+test("chapters: only a transcript with something to divide is worth the call; the model is given real times", () => {
+  assert.equal(worthChaptering([{ text: "short" }]), false);
+  assert.equal(worthChaptering([{ text: "word ".repeat(60) }]), true);
+  assert.equal(chaptersInput(SEGS), "1. [0-6000] a\n2. [6000-9000] b\n3. [9000-12000] c");
+});

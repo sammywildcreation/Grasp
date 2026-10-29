@@ -42,6 +42,7 @@ import type { QuizTakeData } from "@/lib/quiz-take";
 import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
+import { MediaReader } from "@/components/MediaReader";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
 import { ReaderToolbarPreview } from "@/components/ReaderToolbarPreview";
@@ -889,6 +890,27 @@ State the counterfactual and how confident you are in it.`}
           column scrolls the light one. That is an artefact of showing it here,
           not of the component.
         </p>
+      </Block>
+
+      <Block title="Audio source — player, Chapters and Transcripts">
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReader
+            audioUrl={null}
+            durationMs={80000}
+            segments={[
+              { id: 0, text: "Today we look at how a venture shows that the change it claims is real.", start_ms: 0, end_ms: 6200 },
+              { id: 1, text: "First, outputs and outcomes.", start_ms: 6200, end_ms: 9800 },
+              { id: 2, text: "Then impact.", start_ms: 9800, end_ms: 12000 },
+            ]}
+            chapters={[
+              { title: "Why proof matters", start_ms: 0, end_ms: 9800, description: "What a funder wants to see before they believe a claim." },
+              { title: "Outputs and outcomes", start_ms: 9800, end_ms: 12000, description: "The difference between what was done and what changed." },
+            ]}
+          />
+        </div>
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} />
+        </div>
       </Block>
 
       <Block title="Mobile navigation">

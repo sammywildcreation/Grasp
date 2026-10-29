@@ -3775,6 +3775,34 @@ browser extraction, no stitching, no new screens.
   throw, the save's, and `isLive` all stop a worker that has been claimed over, one write apart. Each has its own
   test asserting the run stopped at that guard and not at the next; none is declared equivalent.
 
+### Audio slice three: the transcript view and chapters (29 Oct 2026)
+
+Built from `AUDIO-VIDEO-UI.md` (now committed; it is the spec for audio and video behaviour and wording).
+
+- **Chapters are generated** by one Claude call over the saved segments, after the transcript is saved and after
+  the title, so a chapter failure never costs the transcript. `readChapters` (`_shared/transcription.ts`) checks the
+  model's timestamps in code: every `start_ms` must equal a real segment's start and every `end_ms` a real segment's
+  end, in order, without overlap. **One bad chapter rejects the whole reply** (honestly empty beats half-trusted; the
+  same principle as a malformed outline). `chapters = null` means none were written (no key, too short, too long,
+  truncated, unparseable, failed); `[]` means the model was reached and found nothing to divide. The tab reads the same
+  for both and says so in words. It is liveness-checked before and after the call and the write is conditional on
+  `run_id`. **Untuned:** 60 words minimum, 250,000 characters maximum (more is skipped, never half-chaptered), 10-word
+  titles, a flat 4000-token ceiling. The step reuses phase `titling` as its heartbeat: a new phase value would have needed
+  a migration for a few seconds' work.
+- **The view:** `MediaReader` replaces the pages and the document toolbar for an audio source (`SourceBody` takes a
+  `media` prop; the document path is unchanged). Player (back 5, play/pause, forward 5, scrubber, times), then
+  Chapters (default) and Transcripts. Chapters: a time chip, the heading, the description. Transcripts: one chip per
+  segment, no chapter headings. Any chip seeks and plays; the line being spoken is the strong one.
+- **Not built:** the menu (Select Part, Delete), the section card, range selection, and the time-range citation.
+  **Copy that is mine, flagged:** "−5s" / "+5s" (no back/forward glyph is exported, and icons are never hand-drawn), and
+  "Grasp couldn't divide this recording into chapters. The full transcript is under Transcripts." and "There is no
+  transcript for this recording."
+- **Proved:** 10 mutants of the chapters step (`npm run mutate:glue chapters`), all caught after four survivors were
+  fixed by tests (no key, truncated reply, a write that lands on another run's row, and a write that lands nowhere
+  stopping the run AT that write). **Not proved:** the real model's chapters (does it copy times faithfully? the
+  rejection rate is unknown), and the page against a real session. Deploy: `npx supabase functions deploy
+  transcribe-source --project-ref <ref>`; no migration.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

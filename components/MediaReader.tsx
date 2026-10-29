@@ -1,0 +1,212 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
+import { formatMediaTime, segmentAt } from "@/lib/media-time";
+
+export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
+export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
+
+type Tab = "chapters" | "transcripts";
+
+/**
+ * An audio source: the player, and under it Chapters and Transcripts (AUDIO-VIDEO-UI.md §2–4, Sam's frames
+ * `Audio - Chapter` and `Audio Transcripts`).
+ *
+ * Chapters are headings Grasp wrote, each with a description of that stretch; Transcripts are the words as spoken, one
+ * timestamp per line, no chapter headings. Tapping any timestamp seeks the player. Nothing is editable.
+ *
+ * The audio is the browser's own element: it streams the signed URL and seeks by byte range, so nothing is downloaded
+ * up front that the reader does not play. No waveform is drawn (the spec: the audio screen is the video screen with the
+ * picture removed). The menu (Select Part, Delete) and the section card are later pieces and are not here.
+ */
+export function MediaReader({
+  audioUrl,
+  durationMs,
+  segments,
+  chapters,
+}: {
+  audioUrl: string | null;
+  durationMs: number | null;
+  segments: MediaSegment[];
+  /** Null: no chapters were written for this recording. [] and null read the same to a reader and are told apart only in the data. */
+  chapters: MediaChapter[] | null;
+}) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [tab, setTab] = useState<Tab>("chapters");
+  const [playing, setPlaying] = useState(false);
+  const [position, setPosition] = useState(0);
+  const [length, setLength] = useState(durationMs ?? 0);
+
+  const seek = useCallback((ms: number) => {
+    const el = audio.current;
+    if (!el) return;
+    el.currentTime = Math.max(0, ms) / 1000;
+    setPosition(ms);
+    void el.play().catch(() => {});
+  }, []);
+
+  const nudge = (deltaMs: number) => {
+    const el = audio.current;
+    if (!el) return;
+    const next = Math.min(Math.max(0, el.currentTime * 1000 + deltaMs), length || Infinity);
+    el.currentTime = next / 1000;
+    setPosition(next);
+  };
+
+  useEffect(() => {
+    const el = audio.current;
+    if (!el) return;
+    const onTime = () => setPosition(el.currentTime * 1000);
+    const onMeta = () => Number.isFinite(el.duration) && setLength(el.duration * 1000);
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("ended", onPause);
+    return () => {
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("ended", onPause);
+    };
+  }, []);
+
+  const active = segmentAt(segments, position);
+  const shown = chapters && chapters.length > 0 ? chapters : null;
+
+  return (
+    <div className="mx-auto flex w-full max-w-180 flex-col gap-6">
+      {audioUrl ? <audio ref={audio} src={audioUrl} preload="metadata" /> : null}
+
+      <div className="flex flex-col gap-3 rounded-18 bg-bg-weak-50 p-4">
+        <div className="flex items-center justify-center gap-4">
+          <button
+            type="button"
+            onClick={() => nudge(-5000)}
+            disabled={!audioUrl}
+            aria-label="Back 5 seconds"
+            className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+          >
+            −5s
+          </button>
+          <button
+            type="button"
+            disabled={!audioUrl}
+            onClick={() => {
+              const el = audio.current;
+              if (!el) return;
+              if (el.paused) void el.play().catch(() => {});
+              else el.pause();
+            }}
+            aria-label={playing ? "Pause" : "Play"}
+            className="flex size-12 items-center justify-center rounded-full bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:bg-bg-soft-200 disabled:text-text-soft-400"
+          >
+            <Icon name={playing ? "pause" : "play"} className="size-6" />
+          </button>
+          <button
+            type="button"
+            onClick={() => nudge(5000)}
+            disabled={!audioUrl}
+            aria-label="Forward 5 seconds"
+            className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+          >
+            +5s
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <input
+            type="range"
+            min={0}
+            max={Math.max(length, 1)}
+            step={100}
+            value={Math.min(position, Math.max(length, 1))}
+            disabled={!audioUrl}
+            aria-label="Position in the recording"
+            aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
+            onChange={(e) => {
+              const el = audio.current;
+              if (!el) return;
+              el.currentTime = Number(e.target.value) / 1000;
+              setPosition(Number(e.target.value));
+            }}
+            className="w-full accent-fill-primary"
+          />
+          <div className="flex justify-between text-caption text-text-sub-600">
+            <span>{formatMediaTime(position)}</span>
+            <span>{formatMediaTime(length)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-4">
+        <div role="tablist" aria-label="Recording" className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
+          {(
+            [
+              ["chapters", "Chapters"],
+              ["transcripts", "Transcripts"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={tab === value}
+              onClick={() => setTab(value)}
+              className={`rounded-10 px-4 py-2 text-ui-label ${
+                tab === value ? "bg-bg-white-0 text-text-strong-950" : "text-text-sub-600 hover:text-text-strong-950"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "chapters" ? (
+          shown ? (
+            <ol className="flex flex-col gap-6">
+              {shown.map((c) => (
+                <li key={`${c.start_ms}-${c.end_ms}`} className="flex flex-col gap-2">
+                  <TimeChip ms={c.start_ms} onSeek={seek} />
+                  <h2 className="text-card-title text-text-strong-950">{c.title}</h2>
+                  <p className="text-body text-text-sub-600">{c.description}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for.
+            <p className="text-body text-text-sub-600">Grasp couldn&apos;t divide this recording into chapters. The full transcript is under Transcripts.</p>
+          )
+        ) : segments.length > 0 ? (
+          <ol className="flex flex-col gap-4">
+            {segments.map((s) => (
+              <li key={s.id} className="flex flex-col items-start gap-1.5">
+                <TimeChip ms={s.start_ms} onSeek={seek} />
+                <p className={`text-body ${active?.id === s.id ? "text-text-strong-950" : "text-text-sub-600"}`}>{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-body text-text-sub-600">There is no transcript for this recording.</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TimeChip({ ms, onSeek }: { ms: number; onSeek: (ms: number) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSeek(ms)}
+      aria-label={`Play from ${formatMediaTime(ms)}`}
+      className="rounded-6 bg-bg-weak-50 px-2 py-1 text-micro-label text-text-sub-600 hover:bg-hover-weak hover:text-text-strong-950"
+    >
+      {formatMediaTime(ms)}
+    </button>
+  );
+}

@@ -234,3 +234,79 @@ export function cleanTitle(raw: string | null | undefined): string | null {
   if (t.length > TITLE_MAX_CHARS) return null;
   return t;
 }
+
+/* -------------------------------------------------------------------------------------------------- chapters */
+
+export type Chapter = { title: string; start_ms: number; end_ms: number; description: string };
+
+/** A reply ceiling, flat (the truncation lesson in CLAUDE.md). A long recording has a few dozen chapters, not thousands. */
+export const MAX_CHAPTER_TOKENS = 4000;
+/** More transcript than this is not sent: chapters over half a recording would claim to cover all of it. Untuned. */
+export const CHAPTERS_INPUT_MAX_CHARS = 250_000;
+/** A chapter heading is short; one that is a sentence is the model describing, not naming. Untuned. */
+export const CHAPTER_TITLE_MAX_WORDS = 10;
+export const CHAPTER_TITLE_MAX_CHARS = 100;
+export const CHAPTER_DESCRIPTION_MAX_CHARS = 600;
+export const MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS = 60;
+
+export function chaptersSystemPrompt() {
+  return `You divide a recording into chapters for the person who made it.
+
+You are given its transcript as numbered lines, each beginning with [start-end] in milliseconds. Group consecutive lines into chapters. For each chapter write:
+- title: a heading of at most ${CHAPTER_TITLE_MAX_WORDS} words naming what that stretch is about
+- start_ms: the start value copied exactly from the FIRST line of the chapter
+- end_ms: the end value copied exactly from the LAST line of the chapter
+- description: one or two sentences saying what is covered, using only what is actually said
+
+Rules:
+- Copy start_ms and end_ms from the lines you were given. Never calculate, round or invent a time.
+- Chapters are in order and never overlap.
+- Write only what the transcript says. If it does not say what a stretch is about, leave that stretch out.
+- Reply with JSON only: {"chapters":[{"title":"","start_ms":0,"end_ms":0,"description":""}]}
+- If there is nothing worth dividing, reply {"chapters":[]}.`;
+}
+
+/** The segments as the model reads them. Times are the segment's own, so the model has them to copy. */
+export function chaptersInput(segments: { text: string; start_ms: number; end_ms: number }[]): string {
+  return segments.map((s, i) => `${i + 1}. [${s.start_ms}-${s.end_ms}] ${s.text}`).join("\n");
+}
+
+export function worthChaptering(segments: { text: string }[]): boolean {
+  const words = segments.reduce((n, s) => n + wordCount(s.text), 0);
+  return words >= MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS;
+}
+
+/**
+ * The model's reply as chapters, or null when it cannot be trusted. The timestamps are checked HERE: every start must
+ * equal the start of a real segment and every end the end of a real segment, in order, without overlap. One chapter that
+ * breaks a rule rejects the whole reply, never trimmed and never repaired: a list half of which the reader cannot trust
+ * is worse than the honest empty tab. `[]` is a valid answer ("nothing worth dividing") and is returned as `[]`.
+ */
+export function readChapters(
+  raw: unknown,
+  segments: { start_ms: number; end_ms: number }[],
+): Chapter[] | null {
+  if (!raw || typeof raw !== "object") return null;
+  const list = (raw as Record<string, unknown>).chapters;
+  if (!Array.isArray(list)) return null;
+  const starts = new Set(segments.map((s) => s.start_ms));
+  const ends = new Set(segments.map((s) => s.end_ms));
+  const out: Chapter[] = [];
+  let previousEnd = -1;
+  for (const item of list) {
+    if (!item || typeof item !== "object") return null;
+    const c = item as Record<string, unknown>;
+    if (typeof c.title !== "string" || typeof c.description !== "string") return null;
+    if (typeof c.start_ms !== "number" || typeof c.end_ms !== "number") return null;
+    const title = c.title.replace(/\s+/g, " ").trim();
+    const description = c.description.replace(/\s+/g, " ").trim();
+    if (!title || !/\p{L}/u.test(title) || wordCount(title) > CHAPTER_TITLE_MAX_WORDS || title.length > CHAPTER_TITLE_MAX_CHARS) return null;
+    if (!description || description.length > CHAPTER_DESCRIPTION_MAX_CHARS) return null;
+    if (!starts.has(c.start_ms) || !ends.has(c.end_ms)) return null;
+    if (c.end_ms < c.start_ms) return null;
+    if (c.start_ms < previousEnd) return null;
+    previousEnd = c.end_ms;
+    out.push({ title, start_ms: c.start_ms, end_ms: c.end_ms, description });
+  }
+  return out;
+}

@@ -79,6 +79,7 @@ export function SourceBody({
   summary,
   initialMade,
   initialView,
+  media,
 }: {
   title: string;
   pageCount: number | null;
@@ -113,6 +114,8 @@ export function SourceBody({
    */
   initialMade: Activity[];
   initialView: SourceView;
+  /** An audio source's player and tabs. When present it takes the place of the pages and the document toolbar. */
+  media?: ReactNode;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
@@ -467,9 +470,11 @@ export function SourceBody({
             </div>
           </header>
 
-          <ReadingStatus pages={pages} />
+          {media ? null : <ReadingStatus pages={pages} />}
 
           <div className="px-4 py-5 sm:p-8">
+            {media ?? (
+              <>
             {pdfMounted && pdfUrl ? (
               <div hidden={current !== "document"}>
                 <PdfDocument url={pdfUrl} zoom={zoom / 100} />
@@ -507,6 +512,8 @@ export function SourceBody({
                 ))}
               </div>
             ) : null}
+              </>
+            )}
           </div>
 
           {/* Inside the pane and after the pages, so Tab from a selection
@@ -514,6 +521,7 @@ export function SourceBody({
           <SelectionMenu pages={pages} spoken={spoken} scroller={scroller} />
         </main>
 
+        {media ? null : (
         <ReaderToolbar
           index={
             <SourceIndexMenu
@@ -531,12 +539,13 @@ export function SourceBody({
           showPages={Boolean(pdfUrl)}
           replaceLeft={speech.status === "idle" ? undefined : <ReadAloudBar />}
         />
+        )}
 
         {/* The mobile bar, per 5727:3891: the view pair, Read Aloud with its
             label, a divider, search — then the page indicator on the far
             right. No index, no zoom; the two-pill desktop chrome does not come
             down. */}
-        <div className="z-30 flex shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2.5 lg:hidden">
+        <div className={`z-30 shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2.5 lg:hidden ${media ? "hidden" : "flex"}`}>
           <div className="flex min-w-0 flex-1 items-center gap-3.5">
             {searching ? null : viewPair}
             {searching ? null : readAloud}

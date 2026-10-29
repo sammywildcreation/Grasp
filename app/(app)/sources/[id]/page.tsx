@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
+import { MediaReader, type MediaChapter, type MediaSegment } from "@/components/MediaReader";
 import {
   SummaryPanel,
   type Section,
@@ -64,7 +65,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms",
           )
           .eq("id", id)
           .single(),
@@ -127,10 +128,10 @@ export default async function SourcePage({
   // of a Lagos-to-London round trip to learn something the server already knew.
   const liveRunId = quizActivity?.live_run_id ?? null;
   const flashcardsLiveRunId = flashcardsActivity?.live_set_run_id ?? null;
-  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }] = await Promise.all(
+  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }, { data: transcript }] = await Promise.all(
   [
-    // Only a document is a PDF the Document view can open; an audio file's signed URL would be handed to pdf.js.
-    source.storage_path && source.kind === "document"
+    // A document's URL goes to pdf.js; an audio file's goes to the player. The page decides which below, by kind.
+    source.storage_path && (source.kind === "document" || source.kind === "audio")
       ? time(
           "sign",
           supabase.storage
@@ -207,6 +208,13 @@ export default async function SourcePage({
             .maybeSingle(),
         )
       : Promise.resolve({ data: null }),
+    // An audio source's words and chapters, in the same round trip as the rest.
+    source.kind === "audio"
+      ? time(
+          "transcript",
+          supabase.from("transcripts").select("segments, chapters").eq("source_id", id).maybeSingle(),
+        )
+      : Promise.resolve({ data: null }),
   ]);
 
   if (process.env.NODE_ENV === "development") {
@@ -280,7 +288,17 @@ export default async function SourcePage({
     <SourceBody
           title={source.title}
           pageCount={source.page_count}
-          pdfUrl={signed?.signedUrl ?? null}
+          pdfUrl={source.kind === "document" ? (signed?.signedUrl ?? null) : null}
+          media={
+            source.kind === "audio" ? (
+              <MediaReader
+                audioUrl={signed?.signedUrl ?? null}
+                durationMs={source.duration_ms ?? null}
+                segments={readSegments(transcript?.segments)}
+                chapters={readChapterList(transcript?.chapters)}
+              />
+            ) : undefined
+          }
           initialMade={[
             ...(activity ? ["summary" as const] : []),
             ...(showsInHistory(quizInitial) ? ["quiz" as const] : []),
@@ -324,4 +342,32 @@ export default async function SourcePage({
       }
     />
   );
+}
+
+/** jsonb in, a known shape out: anything that is not a usable line or chapter is dropped, never guessed at. */
+function readSegments(raw: unknown): MediaSegment[] {
+  if (!Array.isArray(raw)) return [];
+  const out: MediaSegment[] = [];
+  for (const s of raw) {
+    const r = s as Record<string, unknown> | null;
+    if (r && typeof r.text === "string" && typeof r.start_ms === "number" && typeof r.end_ms === "number") {
+      out.push({ id: typeof r.id === "number" ? r.id : out.length, text: r.text, start_ms: r.start_ms, end_ms: r.end_ms });
+    }
+  }
+  return out;
+}
+
+function readChapterList(raw: unknown): MediaChapter[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: MediaChapter[] = [];
+  for (const c of raw) {
+    const r = c as Record<string, unknown> | null;
+    if (
+      r && typeof r.title === "string" && typeof r.description === "string" &&
+      typeof r.start_ms === "number" && typeof r.end_ms === "number"
+    ) {
+      out.push({ title: r.title, description: r.description, start_ms: r.start_ms, end_ms: r.end_ms });
+    }
+  }
+  return out;
 }

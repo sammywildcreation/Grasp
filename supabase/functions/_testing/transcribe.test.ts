@@ -738,3 +738,167 @@ function hold(w: World) {
   Object.defineProperty(state, "waiting", { get: () => w.requests.some((q) => q.includes("PATCH transcripts")) && w.files.size > 0 });
   return state as { waiting: boolean; release: () => void };
 }
+
+/* ------------------------------------------------------------------------------------------------- chapters */
+
+/** Eight segments, about 90 words: enough to be worth dividing. Times in seconds, as Groq sends them. */
+const LONG = goodTranscript({
+  text: undefined,
+  duration: 80,
+  words: [],
+  segments: Array.from({ length: 8 }, (_, i) => ({
+    id: i, start: i * 10, end: i * 10 + 10, avg_logprob: -0.1, compression_ratio: 1.2, no_speech_prob: 0.01,
+    text: ` Segment number ${i + 1} is about how a venture proves that the change it claims is real, and what a funder wants to see.`,
+  })),
+});
+const asChapters = (w: World, chapters: unknown, titleText = "Measuring social impact") => {
+  w.claude = (c) => ({ text: c.system.startsWith("You divide") ? JSON.stringify({ chapters }) : titleText });
+};
+const chapters = async (sid: string) =>
+  (await one<{ chapters: unknown }>(`select chapters from public.transcripts where source_id = $1`, [sid])).chapters as
+    | Array<{ title: string; start_ms: number; end_ms: number; description: string }>
+    | null;
+const GOOD = [
+  { title: "Why proof matters", start_ms: 0, end_ms: 30000, description: "What a funder wants to see." },
+  { title: "Real change", start_ms: 30000, end_ms: 80000, description: "How a venture proves the change is real." },
+];
+
+scenario("transcribe: chapters are written after the transcript is saved, from boundaries that are real", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, GOOD);
+  await started(w, sid);
+  assert.deepEqual(await chapters(sid), GOOD);
+  assert.equal((await tr(sid)).status, "ready");
+  assert.equal(w.claudeCalls.length, 2, "one for the title, one for the chapters");
+  const call = w.claudeCalls.find((c) => c.system.startsWith("You divide"))!;
+  assert.ok(call.user.includes("[10000-20000]"), "the model is given the real times to copy");
+  assert.equal(call.maxTokens, 4000);
+  const saveAt = w.writes.findIndex((x) => x.table === "transcripts" && x.body.includes("full_text"));
+  const chapAt = w.writes.findIndex((x) => x.table === "transcripts" && x.body.includes('"chapters"'));
+  assert.ok(saveAt >= 0 && chapAt > saveAt, "saved before chapters are written");
+});
+
+scenario("transcribe: a chapter on a timestamp the model made up rejects the whole reply, and the transcript survives", async ({ w }) => {
+  const bad: Array<[string, unknown]> = [
+    ["a start that is no segment's start", [{ ...GOOD[0], start_ms: 5000 }]],
+    ["an end that is no segment's end", [{ ...GOOD[0], end_ms: 25000 }]],
+    ["an end before its start", [{ ...GOOD[0], start_ms: 30000, end_ms: 20000 }]],
+    ["chapters that overlap", [GOOD[0], { ...GOOD[1], start_ms: 20000 }]],
+    ["one good chapter beside one bad one", [GOOD[0], { ...GOOD[1], end_ms: 79999 }]],
+    ["a title that is a sentence", [{ ...GOOD[0], title: "one two three four five six seven eight nine ten eleven" }]],
+    ["no description", [{ ...GOOD[0], description: " " }]],
+    ["times as strings", [{ ...GOOD[0], start_ms: "0" }]],
+  ];
+  for (const [label, chapters_] of bad) {
+    w.groq = () => ({ status: 200, body: LONG });
+    const sid = await fresh(w, { storagePath: `${USER_A}/${label.length}/original.m4a`, title: `f-${label}` });
+    asChapters(w, chapters_);
+    await started(w, sid);
+    assert.equal(await chapters(sid), null, label);
+    assert.equal((await tr(sid)).status, "ready", `${label}: the transcript is not lost`);
+    assert.ok((await tr(sid)).full_text.length > 0);
+  }
+});
+
+scenario("transcribe: 'nothing worth dividing' is written as an empty list, which is different from never asked", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, []);
+  await started(w, sid);
+  assert.deepEqual(await chapters(sid), []);
+});
+
+scenario("transcribe: a failing, truncated or unparseable chapters call leaves chapters null and costs nothing else", async ({ w }) => {
+  const replies: Array<[string, (c: { system: string }) => unknown]> = [
+    ["a failing call", (c) => (c.system.startsWith("You divide") ? { status: 500, body: "{}" } : { text: "Measuring social impact" })],
+    ["not JSON", (c) => ({ text: c.system.startsWith("You divide") ? "no chapters here" : "Measuring social impact" })],
+  ];
+  for (const [label, reply] of replies) {
+    w.groq = () => ({ status: 200, body: LONG });
+    const sid = await fresh(w, { storagePath: `${USER_A}/${label.length}/original.m4a`, title: `g-${label}` });
+    w.claude = reply as never;
+    await started(w, sid);
+    assert.equal(await chapters(sid), null, label);
+    assert.equal((await tr(sid)).status, "ready", label);
+    assert.equal((await src(sid)).status, "ready", label);
+    assert.equal((await src(sid)).title, "Measuring social impact", `${label}: the title still lands`);
+  }
+});
+
+scenario("transcribe: a transcript too short to divide is not sent for chapters", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  await started(w, sid);
+  assert.equal(w.claudeCalls.filter((c) => c.system.startsWith("You divide")).length, 0);
+  assert.equal(await chapters(sid), null);
+});
+
+scenario("transcribe: a run that stops being live while chapters are asked for writes no chapters", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  w.claude = async (c) => {
+    if (c.system.startsWith("You divide")) await flipStatus(sid);
+    return { text: c.system.startsWith("You divide") ? JSON.stringify({ chapters: GOOD }) : "Measuring social impact" };
+  };
+  await started(w, sid);
+  assert.equal(await chapters(sid), null, "a reply for a run that is no longer ours is thrown away unread");
+  assert.equal((await src(sid)).status, "processing");
+});
+
+scenario("transcribe: a run that stopped being live before chapters are asked for does not ask", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  let titling = 0;
+  w.claude = (c) => ({ text: c.system.startsWith("You divide") ? JSON.stringify({ chapters: GOOD }) : "Measuring social impact" });
+  w.beforeRequest = async (r) => {
+    if (r.method === "PATCH" && r.table === "transcripts" && r.body === '{"phase":"titling"}' && ++titling === 2) {
+      await flipStatus(sid); // the chapters heartbeat lands (run id matches); only isLive can notice
+    }
+  };
+  await started(w, sid);
+  assert.equal(w.claudeCalls.filter((c) => c.system.startsWith("You divide")).length, 0, "no spend for a run nobody waits for");
+});
+
+scenario("transcribe: no Anthropic key means no chapters, no model call and no failure", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, GOOD);
+  await started(w, sid);
+  assert.equal(w.claudeCalls.length, 0);
+  assert.equal(await chapters(sid), null);
+  assert.equal((await tr(sid)).status, "ready");
+}, { ANTHROPIC_API_KEY: undefined });
+
+scenario("transcribe: a truncated chapters reply is dropped even when what arrived parses", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  w.claude = (c) =>
+    c.system.startsWith("You divide")
+      ? { text: JSON.stringify({ chapters: GOOD }), stop: "max_tokens" }
+      : { text: "Measuring social impact" };
+  await started(w, sid);
+  assert.equal(await chapters(sid), null, "a reply cut off by the ceiling is not trusted as complete");
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+scenario("transcribe: chapters are written only for the run that is still live, and the run stops AT that write", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, GOOD);
+  let claimed = false;
+  w.beforeRequest = async (r) => {
+    if (!claimed && r.method === "PATCH" && r.table === "transcripts" && r.body.includes('"chapters"')) {
+      claimed = true;
+      await claimOver(sid); // another run takes the row after the liveness check and before the write
+    }
+  };
+  await started(w, sid);
+  assert.equal(await chapters(sid), null, "the old run's chapters are not written over the new run's row");
+  const writeAt = w.writes.findIndex((x) => x.table === "transcripts" && x.body.includes('"chapters"'));
+  assert.ok(writeAt >= 0);
+  assert.ok(
+    !w.writes.slice(writeAt + 1).some((x) => x.table === "transcripts" && x.body.includes('"status":"ready"')),
+    "the run stopped at the chapters write; it did not go on to try to finish (a later guard would hide that)",
+  );
+});

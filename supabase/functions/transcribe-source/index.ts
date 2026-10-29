@@ -19,7 +19,7 @@
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { transcriptClaimStore } from "../_shared/transcript-claim-store.ts";
-import { callClaude, GenerationError, MODEL } from "../_shared/generation.ts";
+import { callClaude, GenerationError, MODEL, parseJsonObject } from "../_shared/generation.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import {
   audioFilename,
@@ -31,6 +31,12 @@ import {
   hasSpeech,
   MAX_AUDIO_BYTES,
   MAX_TITLE_TOKENS,
+  MAX_CHAPTER_TOKENS,
+  CHAPTERS_INPUT_MAX_CHARS,
+  chaptersSystemPrompt,
+  chaptersInput,
+  worthChaptering,
+  readChapters,
   parseRetryAfter,
   readTranscription,
   titleInput,
@@ -202,6 +208,7 @@ async function run(job: Job) {
     if (!saved || saved.length === 0) throw new RunCancelled();
 
     await titleStep(job, transcript.text, isLive);
+    await chaptersStep(job, transcript.segments, isLive);
 
     const { data: finished } = await mine()
       .update({ status: "ready", phase: null, paused_until: null, error_code: null, error_message: null })
@@ -226,6 +233,57 @@ async function run(job: Job) {
     }
     if (e instanceof GenerationError) return fail(e.code, e.message);
     await fail("transcription_failed", e instanceof Error ? e.message : String(e));
+  }
+
+  async function chaptersStep(
+    j: Job,
+    segments: { text: string; start_ms: number; end_ms: number }[],
+    live: () => Promise<boolean>,
+  ) {
+    /* After the transcript is saved, so nothing here can cost it. Every way this goes wrong leaves `chapters` null, which
+       the Chapters tab reports honestly; `[]` is written only when the model was reached and found nothing to divide.
+       Phase "titling" is reused as the heartbeat: a new phase value would need its own migration for a few seconds. */
+    if (!worthChaptering(segments)) return;
+    const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
+    if (!anthropicKey) {
+      console.log("transcribe-source: no ANTHROPIC_API_KEY; no chapters");
+      return;
+    }
+    const input = chaptersInput(segments);
+    if (input.length > CHAPTERS_INPUT_MAX_CHARS) {
+      console.log(`transcribe-source: transcript too long for chapters (${input.length} chars); none written`);
+      return;
+    }
+    try {
+      await setPhase("titling");
+      if (!(await live())) throw new RunCancelled();
+      const reply = await callClaude(anthropicKey, chaptersSystemPrompt(), input, MAX_CHAPTER_TOKENS);
+      if (!(await live())) throw new RunCancelled();
+      if (reply.truncated) {
+        console.log("transcribe-source: chapters reply was cut off; none written");
+        return;
+      }
+      let parsed: unknown = null;
+      try {
+        parsed = parseJsonObject(reply.text);
+      } catch {
+        parsed = null;
+      }
+      const chapters = readChapters(parsed, segments);
+      if (!chapters) {
+        console.log("transcribe-source: chapters reply was not usable; none written");
+        return;
+      }
+      const { data } = await mine()
+        .update({ chapters })
+        .eq("source_id", j.sourceId)
+        .eq("run_id", j.runId)
+        .select("source_id");
+      if (!data || data.length === 0) throw new RunCancelled();
+    } catch (e) {
+      if (e instanceof RunCancelled) throw e;
+      console.error(`transcribe-source: chapters step failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }
 
   async function titleStep(j: Job, text: string, live: () => Promise<boolean>) {
