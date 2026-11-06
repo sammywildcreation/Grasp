@@ -8,7 +8,8 @@ import {
   DEFAULT_LEVEL,
   DEFAULT_TYPE,
   LEVEL_OPTIONS,
-  QUIZ_SETUP_COPY,
+  QUIZ_SUBTITLE_RECORDING,
+  setupCopy,
   TYPE_OPTIONS,
   capacityLine,
   type LevelChoice,
@@ -50,10 +51,13 @@ import {
 export function QuizSetup({
   topics,
   replaces,
+  recording = false,
   loadCapacity,
   onGenerate,
 }: {
   topics: TopicOption[];
+  /** A recording's setup says "recording" and "moment", never "document" or "page". */
+  recording?: boolean;
   /** A quiz already exists, so generating replaces it. Said before, not after. */
   replaces: boolean;
   loadCapacity: (scope: GenerationScope) => Promise<CapacityResult>;
@@ -117,7 +121,7 @@ export function QuizSetup({
   const form: QuizForm = { topicId, count, questionType, level };
   const ready = capacity.status === "ready";
   const options = ready ? countOptions(capacity.capacity) : [];
-  const line = ready ? capacityLine(capacity.capacity) : null;
+  const line = ready ? capacityLine(capacity.capacity, recording) : null;
   const live = canGenerate(form, capacity, busy);
 
   async function submit(e: React.FormEvent) {
@@ -135,7 +139,9 @@ export function QuizSetup({
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz</h3>
         <p className="text-body text-text-sub-600">
-          Questions written from this document, each one showing the page it came from.
+          {recording
+            ? QUIZ_SUBTITLE_RECORDING
+            : "Questions written from this document, each one showing the page it came from."}
         </p>
       </div>
 
@@ -172,7 +178,7 @@ export function QuizSetup({
           {capacity.status === "failed" ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="alert" className="text-small text-state-error-text">
-                {QUIZ_SETUP_COPY.capacityFailed}
+                {setupCopy(recording).capacityFailed}
               </p>
               <button
                 type="button"
@@ -230,7 +236,7 @@ export function QuizSetup({
       </div>
 
       <div className="flex flex-col gap-3 pt-5">
-        {replaces ? <Notice title={QUIZ_SETUP_COPY.replaces} /> : null}
+        {replaces ? <Notice title={setupCopy(recording).replaces} /> : null}
         {message ? (
           <p role="alert" className="text-small text-state-error-text">
             {message}

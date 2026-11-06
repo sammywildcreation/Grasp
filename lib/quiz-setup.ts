@@ -41,6 +41,21 @@ export const QUIZ_SETUP_COPY = {
   replaces: "Generating a new quiz replaces the one you have, even if the new one comes out shorter. The old one can't be brought back.",
 } as const;
 
+/**
+ * The same four lines for a recording. COPY IS MINE, flagged: a recording has no document and no pages, so the lines
+ * that said "this document" and "the page it came from" would be untrue of it. The replace warning is unchanged.
+ */
+export const QUIZ_SETUP_COPY_RECORDING = {
+  tooShort: "This recording is too short for a quiz",
+  supports: (n: number) => `This recording supports ${n} questions`,
+  capacityFailed: "Couldn't check how many questions this recording supports.",
+  replaces: QUIZ_SETUP_COPY.replaces,
+} as const;
+
+export const QUIZ_SUBTITLE_RECORDING = "Questions written from this recording, each one showing the moment it came from.";
+
+export const setupCopy = (recording: boolean) => (recording ? QUIZ_SETUP_COPY_RECORDING : QUIZ_SETUP_COPY);
+
 /** The quiz's home screen (380:14966) and its history card. */
 export const QUIZ_START_COPY = {
   heading: "Generate Quiz",
@@ -51,8 +66,8 @@ export const QUIZ_START_COPY = {
 } as const;
 
 /** The line under the count field, in the quiz's words. */
-export function capacityLine(capacity: number): string | null {
-  return capacityLineFor(capacity, QUIZ_SETUP_COPY);
+export function capacityLine(capacity: number, recording = false): string | null {
+  return capacityLineFor(capacity, setupCopy(recording));
 }
 
 export type QuizForm = {

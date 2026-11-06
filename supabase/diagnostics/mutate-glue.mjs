@@ -215,7 +215,7 @@ const M = [
   ["recording: source_pages is read from the table", 'if (table === "source_pages") return unitPagesQuery(units);', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: sections are stored with their unit number", "sections: sectionsToTimes(units, (v as Row).sections)", "sections: (v as Row).sections", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: stored times are not turned back into units for the glue", "sections: sectionsToUnits(units, (data as Row).sections)", "sections: (data as Row).sections", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
-  ["recording: phase_pages carries unit numbers", 'if ("phase_pages" in out) out.phase_pages = null;', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: phase_pages carries unit numbers", 'if ("phase_pages" in out && !keepPhasePages) out.phase_pages = null;', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: the gap message names pages", "out.error_message = `Parts not covered: ${describeUnitTimes(units, numbers)}`;", "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: an unknown unit is stored as it is", "throw new Error(`A section cited unit ${String(s?.cite?.page)}, which is not a unit of this recording`);", "return s;", SUMMARY, { file: "_shared/transcript-store.ts", test: "node:_shared/transcript-units.test.mjs" }],
   ["recording: a segment can be split across units", "if (open && seg.end_ms - open.start_ms <= windowMs) {", "if (open && seg.start_ms - open.start_ms <= windowMs) {", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
@@ -226,6 +226,21 @@ const M = [
   ["recording: segments are cut in the order given, not by time", ".sort((a, b) => a.s.start_ms - b.s.start_ms || a.i - b.i)", "", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
   ["recording: a segment with no words becomes part of a unit", "text.trim().length > 0 &&", "", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
   ["recording: a stored range is mapped back by nothing", "const holding = units.find((u) => start >= u.start_ms && start < u.end_ms);", "const holding = undefined;", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+
+  // ---- a recording's quiz: the seam in generate-quiz/index.ts and the adapter's quiz tables (6 Nov, slice four part two) ----
+  ["recording quiz: a recording's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })\n    : rawDb;", "const db = rawDb;", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: an audio source does not start a recording's run", "...(recording ? { recording: true } : {}),", "", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,", "db,", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: a section scope is accepted for a recording", 'if (recording && scope.kind !== "document") return json({ error: "scope must be document for a recording" }, 400);', "", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: a document's run is wrapped as a recording", "const db = job.recording\n", "const db = true\n", ["generate-quiz"], { test: "glue" }],
+  ["recording quiz: question cites are stored as units", 'if (table === "quiz_questions" && "cite" in v) {', "if (false) {", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: the quiz tables are not translated at all", 'new Set(["summaries", "activities", "quiz_questions", "quiz_rejections"])', 'new Set(["summaries", "activities"])', ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: a rejection keeps its unit number", 'if (table === "quiz_rejections" && "chunk_page" in v) return { ...(v as Row), chunk_page: null };', "", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: a question that names a page is stored", "return !bad;", "return true;", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: the page-number check never matches", "const PAGE_NUMBER = /\\bpages?\\b", "const PAGE_NUMBER = /(?!)\\bpages?\\b", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: the quiz's question numbers are dropped as if they were units", 'if ("phase_pages" in out && !keepPhasePages) out.phase_pages = null;', 'if ("phase_pages" in out) out.phase_pages = null;', ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: the stored prose is not checked, only the options", "return [q.stem, q.explanation, ...options].some(", "return [...options].some(", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+  ["recording quiz: a write whose every row was refused is still sent", "if (Array.isArray(args[0]) && args[0].length > 0 && Array.isArray(mapped[0]) && mapped[0].length === 0) {", "if (false) {", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
 ];
 
 function run(dir, file = "glue") {

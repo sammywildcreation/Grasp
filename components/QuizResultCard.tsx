@@ -1,4 +1,5 @@
 import { PageChip } from "./PageChip";
+import { TimeRangeChip } from "./TimeRangeChip";
 import { QUIZ_TAKE_COPY } from "@/lib/quiz-take";
 
 /**
@@ -25,11 +26,14 @@ import { QUIZ_TAKE_COPY } from "@/lib/quiz-take";
 export function QuizResultCard({
   correct,
   page,
+  time = null,
   evidence,
   explanation,
 }: {
   correct: boolean;
   page: number | null;
+  /** A recording's citation: the stretch of audio, as a chip that plays it. Never alongside a page. */
+  time?: { startMs: number; endMs: number } | null;
   /** Already collapsed for display (`evidenceLines`). One to three sentences. */
   evidence: string[];
   explanation: string;
@@ -47,7 +51,7 @@ export function QuizResultCard({
         >
           {correct ? QUIZ_TAKE_COPY.correctTitle : QUIZ_TAKE_COPY.wrongTitle}
         </h4>
-        {page !== null ? <PageChip page={page} /> : null}
+        {page !== null ? <PageChip page={page} /> : time ? <TimeRangeChip startMs={time.startMs} endMs={time.endMs} /> : null}
       </div>
 
       {evidence.length > 0 ? (

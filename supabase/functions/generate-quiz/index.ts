@@ -50,6 +50,7 @@ import {
   type Scope,
 } from "../_shared/quiz-request.ts";
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
+import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "quiz-slotted-2026-10-05";
@@ -95,6 +96,8 @@ type Job = {
   batchSize?: number | null;
   /** The thinking arm, carried across a handover so a run stays one arm. */
   thinking?: ThinkingMode;
+  /** The source is a recording: see `run()` and `_shared/transcript-store.ts`. Rides the handover on the job. */
+  recording?: boolean;
 };
 
 /** The chunks of the source that fall inside the scope, in order. */
@@ -365,7 +368,12 @@ function supabaseQuizStore(
 }
 
 async function run(job: Job) {
-  const db = serviceClient();
+  const rawDb = serviceClient();
+  // A document's run is handed the service client itself, exactly as before. A recording's is handed the same client
+  // behind the unit/time translation shared with the summary (`_shared/transcript-store.ts`).
+  const db = job.recording
+    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })
+    : rawDb;
   const store = supabaseQuizStore(db, job);
   const started = Date.now();
 
@@ -506,7 +514,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, page_count")
+    .select("id, user_id, status, page_count, kind")
     .eq("id", sourceId)
     .single();
 
@@ -587,14 +595,21 @@ Deno.serve(async (req) => {
      quiz, which replaces the old one only when the caller says so. */
   const resume = body.resume === true;
 
+  const recording = source.kind === "audio";
   let scope: Scope | undefined;
   let capacity = 0;
   if (!resume) {
     const parsed = parseScope(body.scope, source.page_count);
     if (typeof parsed === "string") return json({ error: parsed }, 400);
     scope = parsed;
+    // A recording is quizzed as a whole. Chapters as a scope are not ruled, and a recording has no pages or sections.
+    if (recording && scope.kind !== "document") return json({ error: "scope must be document for a recording" }, 400);
 
-    const { hasPages, chunks } = await loadChunks(db, sourceId, scope);
+    const { hasPages, chunks } = await loadChunks(
+      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,
+      sourceId,
+      scope,
+    );
     if (!hasPages || chunks.length === 0) return json({ error: "no_text" }, 409);
     capacity = quizCapacity(chunks);
 
@@ -780,6 +795,7 @@ Deno.serve(async (req) => {
       activityId,
       runId: runRow.id,
       quizRunId: quizRunId!,
+      ...(recording ? { recording: true } : {}),
       thinking,
     }),
   );

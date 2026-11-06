@@ -3849,6 +3849,51 @@ widening, and the whole existing suite passes unmodified (631 node, 240 glue).
   were the tests' fault: the sweep's heartbeat was the only write that carried a unit number and no scenario ran a sweep with the
   assertion on; and "contains" versus "nearest" gave the same answer for every fixture.
 
+### Audio slice four, part two: the quiz of a recording (6 Nov 2026)
+
+Sam verified part one end to end; the approach is reused, not re-invented. **The same two files do the same two jobs**:
+`_shared/transcript-units.ts` (the units) and `_shared/transcript-store.ts` (the database-boundary adapter). Same constraint:
+`citations.ts`, `slots.ts`, the chunker, the coverage logic AND `quiz.ts` are untouched; the existing suite passes unmodified
+(643 node, 249 glue).
+
+- **Three seams in `generate-quiz/index.ts`, all inert for a document** (stated as the summary's were): `kind` added to the source
+  select; a `recording: true` flag on the job (rides the handover; placed BEFORE `thinking` because `thinking.test.mjs` reads the
+  call's source text and expects `thinking,` last: the code moved, the test did not); and `db = job.recording ? recordingDb(...) :
+  rawDb`, plus the same wrap around the one `loadChunks` call the capacity answer makes.
+- **The adapter learned the quiz's tables.** A write to `quiz_questions` has its `{page: unit}` cite rewritten to the time range
+  (an unknown unit is an error, never a silent skip); a write to `quiz_rejections` has `chunk_page` set to null (it held a unit
+  number; the chunk's own text is kept for the audit); `activities.phase_pages` is KEPT for a quiz (`keepPhasePages`: it holds
+  question numbers, not units, and the summary's drop would have thrown them away). The slot allocation is untouched: it slices
+  the chunks, and chunks come from units, so questions spread across the recording in time order exactly as they do across a
+  document (a test pins five questions to five units, first to last).
+- **A question whose prose names a page number is not stored.** For a recording there are none, so "on page 3" is wrong whatever it
+  goes on to ask. `namesAPageNumber` checks what the model WROTE (stem, options, explanation; digits or number words), never the
+  evidence (the speaker's own words may say "turn to page 3"). The row is filtered out of the write, so the run does not count it
+  as delivered and the slot is asked again, and lost honestly (`partial`, `questions_not_written`) if it names a page again. This is
+  the existing "a question the database did not store is not delivered" mechanism. **It found its own hole in testing**: a stem
+  "on page 3" is first caught by the shared numbers-in-text check (3 is not in the chunk), so the guard was never reached and three
+  mutants survived; the test now uses a number the chunk really contains. A write whose every row was refused is answered as
+  "nothing stored" without being sent (an empty upsert is not a thing to send, and made the run fail as generation_failed).
+  The summary has no such guard (its sections cannot be dropped without breaking coverage); that stays a recorded residual.
+- **Scope: only "The whole recording"** (`THIS_RECORDING`, same id and scope as the document's, so the server knows one
+  whole-source scope). The server refuses a section scope for an audio source (400), and the page offers a recording no sections,
+  headings or chapters. Chapters as scope are NOT ruled and are not built.
+- **UI.** `TakeQuestion.time` beside `page`; `parseQuestion(row, recording)` decides by the kind of source, not by what the row
+  holds (a recording shows no page whatever is stored, a document no time). `QuizResultCard` shows the summary's `TimeRangeChip`
+  (the seek is the one already built). The quiz path for a recording reaches no page: tests render the result card and the setup
+  form and fail on the word "page", "document", "section", "heading" or "chapter" in what a reader can read.
+- **Copy that is mine, flagged:** "The whole recording" (the scope option); "This recording is too short for a quiz"; "This
+  recording supports N questions"; "Couldn't check how many questions this recording supports."; and the subtitle (setup form and
+  start screen) "Questions written from this recording, each one showing the moment it came from." The replace warning is
+  unchanged. **Not changed, still says "document"**: the panel's history line ("This is the quiz made from this document"), which
+  is panel-wide and not page wording. Flashcards were not touched; their form is handed the same one-option topic list for a
+  recording, so it reads "The whole recording" there too and nothing else about it changed.
+- **Known and left alone:** quiz/summary prompts still say "page" to the model (shared, unchanged); only the quiz's stored prose is
+  guarded. **Not proved:** the real model's questions on a real transcript, and the screens in a real session.
+- **Proved:** `recording-quiz.test.ts` (9 scenarios through the real index.ts, on every write), `RecordingQuiz.test.mjs` (11),
+  the adapter's page-guard test in `transcript-units.test.mjs`. **Mutation: 13 server mutants of the quiz seam and adapter in
+  `npm run mutate:glue` (the three that survived at first were the guard's, above), all caught; 17 UI mutants by a scratch script, all caught.**
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

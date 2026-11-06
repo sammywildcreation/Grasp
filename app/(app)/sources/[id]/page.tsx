@@ -11,7 +11,7 @@ import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
-import { topicOptions } from "@/lib/generation-setup";
+import { recordingTopics, topicOptions } from "@/lib/generation-setup";
 import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
@@ -243,7 +243,7 @@ export default async function SourcePage({
           activityId: quizActivity.id,
           title: quizHead?.title ?? "",
           questions: (quizRows ?? [])
-            .map((r) => parseQuestion(r as Record<string, unknown>))
+            .map((r) => parseQuestion(r as Record<string, unknown>, source.kind === "audio"))
             .filter((q): q is NonNullable<typeof q> => q !== null),
           attempt: openAttempt
             ? {
@@ -271,7 +271,8 @@ export default async function SourcePage({
     source.outline,
     (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
   ).entries;
-  const topics = topicOptions(indexEntries, source.page_count);
+  // A recording is quizzed as a whole: no pages, no headings, no chapters as scope (not ruled).
+  const topics = source.kind === "audio" ? recordingTopics() : topicOptions(indexEntries, source.page_count);
 
   const flashcardsInitial: FlashcardRowState = flashcardsActivity
     ? {

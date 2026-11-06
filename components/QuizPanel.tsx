@@ -23,7 +23,7 @@ import { QUIZ_ART } from "@/lib/start-art";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { QUIZ_OPENING_COPY, QUIZ_SETUP_COPY, QUIZ_START_COPY, quizName, type QuizForm } from "@/lib/quiz-setup";
+import { QUIZ_OPENING_COPY, QUIZ_START_COPY, QUIZ_SUBTITLE_RECORDING, quizName, setupCopy, type QuizForm } from "@/lib/quiz-setup";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
   QUIZ_FAILED_COPY,
@@ -78,6 +78,7 @@ export function QuizPanel({
   sourceId,
   sourceTitle,
   topics,
+  recording = false,
   initial,
   take,
   intent,
@@ -89,6 +90,8 @@ export function QuizPanel({
   onOpenHistory,
 }: {
   sourceId: string;
+  /** The source is a recording: its setup and start copy say so, and its questions cite moments. */
+  recording?: boolean;
   /** The source's own title, which names a quiz of the whole source. */
   sourceTitle?: string;
   topics: TopicOption[];
@@ -315,10 +318,10 @@ export function QuizPanel({
     if (result.code === "would_replace") {
       // The page did not know a quiz exists. Say so, and the next press replaces.
       setForceReplace(true);
-      return { ok: false, message: QUIZ_SETUP_COPY.replaces };
+      return { ok: false, message: setupCopy(recording).replaces };
     }
     if (result.code === "exceeds_capacity") {
-      return { ok: false, message: QUIZ_SETUP_COPY.supports(result.capacity) };
+      return { ok: false, message: setupCopy(recording).supports(result.capacity) };
     }
     if (result.code === "attempt_in_progress") {
       // An attempt this panel did not know was open (another tab). The screen is
@@ -546,7 +549,7 @@ export function QuizPanel({
         <GetStarted
           art={QUIZ_ART}
           heading={QUIZ_START_COPY.heading}
-          subtitle={QUIZ_START_COPY.subtitle}
+          subtitle={recording ? QUIZ_SUBTITLE_RECORDING : QUIZ_START_COPY.subtitle}
           cta={QUIZ_START_COPY.getStarted}
           onStart={() => setMode("new")}
           history={
@@ -583,6 +586,7 @@ export function QuizPanel({
       ) : (
         <QuizSetup
           topics={topics}
+          recording={recording}
           replaces={replaces}
           loadCapacity={(scope) => getQuizCapacity(sourceId, scope)}
           onGenerate={begin}

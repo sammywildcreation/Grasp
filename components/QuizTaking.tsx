@@ -112,6 +112,7 @@ export function QuizTaking({
           <QuizResultCard
             correct={isCorrect(q, chosen)}
             page={q.page}
+            time={q.time}
             evidence={evidenceLines(q)}
             explanation={q.explanation}
           />

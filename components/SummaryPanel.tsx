@@ -768,6 +768,7 @@ export function SummaryPanel({
           sourceId={sourceId}
           sourceTitle={sourceTitle}
           topics={topics}
+          recording={recording}
           initial={quizInitial}
           take={quizTake}
           intent={quizIntent}

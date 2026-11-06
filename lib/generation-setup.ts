@@ -25,6 +25,21 @@ export type GenerationScope =
 
 export type TopicOption = { id: string; label: string; scope: GenerationScope };
 
+/**
+ * A recording's only scope. Same id and scope as the document's (the server knows one whole-source scope), a label that
+ * says what it is. Chapters as scope options are not ruled, and a recording has no pages or headings to list, so there
+ * is nothing else here and nothing builds more. COPY IS MINE, flagged.
+ */
+export const THIS_RECORDING: TopicOption = {
+  id: "document",
+  label: "The whole recording",
+  scope: { kind: "document" },
+};
+
+export function recordingTopics(): TopicOption[] {
+  return [THIS_RECORDING];
+}
+
 export const THIS_DOCUMENT: TopicOption = {
   id: "document",
   label: "This document",

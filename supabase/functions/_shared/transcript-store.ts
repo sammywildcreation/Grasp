@@ -9,7 +9,10 @@
  *   - a write to `summaries` has every section's `{page: unit}` rewritten to `{start_ms, end_ms}` BEFORE it is sent;
  *   - a read of `summaries` has every `{start_ms, end_ms}` turned back into the unit the glue counts in;
  *   - a write to `activities` never carries a unit number: `phase_pages` is dropped and "Pages not covered: 3, 4"
- *     is rewritten as the times those units cover.
+ *     is rewritten as the times those units cover (a quiz keeps `phase_pages`: it holds question numbers, not units);
+ *   - a write to `quiz_questions` has its `{page: unit}` cite rewritten to the time range, and a question whose stem,
+ *     options or explanation names a page number is NOT stored (see `namesAPageNumber`);
+ *   - a write to `quiz_rejections` has `chunk_page` (a unit number) set to null.
  *
  * So what is STORED is always real times, and what the shared code SEES is always unit numbers. Nothing here is a
  * second implementation of any rule the summary has: it only renames.
@@ -53,9 +56,9 @@ export function sectionsToUnits(units: TranscriptUnit[], sections: unknown): unk
 }
 
 /** The values of a write to `activities`, with every unit number taken out. */
-export function activityWriteWithoutUnits(units: TranscriptUnit[], values: Row): Row {
+export function activityWriteWithoutUnits(units: TranscriptUnit[], values: Row, keepPhasePages = false): Row {
   const out: Row = { ...values };
-  if ("phase_pages" in out) out.phase_pages = null;
+  if ("phase_pages" in out && !keepPhasePages) out.phase_pages = null;
   const m = typeof out.error_message === "string" ? out.error_message.match(/^Pages not covered: ([\d, ]+)$/) : null;
   if (m) {
     const numbers = m[1].split(",").map((x) => Number(x.trim())).filter(Number.isFinite);
@@ -72,7 +75,24 @@ function mapSummaryRow(units: TranscriptUnit[], data: unknown): unknown {
   return data;
 }
 
-function mapWrite(units: TranscriptUnit[], table: string, method: string, args: unknown[]): unknown[] {
+/**
+ * Does a question's own prose name a page number? For a recording there are none, so a question that says "on page 3"
+ * is wrong whatever it goes on to ask. Only what the model WROTE is checked (the stem, the options, the explanation):
+ * the evidence is the speaker's own words, and a speaker may say "turn to page 3".
+ */
+const PAGE_NUMBER = /\bpages?\b\s*(?:number\s*|no\.?\s*|#)?(?:\d+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)/i;
+export function namesAPageNumber(q: Row): boolean {
+  const options = Array.isArray(q.options) ? (q.options as Array<{ text?: unknown }>).map((o) => String(o?.text ?? "")) : [];
+  return [q.stem, q.explanation, ...options].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
+}
+
+/** What the adapter does that differs between the tools that use it. */
+export type RecordingDbOptions = {
+  /** A quiz's `phase_pages` holds question numbers, not units, so it is kept. A summary's holds units, so it is dropped. */
+  keepPhasePages?: boolean;
+};
+
+function mapWrite(units: TranscriptUnit[], table: string, method: string, args: unknown[], opts: RecordingDbOptions): unknown[] {
   if (method !== "upsert" && method !== "update" && method !== "insert") return args;
   const [values, ...rest] = args;
   const one = (v: unknown) => {
@@ -80,10 +100,25 @@ function mapWrite(units: TranscriptUnit[], table: string, method: string, args: 
     if (table === "summaries" && "sections" in v) {
       return { ...(v as Row), sections: sectionsToTimes(units, (v as Row).sections) };
     }
-    if (table === "activities") return activityWriteWithoutUnits(units, v as Row);
+    if (table === "activities") return activityWriteWithoutUnits(units, v as Row, opts.keepPhasePages);
+    if (table === "quiz_questions" && "cite" in v) {
+      const range = unitTimeRange(units, ((v as Row).cite as { page?: unknown } | undefined)?.page);
+      if (!range) throw new Error(`A question cited unit ${String(((v as Row).cite as { page?: unknown })?.page)}, which is not a unit of this recording`);
+      return { ...(v as Row), cite: range };
+    }
+    if (table === "quiz_rejections" && "chunk_page" in v) return { ...(v as Row), chunk_page: null };
     return v;
   };
-  return [Array.isArray(values) ? values.map(one) : one(values), ...rest];
+  let rows = Array.isArray(values) ? values.map(one) : one(values);
+  if (table === "quiz_questions" && Array.isArray(rows)) {
+    // Not stored, so the run does not count it as delivered: the slot is asked again, and lost if it fails again.
+    rows = rows.filter((r) => {
+      const bad = r && typeof r === "object" && namesAPageNumber(r as Row);
+      if (bad) console.warn(`generate-quiz: slot ${String((r as Row).slot)} named a page number for a recording; not stored`);
+      return !bad;
+    });
+  }
+  return [rows, ...rest];
 }
 
 // deno-lint-ignore no-explicit-any
@@ -92,7 +127,7 @@ const thenable = (x: unknown): x is Thenable => !!x && typeof (x as Thenable).th
 
 /** A query builder whose writes are translated going out and whose results are translated coming back. */
 // deno-lint-ignore no-explicit-any
-function wrapBuilder(units: TranscriptUnit[], table: string, builder: any): any {
+function wrapBuilder(units: TranscriptUnit[], table: string, builder: any, opts: RecordingDbOptions): any {
   return new Proxy(builder, {
     get(target, prop) {
       if (prop === "then") {
@@ -105,16 +140,28 @@ function wrapBuilder(units: TranscriptUnit[], table: string, builder: any): any 
       const value = target[prop];
       if (typeof value !== "function") return value;
       return (...args: unknown[]) => {
-        const out = value.apply(target, mapWrite(units, table, String(prop), args));
-        return thenable(out) ? wrapBuilder(units, table, out) : out;
+        const mapped = mapWrite(units, table, String(prop), args, opts);
+        // Every row of the write was one we refuse to store: there is nothing to send, and the answer is "nothing stored".
+        if (Array.isArray(args[0]) && args[0].length > 0 && Array.isArray(mapped[0]) && mapped[0].length === 0) {
+          return answering({ data: [], error: null });
+        }
+        const out = value.apply(target, mapped);
+        return thenable(out) ? wrapBuilder(units, table, out, opts) : out;
       };
     },
   });
 }
 
+/** The tables whose reads or writes carry a unit number and so go through the translation. */
+const TRANSLATED = new Set(["summaries", "activities", "quiz_questions", "quiz_rejections"]);
+
 /** What `from("source_pages")...` resolves to for a recording: its units, as the rows the machinery expects. */
 function unitPagesQuery(units: TranscriptUnit[]) {
-  const answer = { data: unitsAsPages(units), error: null };
+  return answering({ data: unitsAsPages(units), error: null });
+}
+
+/** A query that has already been answered: every chain method returns it, and awaiting it gives `answer`. */
+function answering(answer: { data: unknown; error: null }) {
   const q: Record<string, unknown> = {
     then: (ok?: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve(answer).then(ok, bad),
   };
@@ -127,14 +174,14 @@ function unitPagesQuery(units: TranscriptUnit[]) {
  * real client, untouched.
  */
 // deno-lint-ignore no-explicit-any
-export function recordingDb<T extends { from: (table: string) => any }>(raw: T, units: TranscriptUnit[]): T {
+export function recordingDb<T extends { from: (table: string) => any }>(raw: T, units: TranscriptUnit[], opts: RecordingDbOptions = {}): T {
   return new Proxy(raw, {
     get(target, prop) {
       if (prop === "from") {
         return (table: string) => {
           if (table === "source_pages") return unitPagesQuery(units);
           const builder = target.from(table);
-          return table === "summaries" || table === "activities" ? wrapBuilder(units, table, builder) : builder;
+          return TRANSLATED.has(table) ? wrapBuilder(units, table, builder, opts) : builder;
         };
       }
       // deno-lint-ignore no-explicit-any

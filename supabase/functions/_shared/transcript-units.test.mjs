@@ -6,7 +6,7 @@ import {
   TRANSCRIPT_UNIT_MIN_TAIL_MS, TRANSCRIPT_UNIT_WINDOW_MS,
 } from "./transcript-units.ts";
 import {
-  activityWriteWithoutUnits, recordingDb, sectionsToTimes, sectionsToUnits,
+  activityWriteWithoutUnits, namesAPageNumber, recordingDb, sectionsToTimes, sectionsToUnits,
 } from "./transcript-store.ts";
 
 const seg = (i, len = 10_000, text = `Sentence number ${i} is spoken here.`) => ({ id: i, text, start_ms: i * len, end_ms: (i + 1) * len });
@@ -184,4 +184,18 @@ test("the window is written once: no other file in the Edge Functions carries it
   assert.equal((units.match(/120_000|120000/g) ?? []).length, 1);
   const store = fs.readFileSync(new URL("./transcript-store.ts", import.meta.url), "utf8");
   assert.ok(!/120_?000/.test(store));
+});
+
+test("a question names a page number when its own prose does: digits, words, 'page number', plural; the speaker's quote is not checked", () => {
+  const q = (over = {}) => ({ stem: "What is described?", explanation: "Because.", options: [{ text: "One" }, { text: "Two" }], ...over });
+  assert.equal(namesAPageNumber(q()), false);
+  for (const stem of ["On page 3, what is said?", "On Page 12 the speaker", "See page number 4.", "Pages 3-4 cover it", "On page three the speaker", "On page #7"]) {
+    assert.equal(namesAPageNumber(q({ stem })), true, stem);
+  }
+  assert.equal(namesAPageNumber(q({ explanation: "As stated on page 9." })), true, "the explanation is checked");
+  assert.equal(namesAPageNumber(q({ options: [{ text: "Page 2" }, { text: "Two" }] })), true, "and so are the options");
+  for (const stem of ["What did they say about pagination?", "The homepage 3 times", "How many pages does the speaker mention reading?", "What is the page for?"]) {
+    assert.equal(namesAPageNumber(q({ stem })), false, stem);
+  }
+  assert.equal(namesAPageNumber({ ...q(), evidence: [{ text: "Turn to page 3." }] }), false, "the speaker's own words may say it");
 });

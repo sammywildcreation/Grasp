@@ -22,7 +22,10 @@ export type TakeQuestion = {
   explanation: string;
   /** One to three sentences exactly as they matched the document. */
   evidence: EvidenceLine[];
+  /** A document's question cites a page. A recording's never does: see `time`. */
   page: number | null;
+  /** A recording's question cites the stretch of audio it came from, as real times. */
+  time?: { startMs: number; endMs: number } | null;
 };
 
 /** What the page loads for a quiz that can be taken: its questions and any open attempt. */
@@ -78,7 +81,7 @@ export type TakeAnswer = { questionId: string; chosen: string };
  * dropped rather than shown half-formed: a card with no options is worse than a
  * quiz one question short, and the short quiz is visible in the rail.
  */
-export function parseQuestion(row: Record<string, unknown>): TakeQuestion | null {
+export function parseQuestion(row: Record<string, unknown>, recording = false): TakeQuestion | null {
   const options = Array.isArray(row.options)
     ? (row.options as Record<string, unknown>[])
         .filter((o) => o && typeof o.id === "string" && typeof o.text === "string")
@@ -104,7 +107,12 @@ export function parseQuestion(row: Record<string, unknown>): TakeQuestion | null
     correctOption: row.correct_option,
     explanation: typeof row.explanation === "string" ? row.explanation : "",
     evidence,
-    page: typeof cite.page === "number" ? cite.page : null,
+    // By the kind of source, not by whatever the row happens to hold: a recording shows no page whatever is stored.
+    page: !recording && typeof cite.page === "number" ? cite.page : null,
+    time:
+      recording && typeof cite.start_ms === "number" && typeof cite.end_ms === "number"
+        ? { startMs: cite.start_ms, endMs: cite.end_ms }
+        : null,
   };
 }
 

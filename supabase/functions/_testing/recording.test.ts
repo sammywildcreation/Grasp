@@ -10,7 +10,8 @@
  * Proof that these would notice a broken seam: `npm run mutate:glue recording`.
  */
 import assert from "node:assert/strict";
-import { bootDb, call, seedUser, settle, USER_A, type ClaudeCall, type ClaudeReply } from "./harness.ts";
+import { bootDb, call, settle, type ClaudeCall, type ClaudeReply } from "./harness.ts";
+import { SEGMENT_MS, seedRecording as seedRecordingIn, transcriptOf } from "./recording-fixtures.ts";
 import { support } from "./support.ts";
 import { buildTranscriptUnits, TRANSCRIPT_UNIT_WINDOW_MS } from "../_shared/transcript-units.ts";
 
@@ -21,32 +22,7 @@ const FN = "generate-summary" as const;
 type Cite = { start_ms: number; end_ms: number };
 type Sections = Array<{ heading: string; body: string; cite: Cite & { page?: number } }>;
 
-/** A segment is ten seconds and about 260 characters: twelve to a unit, three chunks to a unit. */
-const SEGMENT_MS = 10_000;
-const LINE =
-  "The speaker explains how an output is what a programme produces and an outcome is what changes for the people it reaches, and why the two must be measured apart.";
-function transcriptOf(count: number, quiet: (i: number) => boolean = () => false) {
-  return Array.from({ length: count }, (_, i) => ({
-    id: i,
-    text: `${quiet(i) ? "[quiet] " : ""}Segment ${i} ${LINE}`,
-    start_ms: i * SEGMENT_MS,
-    end_ms: (i + 1) * SEGMENT_MS,
-  }));
-}
-
-async function seedRecording(segments: unknown[], durationMs: number | null, status = "ready"): Promise<string> {
-  await seedUser(db, USER_A);
-  const id = (await db.query<{ id: string }>(
-    `insert into public.sources (user_id, kind, title, status, storage_path, duration_ms)
-     values ($1, 'audio', 'Interview', $2, $4, $3) returning id`,
-    [USER_A, status, durationMs, `${USER_A}/audio/original.m4a`],
-  )).rows[0].id;
-  await db.query(
-    `insert into public.transcripts (source_id, provider, status, full_text, segments) values ($1, 'groq', 'ready', 'x', $2::jsonb)`,
-    [id, JSON.stringify(segments)],
-  );
-  return id;
-}
+const seedRecording = (segments: unknown[], durationMs: number | null, status = "ready") => seedRecordingIn(db, segments, durationMs, status);
 
 /** The fake model for a recording: one section per chunk it is shown, unless the chunk is marked quiet. */
 function responder(over: { quietAnswersNull?: boolean } = {}): (c: ClaudeCall) => ClaudeReply {
