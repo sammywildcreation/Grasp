@@ -3,7 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
-import { PageChip } from "./PageChip";
+import { CitationChip } from "./CitationChip";
+import {
+  RECORDING_STILL_WRITING,
+  RECORDING_SUBTITLE,
+  RecordingPartialNotice,
+} from "./RecordingPartialNotice";
+import { PARTIAL_DEFAULT, PARTIAL_REASONS } from "@/lib/partial-reasons";
+import { coveredPages, type SectionCite } from "@/lib/summary-cite";
+import { workingCopy } from "@/lib/upload-status";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
@@ -29,7 +37,8 @@ import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 import { createRowGate } from "@/lib/row-version";
 
-export type Section = { heading: string; body: string; cite: { page: number } };
+/** A document's section cites a page; a recording's cites a stretch of audio. See lib/summary-cite.ts. */
+export type Section = { heading: string; body: string; cite: SectionCite };
 
 export type SummaryState = {
   status: "none" | "pending" | "processing" | "ready" | "partial" | "failed";
@@ -126,9 +135,11 @@ function Stalled({ stage }: { stage: "reading" | "writing" }) {
 function StillWriting({
   state,
   pageCount,
+  recording = false,
 }: {
   state: SummaryState;
   pageCount: number | null;
+  recording?: boolean;
 }) {
   const pct =
     state.progressTotal > 0
@@ -149,7 +160,7 @@ function StillWriting({
           phase: state.phase,
           units: state.phasePages,
           pageCount,
-        }) ?? "Still reading the document…"}
+        }) ?? (recording ? RECORDING_STILL_WRITING : "Still reading the document…")}
       </p>
     </div>
   );
@@ -175,47 +186,6 @@ function StillWriting({
  * billing. "retry: false" is not a detail: a button that cannot succeed is its
  * own small lie, and nothing the reader presses will put credit on an account.
  */
-const PARTIAL_REASONS: Record<string, { reason: string; retry: boolean }> = {
-  no_credit: {
-    reason:
-      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
-    retry: false,
-  },
-  generation_auth_failed: {
-    reason:
-      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
-    retry: false,
-  },
-  generation_rate_limited: {
-    reason:
-      "Grasp is busy right now. Try again in a minute. What’s here is saved.",
-    retry: true,
-  },
-  generation_overloaded: {
-    reason:
-      "Grasp is busy right now. Try again in a minute. What’s here is saved.",
-    retry: true,
-  },
-  // Mine, not Sam's, and flagged as such: these two are our side but they do
-  // clear on a retry, so they say so without naming the mechanism.
-  generation_truncated: {
-    reason:
-      "Grasp stopped before finishing this. Try again. What’s here is saved.",
-    retry: true,
-  },
-  generation_handover_failed: {
-    reason:
-      "Grasp stopped before finishing this. Try again. What’s here is saved.",
-    retry: true,
-  },
-};
-
-/** The model was reached and had nothing usable to say. Sam's words. */
-const PARTIAL_DEFAULT = {
-  reason: "The rest couldn’t be generated. You can try again.",
-  retry: true,
-};
-
 /**
  * Reasons that name the pages themselves, so the "Missing:" line is suppressed
  * rather than saying the same numbers twice.
@@ -271,15 +241,20 @@ export function PartialNotice({
   total,
   errorCode,
   onRetry,
+  recording = false,
 }: {
   pages: number[];
   total: number | null;
   errorCode: string | null;
+  /** A recording has no pages: the notice names no count and no range, only that part of it is missing. */
+  recording?: boolean;
   /** Omitted by the style guide, which is a Server Component and cannot pass
       a function across the boundary. The button is then inert, which is what
       a gallery wants. */
   onRetry?: () => void;
 }) {
+  if (recording) return <RecordingPartialNotice errorCode={errorCode} onRetry={onRetry} />;
+
   const covered = new Set(pages.filter(Number.isFinite));
   if (covered.size === 0) return null;
 
@@ -361,6 +336,8 @@ export function SummaryPanel({
 }) {
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
+  /** A recording's summary cites moments, not pages. Decides every chip and every sentence about coverage. */
+  const recording = sourceKind === "audio";
 
   // Which rows are worth acting on. Seeded with the version the server rendered
   // this page from, so the catch-up fetch of that same row is a duplicate and
@@ -624,6 +601,11 @@ export function SummaryPanel({
 
   if (sourceStatus !== "ready") {
     if (isStalled(sourceStatus, sourceUpdatedAt)) return <Stalled stage="reading" />;
+    // A recording is still being transcribed: Sam's own working line for it, never "pages".
+    if (recording) {
+      const copy = workingCopy("processing", "audio");
+      return <ProcessingState title={copy.title} status={copy.line} />;
+    }
     return <ProcessingState title="Processing" status="Reading the pages..." />;
   }
 
@@ -667,7 +649,8 @@ export function SummaryPanel({
         <div className="flex flex-col gap-6">
           {state.status === "partial" ? (
             <PartialNotice
-              pages={state.sections.map((s) => s.cite.page)}
+              pages={coveredPages(state.sections)}
+              recording={recording}
               total={pageCount}
               errorCode={state.errorCode}
               onRetry={generate}
@@ -689,13 +672,13 @@ export function SummaryPanel({
                 <h3 className="text-card-title text-text-strong-950">
                   {section.heading}
                 </h3>
-                <PageChip page={section.cite.page} />
+                <CitationChip cite={section.cite} recording={recording} />
               </div>
               <p className="text-body text-text-sub-600">{section.body}</p>
             </div>
           ))}
 
-          {working ? <StillWriting state={state} pageCount={pageCount} /> : null}
+          {working ? <StillWriting state={state} pageCount={pageCount} recording={recording} /> : null}
         </div>
       );
     }
@@ -747,6 +730,7 @@ export function SummaryPanel({
             tool={historyTool}
             state={state}
             pageCount={pageCount}
+            recording={recording}
             quiz={quiz}
             quizResult={score}
             flashcards={flashcards}
@@ -761,7 +745,11 @@ export function SummaryPanel({
           <GetStarted
             art={SUMMARY_ART}
             heading="Generate Summary"
-            subtitle="A summary of this document, with every point linked back to the page it came from."
+            subtitle={
+              recording
+                ? RECORDING_SUBTITLE
+                : "A summary of this document, with every point linked back to the page it came from."
+            }
             cta="Get Started"
             onStart={generate}
             history={

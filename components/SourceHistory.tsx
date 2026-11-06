@@ -5,6 +5,7 @@ import { FeatureIcon, type Feature } from "./FeatureIcon";
 import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
+import { coveredPages } from "@/lib/summary-cite";
 import { historySubtitle } from "@/lib/panel-view";
 import type { SummaryState } from "./SummaryPanel";
 import { quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
@@ -35,14 +36,17 @@ import {
  * truncated-generation copy, so the app speaks with one voice about the same
  * kind of event.
  */
-function summaryMeta(state: SummaryState, pageCount: number | null): string {
+function summaryMeta(state: SummaryState, pageCount: number | null, recording = false): string {
   if (state.status === "processing" || state.status === "pending") {
     return "Writing now";
   }
   if (state.status === "failed") return "Stopped before finishing";
 
+  // A recording has no pages to count. COPY IS MINE, flagged.
+  if (recording && state.status === "partial") return "Covers part of the recording";
+
   if (state.status === "partial") {
-    const covered = new Set(state.sections.map((s) => s.cite.page)).size;
+    const covered = new Set(coveredPages(state.sections)).size;
     return pageCount
       ? `Covers ${covered} of ${pageCount} pages`
       : `Covers ${covered} ${covered === 1 ? "page" : "pages"}`;
@@ -57,6 +61,7 @@ export function SourceHistory({
   tool,
   state,
   pageCount,
+  recording = false,
   quiz = null,
   quizResult = null,
   flashcards = null,
@@ -69,6 +74,8 @@ export function SourceHistory({
   tool: Feature;
   state: SummaryState;
   pageCount: number | null;
+  /** A recording's summary cites moments, so its row never counts pages. */
+  recording?: boolean;
   /** The quiz activity, or null when there is none. */
   quiz?: QuizRowState | null;
   /** The latest finished attempt's score, or null when the quiz has not been taken. */
@@ -129,7 +136,7 @@ export function SourceHistory({
         variant="secondary"
         onClick={() => onStartTool?.("summary")}
         disabled={running}
-        title={running ? summaryMeta(state, pageCount) : undefined}
+        title={running ? summaryMeta(state, pageCount, recording) : undefined}
       >
         New summary
       </Button>
@@ -175,7 +182,7 @@ export function SourceHistory({
           <span className="min-w-0 flex-1">
             <span className="block text-ui-label text-text-strong-950">Summary</span>
             <span className="block truncate text-caption text-text-sub-600">
-              {summaryMeta(state, pageCount)}
+              {summaryMeta(state, pageCount, recording)}
             </span>
           </span>
           <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />

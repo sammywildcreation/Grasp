@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { formatMediaTime, segmentAt } from "@/lib/media-time";
+import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
 
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
@@ -45,6 +46,16 @@ export function MediaReader({
     setPosition(ms);
     void el.play().catch(() => {});
   }, []);
+
+  // A time chip in the summary asks for a moment. The player is this component's, so the seek is too.
+  useEffect(() => {
+    const onSeek = (e: Event) => {
+      const ms = (e as CustomEvent<{ ms?: number }>).detail?.ms;
+      if (typeof ms === "number" && Number.isFinite(ms)) seek(ms);
+    };
+    window.addEventListener(SOURCE_SEEK_EVENT, onSeek);
+    return () => window.removeEventListener(SOURCE_SEEK_EVENT, onSeek);
+  }, [seek]);
 
   const nudge = (deltaMs: number) => {
     const el = audio.current;

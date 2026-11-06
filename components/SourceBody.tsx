@@ -32,6 +32,7 @@ import {
   SOURCE_ACTIVITY_EVENT,
   SOURCE_MADE_EVENT,
   SOURCE_PAGE_EVENT,
+  SOURCE_SEEK_EVENT,
   rememberSourceView,
   type SourceView,
 } from "@/lib/source-view";
@@ -195,8 +196,13 @@ export function SourceBody({
   // rather than a second screen.
   useEffect(() => {
     const onPage = () => setSheet((s) => (s === "full" ? "half" : s));
+    // A time chip is the same request for a recording: the player is behind the sheet, so the sheet drops.
     window.addEventListener(SOURCE_PAGE_EVENT, onPage);
-    return () => window.removeEventListener(SOURCE_PAGE_EVENT, onPage);
+    window.addEventListener(SOURCE_SEEK_EVENT, onPage);
+    return () => {
+      window.removeEventListener(SOURCE_PAGE_EVENT, onPage);
+      window.removeEventListener(SOURCE_SEEK_EVENT, onPage);
+    };
   }, []);
 
   // What exists, kept current by the panel rather than re-queried here.

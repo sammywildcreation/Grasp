@@ -42,6 +42,7 @@ import {
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
+import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "summary-batched-2026-10-03";
@@ -228,10 +229,19 @@ type Job = {
    * nothing.
    */
   prune?: boolean;
+  /**
+   * The source is a recording. The run is then handed a client that answers `source_pages` from the transcript's
+   * units and stores time ranges where it would store pages (`_shared/transcript-store.ts`). Nothing else in this
+   * function knows. Rides on the job, so a handover stays a recording's run.
+   */
+  recording?: boolean;
 };
 
 async function run(job: Job) {
-  const db = serviceClient();
+  const rawDb = serviceClient();
+  // A document's run is handed the service client itself, exactly as before. A recording's is handed the same client
+  // behind the unit/time translation; the rest of this function cannot tell the difference.
+  const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId)) : rawDb;
   const started = Date.now();
 
   const fail = async (code: string, message: string) => {
@@ -888,7 +898,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status")
+    .select("id, user_id, status, kind")
     .eq("id", sourceId)
     .single();
 
@@ -1024,6 +1034,7 @@ Deno.serve(async (req) => {
       runId: runRow.id,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
+      ...(source.kind === "audio" ? { recording: true } : {}),
     }),
   );
 

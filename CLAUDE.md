@@ -3803,6 +3803,52 @@ Built from `AUDIO-VIDEO-UI.md` (now committed; it is the spec for audio and vide
   rejection rate is unknown), and the page against a real session. Deploy: `npx supabase functions deploy
   transcribe-source --project-ref <ref>`; no migration.
 
+### Audio slice four, part one: the summary of a recording (6 Nov 2026)
+
+Sam's constraint decided the design: **summary, quiz and flashcards are verified on real documents and are not put at risk
+for a feature they do not use.** `citations.ts`, `slots.ts`, the chunker and the coverage logic are UNTOUCHED, not even a type
+widening, and the whole existing suite passes unmodified (631 node, 240 glue).
+
+- **A recording is fed to that machinery as numbered units posing as pages.** `_shared/transcript-units.ts`: the transcript is
+  cut into units of about two minutes (`TRANSCRIPT_UNIT_WINDOW_MS`, written once), each built from WHOLE segments (a segment is
+  never split; one longer than the window is a unit alone), numbered from 1, a trailing unit under a quarter of the window
+  folded into the one before, `end_ms` clamped to the recording's duration. **Derived on read, never stored**: no table, no
+  migration, and nothing in `source_pages` (rows there would tell the reader, the page count and the document path that a
+  recording has pages).
+- **The unit number never leaves the generation step.** `_shared/transcript-store.ts` hands a recording's run a client
+  (`recordingDb`) that translates at the boundary: `source_pages` is answered from the units; a write to `summaries` has every
+  `{page: unit}` rewritten to `{start_ms, end_ms}` before it is sent; a read turns the times back into the unit the glue counts in
+  (coverage, prune, order); a write to `activities` drops `phase_pages` (unit numbers) and rewrites "Pages not covered: 3, 4" as
+  "Parts not covered: 4:00–6:00". **What is stored is always real times**, so changing the window later cannot move an existing
+  citation; the read-back maps a stored start to the unit that CONTAINS it, not the nearest, so it survives a changed window.
+- **THE ONE EDIT TO `generate-summary/index.ts`, and why it had to be there.** The shared function reads `cite.page` in its own
+  coverage check, prune and sort, and writes it, so "translate when persisted" cannot be done without either changing that glue
+  or translating both ways at the database boundary. The second keeps the glue untouched: three seams, all inert for a document
+  (`recording` is never set, the client is the service client itself): `kind` added to the source select, a `recording: true` flag
+  on the job (rides the handover), and `const db = job.recording ? recordingDb(...) : rawDb`. This is NOT in the protected list
+  (index.ts is glue, not the citation machinery) but it is the verified function, so it is stated plainly.
+- **The UI renders a time chip that seeks the player.** `TimeRangeChip` ("4:00–6:00", accessible name "Play from 4:00") dispatches
+  `SOURCE_SEEK_EVENT`; `MediaReader` listens and calls its own `seek` (the one the transcript chips use), and the mobile sheet drops
+  to half so the player behind it shows. **`lib/summary-cite.ts#chipFor` enforces the standing rule by shape: for a recording a
+  page cite earns NO chip, for a document a time cite earns none.** The partial notice, the History row and the working lines for a
+  recording name no page, no count and no range. Tests render the real components and fail if the word "page" can reach a recording.
+- **No disclaimer about transcribed quotes** (Sam): tapping the chip plays the audio and that is the correction.
+- **Copy that is mine, flagged:** "This summary doesn't cover the whole recording." / "Some parts had nothing to summarise." /
+  "Some parts couldn't be summarised. You can try again." (the page-free partial notice); "Covers part of the recording" (the
+  History row); "Still going through the recording…"; and the Get Started subtitle "A summary of this recording, with every point
+  linked to the moment it came from." The not-ready working screen reuses Sam's audio line ("Listening to your audio").
+- **Known and left alone:** the notice cannot name WHICH stretch is missing (a recording's coverage gaps are computable from the
+  units but the panel does not carry the segments, and passing them again would double a large payload); the gap is in the stored
+  `error_message` ("Parts not covered: …"). The sweep prompts tell the model "page N", so a model could in principle write "page 3"
+  inside a section body; the prompts are shared and unchanged, and nothing strips it. Quiz and flashcards on a recording are not
+  built and read an empty `source_pages`. **Not proved:** the real model's summaries of a real transcript, and the screens in a
+  real session.
+- **Proved:** `transcript-units.test.mjs` (18), `recording.test.ts` (8 scenarios through the real index.ts, asserting on EVERY
+  write, not only the final rows), `RecordingSummary.test.mjs` (7). **Mutation: 17 mutants of the server seam and units (in
+  `npm run mutate:glue`), all caught; 14 of the UI pieces by a scratch script, all caught.** Two server mutants survived at first and both
+  were the tests' fault: the sweep's heartbeat was the only write that carried a unit number and no scenario ran a sweep with the
+  assertion on; and "contains" versus "nearest" gave the same answer for every fixture.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

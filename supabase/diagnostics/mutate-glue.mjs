@@ -145,7 +145,7 @@ const M = [
   ["transcribe: the file-derived title is not remembered", "fileTitle: source.title,", "fileTitle: \"\",", TRANSCRIBE],
   ["transcribe: a missing Groq key is not noticed", "if (!groqKey) return fail(\"no_api_key\", \"GROQ_API_KEY is not set\");", "", TRANSCRIBE],
   ["transcribe: there is no heartbeat write", "const setPhase = async (phase: \"transcribing\" | \"titling\") => {", "const setPhase = async (phase: \"transcribing\" | \"titling\") => {\n    return;", TRANSCRIBE],
-  ["transcribe: a heartbeat that landed nowhere is carried on from", "if (!data || data.length === 0) throw new RunCancelled();", "", TRANSCRIBE],
+  ["transcribe: a heartbeat that landed nowhere is carried on from", ".select(\"source_id\");\n    if (!data || data.length === 0) throw new RunCancelled();\n  };", ".select(\"source_id\");\n  };", TRANSCRIBE],
   ["transcribe: a missing file is not noticed", "if (dlError || !file) return fail(", "if (false) return fail(", TRANSCRIBE],
   ["transcribe: an empty file is sent", "if (file.size === 0) return fail(\"download_failed\", \"The file is empty\");", "", TRANSCRIBE],
   ["transcribe: an oversized stored file is sent", "if (file.size > MAX_AUDIO_BYTES) return fail(\"file_too_large\", \"The file is over 25MB\");", "", TRANSCRIBE],
@@ -188,9 +188,9 @@ const M = [
   ["transcribe: a failure does not fail the source", "    if (data && data.length > 0) {\n      await db\n        .from(\"sources\")", "    if (false) {\n      await db\n        .from(\"sources\")", TRANSCRIBE],
   ["transcribe: a failure fails the source even when it did not land", "    if (data && data.length > 0) {\n      await db\n        .from(\"sources\")", "    if (true) {\n      await db\n        .from(\"sources\")", TRANSCRIBE],
   ["transcribe: a title is asked for a short transcript", "if (!worthTitling(text)) return;", "", TRANSCRIBE],
-  ["transcribe: a title is attempted without a key", "if (!anthropicKey) {", "if (false) {", TRANSCRIBE],
-  ["transcribe: no heartbeat before the title", "await setPhase(\"titling\");", "", TRANSCRIBE],
-  ["transcribe: no liveness check before the title", "if (!(await live())) throw new RunCancelled();\n      const reply", "const reply", TRANSCRIBE],
+  ["transcribe: a title is attempted without a key", "if (!anthropicKey) {\n      console.log(\"transcribe-source: no ANTHROPIC_API_KEY; the title", "if (false) {\n      console.log(\"transcribe-source: no ANTHROPIC_API_KEY; the title", TRANSCRIBE],
+  ["transcribe: no heartbeat before the title", "await setPhase(\"titling\");\n      if (!(await live())) throw new RunCancelled();\n      const reply = await callClaude(anthropicKey, titleSystemPrompt()", "if (!(await live())) throw new RunCancelled();\n      const reply = await callClaude(anthropicKey, titleSystemPrompt()", TRANSCRIBE],
+  ["transcribe: no liveness check before the title", "if (!(await live())) throw new RunCancelled();\n      const reply = await callClaude(anthropicKey, titleSystemPrompt()", "const reply = await callClaude(anthropicKey, titleSystemPrompt()", TRANSCRIBE],
   ["transcribe: no liveness check after the title", "MAX_TITLE_TOKENS);\n      if (!(await live())) throw new RunCancelled();", "MAX_TITLE_TOKENS);", TRANSCRIBE],
   ["transcribe: a truncated title is used", "const title = reply.truncated ? null : cleanTitle(reply.text);", "const title = cleanTitle(reply.text);", TRANSCRIBE],
   ["transcribe: a title overwrites a name someone set", ".update({ title }).eq(\"id\", j.sourceId).eq(\"title\", j.fileTitle);", ".update({ title }).eq(\"id\", j.sourceId);", TRANSCRIBE],
@@ -205,11 +205,38 @@ const M = [
   ["transcribe: a chapters write that landed nowhere is ignored", "if (!data || data.length === 0) throw new RunCancelled();\n    } catch (e) {\n      if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", "} catch (e) {\n      if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", TRANSCRIBE],
   ["transcribe: a failing chapters step fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", "throw e;\n      console.error(`transcribe-source: chapters", TRANSCRIBE],
   ["transcribe: chapters are never asked for", "    await titleStep(job, transcript.text, isLive);\n    await chaptersStep(job, transcript.segments, isLive);", "    await titleStep(job, transcript.text, isLive);", TRANSCRIBE],
-  ["transcribe: a failing title fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(", "throw e;\n      console.error(", TRANSCRIBE],
-  ["transcribe: a cancelled run is swallowed by the title step", "if (e instanceof RunCancelled) throw e;\n      console.error(", "console.error(", TRANSCRIBE],
+  ["transcribe: a failing title fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: title step", "throw e;\n      console.error(`transcribe-source: title step", TRANSCRIBE],
+  ["transcribe: a cancelled run is swallowed by the title step", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: title step", "console.error(`transcribe-source: title step", TRANSCRIBE],
+
+  // ---- a recording's summary: the seam in index.ts, the adapter, and the units (28 Oct slice four, part one) ----
+  ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId)) : rawDb;", "const db = rawDb;", SUMMARY, { test: "recording" }],
+  ["recording: an audio source does not start a recording's run", '...(source.kind === "audio" ? { recording: true } : {}),', "", SUMMARY, { test: "recording" }],
+  ["recording: a document is wrapped as a recording", "const db = job.recording ?", "const db = true ?", SUMMARY, { test: "summary" }],
+  ["recording: source_pages is read from the table", 'if (table === "source_pages") return unitPagesQuery(units);', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: sections are stored with their unit number", "sections: sectionsToTimes(units, (v as Row).sections)", "sections: (v as Row).sections", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: stored times are not turned back into units for the glue", "sections: sectionsToUnits(units, (data as Row).sections)", "sections: (data as Row).sections", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: phase_pages carries unit numbers", 'if ("phase_pages" in out) out.phase_pages = null;', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: the gap message names pages", "out.error_message = `Parts not covered: ${describeUnitTimes(units, numbers)}`;", "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["recording: an unknown unit is stored as it is", "throw new Error(`A section cited unit ${String(s?.cite?.page)}, which is not a unit of this recording`);", "return s;", SUMMARY, { file: "_shared/transcript-store.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a segment can be split across units", "if (open && seg.end_ms - open.start_ms <= windowMs) {", "if (open && seg.start_ms - open.start_ms <= windowMs) {", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a unit is numbered from 0", "n: i + 1,", "n: i,", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: times are not clamped to the recording's length", "end_ms: duration === null ? s.end_ms : Math.min(s.end_ms, duration),", "end_ms: s.end_ms,", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a segment past the end of the recording is kept", ".filter((s) => duration === null || s.start_ms < duration)", "", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a stub tail is left as a unit", "if (last && before && last.end_ms - last.start_ms < TRANSCRIPT_UNIT_MIN_TAIL_MS) {", "if (false) {", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: segments are cut in the order given, not by time", ".sort((a, b) => a.s.start_ms - b.s.start_ms || a.i - b.i)", "", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a segment with no words becomes part of a unit", "text.trim().length > 0 &&", "", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
+  ["recording: a stored range is mapped back by nothing", "const holding = units.find((u) => start >= u.start_ms && start < u.end_ms);", "const holding = undefined;", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
 ];
 
 function run(dir, file = "glue") {
+  // "node:<path under supabase/functions>" runs a pure node test file against the mutated copy instead of a glue file.
+  if (file.startsWith("node:")) {
+    const test = join(dir, "supabase/functions", file.slice(5));
+    const r = spawnSync(process.execPath, ["--import", join(ROOT, "scripts/tsx-loader.mjs"), "--test", test], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
+    const plain = ((r.stdout ?? "") + (r.stderr ?? "")).replace(/\x1b\[[0-9;]*m/g, "");
+    const failed = [...plain.matchAll(/^✖ (.*?) \(/gm)].map((m) => m[1]).filter((n) => !n.endsWith(".mjs"));
+    return { code: r.status, failed, out: plain };
+  }
   const r = spawnSync(DENO, ["test", "--no-check", "--allow-all", `_testing/${file}.test.ts`], { cwd: join(dir, "supabase/functions"), encoding: "utf8", timeout: 240_000 });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
@@ -234,11 +261,12 @@ if (b.code !== 0) {
 console.log("baseline green");
 
 let survived = 0, caught = 0, skipped = 0;
-for (const [name, find, replace, only] of M) {
+for (const [name, find, replace, only, extra] of M) {
   if (ONLY && !name.includes(ONLY)) continue;
   for (const fn of only ?? PAIR) {
     const dir = fresh();
-    const file = join(dir, `supabase/functions/${fn}/index.ts`);
+    // `extra` points a mutant at a shared file and names the test file that must go red for it.
+    const file = join(dir, `supabase/functions/${extra?.file ?? `${fn}/index.ts`}`);
     const src = readFileSync(file, "utf8");
     const hit = typeof find === "string" ? src.split(find).length - 1 : (src.match(new RegExp(find.source, "g")) ?? []).length;
     if (hit !== 1) {
@@ -248,7 +276,7 @@ for (const [name, find, replace, only] of M) {
       continue;
     }
     writeFileSync(file, typeof find === "string" ? src.replace(find, () => replace) : src.replace(find, replace));
-    const r = run(dir, TESTS[fn]);
+    const r = run(dir, extra?.test ?? TESTS[fn]);
     rmSync(dir, { recursive: true, force: true });
     if (r.code !== 0 && r.failed.length === 0) {
       survived++;

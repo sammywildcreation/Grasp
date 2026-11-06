@@ -200,3 +200,4 @@ Done 29 Oct: `Audio Transcripts`, light and dark — chapter paragraphs split in
 - **Slice three — done, verified by Sam using it.** The transcript view opens; Grasp-generated chapters matched the recording; timestamps seek in both tabs; dark mode holds; the PDF flow still works.
 
 Fixed 6 Nov: a finished source of either kind opens its own page (the reader for a PDF, the player for audio) instead of landing in the Library.
+- **Slice four, part one — built, unverified by a person (6 Nov).** Summary of a recording: the transcript is cut into units of about two minutes and fed to the summary machinery unchanged; sections are stored and shown as time ranges ("4:00–6:00"), and tapping one plays the recording from there. No page number can reach the screen for a recording. Not in this part: quiz, flashcards, the section card with its own player, and the trim range scoping generation.

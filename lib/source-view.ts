@@ -26,6 +26,20 @@ export const SOURCE_VIEW_COOKIE = "grasp-source-view";
 export const SOURCE_PAGE_EVENT = "grasp:source-page";
 
 /**
+ * Fired when a time chip in a summary asks the player to play from a moment. Detail is `{ ms }`.
+ *
+ * An event for the reason SOURCE_PAGE_EVENT is one: the chip is inside the summary panel and the player is in the
+ * reader, and a callback threaded between them would couple two components for one interaction. The sheet listens
+ * as well, so on a phone it drops to half and the player behind it can be seen.
+ */
+export const SOURCE_SEEK_EVENT = "grasp:source-seek";
+
+/** Asks the player to seek to `ms` and play. Nothing happens if there is no player on the page. */
+export function seekSourceTime(ms: number) {
+  window.dispatchEvent(new CustomEvent(SOURCE_SEEK_EVENT, { detail: { ms } }));
+}
+
+/**
  * Fired when an activity pill opens an activity.
  *
  * The desktop panel opens on History and you choose from it; the mobile
