@@ -9,7 +9,7 @@ import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
-import { nextUploadStatus } from "@/lib/upload-status";
+import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
@@ -64,11 +64,10 @@ export function DocumentUpload() {
     onRow: (row) => {
       setStatus((current) => nextUploadStatus(current, row.status));
       if (row.status === "failed") {
-        setError(row.error_message ?? "Processing failed.");
+        setError(row.error_message ?? DOCUMENT_FAILED_FALLBACK);
       }
       if (row.status === "ready" && sourceId) {
-        // There is no transcript view yet, so an audio source lands in the Library, where it now carries its title.
-        router.push(kind === "audio" ? "/library" : `/sources/${sourceId}`);
+        router.push(readyDestination(sourceId));
       }
     },
     start: async () => {
@@ -177,17 +176,9 @@ export function DocumentUpload() {
   }
 
   if (status === "uploading" || status === "processing") {
+    const copy = workingCopy(status, kind);
     return (
-      <ProcessingState
-        title={status === "uploading" ? "Uploading" : kind === "audio" ? "Listening to your audio" : "Processing"}
-        status={
-          status === "uploading"
-            ? "Getting your file across. This part is quick."
-            : kind === "audio"
-              ? "Grasp is writing down every word. A long recording takes a few minutes."
-              : "Reading the pages..."
-        }
-      />
+      <ProcessingState title={copy.title} status={copy.line} />
     );
   }
 

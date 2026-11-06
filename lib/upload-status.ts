@@ -12,3 +12,20 @@ export function nextUploadStatus(current: UploadStatus, rowStatus: string): Uplo
   if (rowStatus === "ready" || rowStatus === "failed" || rowStatus === "processing") return rowStatus;
   return current;
 }
+
+/** A finished source opens its own page, whatever its kind: the reader for a document, the player for audio. */
+export function readyDestination(sourceId: string): string {
+  return `/sources/${sourceId}`;
+}
+
+/** The words on the working screen. The product never says "processing" (Sam, 29 Oct 2026). */
+export function workingCopy(status: "uploading" | "processing", kind: "document" | "audio"): { title: string; line: string } {
+  if (status === "uploading") return { title: "Uploading", line: "Getting your file across. This part is quick." };
+  if (kind === "audio") {
+    return { title: "Listening to your audio", line: "Grasp is writing down every word. A long recording takes a few minutes." };
+  }
+  return { title: "Reading your document", line: "Grasp is going through it page by page." };
+}
+
+/** Shown when a failed source carries no reason of its own; a specific reason keeps its own wording. */
+export const DOCUMENT_FAILED_FALLBACK = "Grasp couldn't read this document.";

@@ -197,6 +197,6 @@ Done 29 Oct: `Audio Transcripts`, light and dark — chapter paragraphs split in
 
 - **Slice one — done, verified by Sam using it.** Audio under 25 MB uploads, transcribes through Groq with timestamps on the file's clock, and Grasp writes its own title. Segments carry per-segment confidence; words carry timing and no confidence, which is what the provider gives.
 - **Slice two — not started.** Browser audio extraction and compression, so size stops being the user's problem and video works at all.
-- **Slice three — in progress.** The transcript view: player, Chapters and Transcripts tabs, timestamps that seek.
+- **Slice three — done, verified by Sam using it.** The transcript view opens; Grasp-generated chapters matched the recording; timestamps seek in both tabs; dark mode holds; the PDF flow still works.
 
-Known gap by design: a finished audio source lands in the Library, and opening it shows an empty reader until slice three lands.
+Fixed 6 Nov: a finished source of either kind opens its own page (the reader for a PDF, the player for audio) instead of landing in the Library.
