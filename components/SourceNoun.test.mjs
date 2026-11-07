@@ -185,7 +185,7 @@ test("the setup form for a short file shows one honest option, in the right sing
 test("the model is told the source's own noun in the two prompts whose words can reach the reader", () => {
   const src = fs.readFileSync(new URL("../supabase/functions/_shared/transcription.ts", import.meta.url), "utf8");
   assert.match(src, /titleSystemPrompt\(noun: string = "audio"\)/);
-  assert.match(src, /chaptersSystemPrompt\(noun: string = "audio"\)/);
+  assert.match(src, /chaptersSystemPrompt\(noun: string = "audio"(, range\?: ChapterCountRange)?\)/);
   assert.ok(!/You name a recording|You divide a recording/.test(src));
 });
 

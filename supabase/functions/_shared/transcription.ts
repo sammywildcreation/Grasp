@@ -295,7 +295,34 @@ export const CHAPTER_TITLE_MAX_CHARS = 100;
 export const CHAPTER_DESCRIPTION_MAX_CHARS = 600;
 export const MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS = 60;
 
-export function chaptersSystemPrompt(noun: string = "audio") {
+/**
+ * HOW MANY CHAPTERS to ask for. Sam will react to the count when he sees it, so every number is here and every one is named.
+ *
+ * A real 37-minute file came back with 17+ chapters: one every two minutes. That is paragraphs, not chapters, and every
+ * extra chapter is two more timestamps that can fail. A chapter is a change of subject that runs for several minutes, so the
+ * prompt asks for ROUGHLY ONE PER THREE TO FIVE MINUTES: the most is one per 3 minutes, the fewest one per 5.
+ *   37 minutes -> 8 to 12 chapters;  6 minutes -> 2 to 3;  2 hours -> 20 (the ceiling).
+ * The floors keep a short file from being told to write one chapter (which divides nothing); the ceiling keeps a long one from
+ * being asked for fifty. These are asked for and not enforced: a reply with more or fewer is still checked by every other rule
+ * and never rejected for its count, because rejecting a whole good reply for being chatty would repeat the failure this fixes.
+ */
+export const CHAPTER_MINUTES_PER_CHAPTER_MOST = 3;
+export const CHAPTER_MINUTES_PER_CHAPTER_FEWEST = 5;
+export const CHAPTERS_FEWEST_FLOOR = 2;
+export const CHAPTERS_MOST_FLOOR = 3;
+export const CHAPTERS_CEILING = 20;
+
+export type ChapterCountRange = { fewest: number; most: number };
+
+/** The number of chapters to ask for, from how long the transcript runs. */
+export function chapterCountRange(durationMs: number): ChapterCountRange {
+  const minutes = Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 60_000 : 0;
+  const most = Math.min(CHAPTERS_CEILING, Math.max(CHAPTERS_MOST_FLOOR, Math.floor(minutes / CHAPTER_MINUTES_PER_CHAPTER_MOST)));
+  const fewest = Math.min(most, Math.max(CHAPTERS_FEWEST_FLOOR, Math.ceil(minutes / CHAPTER_MINUTES_PER_CHAPTER_FEWEST)));
+  return { fewest, most };
+}
+
+export function chaptersSystemPrompt(noun: string = "audio", range?: ChapterCountRange) {
   return `You divide the ${noun} into chapters for the person who made it.
 
 You are given its transcript as numbered lines, each beginning with [start-end] in milliseconds. Group consecutive lines into chapters. For each chapter write:
@@ -306,7 +333,8 @@ You are given its transcript as numbered lines, each beginning with [start-end] 
 
 Rules:
 - Copy start_ms and end_ms from the lines you were given. Never calculate, round or invent a time.
-- Chapters are in order and never overlap.
+- Chapters are in order and never overlap.${range ? `
+- Write about ${range.fewest === range.most ? range.most : `${range.fewest} to ${range.most}`} chapters. A chapter is a change of subject that runs for several minutes, not a paragraph: fewer, longer chapters are better than many short ones.` : ""}
 - Write only what the transcript says. If it does not say what a stretch is about, leave that stretch out.
 - Reply with JSON only: {"chapters":[{"title":"","start_ms":0,"end_ms":0,"description":""}]}
 - If there is nothing worth dividing, reply {"chapters":[]}.`;
@@ -344,24 +372,30 @@ export type ChapterInspection = {
   /** How many of the model's timestamps were snapped to a real boundary, and the farthest one moved. */
   snapped: number;
   maxSnapMs: number;
+  /** How many edges the model wrote from the other side of a pause (see inspectChapters). */
+  otherSide: number;
 };
 
-/** The nearest value of a sorted list to `value`, if it is within `tolerance`. */
-function nearest(sorted: number[], value: number, tolerance: number): { value: number; off: number } | null {
-  let lo = 0;
-  let hi = sorted.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (sorted[mid] < value) lo = mid + 1;
-    else hi = mid;
+/**
+ * A moment a chapter edge may name. `match` is the number the model may write; `resolved` is the transcript's own number it
+ * is stored as. For a boundary written the way the transcript has it they are equal (`direct`). Across a pause there are two
+ * honest descriptions of one boundary (see inspectChapters), and the second resolves to the other side of the pause.
+ */
+type Boundary = { match: number; resolved: number; direct: boolean };
+
+/** The boundary whose `match` is nearest `value`, if within `tolerance`. A tie keeps the first, which is the direct encoding (pushed first; a tie of the two encodings resolves to the same number anyway). */
+function nearest(candidates: Boundary[], value: number, tolerance: number): { resolved: number; match: number; off: number; direct: boolean } | null {
+  let best: Boundary | null = null;
+  let bestOff = Infinity;
+  for (const c of candidates) {
+    const off = Math.abs(c.match - value);
+    if (off < bestOff) {
+      best = c;
+      bestOff = off;
+    }
   }
-  let best: number | null = null;
-  for (const i of [lo - 1, lo]) {
-    if (i < 0 || i >= sorted.length) continue;
-    if (best === null || Math.abs(sorted[i] - value) < Math.abs(best - value)) best = sorted[i];
-  }
-  if (best === null || Math.abs(best - value) > tolerance) return null;
-  return { value: best, off: Math.abs(best - value) };
+  if (best === null || bestOff > tolerance) return null;
+  return { resolved: best.resolved, match: best.match, off: bestOff, direct: best.direct };
 }
 
 /**
@@ -381,14 +415,30 @@ export function inspectChapters(
 ): ChapterInspection {
   let snapped = 0;
   let maxSnapMs = 0;
+  let otherSide = 0;
   const refuse = (reason: ChapterRejection, detail: string | null = null): ChapterInspection => ({
-    chapters: null, reason, detail, snapped, maxSnapMs,
+    chapters: null, reason, detail, snapped, maxSnapMs, otherSide,
   });
   if (!raw || typeof raw !== "object") return refuse("not_an_object");
   const list = (raw as Record<string, unknown>).chapters;
   if (!Array.isArray(list)) return refuse("no_chapters_list");
-  const starts = [...new Set(segments.map((s) => s.start_ms))].sort((x, y) => x - y);
-  const ends = [...new Set(segments.map((s) => s.end_ms))].sort((x, y) => x - y);
+  // The segments in time order, so "the one before" and "the one after" mean what they say.
+  const ordered = [...segments].sort((x, y) => x.start_ms - y.start_ms);
+  const starts: Boundary[] = [];
+  const ends: Boundary[] = [];
+  ordered.forEach((seg, k) => {
+    starts.push({ match: seg.start_ms, resolved: seg.start_ms, direct: true });
+    ends.push({ match: seg.end_ms, resolved: seg.end_ms, direct: true });
+    // A pause between two segments is ONE boundary with two honest descriptions: where the speech before it stopped, and
+    // where the speech after it began. A chapter may end at either (it ends at the earlier, the transcript's own end), and
+    // begin at either (it begins at the later, the transcript's own start). Nothing is invented: both resolve to a real
+    // number from the transcript, and the tolerance around each is the same one.
+    const next = ordered[k + 1];
+    if (next) {
+      starts.push({ match: seg.end_ms, resolved: next.start_ms, direct: false });
+      ends.push({ match: next.start_ms, resolved: seg.end_ms, direct: false });
+    }
+  });
   const out: Chapter[] = [];
   let previousEnd = -1;
   let previousStart = -1;
@@ -409,28 +459,32 @@ export function inspectChapters(
     const start = nearest(starts, c.start_ms, CHAPTER_SNAP_MS);
     if (!start) {
       const near = nearest(starts, c.start_ms, Infinity);
-      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${c.start_ms} nearest=${near?.value ?? "none"} off_ms=${near?.off ?? "none"}`);
+      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${c.start_ms} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
     }
     const end = nearest(ends, c.end_ms, CHAPTER_SNAP_MS);
     if (!end) {
       const near = nearest(ends, c.end_ms, Infinity);
-      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${c.end_ms} nearest=${near?.value ?? "none"} off_ms=${near?.off ?? "none"}`);
+      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${c.end_ms} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
     }
-    for (const off of [start.off, end.off]) {
-      if (off > 0) {
+    for (const edge of [start, end]) {
+      if (edge.off > 0) {
         snapped += 1;
-        maxSnapMs = Math.max(maxSnapMs, off);
+        maxSnapMs = Math.max(maxSnapMs, edge.off);
       }
+      // Counted apart from the tolerance: this is not a near miss, it is the other side of a pause.
+      if (!edge.direct && edge.resolved !== edge.match) otherSide += 1;
     }
-    if (end.value < start.value) return refuse("end_before_start", `chapter=${i + 1} start=${start.value} end=${end.value}`);
+    const startMs = start.resolved;
+    const endMs = end.resolved;
+    if (endMs < startMs) return refuse("end_before_start", `chapter=${i + 1} start=${startMs} end=${endMs}`);
     // Before the previous chapter began is out of order; after it began but before it ended is an overlap.
-    if (start.value < previousStart) return refuse("out_of_order", `chapter=${i + 1} start=${start.value} previous_start=${previousStart}`);
-    if (start.value < previousEnd) return refuse("overlapping", `chapter=${i + 1} start=${start.value} previous_end=${previousEnd}`);
-    previousStart = start.value;
-    previousEnd = end.value;
-    out.push({ title, start_ms: start.value, end_ms: end.value, description });
+    if (startMs < previousStart) return refuse("out_of_order", `chapter=${i + 1} start=${startMs} previous_start=${previousStart}`);
+    if (startMs < previousEnd) return refuse("overlapping", `chapter=${i + 1} start=${startMs} previous_end=${previousEnd}`);
+    previousStart = startMs;
+    previousEnd = endMs;
+    out.push({ title, start_ms: startMs, end_ms: endMs, description });
   }
-  return { chapters: out, reason: null, detail: null, snapped, maxSnapMs };
+  return { chapters: out, reason: null, detail: null, snapped, maxSnapMs, otherSide };
 }
 
 /** The accepted chapters, or null. Kept for callers that do not need the reason. */

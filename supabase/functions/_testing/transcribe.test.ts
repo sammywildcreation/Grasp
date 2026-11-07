@@ -993,3 +993,70 @@ scenario("transcribe: the chapters ceiling follows the recording: 37 minutes ask
   assert.equal(o.chapters_outcome, "written");
   assert.match(o.chapters_detail!, /ceiling=7750 units=19/);
 });
+
+/* ------------------------------------------------ a boundary has two descriptions; how many chapters (7 Nov) */
+
+/** 37 minutes with ONE real pause: 2600 ms of silence before segment 100, as in the file that failed. */
+const WITH_PAUSE = goodTranscript({
+  text: undefined,
+  duration: 2222.6,
+  words: [],
+  segments: Array.from({ length: 222 }, (_, i) => {
+    const start = i * 10 + (i >= 100 ? 2.6 : 0);
+    return {
+      id: i, start, end: start + 10, avg_logprob: -0.1, compression_ratio: 1.2, no_speech_prob: 0.01,
+      text: ` Segment number ${i + 1} is about how a venture proves that the change it claims is real, and what a funder wants to see.`,
+    };
+  }),
+});
+
+scenario("transcribe: the REAL failure: a chapter ended at the start of the segment after a pause is accepted and stored as the end before it", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: WITH_PAUSE });
+  const sid = await fresh(w);
+  // Segment 99 ends at 1,000,000 ms and segment 100 starts at 1,002,600: the model wrote the far side of the pause.
+  asChapters(w, [
+    { title: "First half", start_ms: 0, end_ms: 1_002_600, description: "The first stretch." },
+    { title: "Second half", start_ms: 1_002_600, end_ms: 2_222_600, description: "The second stretch." },
+  ]);
+  await started(w, sid);
+  assert.deepEqual(
+    (await chapters(sid))!.map((c) => [c.start_ms, c.end_ms]),
+    [[0, 1_000_000], [1_002_600, 2_222_600]],
+    "stored as the transcript's own numbers: the first ends where the speech stopped, the second starts where it resumed",
+  );
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "written");
+  // Only the first chapter's END was written from the far side; the second chapter's start is segment 100's own start, direct.
+  assert.match(o.chapters_detail!, /other_side=1 /);
+});
+
+scenario("transcribe: a value matching neither side of the pause is still refused, whole, and recorded", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: WITH_PAUSE });
+  const sid = await fresh(w);
+  // 1,001,300 is 1300 ms from the end before the pause and from the start after it.
+  asChapters(w, [{ title: "First half", start_ms: 0, end_ms: 1_001_300, description: "The first stretch." }]);
+  await started(w, sid);
+  assert.equal(await chapters(sid), null);
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "rejected_end_not_near_a_segment_end");
+  assert.match(o.chapters_detail!, /chapter=1 value=1001300 nearest=\d+ off_ms=1300/);
+  assert.equal((await tr(sid)).status, "ready", "the transcript is not lost");
+});
+
+scenario("transcribe: the model is asked for 8 to 12 chapters for 37 minutes, and the ask is recorded", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: THIRTY_SEVEN_MIN });
+  const sid = await fresh(w);
+  asChapters(w, [{ title: "Whole talk", start_ms: 0, end_ms: 2_220_000, description: "All of it." }]);
+  await started(w, sid);
+  const call = w.claudeCalls.find((c) => c.system.startsWith("You divide"))!;
+  assert.match(call.system, /Write about 8 to 12 chapters/);
+  assert.match((await runOutcome()).chapters_detail!, /asked=8-12/);
+});
+
+scenario("transcribe: a reply with more chapters than were asked for is NOT rejected for its count", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, Array.from({ length: 8 }, (_, i) => ({ title: `Part ${i + 1}`, start_ms: i * 10_000, end_ms: i * 10_000 + 10_000, description: "A stretch." })));
+  await started(w, sid);
+  assert.equal((await chapters(sid))!.length, 8, "asked for few, got eight, and every one is a real boundary: kept");
+});

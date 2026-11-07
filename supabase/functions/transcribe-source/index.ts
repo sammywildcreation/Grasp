@@ -38,6 +38,7 @@ import {
   worthChaptering,
   inspectChapters,
   chapterTokenCeiling,
+  chapterCountRange,
   parseRetryAfter,
   readTranscription,
   titleInput,
@@ -262,12 +263,16 @@ async function run(job: Job) {
     // The ceiling follows how long the recording is, in the two-minute units the summary and quiz already use.
     const units = buildTranscriptUnits(segments).length;
     const ceiling = chapterTokenCeiling(units);
+    // And how many chapters to ask for, from how long the transcript runs (`chapterCountRange`).
+    const first = segments[0];
+    const last = segments[segments.length - 1];
+    const range = chapterCountRange(first && last ? last.end_ms - first.start_ms : 0);
     try {
       await setPhase("titling");
       if (!(await live())) throw new RunCancelled();
-      const reply = await callClaudeDetailed(anthropicKey, chaptersSystemPrompt(), input, ceiling);
+      const reply = await callClaudeDetailed(anthropicKey, chaptersSystemPrompt("audio", range), input, ceiling);
       if (!(await live())) throw new RunCancelled();
-      const used = `out_tokens=${reply.usage.outputTokens} ceiling=${ceiling} units=${units}`;
+      const used = `out_tokens=${reply.usage.outputTokens} ceiling=${ceiling} units=${units} asked=${range.fewest}-${range.most}`;
       if (reply.truncated) return record("rejected_truncated", used);
       let parsed: unknown = null;
       try {
@@ -285,7 +290,7 @@ async function run(job: Job) {
       if (!data || data.length === 0) throw new RunCancelled();
       await record(
         checked.chapters.length === 0 ? "nothing_to_divide" : "written",
-        `chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} ${used}`,
+        `chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} other_side=${checked.otherSide} ${used}`,
       );
     } catch (e) {
       if (e instanceof RunCancelled) throw e;

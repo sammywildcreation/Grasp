@@ -3990,6 +3990,34 @@ The chapters and title prompts now say the source's noun (default "audio": `tran
   (the heading one survived until a test named it); 33 UI/lib mutants by a scratch script, all caught (two survived until source-wiring assertions were
   added). **Not proved:** the real model's prose never naming a page (the guard stops it being stored; the prompts still say "page" to the model).
 
+### Chapters, second failure: a boundary has two descriptions, and too many chapters (7 Nov 2026)
+
+The recorded outcomes did their job. A real 37-minute file gave `rejected_truncated out_tokens=8000 ceiling=8000` (before the one-sentence
+description prompt) and then `rejected_end_not_near_a_segment_end chapter=17 value=1980965 nearest=1978365 off_ms=2600 out_tokens=2026`.
+**Truncation is solved by the shorter-description prompt (8000 tokens down to 2026) and is left alone.**
+- **Cause of the second: a PAUSE.** Speech stopped at 1978365 and the next segment began at 1980965 (2600 ms later). The model ended
+  the chapter at the start of what follows instead of the end of what precedes: the same boundary described from the other side.
+- **Fix: accept both descriptions, resolve to the transcript's own number.** An `end_ms` may match a segment END, or the START of the
+  following segment (stored as the preceding segment's end); a `start_ms` may match a segment START, or the END of the preceding segment
+  (stored as the following segment's start). The same 1000 ms tolerance applies around either, and it was NOT widened. Nothing is invented:
+  every stored value is a number from the transcript, and a property test sweeps values across the pause to prove it. A value matching neither
+  side (1300 ms from both) still rejects the whole reply. The other-side edges are counted apart from tolerance snaps (`other_side=N` in
+  `chapters_detail`), because they are not near misses. Ties resolve to the same number, so no tie rule exists (one was written, found
+  equivalent by mutation and deleted).
+- **Fix: ask for fewer chapters.** 17+ over 37 minutes is one every two minutes: paragraphs, and each extra chapter is two more timestamps
+  that can fail. `chapterCountRange` asks for ROUGHLY ONE PER THREE TO FIVE MINUTES: most = one per 3 min, fewest = one per 5, floors of 2
+  and 3, ceiling 20: **37 minutes -> 8 to 12, six minutes -> 2 to 3, two hours -> 20.** Every number is a named constant in
+  `_shared/transcription.ts` (`CHAPTER_MINUTES_PER_CHAPTER_MOST`/`_FEWEST`, `CHAPTERS_FEWEST_FLOOR`, `CHAPTERS_MOST_FLOOR`, `CHAPTERS_CEILING`),
+  justified there, because Sam will react to the count. **It is asked for and never enforced:** a reply with more chapters is not rejected
+  for its count (a test pins that), since rejecting a good reply for being chatty would repeat the failure. The ask is recorded as `asked=8-12`.
+- **Existing tests changed on purpose, both because the behaviour changed deliberately:** the `transcription.test.mjs` case "a start near a
+  segment END that is no segment's start must be refused" now asserts it is accepted and resolves forward (that was the old rule); and
+  my own `SourceNoun.test.mjs` signature pattern for `chaptersSystemPrompt` gained its optional second parameter. Nothing else was edited.
+- **Proved:** a test built from the REAL failure (end 1980965 against a segment ending 1978365 and the next starting 1980965 is stored as
+  1978365; 1979665 matches neither side and refuses); the same through the whole function on a 37-minute fixture with one 2600 ms pause;
+  the count range at every length; 14 new chapters mutants for this block (the two descriptions, what each resolves to, the count constants and the ask), all caught; the full pass is 279 caught, 0 survived, 0 skipped.
+  **Not proved:** the real model's chapter count on a real file.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

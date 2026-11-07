@@ -235,9 +235,12 @@ test("chapters: a start snaps to a segment START and an end to a segment END, to
   // 6000 is both an end and a start in SEGS; 5900 is nearest the end of segment one and the start of segment two.
   const r = inspectChapters({ chapters: [ch({ start_ms: 5900, end_ms: 9100 })] }, SEGS);
   assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [6000, 9000]);
-  // A start near a segment END that is no segment's start does not snap there.
+  // CHANGED ON PURPOSE (7 Nov 2026, from a real failure): this asserted that a start near a segment END (5000) that is no
+  // segment's start must be refused. Across a pause that is the other honest description of the same boundary, so it is now
+  // accepted and resolves FORWARD to the next segment's own start (8000). See "chapters: a boundary has two descriptions".
   const gap = [{ start_ms: 0, end_ms: 5000, text: "a" }, { start_ms: 8000, end_ms: 12000, text: "b" }];
-  assert.equal(inspectChapters({ chapters: [ch({ start_ms: 5400, end_ms: 12000 })] }, gap).reason, "start_not_near_a_segment_start", "5400 is near an END (5000), not a start");
+  const across = inspectChapters({ chapters: [ch({ start_ms: 5400, end_ms: 12000 })] }, gap);
+  assert.equal(across.chapters[0].start_ms, 8000, "resolved to the transcript's own start");
 });
 
 test("chapters: order and overlap are checked AFTER snapping, on the real boundaries", () => {
@@ -293,4 +296,102 @@ test("chapters: the model is asked for one short sentence per chapter, and still
   const p = chaptersSystemPrompt();
   assert.match(p, /ONE short sentence/);
   assert.match(p, /Copy start_ms and end_ms from the lines you were given/);
+});
+
+/* ------------------------------------------------- a boundary has two legitimate descriptions (7 Nov 2026) */
+
+// The REAL failure: chapter 17 of a 37-minute file ended at 1980965. Speech stopped at 1978365 and the next segment began at
+// 1980965, so the model described the boundary from the far side of a 2600 ms pause.
+const PAUSE = [
+  { start_ms: 1_975_000, end_ms: 1_978_365, text: "before the pause" },
+  { start_ms: 1_980_965, end_ms: 1_983_000, text: "after the pause" },
+  { start_ms: 1_983_000, end_ms: 1_990_000, text: "and on" },
+];
+const real = (over = {}) => ({ title: "Chapter seventeen", start_ms: 1_975_000, end_ms: 1_978_365, description: "What it covers.", ...over });
+
+test("chapters: a boundary has two descriptions: the real failure (end at the NEXT segment's start) is accepted and stored as the preceding end", () => {
+  const r = inspectChapters({ chapters: [real({ end_ms: 1_980_965 })] }, PAUSE);
+  assert.equal(r.reason, null, r.detail);
+  assert.equal(r.chapters[0].end_ms, 1_978_365, "stored as the transcript's own end of the speech that precedes the pause");
+  assert.equal(r.otherSide, 1);
+  assert.equal(r.snapped, 0, "this is not a near miss, so it is not counted as one");
+});
+
+test("chapters: the direct description still works, and is not counted as the other side", () => {
+  const r = inspectChapters({ chapters: [real()] }, PAUSE);
+  assert.equal(r.chapters[0].end_ms, 1_978_365);
+  assert.equal(r.otherSide, 0);
+});
+
+test("chapters: a start may be the END of the preceding segment, and resolves forward to the following segment's own start", () => {
+  const r = inspectChapters({ chapters: [real({ start_ms: 1_978_365, end_ms: 1_983_000 })] }, PAUSE);
+  assert.equal(r.reason, null, r.detail);
+  assert.equal(r.chapters[0].start_ms, 1_980_965);
+  assert.equal(r.chapters[0].end_ms, 1_983_000);
+  assert.equal(r.otherSide, 1);
+});
+
+test("chapters: a value matching NEITHER side of the pause still refuses the whole reply", () => {
+  // 1300 ms from the end before the pause and from the start after it: more than the tolerance from both.
+  const r = inspectChapters({ chapters: [real({ end_ms: 1_979_665 })] }, PAUSE);
+  assert.equal(r.chapters, null);
+  assert.equal(r.reason, "end_not_near_a_segment_end");
+  assert.match(r.detail, /chapter=1 value=1979665 nearest=\d+ off_ms=1300/);
+  assert.equal(inspectChapters({ chapters: [real({ start_ms: 1_979_665, end_ms: 1_983_000 })] }, PAUSE).reason, "start_not_near_a_segment_start");
+});
+
+test("chapters: the tolerance applies around either side of a pause, and is not widened by it", () => {
+  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_981_900 })] }, PAUSE).chapters[0].end_ms, 1_978_365, "935 ms past the next start still snaps");
+  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_981_999 })] }, PAUSE).reason, "end_not_near_a_segment_end", "1034 ms past it, and 1001 from the next real end: outside both");
+  // And the direct side, on the other end of the pause.
+  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_979_300 })] }, PAUSE).chapters[0].end_ms, 1_978_365, "935 ms after the end snaps");
+});
+
+test("chapters: nothing is invented: every value accepted through either description is one of the transcript's own numbers", () => {
+  const own = new Set(PAUSE.flatMap((s) => [s.start_ms, s.end_ms]));
+  for (let v = 1_974_000; v <= 1_991_000; v += 137) {
+    for (const [start_ms, end_ms] of [[1_975_000, v], [v, 1_990_000]]) {
+      const r = inspectChapters({ chapters: [real({ start_ms, end_ms })] }, PAUSE);
+      if (r.chapters) assert.ok(own.has(r.chapters[0].start_ms) && own.has(r.chapters[0].end_ms), `${start_ms}-${end_ms}`);
+    }
+  }
+});
+
+test("chapters: a pause-encoded end followed by a chapter starting on the same boundary keeps order after resolving", () => {
+  const two = inspectChapters({ chapters: [real({ end_ms: 1_980_965 }), real({ title: "Eighteen", start_ms: 1_980_965, end_ms: 1_990_000 })] }, PAUSE);
+  assert.equal(two.reason, null, two.detail);
+  assert.deepEqual(two.chapters.map((c) => [c.start_ms, c.end_ms]), [[1_975_000, 1_978_365], [1_980_965, 1_990_000]]);
+});
+
+/* ------------------------------------------------------------------ how many chapters to ask for (7 Nov) */
+
+import { chapterCountRange, CHAPTERS_CEILING, CHAPTERS_FEWEST_FLOOR, CHAPTERS_MOST_FLOOR } from "./transcription.ts";
+const MIN = 60_000;
+
+test("chapters: roughly one per three to five minutes, with a floor and a ceiling", () => {
+  assert.deepEqual(chapterCountRange(37 * MIN), { fewest: 8, most: 12 }, "the real 37-minute file: 8 to 12, not 17+");
+  assert.deepEqual(chapterCountRange(6 * MIN), { fewest: 2, most: 3 }, "a six-minute file still gets two or three");
+  assert.deepEqual(chapterCountRange(120 * MIN), { fewest: CHAPTERS_CEILING, most: CHAPTERS_CEILING }, "two hours does not get fifty");
+  assert.equal(CHAPTERS_CEILING, 20);
+  assert.equal(CHAPTERS_FEWEST_FLOOR, 2);
+  assert.equal(CHAPTERS_MOST_FLOOR, 3);
+});
+
+test("chapters: the count range is sane at every length, and never asks for one chapter or for a flood", () => {
+  for (let m = 0; m <= 300; m += 0.5) {
+    const { fewest, most } = chapterCountRange(m * MIN);
+    assert.ok(fewest >= CHAPTERS_FEWEST_FLOOR && most >= CHAPTERS_MOST_FLOOR && most <= CHAPTERS_CEILING, `${m} min: ${fewest}-${most}`);
+    assert.ok(fewest <= most, `${m} min`);
+  }
+  for (const bad of [0, -5, NaN, undefined, Infinity * 0]) assert.deepEqual(chapterCountRange(bad), { fewest: 2, most: 3 });
+  let last = 0;
+  for (let m = 0; m <= 200; m++) { const { most } = chapterCountRange(m * MIN); assert.ok(most >= last); last = most; }
+});
+
+test("chapters: the prompt asks for that count, as several minutes and a change of subject, and without a range says nothing about count", () => {
+  const p = chaptersSystemPrompt("audio", { fewest: 8, most: 12 });
+  assert.match(p, /Write about 8 to 12 chapters/);
+  assert.match(p, /change of subject that runs for several minutes, not a paragraph/);
+  assert.match(chaptersSystemPrompt("audio", { fewest: 20, most: 20 }), /Write about 20 chapters/);
+  assert.ok(!/Write about/.test(chaptersSystemPrompt()), "the old call, with no range, is unchanged");
 });
