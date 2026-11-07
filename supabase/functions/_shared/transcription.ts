@@ -350,6 +350,50 @@ export function worthChaptering(segments: { text: string }[]): boolean {
   return words >= MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS;
 }
 
+/* ---------- tolerant at the edge, strict after it */
+
+/**
+ * A chapter edge as milliseconds, or null. A JSON number passes. A string of digits ("1978365", "1978365.0") is the same
+ * answer phrased differently and becomes a number. A CLOCK string ("33:05") is refused here and stays a string, so the shape
+ * rule refuses it: against a millisecond field it is ambiguous (minutes and seconds? seconds and milliseconds?), and guessing is how
+ * a wrong timestamp gets stored. Whatever comes out then goes through the SAME checks as any number: real boundary, tolerance, the
+ * two-sided pause rule, order, overlap.
+ */
+export function asMilliseconds(v: unknown): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && /^\s*\d+(\.\d+)?\s*$/.test(v)) return Number(v);
+  return null;
+}
+
+/** The time fields a chapter may carry under the other obvious names. `start_ms`/`end_ms` win when both are present. */
+function timeFields(c: Record<string, unknown>): { start: unknown; end: unknown } {
+  return { start: c.start_ms !== undefined ? c.start_ms : c.start, end: c.end_ms !== undefined ? c.end_ms : c.end };
+}
+
+/**
+ * Field names worth recording when a reply has the wrong shape. A name is the model's own output and can in principle carry
+ * words from the recording, so only names from this list are ever recorded; any other is counted ("other=N"), never written.
+ */
+const KNOWN_FIELD_NAMES = new Set([
+  "title", "heading", "name", "description", "summary", "text", "start_ms", "end_ms", "start", "end", "from", "to", "begin",
+  "finish", "start_time", "end_time", "timestamp", "time", "start_sec", "end_sec", "seconds", "id", "index",
+]);
+
+function typeOf(v: unknown): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "array";
+  return typeof v;
+}
+
+/** What arrived on a chapter that had the wrong shape: the NAMES present (known ones) and the TYPE of each value. Never a value. */
+export function describeShape(item: unknown): string {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return `item=${typeOf(item)}`;
+  const entries = Object.entries(item as Record<string, unknown>);
+  const known = entries.filter(([k]) => KNOWN_FIELD_NAMES.has(k)).map(([k, v]) => `${k}:${typeOf(v)}`);
+  const other = entries.length - known.length;
+  return `keys=${known.join(",") || "none"}${other > 0 ? ` other=${other}` : ""}`;
+}
+
 /** Why a chapters reply was refused. Distinguished where each rule is decided, so a failure says which one bit. */
 export type ChapterRejection =
   | "not_an_object"
@@ -444,10 +488,13 @@ export function inspectChapters(
   let previousStart = -1;
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
-    if (!item || typeof item !== "object") return refuse("bad_shape", `chapter=${i + 1}`);
+    if (!item || typeof item !== "object") return refuse("bad_shape", `chapter=${i + 1} ${describeShape(item)}`);
     const c = item as Record<string, unknown>;
-    if (typeof c.title !== "string" || typeof c.description !== "string") return refuse("bad_shape", `chapter=${i + 1} text_fields`);
-    if (typeof c.start_ms !== "number" || typeof c.end_ms !== "number") return refuse("bad_shape", `chapter=${i + 1} time_fields`);
+    if (typeof c.title !== "string" || typeof c.description !== "string") return refuse("bad_shape", `chapter=${i + 1} text_fields ${describeShape(c)}`);
+    const raw_ = timeFields(c);
+    const startRaw = asMilliseconds(raw_.start);
+    const endRaw = asMilliseconds(raw_.end);
+    if (startRaw === null || endRaw === null) return refuse("bad_shape", `chapter=${i + 1} time_fields ${describeShape(c)}`);
     const title = c.title.replace(/\s+/g, " ").trim();
     const description = c.description.replace(/\s+/g, " ").trim();
     if (!title || !/\p{L}/u.test(title) || wordCount(title) > CHAPTER_TITLE_MAX_WORDS || title.length > CHAPTER_TITLE_MAX_CHARS) {
@@ -456,15 +503,15 @@ export function inspectChapters(
     if (!description || description.length > CHAPTER_DESCRIPTION_MAX_CHARS) {
       return refuse("description_invalid", `chapter=${i + 1} chars=${description.length}`);
     }
-    const start = nearest(starts, c.start_ms, CHAPTER_SNAP_MS);
+    const start = nearest(starts, startRaw, CHAPTER_SNAP_MS);
     if (!start) {
-      const near = nearest(starts, c.start_ms, Infinity);
-      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${c.start_ms} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
+      const near = nearest(starts, startRaw, Infinity);
+      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${startRaw} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
     }
-    const end = nearest(ends, c.end_ms, CHAPTER_SNAP_MS);
+    const end = nearest(ends, endRaw, CHAPTER_SNAP_MS);
     if (!end) {
-      const near = nearest(ends, c.end_ms, Infinity);
-      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${c.end_ms} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
+      const near = nearest(ends, endRaw, Infinity);
+      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${endRaw} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
     }
     for (const edge of [start, end]) {
       if (edge.off > 0) {
@@ -493,4 +540,44 @@ export function readChapters(
   segments: { start_ms: number; end_ms: number }[],
 ): Chapter[] | null {
   return inspectChapters(raw, segments).chapters;
+}
+
+
+/* ---------- one retry, with the reason */
+
+/** What each rule that can bite means for the model, in words it can act on. Numbers go in `detail`, never words from the recording. */
+const REJECTION_ADVICE: Record<string, string> = {
+  unparseable: "The reply was not a single JSON object.",
+  not_an_object: "The reply was not a JSON object.",
+  no_chapters_list: 'The reply had no "chapters" list.',
+  bad_shape: "A chapter was missing a field or had one of the wrong type. Every chapter needs title and description as text, and start_ms and end_ms as JSON NUMBERS of milliseconds copied from the lines (not strings, not clock times like 33:05).",
+  title_invalid: "A title was empty, had no letters, or was too long.",
+  description_invalid: "A description was empty or too long.",
+  start_not_near_a_segment_start: "A start_ms was not within a second of the start of any line. Copy it from the first line of the chapter.",
+  end_not_near_a_segment_end: "An end_ms was not within a second of the end of any line. Copy it from the last line of the chapter.",
+  end_before_start: "A chapter ended before it started.",
+  out_of_order: "Chapters were not in order.",
+  overlapping: "Two chapters overlapped.",
+};
+
+/** The most of its own earlier reply the model is shown again. Far above any real reply; a bound, not a tuning. */
+export const CHAPTERS_RETRY_ECHO_MAX_CHARS = 16_000;
+
+/**
+ * The second ask. The transcript again, the model's own refused reply, and the rule that bit with the offending numbers (the
+ * same numbers-only text that goes into `chapters_detail`). One retry only, decided by the caller.
+ */
+export function chaptersRetryInput(input: string, previousReply: string, reason: string, detail: string | null): string {
+  const advice = REJECTION_ADVICE[reason] ?? "The reply could not be used.";
+  return `${input}
+
+---
+Your previous reply was refused, so none of it was used.
+
+Your previous reply:
+${previousReply.slice(0, CHAPTERS_RETRY_ECHO_MAX_CHARS)}
+
+Why it was refused (${reason}${detail ? `; ${detail}` : ""}): ${advice}
+
+Reply again with the complete corrected JSON, in the same format, using only start and end values copied from the lines above.`;
 }

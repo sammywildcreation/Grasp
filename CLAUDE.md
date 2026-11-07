@@ -4018,6 +4018,39 @@ description prompt) and then `rejected_end_not_near_a_segment_end chapter=17 val
   the count range at every length; 14 new chapters mutants for this block (the two descriptions, what each resolves to, the count constants and the ask), all caught; the full pass is 279 caught, 0 survived, 0 skipped.
   **Not proved:** the real model's chapter count on a real file.
 
+### Chapters, third failure, and the method changed (7 Nov 2026)
+
+Third distinct cause in three rounds, each costing Sam a deploy and a 37-minute re-upload: `rejected_bad_shape chapter=1 time_fields
+out_tokens=350` (chapter 1's start or end was not a number). The individual fixes were right; fixing one variation at a time was the
+wrong method. So the approach now corrects this class itself:
+1. **One retry, with the reason.** When a reply is refused (an unparseable reply or any of the rules), the model is sent the transcript
+   again, its OWN refused reply, and the rule that bit with the offending numbers (the same numbers-only text recorded in
+   `chapters_detail`), and asked for a corrected reply (`chaptersRetryInput`). Exactly one. The same token ceiling applies; liveness is
+   checked before and after it like any model call (a run claimed over during the retry writes nothing and records nothing); it writes its own
+   heartbeat first (it doubles the silence the stall window must cover); a chapters failure still never costs the transcript. **Not retried:** a
+   cut-off reply (the same ask at the same ceiling cannot help) and a failed call (there is no reply to correct).
+2. **The record carries both.** `chapters_detail` is prefixed `retry=rescued|failed|call_failed first=<outcome> [<first detail>]` when a retry
+   happened, and nothing is added when it did not. A rescued retry is outcome `written`; a failed one is the SECOND reply's outcome with the first
+   in the prefix; a retry whose own call failed keeps the first rejection and says `call_failed`. **If retries rescue most failures that is worth
+   knowing; if they never do, that is too:** count `retry=rescued` against `retry=failed` in the table.
+3. **Tolerant at the edge, strict after it.** A numeric string ("1978365") is read as the number it says; a `start`/`end` field is read as
+   `start_ms`/`end_ms` (`start_ms` wins when both are present). Then the SAME validation runs (boundaries, tolerance, the two-sided pause rule,
+   order, overlap). **A clock string ("33:05") is refused, never guessed:** against a millisecond field it is ambiguous (minutes and seconds? seconds
+   and milliseconds?), and guessing is how a wrong timestamp gets stored.
+4. **A shape failure says what arrived.** `bad_shape` records the field NAMES present on the chapter and the TYPE of each value, never a value
+   or text: `keys=title:string,start:string,end:string,description:string other=1`. **A name is model output and can carry words from the recording,
+   so only names on an allowlist are written; any other is counted (`other=N`).** The existing no-content test still enforces it, with its
+   vocabulary extended for the type names and the allowlisted names (stated: that test's allowed words changed, its rule did not).
+- **Existing tests changed on purpose, all because the behaviour changed deliberately:** the "times as strings" cases (a string of digits used to
+  be refused, in `transcription.test.mjs` and twice in `transcribe.test.ts`) now use a clock string, the thing that still refuses, and the new tests
+  assert the digit string is accepted; the no-content test's vocabulary as above; and 8 older mutants were re-pointed at the new text (their
+  targets moved into the new `attempt` function). No other test was edited, including every one that now sees a retry.
+- **Proved:** a string start accepted and stored as a number; `start` read; a clock string refused; a first reply that fails and a second that
+  succeeds produces chapters and records the rescue; both failing records both reasons; no retry for a cut-off reply or a failed call; a retry whose
+  call fails; the ceiling on the retry at 37 minutes; liveness around the retry; the heartbeat before it; names-and-types-only with a planted marker.
+  18 new mutants all caught. **Not proved:** how often the real model is rescued by the retry, or that 37 minutes fits the worker's time with a retry
+  (a retry is one more model call of up to the ceiling).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

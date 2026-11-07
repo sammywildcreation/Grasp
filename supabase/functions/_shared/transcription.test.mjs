@@ -258,7 +258,9 @@ test("chapters: every refusal names its rule, with numbers and never a word from
   const cases = [
     [null, "not_an_object"], [{}, "no_chapters_list"], [{ chapters: [null] }, "bad_shape"],
     [{ chapters: [{ title: 1, description: "x", start_ms: 0, end_ms: 10_000 }] }, "bad_shape"],
-    [{ chapters: [{ title: "T", description: "x", start_ms: "0", end_ms: 10_000 }] }, "bad_shape"],
+    // CHANGED ON PURPOSE (7 Nov 2026): this was start_ms "0", a string of digits. That is now read as the number it says (tolerant at
+    // the edge), so the case that still refuses is a CLOCK string, which is ambiguous against a millisecond field.
+    [{ chapters: [{ title: "T", description: "x", start_ms: "0:00", end_ms: 10_000 }] }, "bad_shape"],
     [{ chapters: [c10({ title: "" })] }, "title_invalid"],
     [{ chapters: [c10({ title: "a b c d e f g h i j k" })] }, "title_invalid"],
     [{ chapters: [c10({ description: "" })] }, "description_invalid"],
@@ -273,7 +275,7 @@ test("chapters: every refusal names its rule, with numbers and never a word from
     const r = inspectChapters(raw, SEG10);
     assert.equal(r.chapters, null, reason);
     assert.equal(r.reason, reason);
-    if (r.detail) assert.ok(!/[A-Za-z]{4,}/.test(r.detail.replace(/chapter|value|nearest|off_ms|start|end|previous_start|previous_end|words|chars|text_fields|time_fields|none/g, "")), `detail is numbers only: ${r.detail}`);
+    if (r.detail) assert.ok(!/[A-Za-z]{4,}/.test(r.detail.replace(/chapter|value|nearest|off_ms|start|end|previous_start|previous_end|words|chars|text_fields|time_fields|none|keys|other|item|title|description|string|number|boolean|object|array|null|undefined/g, "")), `detail is numbers only: ${r.detail}`);
   }
   const far = inspectChapters({ chapters: [c10({ start_ms: 15_000 })] }, SEG10);
   assert.match(far.detail, /chapter=1 value=15000 nearest=\d+ off_ms=5000/);
@@ -394,4 +396,82 @@ test("chapters: the prompt asks for that count, as several minutes and a change 
   assert.match(p, /change of subject that runs for several minutes, not a paragraph/);
   assert.match(chaptersSystemPrompt("audio", { fewest: 20, most: 20 }), /Write about 20 chapters/);
   assert.ok(!/Write about/.test(chaptersSystemPrompt()), "the old call, with no range, is unchanged");
+});
+
+/* --------------------------------- tolerant at the edge, strict after it; a wrong shape says what arrived (7 Nov) */
+
+import { asMilliseconds, describeShape, chaptersRetryInput } from "./transcription.ts";
+
+test("chapters: a numeric STRING is read as the number it says, then validated like any other", () => {
+  const r = inspectChapters({ chapters: [c10({ start_ms: "10000", end_ms: "30000" })] }, SEG10);
+  assert.equal(r.reason, null, r.detail);
+  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [10_000, 30_000], "stored as NUMBERS");
+  assert.equal(typeof r.chapters[0].start_ms, "number");
+  assert.deepEqual(inspectChapters({ chapters: [c10({ start_ms: " 10000.0 ", end_ms: "29800" })] }, SEG10).chapters.map((c) => [c.start_ms, c.end_ms]), [[10_000, 30_000]], "and snapped like a number");
+  // Strict after the edge: a string that is a wrong number is a wrong number.
+  assert.equal(inspectChapters({ chapters: [c10({ start_ms: "5000" })] }, SEG10).reason, "start_not_near_a_segment_start");
+});
+
+test("chapters: 'start' and 'end' are read as start_ms and end_ms, and start_ms wins when both are present", () => {
+  const named = { title: "Why proof matters", description: "What it covers.", start: 10_000, end: 30_000 };
+  const r = inspectChapters({ chapters: [named] }, SEG10);
+  assert.equal(r.reason, null, r.detail);
+  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [10_000, 30_000]);
+  const both = inspectChapters({ chapters: [{ ...named, start_ms: 0, end_ms: 10_000 }] }, SEG10);
+  assert.deepEqual([both.chapters[0].start_ms, both.chapters[0].end_ms], [0, 10_000]);
+  const strings = inspectChapters({ chapters: [{ ...named, start: "10000", end: "30000" }] }, SEG10);
+  assert.deepEqual([strings.chapters[0].start_ms, strings.chapters[0].end_ms], [10_000, 30_000], "the two tolerances compose");
+  // The same validation runs after the alias: a wrong value under "start" still refuses.
+  assert.equal(inspectChapters({ chapters: [{ ...named, start: 5_000 }] }, SEG10).reason, "start_not_near_a_segment_start");
+});
+
+test("chapters: a CLOCK string is refused, never guessed", () => {
+  for (const bad of ["33:05", "0:33:05", "00:00", "1:02", "12.5s", "1,978,365", "", " ", "abc", "-5", "1e6"]) {
+    assert.equal(asMilliseconds(bad), null, JSON.stringify(bad));
+    const r = inspectChapters({ chapters: [c10({ start_ms: bad })] }, SEG10);
+    assert.equal(r.chapters, null, bad);
+    assert.equal(r.reason, "bad_shape", bad);
+  }
+  assert.equal(inspectChapters({ chapters: [c10({ end_ms: "33:05" })] }, SEG10).reason, "bad_shape");
+  assert.equal(inspectChapters({ chapters: [{ title: "T", description: "d", start: "0:00", end: "0:30" }] }, SEG10).reason, "bad_shape");
+});
+
+test("chapters: asMilliseconds is exactly numbers and digit strings", () => {
+  assert.equal(asMilliseconds(5), 5);
+  assert.equal(asMilliseconds(0), 0);
+  assert.equal(asMilliseconds("1978365"), 1_978_365);
+  assert.equal(asMilliseconds(NaN), null);
+  assert.equal(asMilliseconds(Infinity), null);
+  for (const v of [null, undefined, true, [], {}, [5]]) assert.equal(asMilliseconds(v), null);
+});
+
+test("chapters: a wrong shape says what ARRIVED: the field names and the type of each value, never a value or any text", () => {
+  const r = inspectChapters({ chapters: [{ title: "SECRET-TITLE-WORDS", description: "SECRET-DESCRIPTION", start: "33:05", end: 2000 }] }, SEG10);
+  assert.equal(r.reason, "bad_shape");
+  assert.match(r.detail, /chapter=1 time_fields keys=title:string,description:string,start:string,end:number$/);
+  assert.ok(!/SECRET|33:05|2000/.test(r.detail), r.detail);
+  // A name the model invented is counted, never written: it is model output and can carry words from the recording.
+  const odd = inspectChapters({ chapters: [{ title: "T", description: "d", start_ms: "0:00", end_ms: 1, "the-speaker-said-recipe": 1, quokka: 2 }] }, SEG10);
+  assert.match(odd.detail, /keys=title:string,description:string,start_ms:string,end_ms:number other=2$/);
+  assert.ok(!/recipe|quokka/.test(odd.detail));
+  assert.equal(describeShape(null), "item=null");
+  assert.equal(describeShape("x"), "item=string");
+  assert.equal(describeShape([]), "item=array");
+  assert.equal(describeShape({}), "keys=none");
+  assert.equal(describeShape({ start: null, end: [1], title: {}, description: undefined }), "keys=start:null,end:array,title:object,description:undefined");
+  // Text-field failures are described the same way.
+  assert.match(inspectChapters({ chapters: [{ title: 5, description: "d", start_ms: 0, end_ms: 10_000 }] }, SEG10).detail, /text_fields keys=title:number,description:string,start_ms:number,end_ms:number/);
+});
+
+test("chapters: the retry asks again with the transcript, the refused reply, and the rule with its numbers", () => {
+  const text = chaptersRetryInput("1. [0-10000] words", '{"chapters":[...]}', "end_not_near_a_segment_end", "chapter=17 value=1980965 nearest=1978365 off_ms=2600");
+  assert.ok(text.startsWith("1. [0-10000] words"), "the transcript comes first, as in the first ask");
+  assert.match(text, /Your previous reply:\n\{"chapters":\[\.\.\.\]\}/);
+  assert.match(text, /end_not_near_a_segment_end; chapter=17 value=1980965 nearest=1978365 off_ms=2600/);
+  assert.match(text, /Copy it from the last line of the chapter/);
+  assert.match(text, /complete corrected JSON/);
+  assert.match(chaptersRetryInput("x", "y", "bad_shape", "chapter=1 time_fields keys=start:string"), /NUMBERS of milliseconds[^.]*not strings, not clock times/);
+  assert.match(chaptersRetryInput("x", "y", "something_new", null), /could not be used/, "an unknown rule still gets a sentence");
+  const long = chaptersRetryInput("x", "z".repeat(50_000), "bad_shape", null);
+  assert.ok(long.length < 20_000, "the echo of its own reply is bounded");
 });

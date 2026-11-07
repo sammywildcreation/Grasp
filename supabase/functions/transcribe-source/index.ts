@@ -37,8 +37,11 @@ import {
   chaptersInput,
   worthChaptering,
   inspectChapters,
+  type Chapter,
+  type ChapterInspection,
   chapterTokenCeiling,
   chapterCountRange,
+  chaptersRetryInput,
   parseRetryAfter,
   readTranscription,
   titleInput,
@@ -267,21 +270,58 @@ async function run(job: Job) {
     const first = segments[0];
     const last = segments[segments.length - 1];
     const range = chapterCountRange(first && last ? last.end_ms - first.start_ms : 0);
-    try {
-      await setPhase("titling");
+    /** One ask of the model, liveness checked around it, and what became of the reply. The ceiling applies to every ask. */
+    type Asked =
+      | { ok: true; checked: ChapterInspection & { chapters: Chapter[] }; used: string }
+      | { ok: false; outcome: string; reason: string | null; detail: string; text: string };
+    const attempt = async (user: string): Promise<Asked> => {
       if (!(await live())) throw new RunCancelled();
-      const reply = await callClaudeDetailed(anthropicKey, chaptersSystemPrompt("audio", range), input, ceiling);
+      const reply = await callClaudeDetailed(anthropicKey, chaptersSystemPrompt("audio", range), user, ceiling);
       if (!(await live())) throw new RunCancelled();
       const used = `out_tokens=${reply.usage.outputTokens} ceiling=${ceiling} units=${units} asked=${range.fewest}-${range.most}`;
-      if (reply.truncated) return record("rejected_truncated", used);
+      // Cut off at the ceiling: asking again for the same thing at the same ceiling cannot help, so this is never retried.
+      if (reply.truncated) return { ok: false, outcome: "rejected_truncated", reason: null, detail: used, text: reply.text };
       let parsed: unknown = null;
       try {
         parsed = parseJsonObject(reply.text);
       } catch {
-        return record("rejected_unparseable", `${used} reply_chars=${reply.text.length}`);
+        return { ok: false, outcome: "rejected_unparseable", reason: "unparseable", detail: `${used} reply_chars=${reply.text.length}`, text: reply.text };
       }
       const checked = inspectChapters(parsed, segments);
-      if (!checked.chapters) return record(`rejected_${checked.reason}`, `${checked.detail ?? ""} ${used}`.trim());
+      if (!checked.chapters) {
+        return { ok: false, outcome: `rejected_${checked.reason}`, reason: checked.reason, detail: `${checked.detail ?? ""} ${used}`.trim(), text: reply.text };
+      }
+      return { ok: true, checked: { ...checked, chapters: checked.chapters }, used };
+    };
+
+    try {
+      await setPhase("titling");
+      let result = await attempt(input);
+      let retried: "none" | "rescued" | "failed" | "call_failed" = "none";
+      let first: { outcome: string; detail: string } | null = null;
+
+      /* ONE retry, with the reason (a rejection that is the model's phrasing is worth one more ask; the failure ledger is
+         three rounds of one deploy and one 37-minute re-upload each). The model is sent its own refused reply and the rule that
+         bit with the offending numbers: the same numbers-only text that is recorded. Exactly one: if the second reply also fails,
+         it is rejected as before and BOTH outcomes are recorded. A cut-off reply is not retried. */
+      if (!result.ok && result.reason !== null) {
+        first = { outcome: result.outcome, detail: result.detail };
+        await setPhase("titling");
+        try {
+          const second = await attempt(chaptersRetryInput(input, result.text, result.reason, result.detail));
+          retried = second.ok ? "rescued" : "failed";
+          result = second;
+        } catch (e) {
+          if (e instanceof RunCancelled) throw e;
+          // The retry could not be made: the first rejection stands, and the record says the retry never produced a reply.
+          console.error(`transcribe-source: chapters retry failed: ${e instanceof Error ? e.message : String(e)}`);
+          retried = "call_failed";
+        }
+      }
+      const prefix = first ? `retry=${retried} first=${first.outcome} [${first.detail}] ` : "";
+
+      if (!result.ok) return record(retried === "call_failed" ? first!.outcome : result.outcome, `${prefix}${retried === "call_failed" ? first!.detail : result.detail}`.trim());
+      const checked = result.checked;
       const { data } = await mine()
         .update({ chapters: checked.chapters })
         .eq("source_id", j.sourceId)
@@ -290,7 +330,7 @@ async function run(job: Job) {
       if (!data || data.length === 0) throw new RunCancelled();
       await record(
         checked.chapters.length === 0 ? "nothing_to_divide" : "written",
-        `chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} other_side=${checked.otherSide} ${used}`,
+        `${prefix}chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} other_side=${checked.otherSide} ${result.used}`,
       );
     } catch (e) {
       if (e instanceof RunCancelled) throw e;

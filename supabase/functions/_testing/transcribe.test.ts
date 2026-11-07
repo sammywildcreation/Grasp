@@ -12,7 +12,7 @@
  * Proof that these would notice a broken index.ts: `npm run mutate:glue`.
  */
 import assert from "node:assert/strict";
-import { bootDb, call, callRaw, goodTranscript, seedAudio, seedDocument, settle, until, userToken, USER_A, USER_B, seedUser, type World } from "./harness.ts";
+import { bootDb, call, callRaw, goodTranscript, seedAudio, seedDocument, settle, until, userToken, USER_A, USER_B, seedUser, type ClaudeReply, type World } from "./harness.ts";
 import { support } from "./support.ts";
 import { MAX_AUDIO_BYTES, GROQ_MODEL } from "../_shared/transcription.ts";
 
@@ -791,7 +791,9 @@ scenario("transcribe: a chapter on a timestamp the model made up rejects the who
     ["one good chapter beside one bad one", [GOOD[0], { ...GOOD[1], end_ms: 75000 }]],
     ["a title that is a sentence", [{ ...GOOD[0], title: "one two three four five six seven eight nine ten eleven" }]],
     ["no description", [{ ...GOOD[0], description: " " }]],
-    ["times as strings", [{ ...GOOD[0], start_ms: "0" }]],
+    // CHANGED ON PURPOSE (7 Nov 2026): this was start_ms "0", a string of digits, which is now read as the number it says. A CLOCK
+    // string is what still refuses: ambiguous against a millisecond field, so never guessed.
+    ["times as clock strings", [{ ...GOOD[0], start_ms: "0:00" }]],
   ];
   for (const [label, chapters_] of bad) {
     w.groq = () => ({ status: 200, body: LONG });
@@ -948,7 +950,7 @@ scenario("transcribe: every way the chapters step goes wrong is recorded on the 
     ["chapters that overlap", reply([GOOD[0], { ...GOOD[1], start_ms: 20_000 }]), /^rejected_overlapping$/, /chapter=2 start=20000 previous_end=30000/],
     ["a title that is a sentence", reply([{ ...GOOD[0], title: "one two three four five six seven eight nine ten eleven" }]), /^rejected_title_invalid$/, /chapter=1 words=11/],
     ["a description over its limit", reply([{ ...GOOD[0], description: "d".repeat(601) }]), /^rejected_description_invalid$/, /chapter=1 chars=601/],
-    ["times as strings", reply([{ ...GOOD[0], start_ms: "0" }]), /^rejected_bad_shape$/, /chapter=1 time_fields/],
+    ["times as clock strings", reply([{ ...GOOD[0], start_ms: "0:00" }]), /^rejected_bad_shape$/, /chapter=1 time_fields keys=title:string,start_ms:string,end_ms:number,description:string/],
     ["a reply that is not JSON", (c) => ({ text: c.system.startsWith("You divide") ? "no chapters here" : "Measuring social impact" }), /^rejected_unparseable$/, /reply_chars=16$/],
     ["a reply cut off at the ceiling", reply(GOOD, { stop: "max_tokens", outTokens: 4000 }), /^rejected_truncated$/, /out_tokens=4000 ceiling=4000/],
     ["a failing call", (c) => (c.system.startsWith("You divide") ? { status: 500, body: "{}" } : { text: "Measuring social impact" }), /^failed_call$/, null],
@@ -1059,4 +1061,166 @@ scenario("transcribe: a reply with more chapters than were asked for is NOT reje
   asChapters(w, Array.from({ length: 8 }, (_, i) => ({ title: `Part ${i + 1}`, start_ms: i * 10_000, end_ms: i * 10_000 + 10_000, description: "A stretch." })));
   await started(w, sid);
   assert.equal((await chapters(sid))!.length, 8, "asked for few, got eight, and every one is a real boundary: kept");
+});
+
+/* ------------------------------ one retry with the reason; tolerant at the edge; a shape failure says what arrived (7 Nov) */
+
+const divides = (w: World) => w.claudeCalls.filter((c) => c.system.startsWith("You divide"));
+/** The chapters model answers with `replies[n]` for its nth ask (the last one repeats), and the title with a fixed line. */
+const chaptersReplies = (w: World, replies: Array<unknown | ClaudeReply>) => {
+  let n = 0;
+  w.claude = (c) => {
+    if (!c.system.startsWith("You divide")) return { text: "Measuring social impact" };
+    const r = replies[Math.min(n, replies.length - 1)];
+    n += 1;
+    return r && typeof r === "object" && ("text" in (r as object) || "status" in (r as object))
+      ? (r as ClaudeReply)
+      : { text: JSON.stringify({ chapters: r }) };
+  };
+};
+const BAD_END = [{ ...GOOD[0], end_ms: 25_000 }]; // no segment ends within a second of 25 s: a genuine error
+
+scenario("transcribe: a first reply that fails and a second that succeeds produces chapters, and records that the retry rescued it", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [BAD_END, GOOD]);
+  await started(w, sid);
+  assert.deepEqual(await chapters(sid), GOOD, "the retried reply is the one stored");
+  assert.equal(divides(w).length, 2, "exactly one retry");
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "written");
+  assert.match(o.chapters_detail!, /^retry=rescued first=rejected_end_not_near_a_segment_end \[chapter=1 value=25000 nearest=\d+ off_ms=\d+ out_tokens=\d+ ceiling=4000 units=\d+ asked=\d+-\d+\] chapters=2 /);
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+scenario("transcribe: the retry sends the model its own refused reply and the rule that bit, with the same numbers the record carries", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [BAD_END, GOOD]);
+  await started(w, sid);
+  const [first, second] = divides(w);
+  assert.ok(!first.user.includes("previous reply"), "the first ask is the plain one");
+  assert.ok(second.user.startsWith(first.user), "the retry carries the same transcript, first");
+  assert.match(second.user, /Your previous reply was refused/);
+  assert.ok(second.user.includes(JSON.stringify({ chapters: BAD_END })), "the model's own refused reply");
+  assert.match(second.user, /end_not_near_a_segment_end; chapter=1 value=25000 nearest=\d+ off_ms=\d+/);
+  assert.equal(second.maxTokens, first.maxTokens, "the same ceiling applies to the retry");
+});
+
+scenario("transcribe: both replies failing records BOTH reasons and stores nothing, and the transcript survives", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [BAD_END, [{ ...GOOD[0], start_ms: 5_000 }]]);
+  await started(w, sid);
+  assert.equal(await chapters(sid), null);
+  assert.equal(divides(w).length, 2, "one retry, never a third");
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "rejected_start_not_near_a_segment_start", "the outcome is the last reply's");
+  assert.match(o.chapters_detail!, /^retry=failed first=rejected_end_not_near_a_segment_end \[chapter=1 value=25000 [^\]]*\] chapter=1 value=5000 nearest=\d+ off_ms=\d+ /);
+  assert.equal((await tr(sid)).status, "ready");
+  assert.ok((await tr(sid)).full_text.length > 0);
+});
+
+scenario("transcribe: a cut-off reply is not retried (asking again at the same ceiling cannot help), and neither is a failing call", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [{ text: JSON.stringify({ chapters: GOOD }), stop: "max_tokens" }, GOOD]);
+  await started(w, sid);
+  assert.equal(divides(w).length, 1);
+  assert.equal(await chapters(sid), null);
+  assert.equal((await runOutcome()).chapters_outcome, "rejected_truncated");
+
+  const sid2 = await fresh(w, { storagePath: `${USER_A}/fail/original.m4a`, title: "failing call" });
+  chaptersReplies(w, [{ status: 500, body: "{}" }, GOOD]);
+  const before = divides(w).length;
+  await started(w, sid2);
+  assert.equal(divides(w).length - before, 1, "a failed call is not a reply to retry");
+  assert.equal((await runOutcome()).chapters_outcome, "failed_call");
+});
+
+scenario("transcribe: a retry whose own call fails keeps the FIRST rejection and says the retry never produced a reply", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [BAD_END, { status: 500, body: "{}" }]);
+  await started(w, sid);
+  assert.equal(await chapters(sid), null);
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "rejected_end_not_near_a_segment_end");
+  assert.match(o.chapters_detail!, /^retry=call_failed first=rejected_end_not_near_a_segment_end \[/);
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+scenario("transcribe: the retry is checked for liveness like any call: a run claimed over during it writes nothing, and the second reply is thrown away", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  let asks = 0;
+  w.claude = async (c) => {
+    if (!c.system.startsWith("You divide")) return { text: "Measuring social impact" };
+    asks += 1;
+    if (asks === 2) await flipStatus(sid);
+    return { text: JSON.stringify({ chapters: asks === 1 ? BAD_END : GOOD }) };
+  };
+  await started(w, sid);
+  assert.equal(asks, 2, "the retry was made");
+  assert.equal(await chapters(sid), null, "a good reply for a run nobody waits for is not written");
+  assert.equal((await runOutcome()).chapters_outcome, null, "and nothing is recorded as if the step had finished: the run simply stopped");
+});
+
+scenario("transcribe: the retry writes its own heartbeat first, because it doubles the silence the stall window has to cover", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  chaptersReplies(w, [BAD_END, GOOD]);
+  await started(w, sid);
+  // Calls so far when each heartbeat was written: the title (1), then the first ask (2), then the retry (3).
+  const beats = w.writes.filter((x) => x.method === "PATCH" && x.table === "transcripts" && x.body.includes('"phase":"titling"')).map((x) => x.modelCallsSoFar);
+  assert.ok(beats.includes(2), `a heartbeat between the first ask and the retry: ${JSON.stringify(beats)}`);
+});
+
+scenario("transcribe: the ceiling applies to the retry too: 37 minutes asks 7750 both times", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: THIRTY_SEVEN_MIN });
+  const sid = await fresh(w);
+  chaptersReplies(w, [[{ title: "Whole", start_ms: 0, end_ms: 2_215_000, description: "x" }], [{ title: "Whole talk", start_ms: 0, end_ms: 2_220_000, description: "All of it." }]]);
+  await started(w, sid);
+  assert.deepEqual(divides(w).map((c) => c.maxTokens), [7750, 7750]);
+  assert.equal((await runOutcome()).chapters_outcome, "written");
+});
+
+scenario("transcribe: a retry is not made for a run that stopped being live after the first reply", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  w.claude = async (c) => {
+    if (!c.system.startsWith("You divide")) return { text: "Measuring social impact" };
+    await flipStatus(sid);
+    return { text: JSON.stringify({ chapters: BAD_END }) };
+  };
+  await started(w, sid);
+  assert.equal(divides(w).length, 1, "no spend for a run nobody is waiting for");
+});
+
+scenario("transcribe: numeric strings and start/end names are accepted through the whole function and stored as numbers on real boundaries", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  asChapters(w, [
+    { title: "Why proof matters", start: "0", end: "30000", description: "What a funder wants to see." },
+    { title: "Real change", start_ms: "30000", end_ms: 80000, description: "How a venture proves the change is real." },
+  ]);
+  await started(w, sid);
+  assert.deepEqual(await chapters(sid), GOOD);
+  assert.equal(divides(w).length, 1, "right answers phrased differently do not cost a retry");
+  assert.match((await runOutcome()).chapters_detail!, /^chapters=2 /, "and no retry is recorded");
+});
+
+scenario("transcribe: a clock string is refused, retried with the reason, and the shape that arrived is recorded as names and types only", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  const clock = [{ title: "SECRET-TITLE-WORDS", start: "0:00", end: "0:30", description: "SECRET-DESCRIPTION-WORDS", "the-speaker-said-quokka": 1 }];
+  chaptersReplies(w, [clock]);
+  await started(w, sid);
+  assert.equal(await chapters(sid), null);
+  assert.equal(divides(w).length, 2);
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "rejected_bad_shape");
+  assert.match(o.chapters_detail!, /keys=title:string,start:string,end:string,description:string other=1/);
+  assert.ok(!/SECRET|quokka|0:00|0:30/.test(`${o.chapters_outcome} ${o.chapters_detail}`), "names and types only: never a value, never text");
+  assert.match(divides(w)[1].user, /not strings, not clock times/, "and the model is told what shape to use");
 });
