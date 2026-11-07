@@ -4,11 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { Select } from "./Select";
+import type { MediaNoun } from "@/lib/source-noun";
 import {
   DEFAULT_LEVEL,
   DEFAULT_TYPE,
   LEVEL_OPTIONS,
-  QUIZ_SUBTITLE_RECORDING,
+  quizSubtitle,
   setupCopy,
   TYPE_OPTIONS,
   capacityLine,
@@ -51,13 +52,13 @@ import {
 export function QuizSetup({
   topics,
   replaces,
-  recording = false,
+  media = null,
   loadCapacity,
   onGenerate,
 }: {
   topics: TopicOption[];
-  /** A recording's setup says "recording" and "moment", never "document" or "page". */
-  recording?: boolean;
+  /** Timed media's setup says its own noun and "moment", never "document" or "page", and offers what a short file can carry. */
+  media?: MediaNoun | null;
   /** A quiz already exists, so generating replaces it. Said before, not after. */
   replaces: boolean;
   loadCapacity: (scope: GenerationScope) => Promise<CapacityResult>;
@@ -111,18 +112,18 @@ export function QuizSetup({
       .then((result) => {
         if (stale) return;
         setAnswer({ asked, result });
-        if (result.ok) setCount((c) => reconcileCount(c ?? 5, result.capacity));
+        if (result.ok) setCount((c) => reconcileCount(c ?? 5, result.capacity, media !== null));
       });
     return () => {
       stale = true;
     };
-  }, [asked, topic.scope]);
+  }, [asked, topic.scope, media]);
 
   const form: QuizForm = { topicId, count, questionType, level };
   const ready = capacity.status === "ready";
-  const options = ready ? countOptions(capacity.capacity) : [];
-  const line = ready ? capacityLine(capacity.capacity, recording) : null;
-  const live = canGenerate(form, capacity, busy);
+  const options = ready ? countOptions(capacity.capacity, media !== null) : [];
+  const line = ready ? capacityLine(capacity.capacity, media) : null;
+  const live = canGenerate(form, capacity, busy, media !== null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -139,9 +140,7 @@ export function QuizSetup({
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz</h3>
         <p className="text-body text-text-sub-600">
-          {recording
-            ? QUIZ_SUBTITLE_RECORDING
-            : "Questions written from this document, each one showing the page it came from."}
+          {quizSubtitle(media)}
         </p>
       </div>
 
@@ -171,14 +170,14 @@ export function QuizSetup({
             {count === null ? <option value="" /> : null}
             {(ready ? options : [{ value: count ?? 5, disabled: false }]).map((o) => (
               <option key={o.value} value={o.value} disabled={o.disabled}>
-                {o.value} Questions
+                {o.value} {o.value === 1 ? "Question" : "Questions"}
               </option>
             ))}
           </Select>
           {capacity.status === "failed" ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="alert" className="text-small text-state-error-text">
-                {setupCopy(recording).capacityFailed}
+                {setupCopy(media).capacityFailed}
               </p>
               <button
                 type="button"
@@ -236,7 +235,7 @@ export function QuizSetup({
       </div>
 
       <div className="flex flex-col gap-3 pt-5">
-        {replaces ? <Notice title={setupCopy(recording).replaces} /> : null}
+        {replaces ? <Notice title={setupCopy(media).replaces} /> : null}
         {message ? (
           <p role="alert" className="text-small text-state-error-text">
             {message}

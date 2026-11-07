@@ -10,6 +10,7 @@
 import { CANCELLED, type GenerationRowState } from "./generation-view";
 import { formatSourceDate } from "./source-format";
 import { resultLine } from "./quiz-take";
+import { thingOf, type MediaNoun } from "./source-noun";
 
 /** The generic row state and screens live in `generation-view.ts`. */
 export type QuizRowState = GenerationRowState;
@@ -20,16 +21,18 @@ export const QUIZ_REPLACE_FAILED_COPY = {
   retry: "Try again",
 } as const;
 
-/** Drawn on the frames, except where noted. */
-export const QUIZ_GENERATING_COPY = {
-  heading: "Generating Your Quiz",
-  subtitle:
-    "Writing one question for each part of the document. This keeps going if you leave the page.",
-  count: (done: number, total: number) => `${done} of ${total} questions written`,
-  cancel: "Cancel",
-  /** Sam's words (5 Oct 2026): the frame cannot draw a stall. */
-  stalled: "This is taking longer than it should. You can wait, or cancel and start again.",
-} as const;
+/** Drawn on the frames, except where noted. The source's noun is `thingOf(media)`: "document" for a document, else its own. */
+export function quizGeneratingCopy(media: MediaNoun | null = null) {
+  return {
+    heading: "Generating Your Quiz",
+    subtitle: `Writing one question for each part of the ${thingOf(media)}. This keeps going if you leave the page.`,
+    count: (done: number, total: number) => `${done} of ${total} questions written`,
+    cancel: "Cancel",
+    /** Sam's words (5 Oct 2026): the frame cannot draw a stall. */
+    stalled: "This is taking longer than it should. You can wait, or cancel and start again.",
+  } as const;
+}
+export const QUIZ_GENERATING_COPY = quizGeneratingCopy(null);
 
 /**
  * The failure frame's first two lines and its button, verbatim. Its third line —
@@ -39,11 +42,14 @@ export const QUIZ_GENERATING_COPY = {
  * says "too short" first), so a failure here is not about scanned pages, and
  * saying so would send the reader to fix the wrong thing.
  */
-export const QUIZ_FAILED_COPY = {
-  title: "Quiz didn't generate",
-  body: "Something failed on our side — your document is untouched. This usually works on a second try.",
-  retry: "Try again",
-} as const;
+export function quizFailedCopy(media: MediaNoun | null = null) {
+  return {
+    title: "Quiz didn't generate",
+    body: `Something failed on our side — your ${thingOf(media)} is untouched. This usually works on a second try.`,
+    retry: "Try again",
+  } as const;
+}
+export const QUIZ_FAILED_COPY = quizFailedCopy(null);
 
 /**
  * What the History row says under "Quiz". Same pattern as the summary's

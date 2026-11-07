@@ -86,6 +86,16 @@ export function namesAPageNumber(q: Row): boolean {
   return [q.stem, q.explanation, ...options].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
 }
 
+/**
+ * The same rule for a summary: a section whose heading or body names a page number is not stored, and an overview that does
+ * is stored as nothing (a missing overview is an honest state; a wrong sentence is not). A refused section leaves its unit
+ * uncovered, so the coverage sweep asks about it again, and if the model names a page again it stays uncovered and the summary
+ * says so (`partial`). The glue counts a unit as covered only when its section was STORED (see `mergeAccepted`).
+ */
+export function sectionNamesAPageNumber(s: Row): boolean {
+  return [s.heading, s.body].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
+}
+
 /** What the adapter does that differs between the tools that use it. */
 export type RecordingDbOptions = {
   /** A quiz's `phase_pages` holds question numbers, not units, so it is kept. A summary's holds units, so it is dropped. */
@@ -97,8 +107,21 @@ function mapWrite(units: TranscriptUnit[], table: string, method: string, args: 
   const [values, ...rest] = args;
   const one = (v: unknown) => {
     if (!v || typeof v !== "object") return v;
-    if (table === "summaries" && "sections" in v) {
-      return { ...(v as Row), sections: sectionsToTimes(units, (v as Row).sections) };
+    if (table === "summaries" && ("sections" in v || "overview" in v)) {
+      const out: Row = { ...(v as Row) };
+      if (Array.isArray(out.sections)) {
+        const kept = (out.sections as Row[]).filter((s) => {
+          const bad = s && typeof s === "object" && sectionNamesAPageNumber(s);
+          if (bad) console.warn("generate-summary: a section named a page number for timed media; not stored");
+          return !bad;
+        });
+        out.sections = sectionsToTimes(units, kept);
+      }
+      if (typeof out.overview === "string" && PAGE_NUMBER.test(out.overview)) {
+        console.warn("generate-summary: the overview named a page number for timed media; stored as nothing");
+        out.overview = "";
+      }
+      return out;
     }
     if (table === "activities") return activityWriteWithoutUnits(units, v as Row, opts.keepPhasePages);
     if (table === "quiz_questions" && "cite" in v) {

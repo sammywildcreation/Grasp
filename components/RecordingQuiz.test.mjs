@@ -13,10 +13,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QuizResultCard } from "./QuizResultCard.tsx";
 import { QuizSetup } from "./QuizSetup.tsx";
 import { parseQuestion } from "../lib/quiz-take.ts";
-import { recordingTopics, topicOptions, THIS_RECORDING } from "../lib/generation-setup.ts";
-import {
-  capacityLine, QUIZ_SETUP_COPY_RECORDING, QUIZ_SUBTITLE_RECORDING, setupCopy,
-} from "../lib/quiz-setup.ts";
+import { mediaTopics, topicOptions } from "../lib/generation-setup.ts";
+import { capacityLine, quizSubtitle, setupCopy } from "../lib/quiz-setup.ts";
 
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const render = (el) => renderToStaticMarkup(el);
@@ -64,15 +62,15 @@ test("the result card is unchanged for a document, and shows no chip when it has
 
 test("a recording's quiz setup says nothing about a document, a page, a section or a heading", () => {
   const html = render(createElement(QuizSetup, {
-    topics: recordingTopics(), recording: true, replaces: true,
+    topics: mediaTopics("audio"), media: "audio", replaces: true,
     loadCapacity: async () => ({ ok: true, capacity: 10 }), onGenerate: async () => ({ ok: true }),
   }));
-  assert.match(html, /The whole recording/);
-  assert.ok(html.includes(QUIZ_SUBTITLE_RECORDING));
+  assert.match(html, /The whole audio/);
+  assert.ok(html.includes(quizSubtitle("audio")));
   // What a reader can read: the text, not the option's internal value or a class name.
   const visible = html.replace(/<[^>]*>/g, " ");
   assert.ok(!/page|document|section|heading|chapter/i.test(visible), visible);
-  assert.ok(visible.replace(/&#x27;/g, "'").includes(QUIZ_SETUP_COPY_RECORDING.replaces), "the replace warning is still said");
+  assert.ok(visible.replace(/&#x27;/g, "'").includes(setupCopy("audio").replaces), "the replace warning is still said");
 });
 
 test("a document's quiz setup is unchanged", () => {
@@ -84,29 +82,32 @@ test("a document's quiz setup is unchanged", () => {
   assert.match(html, /each one showing the page it came from/);
 });
 
-test("a recording's scope picker offers ONLY the whole recording, whatever else the source could list", () => {
-  assert.deepEqual(recordingTopics(), [THIS_RECORDING]);
-  assert.equal(THIS_RECORDING.label, "The whole recording");
-  assert.deepEqual(THIS_RECORD_SCOPE(), { kind: "document" });
-  function THIS_RECORD_SCOPE() { return THIS_RECORDING.scope; }
+test("timed media's scope picker offers ONLY the whole source, in its own noun, whatever else it could list", () => {
+  for (const noun of ["audio", "video", "recording"]) {
+    const topics = mediaTopics(noun);
+    assert.equal(topics.length, 1);
+    assert.equal(topics[0].label, `The whole ${noun}`);
+    assert.deepEqual(topics[0].scope, { kind: "document" });
+  }
 });
 
-test("every line the quiz says for a recording is free of pages and documents", () => {
+test("every line the quiz says for timed media is free of pages and documents", () => {
   const lines = [
-    QUIZ_SETUP_COPY_RECORDING.tooShort, QUIZ_SETUP_COPY_RECORDING.supports(7), QUIZ_SETUP_COPY_RECORDING.capacityFailed,
-    QUIZ_SUBTITLE_RECORDING, capacityLine(3, true), capacityLine(12, true), setupCopy(true).supports(4),
+    setupCopy("audio").tooShort, setupCopy("audio").supports(7), setupCopy("audio").supports(1), setupCopy("audio").capacityFailed,
+    quizSubtitle("audio"), capacityLine(0, "audio"), capacityLine(3, "audio"), capacityLine(12, "audio"),
   ];
   for (const l of lines) assert.ok(l && !/page|document/i.test(l), l);
-  assert.equal(capacityLine(3), "This document is too short for a quiz", "the document's own line is unchanged");
-  assert.equal(capacityLine(20, true), null);
+  assert.equal(capacityLine(3), "This document is too short for a quiz", "the document's own lines are unchanged");
+  assert.equal(capacityLine(7), "This document supports 7 questions");
+  assert.equal(capacityLine(20, "audio"), null);
 });
 
 test("the quiz path reaches no page for a recording by any other road", () => {
   const page = read("../app/(app)/sources/[id]/page.tsx");
-  assert.match(page, /source\.kind === "audio" \? recordingTopics\(\)/, "a recording is offered no sections");
-  assert.match(page, /parseQuestion\(r as Record<string, unknown>, source\.kind === "audio"\)/);
-  assert.match(read("./QuizPanel.tsx"), /recording=\{recording\}/, "the setup form is told");
-  assert.match(read("./SummaryPanel.tsx"), /recording=\{recording\}\s+initial=\{quizInitial\}/, "the panel tells the quiz");
+  assert.match(page, /noun \? mediaTopics\(noun\)/, "timed media is offered no sections");
+  assert.match(page, /parseQuestion\(r as Record<string, unknown>, mediaNoun\(source\.kind\) !== null\)/);
+  assert.match(read("./QuizPanel.tsx"), /media=\{media\}\s+replaces/, "the setup form is told");
+  assert.match(read("./SummaryPanel.tsx"), /media=\{media\}\s+initial=\{quizInitial\}/, "the panel tells the quiz");
   assert.match(read("./QuizTaking.tsx"), /time=\{q\.time\}/);
   assert.equal((read("./QuizResultCard.tsx").match(/<PageChip\b/g) ?? []).length, 1);
   assert.match(read("./QuizResultCard.tsx"), /page !== null \? <PageChip/, "a page chip only for a page");
@@ -114,12 +115,12 @@ test("the quiz path reaches no page for a recording by any other road", () => {
 
 test("the states a static render cannot reach are wired to the recording's words too (read from the source, as the effect loads them)", () => {
   const setup = read("./QuizSetup.tsx");
-  assert.match(setup, /capacityLine\(capacity\.capacity, recording\)/, "the 'supports N questions' / 'too short' line");
-  assert.match(setup, /setupCopy\(recording\)\.capacityFailed/, "the failed-check line");
-  assert.match(setup, /setupCopy\(recording\)\.replaces/);
+  assert.match(setup, /capacityLine\(capacity\.capacity, media\)/, "the 'supports N questions' / 'too short' line");
+  assert.match(setup, /setupCopy\(media\)\.capacityFailed/, "the failed-check line");
+  assert.match(setup, /setupCopy\(media\)\.replaces/);
   assert.ok(!/QUIZ_SETUP_COPY\b/.test(setup), "the setup form never reads the document's copy directly");
   const panel = read("./QuizPanel.tsx");
-  assert.match(panel, /subtitle=\{recording \? QUIZ_SUBTITLE_RECORDING : QUIZ_START_COPY\.subtitle\}/, "the quiz's start screen");
-  assert.match(panel, /setupCopy\(recording\)\.supports\(result\.capacity\)/, "the refusal that names a capacity");
+  assert.match(panel, /subtitle=\{quizSubtitle\(media\)\}/, "the quiz's start screen");
+  assert.match(panel, /setupCopy\(media\)\.supports\(result\.capacity\)/, "the refusal that names a capacity");
   assert.ok(!/QUIZ_SETUP_COPY\b/.test(panel));
 });

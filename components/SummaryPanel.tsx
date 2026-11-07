@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { CitationChip } from "./CitationChip";
+import { RecordingPartialNotice } from "./RecordingPartialNotice";
+import { PARTIAL_DEFAULT, partialReasons } from "@/lib/partial-reasons";
+import { mediaNoun, type MediaNoun } from "@/lib/source-noun";
 import {
-  RECORDING_STILL_WRITING,
-  RECORDING_SUBTITLE,
-  RecordingPartialNotice,
-} from "./RecordingPartialNotice";
-import { PARTIAL_DEFAULT, PARTIAL_REASONS } from "@/lib/partial-reasons";
+  summaryFailures,
+  summaryGenericFailure,
+  summaryOverviewHeading,
+  summaryStalled,
+  summaryStillWriting,
+  summarySubtitle,
+  summaryUnreadable,
+} from "@/lib/summary-copy";
 import { coveredPages, type SectionCite } from "@/lib/summary-cite";
 import { workingCopy } from "@/lib/upload-status";
 import { ProcessingState } from "./ProcessingState";
@@ -37,7 +43,7 @@ import { phaseLine, type GenerationPhase } from "@/lib/phase-copy";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 import { createRowGate } from "@/lib/row-version";
 
-/** A document's section cites a page; a recording's cites a stretch of audio. See lib/summary-cite.ts. */
+/** A document's section cites a page; timed media's cites a stretch of audio or video. See lib/summary-cite.ts. */
 export type Section = { heading: string; body: string; cite: SectionCite };
 
 export type SummaryState = {
@@ -70,58 +76,13 @@ export type SummaryState = {
  * not a bug in this app, and saying so plainly is the difference between
  * topping up an account and spending an hour debugging working code.
  */
-const FAILURES: Record<string, { title: string; body: string; retry: boolean }> = {
-  no_credit: {
-    title: "Generation is unavailable right now",
-    body: "The service that writes summaries has no credit left on its account. Nothing is wrong with your document — it is still here, and generating will work again once the account is topped up.",
-    retry: false,
-  },
-  generation_auth_failed: {
-    title: "Generation is unavailable right now",
-    body: "Grasp could not sign in to the service that writes summaries. This is a configuration problem on our side, not a problem with your document.",
-    retry: false,
-  },
-  generation_rate_limited: {
-    title: "Too many requests at once",
-    body: "The service that writes summaries is busy. Your document is safe — try again in a minute.",
-    retry: true,
-  },
-  generation_overloaded: {
-    title: "The service is overloaded",
-    body: "The service that writes summaries is temporarily overloaded. Your document is safe — try again shortly.",
-    retry: true,
-  },
-  all_citations_rejected: {
-    title: "That summary could not be trusted",
-    body: "Every section came back citing a part of the document that does not exist, so none of it could be checked. Rather than show you a summary whose page numbers might be wrong, Grasp threw it away.",
-    retry: true,
-  },
-  no_text: {
-    title: "There is no text to summarise",
-    body: "This source has no extracted text yet.",
-    retry: false,
-  },
-};
-
-const GENERIC = {
-  title: "That did not work",
-  body: "The summary could not be generated. Your document is safe.",
-  retry: true,
-};
-
 /**
  * A job that outlived any worker that could still be running it. Saying so is
  * the only honest option: the row will never change on its own, so a spinner
  * here would run until the tab is closed.
  */
-function Stalled({ stage }: { stage: "reading" | "writing" }) {
-  return (
-    <Notice title="This stopped part-way">
-      {stage === "reading"
-        ? "Reading this document took longer than the processing job is allowed to run, so it was cut off. Larger documents are the usual cause."
-        : "Writing the summary took longer than the generation job is allowed to run, so it was cut off. Larger documents are the usual cause."}
-    </Notice>
-  );
+function Stalled({ stage, media }: { stage: "reading" | "writing"; media: MediaNoun | null }) {
+  return <Notice title="This stopped part-way">{summaryStalled(stage, media)}</Notice>;
 }
 
 /**
@@ -135,11 +96,11 @@ function Stalled({ stage }: { stage: "reading" | "writing" }) {
 function StillWriting({
   state,
   pageCount,
-  recording = false,
+  media = null,
 }: {
   state: SummaryState;
   pageCount: number | null;
-  recording?: boolean;
+  media?: MediaNoun | null;
 }) {
   const pct =
     state.progressTotal > 0
@@ -160,7 +121,7 @@ function StillWriting({
           phase: state.phase,
           units: state.phasePages,
           pageCount,
-        }) ?? (recording ? RECORDING_STILL_WRITING : "Still reading the document…")}
+        }) ?? summaryStillWriting(media)}
       </p>
     </div>
   );
@@ -241,19 +202,19 @@ export function PartialNotice({
   total,
   errorCode,
   onRetry,
-  recording = false,
+  media = null,
 }: {
   pages: number[];
   total: number | null;
   errorCode: string | null;
-  /** A recording has no pages: the notice names no count and no range, only that part of it is missing. */
-  recording?: boolean;
+  /** Timed media has no pages: the notice names no count and no range, only that part of it is missing. */
+  media?: MediaNoun | null;
   /** Omitted by the style guide, which is a Server Component and cannot pass
       a function across the boundary. The button is then inert, which is what
       a gallery wants. */
   onRetry?: () => void;
 }) {
-  if (recording) return <RecordingPartialNotice errorCode={errorCode} onRetry={onRetry} />;
+  if (media) return <RecordingPartialNotice media={media} errorCode={errorCode} onRetry={onRetry} />;
 
   const covered = new Set(pages.filter(Number.isFinite));
   if (covered.size === 0) return null;
@@ -270,7 +231,7 @@ export function PartialNotice({
 
   const { reason, retry } = namesPages
     ? selfNaming!(formatPageSentence(missing))
-    : (errorCode && PARTIAL_REASONS[errorCode]) || PARTIAL_DEFAULT;
+    : (errorCode && partialReasons(null)[errorCode]) || PARTIAL_DEFAULT;
 
   return (
     <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
@@ -336,8 +297,9 @@ export function SummaryPanel({
 }) {
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
-  /** A recording's summary cites moments, not pages. Decides every chip and every sentence about coverage. */
-  const recording = sourceKind === "audio";
+  /** The noun for this source, or null for a document. Decides every chip and every sentence that names the source. */
+  const media = mediaNoun(sourceKind);
+  const timed = media !== null;
 
   // Which rows are worth acting on. Seeded with the version the server rendered
   // this page from, so the catch-up fetch of that same row is a duplicate and
@@ -593,17 +555,17 @@ export function SummaryPanel({
   // function that failed knows more about why than this component does.
   if (sourceStatus === "failed") {
     return (
-      <Notice title="This document could not be read">
+      <Notice title={summaryUnreadable(media)}>
         {sourceError ?? "Extraction failed."}
       </Notice>
     );
   }
 
   if (sourceStatus !== "ready") {
-    if (isStalled(sourceStatus, sourceUpdatedAt)) return <Stalled stage="reading" />;
-    // A recording is still being transcribed: Sam's own working line for it, never "pages".
-    if (recording) {
-      const copy = workingCopy("processing", "audio");
+    if (isStalled(sourceStatus, sourceUpdatedAt)) return <Stalled stage="reading" media={media} />;
+    // Media is still being transcribed: Sam's own working line for it, never "pages".
+    if (media) {
+      const copy = workingCopy("processing", media);
       return <ProcessingState title={copy.title} status={copy.line} />;
     }
     return <ProcessingState title="Processing" status="Reading the pages..." />;
@@ -617,7 +579,7 @@ export function SummaryPanel({
     if (working && !starting && isStalled(state.status, state.updatedAt)) {
       return (
         <div className="flex flex-col gap-4">
-          <Stalled stage="writing" />
+          <Stalled stage="writing" media={media} />
           <Button variant="secondary" onClick={generate}>
             Try again
           </Button>
@@ -631,7 +593,7 @@ export function SummaryPanel({
     }
 
     if (state.status === "failed") {
-      const failure = (state.errorCode && FAILURES[state.errorCode]) || GENERIC;
+      const failure = (state.errorCode && summaryFailures(media)[state.errorCode]) || summaryGenericFailure(media);
       return (
         <div className="flex flex-col gap-4">
           <Notice title={failure.title}>{failure.body}</Notice>
@@ -650,7 +612,7 @@ export function SummaryPanel({
           {state.status === "partial" ? (
             <PartialNotice
               pages={coveredPages(state.sections)}
-              recording={recording}
+              media={media}
               total={pageCount}
               errorCode={state.errorCode}
               onRetry={generate}
@@ -660,7 +622,7 @@ export function SummaryPanel({
           {state.overview ? (
             <div className="flex flex-col gap-2">
               <h3 className="text-card-title text-text-strong-950">
-                Document Overview
+                {summaryOverviewHeading(media)}
               </h3>
               <p className="text-body text-text-sub-600">{state.overview}</p>
             </div>
@@ -672,13 +634,13 @@ export function SummaryPanel({
                 <h3 className="text-card-title text-text-strong-950">
                   {section.heading}
                 </h3>
-                <CitationChip cite={section.cite} recording={recording} />
+                <CitationChip cite={section.cite} timed={timed} />
               </div>
               <p className="text-body text-text-sub-600">{section.body}</p>
             </div>
           ))}
 
-          {working ? <StillWriting state={state} pageCount={pageCount} recording={recording} /> : null}
+          {working ? <StillWriting state={state} pageCount={pageCount} media={media} /> : null}
         </div>
       );
     }
@@ -730,7 +692,7 @@ export function SummaryPanel({
             tool={historyTool}
             state={state}
             pageCount={pageCount}
-            recording={recording}
+            media={media}
             quiz={quiz}
             quizResult={score}
             flashcards={flashcards}
@@ -745,11 +707,7 @@ export function SummaryPanel({
           <GetStarted
             art={SUMMARY_ART}
             heading="Generate Summary"
-            subtitle={
-              recording
-                ? RECORDING_SUBTITLE
-                : "A summary of this document, with every point linked back to the page it came from."
-            }
+            subtitle={summarySubtitle(media)}
             cta="Get Started"
             onStart={generate}
             history={
@@ -768,7 +726,7 @@ export function SummaryPanel({
           sourceId={sourceId}
           sourceTitle={sourceTitle}
           topics={topics}
-          recording={recording}
+          media={media}
           initial={quizInitial}
           take={quizTake}
           intent={quizIntent}

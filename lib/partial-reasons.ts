@@ -1,13 +1,20 @@
-/** Why a summary stopped part-way, and whether a retry can change it. Moved verbatim out of SummaryPanel so the recording notice can share it. */
-export const PARTIAL_REASONS: Record<string, { reason: string; retry: boolean }> = {
+import { thingOf, type MediaNoun } from "./source-noun";
+
+/**
+ * Why a summary stopped part-way, and whether a retry can change it. Moved verbatim out of SummaryPanel so the media notice can
+ * share it. The two reasons that name the source say "document" or the media noun (`thingOf`); everything else is the same.
+ */
+export function partialReasons(media: MediaNoun | null): Record<string, { reason: string; retry: boolean }> {
+  const thing = thingOf(media);
+  return {
   no_credit: {
     reason:
-      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
+      `Grasp can’t generate summaries right now. This is on our side, not your ${thing}. What’s here is saved.`,
     retry: false,
   },
   generation_auth_failed: {
     reason:
-      "Grasp can’t generate summaries right now. This is on our side, not your document. What’s here is saved.",
+      `Grasp can’t generate summaries right now. This is on our side, not your ${thing}. What’s here is saved.`,
     retry: false,
   },
   generation_rate_limited: {
@@ -32,7 +39,11 @@ export const PARTIAL_REASONS: Record<string, { reason: string; retry: boolean }>
       "Grasp stopped before finishing this. Try again. What’s here is saved.",
     retry: true,
   },
-};
+  };
+}
+
+/** The document's, as it always was. */
+export const PARTIAL_REASONS = partialReasons(null);
 
 /** The model was reached and had nothing usable to say. Sam's words. */
 export const PARTIAL_DEFAULT = {

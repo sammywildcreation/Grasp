@@ -27,8 +27,8 @@ export const isTimeCite = (c: unknown): c is TimeCite =>
   Number.isFinite((c as TimeCite).start_ms) &&
   Number.isFinite((c as TimeCite).end_ms);
 
-export function chipFor(cite: unknown, recording: boolean): ChipFor | null {
-  if (recording) return isTimeCite(cite) ? { kind: "time", startMs: cite.start_ms, endMs: cite.end_ms } : null;
+export function chipFor(cite: unknown, timed: boolean): ChipFor | null {
+  if (timed) return isTimeCite(cite) ? { kind: "time", startMs: cite.start_ms, endMs: cite.end_ms } : null;
   return isPageCite(cite) ? { kind: "page", page: cite.page } : null;
 }
 

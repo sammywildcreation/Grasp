@@ -81,7 +81,7 @@ export type TakeAnswer = { questionId: string; chosen: string };
  * dropped rather than shown half-formed: a card with no options is worse than a
  * quiz one question short, and the short quiz is visible in the rail.
  */
-export function parseQuestion(row: Record<string, unknown>, recording = false): TakeQuestion | null {
+export function parseQuestion(row: Record<string, unknown>, timed = false): TakeQuestion | null {
   const options = Array.isArray(row.options)
     ? (row.options as Record<string, unknown>[])
         .filter((o) => o && typeof o.id === "string" && typeof o.text === "string")
@@ -108,9 +108,9 @@ export function parseQuestion(row: Record<string, unknown>, recording = false): 
     explanation: typeof row.explanation === "string" ? row.explanation : "",
     evidence,
     // By the kind of source, not by whatever the row happens to hold: a recording shows no page whatever is stored.
-    page: !recording && typeof cite.page === "number" ? cite.page : null,
+    page: !timed && typeof cite.page === "number" ? cite.page : null,
     time:
-      recording && typeof cite.start_ms === "number" && typeof cite.end_ms === "number"
+      timed && typeof cite.start_ms === "number" && typeof cite.end_ms === "number"
         ? { startMs: cite.start_ms, endMs: cite.end_ms }
         : null,
   };

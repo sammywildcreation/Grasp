@@ -1,4 +1,5 @@
 import type { Feature } from "@/components/FeatureIcon";
+import { thingOf, type MediaNoun } from "./source-noun";
 
 /**
  * What the source panel shows, and what its header says. From PANEL-UI.md and the
@@ -66,11 +67,12 @@ export function panelTitle(view: PanelView, kind: string): string {
 }
 
 /** What a tool's history screen says under "History". The sentence follows the chip. */
-export function historySubtitle(tool: PanelTool): string {
+export function historySubtitle(tool: PanelTool, media: MediaNoun | null = null): string {
   const noun = tool === "summary" ? "summary" : tool === "quiz" ? "quiz" : "flashcards";
+  const thing = thingOf(media);
   // Only the latest quiz and summary is kept. Flashcards persist and accumulate, so
   // "Making a new one replaces the last" would be untrue of them.
   return tool === "flashcards"
-    ? `This is the ${noun} made from this document.`
-    : `This is the ${noun} made from this document. Making a new one replaces the last.`;
+    ? `This is the ${noun} made from this ${thing}.`
+    : `This is the ${noun} made from this ${thing}. Making a new one replaces the last.`;
 }

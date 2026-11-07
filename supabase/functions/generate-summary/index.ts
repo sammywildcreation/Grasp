@@ -570,12 +570,17 @@ async function run(job: Job) {
         (a, b) => a.cite.page - b.cite.page,
       );
 
-      await db
+      // The write answers with the sections as stored. A page counts as covered only if its section is among them: an accepted
+      // section that was not stored (a refused write, or a recording's section that named a page number) has not covered its
+      // page, and counting it would call an incomplete summary complete. Identical for a document whose write lands.
+      const { data: written } = await db
         .from("summaries")
         .update({ sections: merged })
-        .eq("activity_id", job.activityId);
+        .eq("activity_id", job.activityId)
+        .select("sections");
+      const stored = new Set((((written?.[0] as { sections?: Section[] } | undefined)?.sections) ?? []).map((s) => s.cite.page));
 
-      for (const section of accepted) covered.add(section.cite.page);
+      for (const section of accepted) if (stored.has(section.cite.page)) covered.add(section.cite.page);
     };
 
     /** One page by itself: the original sweep, and the fallback for the grouped one. */

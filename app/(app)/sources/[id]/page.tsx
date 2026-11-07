@@ -11,7 +11,8 @@ import { createTimer } from "@/lib/measure";
 import { createClient } from "@/lib/supabase/server";
 import { SOURCE_VIEW_COOKIE, parseSourceView } from "@/lib/source-view";
 import { buildIndex } from "@/lib/outline";
-import { recordingTopics, topicOptions } from "@/lib/generation-setup";
+import { mediaTopics, topicOptions } from "@/lib/generation-setup";
+import { mediaNoun } from "@/lib/source-noun";
 import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
@@ -243,7 +244,7 @@ export default async function SourcePage({
           activityId: quizActivity.id,
           title: quizHead?.title ?? "",
           questions: (quizRows ?? [])
-            .map((r) => parseQuestion(r as Record<string, unknown>, source.kind === "audio"))
+            .map((r) => parseQuestion(r as Record<string, unknown>, mediaNoun(source.kind) !== null))
             .filter((q): q is NonNullable<typeof q> => q !== null),
           attempt: openAttempt
             ? {
@@ -271,8 +272,9 @@ export default async function SourcePage({
     source.outline,
     (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
   ).entries;
-  // A recording is quizzed as a whole: no pages, no headings, no chapters as scope (not ruled).
-  const topics = source.kind === "audio" ? recordingTopics() : topicOptions(indexEntries, source.page_count);
+  // Timed media is quizzed as a whole, named in its own noun: no pages, no headings, no chapters as scope (not ruled).
+  const noun = mediaNoun(source.kind);
+  const topics = noun ? mediaTopics(noun) : topicOptions(indexEntries, source.page_count);
 
   const flashcardsInitial: FlashcardRowState = flashcardsActivity
     ? {
@@ -297,6 +299,7 @@ export default async function SourcePage({
                 durationMs={source.duration_ms ?? null}
                 segments={readSegments(transcript?.segments)}
                 chapters={readChapterList(transcript?.chapters)}
+                noun={noun ?? "audio"}
               />
             ) : undefined
           }

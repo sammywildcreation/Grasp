@@ -23,11 +23,12 @@ import { QUIZ_ART } from "@/lib/start-art";
 import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { QUIZ_OPENING_COPY, QUIZ_START_COPY, QUIZ_SUBTITLE_RECORDING, quizName, setupCopy, type QuizForm } from "@/lib/quiz-setup";
+import { QUIZ_OPENING_COPY, QUIZ_START_COPY, quizName, quizSubtitle, setupCopy, type QuizForm } from "@/lib/quiz-setup";
+import type { MediaNoun } from "@/lib/source-noun";
 import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
 import {
-  QUIZ_FAILED_COPY,
-  QUIZ_GENERATING_COPY,
+  quizFailedCopy,
+  quizGeneratingCopy,
   QUIZ_REPLACE_FAILED_COPY,
   type QuizRowState,
 } from "@/lib/quiz-view";
@@ -78,7 +79,7 @@ export function QuizPanel({
   sourceId,
   sourceTitle,
   topics,
-  recording = false,
+  media = null,
   initial,
   take,
   intent,
@@ -90,8 +91,8 @@ export function QuizPanel({
   onOpenHistory,
 }: {
   sourceId: string;
-  /** The source is a recording: its setup and start copy say so, and its questions cite moments. */
-  recording?: boolean;
+  /** The source's noun when it is timed media (`source-noun.ts`): its copy says that word, and its questions cite moments. */
+  media?: MediaNoun | null;
   /** The source's own title, which names a quiz of the whole source. */
   sourceTitle?: string;
   topics: TopicOption[];
@@ -318,10 +319,10 @@ export function QuizPanel({
     if (result.code === "would_replace") {
       // The page did not know a quiz exists. Say so, and the next press replaces.
       setForceReplace(true);
-      return { ok: false, message: setupCopy(recording).replaces };
+      return { ok: false, message: setupCopy(media).replaces };
     }
     if (result.code === "exceeds_capacity") {
-      return { ok: false, message: setupCopy(recording).supports(result.capacity) };
+      return { ok: false, message: setupCopy(media).supports(result.capacity) };
     }
     if (result.code === "attempt_in_progress") {
       // An attempt this panel did not know was open (another tab). The screen is
@@ -518,7 +519,7 @@ export function QuizPanel({
       ) : null}
       {screen === "generating" || screen === "stalled" ? (
         <GeneratingPanel
-          copy={QUIZ_GENERATING_COPY}
+          copy={quizGeneratingCopy(media)}
           done={row.progressDone}
           total={row.progressTotal}
           stalled={screen === "stalled"}
@@ -526,7 +527,7 @@ export function QuizPanel({
           onCancel={cancel}
         />
       ) : screen === "failed" ? (
-        <FailedPanel copy={QUIZ_FAILED_COPY} busy={starting} onRetry={retry} />
+        <FailedPanel copy={quizFailedCopy(media)} busy={starting} onRetry={retry} />
       ) : screen === "opening" ? (
         late ? (
           <Notice title={QUIZ_OPENING_COPY.late}>
@@ -549,7 +550,7 @@ export function QuizPanel({
         <GetStarted
           art={QUIZ_ART}
           heading={QUIZ_START_COPY.heading}
-          subtitle={recording ? QUIZ_SUBTITLE_RECORDING : QUIZ_START_COPY.subtitle}
+          subtitle={quizSubtitle(media)}
           cta={QUIZ_START_COPY.getStarted}
           onStart={() => setMode("new")}
           history={
@@ -586,7 +587,7 @@ export function QuizPanel({
       ) : (
         <QuizSetup
           topics={topics}
-          recording={recording}
+          media={media}
           replaces={replaces}
           loadCapacity={(scope) => getQuizCapacity(sourceId, scope)}
           onGenerate={begin}

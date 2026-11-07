@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { formatMediaTime, segmentAt } from "@/lib/media-time";
 import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
+import { mediaReaderCopy } from "@/lib/media-reader-copy";
+import type { MediaNoun } from "@/lib/source-noun";
 
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
@@ -26,13 +28,17 @@ export function MediaReader({
   durationMs,
   segments,
   chapters,
+  noun,
 }: {
   audioUrl: string | null;
   durationMs: number | null;
   segments: MediaSegment[];
   /** Null: no chapters were written for this recording. [] and null read the same to a reader and are told apart only in the data. */
   chapters: MediaChapter[] | null;
+  /** What this source is called (`source-noun.ts`), for the sentences that name it. */
+  noun: MediaNoun;
 }) {
+  const words = mediaReaderCopy(noun);
   const audio = useRef<HTMLAudioElement>(null);
   const [tab, setTab] = useState<Tab>("chapters");
   const [playing, setPlaying] = useState(false);
@@ -137,7 +143,7 @@ export function MediaReader({
             step={100}
             value={Math.min(position, Math.max(length, 1))}
             disabled={!audioUrl}
-            aria-label="Position in the recording"
+            aria-label={words.positionLabel}
             aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
             onChange={(e) => {
               const el = audio.current;
@@ -155,7 +161,7 @@ export function MediaReader({
       </div>
 
       <div className="flex flex-col gap-4">
-        <div role="tablist" aria-label="Recording" className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
+        <div role="tablist" aria-label={words.tabsLabel} className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
           {(
             [
               ["chapters", "Chapters"],
@@ -190,7 +196,7 @@ export function MediaReader({
             </ol>
           ) : (
             // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for.
-            <p className="text-body text-text-sub-600">Grasp couldn&apos;t divide this recording into chapters. The full transcript is under Transcripts.</p>
+            <p className="text-body text-text-sub-600">{words.chaptersEmpty}</p>
           )
         ) : segments.length > 0 ? (
           <ol className="flex flex-col gap-4">
@@ -202,7 +208,7 @@ export function MediaReader({
             ))}
           </ol>
         ) : (
-          <p className="text-body text-text-sub-600">There is no transcript for this recording.</p>
+          <p className="text-body text-text-sub-600">{words.noTranscript}</p>
         )}
       </div>
     </div>

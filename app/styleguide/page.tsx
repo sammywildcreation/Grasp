@@ -906,10 +906,11 @@ State the counterfactual and how confident you are in it.`}
               { title: "Why proof matters", start_ms: 0, end_ms: 9800, description: "What a funder wants to see before they believe a claim." },
               { title: "Outputs and outcomes", start_ms: 9800, end_ms: 12000, description: "The difference between what was done and what changed." },
             ]}
+            noun="audio"
           />
         </div>
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
-          <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} />
+          <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} noun="audio" />
         </div>
       </Block>
 

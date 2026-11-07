@@ -24,19 +24,34 @@ type Sections = Array<{ heading: string; body: string; cite: Cite & { page?: num
 
 const seedRecording = (segments: unknown[], durationMs: number | null, status = "ready") => seedRecordingIn(db, segments, durationMs, status);
 
-/** The fake model for a recording: one section per chunk it is shown, unless the chunk is marked quiet. */
-function responder(over: { quietAnswersNull?: boolean } = {}): (c: ClaudeCall) => ClaudeReply {
-  const section = (chunk: string) => ({ heading: `About ${chunk}`, body: `${chunk} is summarised here in plain words.`, chunk_id: chunk });
+/**
+ * The fake model for a recording: one section per chunk it is shown, unless the chunk is marked quiet. A chunk marked pagey
+ * gets a section whose body names a page number (in the main pass, and in the sweep too unless `pageNamingOnce`).
+ */
+function responder(over: { quietAnswersNull?: boolean; pageNamingOnce?: boolean; overviewNamesPage?: boolean; pageIn?: "body" | "heading" } = {}): (c: ClaudeCall) => ClaudeReply {
+  const section = (chunk: string, text = "") => ({
+    heading: text.includes("[pagey]") && over.pageIn === "heading" ? "Page 4: the idea" : `About ${chunk}`,
+    body: text.includes("[pagey]") && over.pageIn !== "heading" ? "On page 4 the speaker explains the idea in plain words." : `${chunk} is summarised here in plain words.`,
+    chunk_id: chunk,
+  });
+  const swept = (c: ClaudeCall) => !c.system.includes("You summarise study material");
+  const naming = (c: ClaudeCall) => !(over.pageNamingOnce && swept(c));
+  const clean = (text: string, c: ClaudeCall) => (naming(c) ? text : text.replace(/\[pagey\] /g, ""));
   return (c) => {
-    if (c.system.includes('"overview" is 2 to 3 sentences')) return { text: JSON.stringify({ overview: "A plain overview of the whole recording." }) };
+    if (c.system.includes('"overview" is 2 to 3 sentences')) {
+      return { text: JSON.stringify({ overview: over.overviewNamesPage ? "See page 2 for the whole picture of the talk." : "A plain overview of the whole recording." }) };
+    }
     if (c.system.includes("grouped under page headings")) {
-      const groups = [...c.user.matchAll(/=== Page (\d+) ===\n\[(c\d+)\]/g)].map((m) => ({ page: Number(m[1]), chunk: m[2] }));
-      return { text: JSON.stringify({ pages: groups.map(({ page, chunk }) => ({ page, section: over.quietAnswersNull === false ? section(chunk) : null })) }) };
+      const groups = [...c.user.matchAll(/=== Page (\d+) ===\n\[(c\d+)\]\n([\s\S]*?)(?=\n=== Page|$)/g)].map((m) => ({ page: Number(m[1]), chunk: m[2], text: m[3] }));
+      return { text: JSON.stringify({ pages: groups.map(({ page, chunk, text }) => ({ page, section: over.quietAnswersNull === false ? section(chunk, clean(text, c)) : null })) }) };
     }
     const one = c.system.match(/chunks that make up page (\d+) of a document/);
-    if (one) return { text: JSON.stringify({ sections: over.quietAnswersNull === false ? [section(c.user.match(/\[(c\d+)\]/)![1])] : [] }) };
+    if (one) {
+      const m = c.user.match(/\[(c\d+)\]\n([\s\S]*)/)!;
+      return { text: JSON.stringify({ sections: over.quietAnswersNull === false ? [section(m[1], clean(m[2], c))] : [] }) };
+    }
     const blocks = [...c.user.matchAll(/\[(c\d+)\]\n([\s\S]*?)(?=\n\n\[c\d+\]\n|$)/g)];
-    return { text: JSON.stringify({ sections: blocks.filter((b) => !b[2].includes("[quiet]")).map((b) => section(b[1])) }) };
+    return { text: JSON.stringify({ sections: blocks.filter((b) => !b[2].includes("[quiet]")).map((b) => section(b[1], b[2])) }) };
   };
 }
 
@@ -209,4 +224,52 @@ scenario("recording summary: a recording with no transcript text fails as no_tex
 
 scenario("recording summary: the unit window is read once from the shared constant (a unit is about two minutes)", async () => {
   assert.equal(TRANSCRIPT_UNIT_WINDOW_MS, 120_000);
+});
+
+/* --------------------------------------------------------- the page-wording guard for the summary (7 Nov) */
+
+const storedBodies = (w: { writes: Array<{ table: string; body: string }> }) =>
+  writes(w, "summaries").flatMap((b) => [JSON.parse(b)].flat()).flatMap((r) => (Array.isArray(r.sections) ? r.sections : []));
+const writes = (w: { writes: Array<{ table: string; body: string }> }, table: string) => w.writes.filter((x) => x.table === table && x.body).map((x) => x.body);
+
+scenario("recording summary: a section whose prose names a page is never stored; the sweep asks about its unit again and recovers it", async ({ w }) => {
+  // Segments 12-23 are the second unit (2:00 to 4:00): the main pass writes a page number there, the sweep does not.
+  const sid = await seedRecording(transcriptOf(60, () => false, (i) => i >= 12 && i < 24), 600_000);
+  w.claude = responder({ pageNamingOnce: true, quietAnswersNull: false });
+  const { a, sections } = await run(w, sid);
+  assert.equal(a.status, "ready", String(a.error_message));
+  for (const body of storedBodies(w).map((s: { body: string; heading: string }) => `${s.heading} ${s.body}`)) {
+    assert.ok(!/\bpages?\b/i.test(body), `a stored section named a page: ${body}`);
+  }
+  assert.ok(sections.some((s) => s.cite.start_ms === 120_000), "the second unit is covered, by the sweep");
+  assert.ok(w.claudeCalls.some((c) => /chunks that make up page|grouped under page headings/.test(c.system)), "it was swept, so the guard is what sent it there");
+});
+
+scenario("recording summary: a unit whose section keeps naming a page is NOT called covered: partial, and named by its times", async ({ w }) => {
+  const sid = await seedRecording(transcriptOf(60, () => false, (i) => i >= 12 && i < 24), 600_000);
+  w.claude = responder({ quietAnswersNull: false });
+  const { a, sections } = await run(w, sid);
+  assert.equal(a.status, "partial", "the section was refused at the write, so the unit is not covered, and the run must not say it is");
+  assert.equal(a.error_code, "pages_not_summarised");
+  assert.equal(a.error_message, "Parts not covered: 2:00–4:00");
+  assert.ok(!sections.some((s) => s.cite.start_ms === 120_000));
+  for (const s of storedBodies(w)) assert.ok(!/\bpages?\b/i.test(`${s.heading} ${s.body}`));
+});
+
+scenario("recording summary: an overview that names a page is stored as nothing, and the summary still finishes", async ({ w }) => {
+  const sid = await seedRecording(transcriptOf(60), 600_000);
+  w.claude = responder({ overviewNamesPage: true });
+  const { a } = await run(w, sid);
+  assert.equal(a.status, "ready", String(a.error_message));
+  const row = await one<{ overview: string }>(`select overview from public.summaries where activity_id = $1`, [a.id]);
+  assert.equal(row?.overview, "");
+  for (const body of writes(w, "summaries")) assert.ok(!/page 2/i.test(body));
+});
+
+scenario("recording summary: a HEADING that names a page is refused as well as a body", async ({ w }) => {
+  const sid = await seedRecording(transcriptOf(60, () => false, (i) => i >= 12 && i < 24), 600_000);
+  w.claude = responder({ pageIn: "heading", pageNamingOnce: true, quietAnswersNull: false });
+  const { a } = await run(w, sid);
+  assert.equal(a.status, "ready", String(a.error_message));
+  for (const s of storedBodies(w)) assert.ok(!/\bpages?\b/i.test(`${s.heading} ${s.body}`), s.heading);
 });

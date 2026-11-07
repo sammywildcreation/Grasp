@@ -6,7 +6,8 @@
  *
  * The form is `380:13884`.
  */
-import { capacityLine as capacityLineFor, shortDate, THIS_DOCUMENT } from "./generation-setup";
+import { capacityLine as capacityLineFor, MIN_COUNT, shortDate, THIS_DOCUMENT } from "./generation-setup";
+import { thingOf, type MediaNoun } from "./source-noun";
 
 export type QuestionTypeChoice = "multiple_choice" | "true_false" | "mixed";
 export type LevelChoice = "easy" | "medium" | "hard" | "mixed";
@@ -42,19 +43,25 @@ export const QUIZ_SETUP_COPY = {
 } as const;
 
 /**
- * The same four lines for a recording. COPY IS MINE, flagged: a recording has no document and no pages, so the lines
- * that said "this document" and "the page it came from" would be untrue of it. The replace warning is unchanged.
+ * The same lines for timed media, in its own noun (`source-noun.ts`). COPY IS MINE, flagged: media has no document and no
+ * pages, so "this document" and "the page it came from" would be untrue of it. The replace warning is unchanged.
+ *
+ * Reworded (7 Nov): "supports N questions" and "Couldn't check how many questions this X supports" read like machinery.
  */
-export const QUIZ_SETUP_COPY_RECORDING = {
-  tooShort: "This recording is too short for a quiz",
-  supports: (n: number) => `This recording supports ${n} questions`,
-  capacityFailed: "Couldn't check how many questions this recording supports.",
-  replaces: QUIZ_SETUP_COPY.replaces,
-} as const;
+export function setupCopy(media: MediaNoun | null) {
+  if (!media) return QUIZ_SETUP_COPY;
+  return {
+    tooShort: `This ${media} is too short to make a quiz from. Try one a few minutes long.`,
+    supports: (n: number) => (n === 1 ? `You can make 1 question from this ${media}.` : `You can make up to ${n} questions from this ${media}.`),
+    capacityFailed: `We couldn't work out how many questions this ${media} can make.`,
+    replaces: QUIZ_SETUP_COPY.replaces,
+  };
+}
 
-export const QUIZ_SUBTITLE_RECORDING = "Questions written from this recording, each one showing the moment it came from.";
-
-export const setupCopy = (recording: boolean) => (recording ? QUIZ_SETUP_COPY_RECORDING : QUIZ_SETUP_COPY);
+export const quizSubtitle = (media: MediaNoun | null): string =>
+  media
+    ? `Questions written from this ${media}, each one showing the moment it came from.`
+    : `Questions written from this ${thingOf(null)}, each one showing the page it came from.`;
 
 /** The quiz's home screen (380:14966) and its history card. */
 export const QUIZ_START_COPY = {
@@ -66,8 +73,11 @@ export const QUIZ_START_COPY = {
 } as const;
 
 /** The line under the count field, in the quiz's words. */
-export function capacityLine(capacity: number, recording = false): string | null {
-  return capacityLineFor(capacity, setupCopy(recording));
+export function capacityLine(capacity: number, media: MediaNoun | null = null): string | null {
+  const copy = setupCopy(media);
+  // Media that can carry a few questions says how many, not that it is too short; only "none" is too short.
+  if (media && capacity >= 1 && capacity < MIN_COUNT) return copy.supports(capacity);
+  return capacityLineFor(capacity, copy);
 }
 
 export type QuizForm = {

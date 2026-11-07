@@ -10,6 +10,7 @@
  * them.
  */
 import type { IndexEntry } from "./outline";
+import type { MediaNoun } from "./source-noun";
 
 /** Sam's ruling, 3 Oct 2026: counts are 5, 10, 15 or 20 (a quiz and a deck alike). */
 export const GENERATION_COUNTS = [5, 10, 15, 20] as const;
@@ -26,18 +27,13 @@ export type GenerationScope =
 export type TopicOption = { id: string; label: string; scope: GenerationScope };
 
 /**
- * A recording's only scope. Same id and scope as the document's (the server knows one whole-source scope), a label that
- * says what it is. Chapters as scope options are not ruled, and a recording has no pages or headings to list, so there
- * is nothing else here and nothing builds more. COPY IS MINE, flagged.
+ * Timed media's only scope, in its own noun: "The whole audio", "The whole video", "The whole recording" (one shape, not a
+ * different phrasing per kind; Sam, 7 Nov 2026). Same id and scope as the document's (the server knows one whole-source
+ * scope). Chapters as scope options are not ruled, and media has no pages or headings to list, so there is nothing else
+ * here and nothing builds more. COPY IS MINE, flagged.
  */
-export const THIS_RECORDING: TopicOption = {
-  id: "document",
-  label: "The whole recording",
-  scope: { kind: "document" },
-};
-
-export function recordingTopics(): TopicOption[] {
-  return [THIS_RECORDING];
+export function mediaTopics(noun: MediaNoun): TopicOption[] {
+  return [{ id: "document", label: `The whole ${noun}`, scope: { kind: "document" } }];
 }
 
 export const THIS_DOCUMENT: TopicOption = {
@@ -103,8 +99,17 @@ export type CountOption = { value: number; disabled: boolean };
  * the server's 422 can never be sent from this form. The reader sees why, once,
  * under the field (`capacityLine`), not repeated on every option.
  */
-export function countOptions(capacity: number): CountOption[] {
+export function countOptions(capacity: number, offerWhatItCan = false): CountOption[] {
+  // A source that can carry fewer than the smallest count offers what it can carry, rather than refusing: refusing is
+  // right only when it can carry none. Off for documents, which keep the drawn behaviour (every count, the small ones disabled).
+  const small = smallCount(capacity, offerWhatItCan);
+  if (small !== null) return [{ value: small, disabled: false }];
   return GENERATION_COUNTS.map((value) => ({ value, disabled: value > capacity }));
+}
+
+/** The one count a source offers when it can carry fewer than the smallest standard count, or null. */
+export function smallCount(capacity: number, offerWhatItCan: boolean): number | null {
+  return offerWhatItCan && capacity >= 1 && capacity < MIN_COUNT ? Math.floor(capacity) : null;
 }
 
 /** The two sentences under the count field, in each feature's own words. */
@@ -127,7 +132,9 @@ export function capacityLine(capacity: number, copy: CapacityCopy): string | nul
  * still allowed; otherwise the largest that is, so a topic switch cannot leave
  * the form on a count it would be refused for. `null` when nothing is allowed.
  */
-export function reconcileCount(selected: number, capacity: number): number | null {
+export function reconcileCount(selected: number, capacity: number, offerWhatItCan = false): number | null {
+  const small = smallCount(capacity, offerWhatItCan);
+  if (small !== null) return small;
   const allowed = GENERATION_COUNTS.filter((c) => c <= capacity);
   if (allowed.length === 0) return null;
   if (allowed.includes(selected as (typeof GENERATION_COUNTS)[number])) return selected;
@@ -149,10 +156,11 @@ export function canGenerateCount(
   form: { count: number | null },
   capacity: CapacityState,
   busy: boolean,
+  offerWhatItCan = false,
 ): boolean {
   if (busy || capacity.status !== "ready") return false;
   if (form.count === null || form.count > capacity.capacity) return false;
-  if (capacity.capacity < MIN_COUNT) return false;
+  if (capacity.capacity < MIN_COUNT) return smallCount(capacity.capacity, offerWhatItCan) !== null && form.count >= 1;
   return true;
 }
 
@@ -164,8 +172,9 @@ export function canGenerate(
   form: { count: number | null },
   capacity: CapacityState,
   busy: boolean,
+  offerWhatItCan = false,
 ): boolean {
-  return canGenerateCount(form, capacity, busy);
+  return canGenerateCount(form, capacity, busy, offerWhatItCan);
 }
 
 /* ----------------------------------------------------------- server replies */

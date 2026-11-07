@@ -190,15 +190,20 @@ export function hasSpeech(t: Transcription): boolean {
 
 export const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-export function titleSystemPrompt() {
-  return `You name a recording for the person who made it.
+/**
+ * `noun` is what this source is called (`source-noun.ts` on the app side: audio, video or recording). The model's own words
+ * can reach the reader (a chapter's description), so it is told the right one. `transcribe-source` runs for an uploaded
+ * audio file today, hence the default; the Record tab, when it exists, passes "recording".
+ */
+export function titleSystemPrompt(noun: string = "audio") {
+  return `You name the ${noun} for the person who made it.
 
-You are given the opening of its transcript. Write a title of at most ${TITLE_MAX_WORDS} words that says what the recording is about, using only what is actually said in it.
+You are given the opening of its transcript. Write a title of at most ${TITLE_MAX_WORDS} words that says what the ${noun} is about, using only what is actually said in it.
 
 Rules:
 - Reply with the title alone: no quotation marks, no full stop, no label, no explanation.
 - Never write a number or a word like "Untitled".
-- If the transcript does not say what the recording is about, reply with exactly NONE.`;
+- If the transcript does not say what the ${noun} is about, reply with exactly NONE.`;
 }
 
 /** The transcript's opening, cut at a word boundary. */
@@ -290,8 +295,8 @@ export const CHAPTER_TITLE_MAX_CHARS = 100;
 export const CHAPTER_DESCRIPTION_MAX_CHARS = 600;
 export const MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS = 60;
 
-export function chaptersSystemPrompt() {
-  return `You divide a recording into chapters for the person who made it.
+export function chaptersSystemPrompt(noun: string = "audio") {
+  return `You divide the ${noun} into chapters for the person who made it.
 
 You are given its transcript as numbered lines, each beginning with [start-end] in milliseconds. Group consecutive lines into chapters. For each chapter write:
 - title: a heading of at most ${CHAPTER_TITLE_MAX_WORDS} words naming what that stretch is about

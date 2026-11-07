@@ -10,7 +10,7 @@
  * Proof that these would notice a broken seam: `npm run mutate:glue recording`.
  */
 import assert from "node:assert/strict";
-import { bootDb, call, settle, type ClaudeCall, type ClaudeReply } from "./harness.ts";
+import { bootDb, call, seedSource, settle, USER_A, type ClaudeCall, type ClaudeReply } from "./harness.ts";
 import { support } from "./support.ts";
 import { SEGMENT_MS, seedRecording as seedRecordingIn, transcriptOf } from "./recording-fixtures.ts";
 import { buildTranscriptUnits } from "../_shared/transcript-units.ts";
@@ -182,4 +182,58 @@ scenario("recording quiz: a resume fills only the missing slots, in unit order, 
   const starts = rows.map((q) => q.cite.start_ms as number);
   assert.deepEqual([...starts].sort((x, y) => x - y), starts, "in the order of the recording");
   assert.ok(rows.every((q) => Object.keys(q.cite).sort().join() === "end_ms,start_ms"));
+});
+
+/* ------------------------------------------------------------------- a short file offers what it can */
+
+// One unit of 1780 characters: two chunks over the 200-character floor, so the source can carry exactly two questions.
+const SHORT = () => seedRecordingIn(db, transcriptOf(10), 100_000);
+
+scenario("recording quiz: a short file that can carry two questions is OFFERED two, and writes them", async ({ w }) => {
+  const sid = await SHORT();
+  const cap = await call(w, FN, { sourceId: sid, action: "capacity" });
+  assert.equal(cap.json.capacity, 2);
+  const { a, rows } = await run(w, sid, { count: 2 });
+  assert.equal(a.status, "ready", String(a.error_message));
+  assert.equal(rows.length, 2);
+  for (const q of rows) assert.deepEqual(Object.keys(q.cite).sort(), ["end_ms", "start_ms"]);
+});
+
+scenario("recording quiz: only the count a source can carry is added: three against two is a 400, five against two is a 422", async ({ w }) => {
+  const sid = await SHORT();
+  const three = await call(w, FN, start(sid, { count: 3 }));
+  assert.equal(three.status, 400, "3 is not what this source can carry (2)");
+  const five = await call(w, FN, start(sid, { count: 5 }));
+  assert.equal(five.status, 422);
+  assert.equal(five.json.capacity, 2);
+  assert.equal(await n(`select 1 from public.activities`), 0, "nothing was claimed for either");
+  assert.equal(w.claudeCalls.length, 0);
+});
+
+scenario("recording quiz: a source that can carry none is still refused, whatever count is sent", async ({ w }) => {
+  // One 170-character line: its only chunk is under the floor, so nothing in it is askable.
+  const sid = await seedRecordingIn(db, transcriptOf(1), 10_000);
+  const cap = await call(w, FN, { sourceId: sid, action: "capacity" });
+  assert.equal(cap.json.capacity, 0);
+  for (const count of [0, 1, 2, 5]) {
+    const r = await call(w, FN, start(sid, { count }));
+    assert.ok(r.status === 400 || r.status === 422, `${count}: ${r.status}`);
+  }
+  assert.equal(w.claudeCalls.length, 0);
+});
+
+scenario("recording quiz: a document keeps its counts: 3 against a capacity of 12 is still a 400 (the form offers a short count to media only)", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 12);
+  const three = await call(w, FN, start(sid, { count: 3 }));
+  assert.equal(three.status, 400);
+  assert.equal(await n(`select 1 from public.activities`), 0);
+});
+
+scenario("recording quiz: a count equal to the capacity is accepted only BELOW five: 7 of 7 is still a 400", async ({ w }) => {
+  const sid = await seedSource(db, USER_A, 7);
+  const cap = (await call(w, FN, { sourceId: sid, action: "capacity" })).json.capacity;
+  assert.equal(cap, 7, "the document can carry seven");
+  const r = await call(w, FN, start(sid, { count: 7 }));
+  assert.equal(r.status, 400, "seven is not a standard count and not below five");
+  assert.equal(await n(`select 1 from public.activities`), 0);
 });

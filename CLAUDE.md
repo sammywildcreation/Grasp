@@ -3939,6 +3939,57 @@ records it itself. Three changes, in the order the brief gave:
   too wide, a value outside it snapping, the model's number stored instead of the boundary's, order checked on raw values, the cap
   and floor of the ceiling, each recording path), all caught. **Not proved:** the real model's chapters on a long file.
 
+### Terminology, a short file's counts, and the summary's page guard (7 Nov 2026)
+
+**The word is chosen once, by the source's kind** (`lib/source-noun.ts`, Sam's ruling). Grasp's source types are Document, Audio/Video,
+Record and Link. An UPLOADED file is audio or video; a RECORDING is made inside Grasp with the Record tab (not built). We had called every
+audio source "a recording". `mediaNoun(kind)` gives `audio` / `video` / `recording` or null (a document); `thingOf` is "document" or
+the noun. Every sentence a reader can see for timed media is built from it: the summary's failures, stall, overview heading, subtitle and
+partial notice (`lib/summary-copy.ts`), the reader's chapters-empty and no-transcript lines (`lib/media-reader-copy.ts`), the quiz setup,
+start, generating and failed copy, the history line ("This is the quiz made from this audio."), the scope option, the upload working
+line and the History row. The scope option keeps one shape: "The whole audio" / "The whole video" / "The whole recording".
+Internal identifiers still say "recording" (`recordingDb`, `RecordingPartialNotice`, the `recording` job flag): they mean "any source
+with a transcript and times" and never reach a reader; the props that carry the noun are `media` and `noun`.
+- **Proved by a sweep, not by hope** (`components/SourceNoun.test.mjs`): every string above plus the real components rendered, for each of
+  the three nouns; an audio source never shows "recording" or "video", a video never "recording" or "audio", a recording never "audio" or
+  "video", and none says page or document (except the browser's "leave the page"). A component that hard-codes the word fails it.
+- **Strings that were wrong for audio besides "recording", found by the sweep and fixed:** "Document Overview" (now "Audio Overview"),
+  the summary failures that said "your document", the all-citations-rejected failure and the no-text failure that talked about PAGES for
+  an audio source (a page word reaching a reader), the stall notice, "This document could not be read", and the quiz generating/failed lines.
+  Every document string is asserted byte-identical.
+- **NOT changed, Sam's own design copy that still says "recording" for the source types (flag, his to rule):** the Home line "Drop in a PDF,
+  a recording or a link." (`home/page.tsx`), the Library empty state "Every document, recording, video and link…" (it has no "audio"),
+  the auth panel "PDFs, recordings, videos, links.", and the Library's "Recordings" filter and source-card label, which are correct for
+  the Record kind.
+- **Read badly with the word substituted, flagged rather than forced:** "A long audio takes a few minutes." (Sam's agreed upload line, now
+  by kind); "Listening to your video" (video upload is not built). The stalled notice says "Longer files" for media where a document says
+  "Larger documents" ("audios" is not a word).
+
+**A short file offers what it can** (quiz, media only). Below five questions the dropdown offers exactly what the source can carry ("2
+Questions", "1 Question"); only "none" is refused: "This audio is too short to make a quiz from. Try one a few minutes long." Reworded,
+mine and flagged: "You can make up to N questions from this audio." / "You can make 1 question from this audio." and "We couldn't work out how
+many questions this audio can make." The server (`quiz-request.ts`, quiz only, not mirrored to the flashcards) accepts a count below five
+ONLY when it equals the capacity; 3 against a capacity of 10, or 7 of 7, is still a 400. **The server rule is not media-specific (it does not
+know the kind): a document whose capacity is exactly 3 would accept a count of 3 sent by hand; only the form is limited to media.** Documents
+keep every drawn behaviour (counts 5/10/15/20, the small ones disabled).
+
+**The summary's page-wording guard** (same rule as the quiz's, `transcript-store.ts`). For timed media a section whose heading or body names a
+page number is not stored, and an overview that does is stored as nothing. **It needed one edit to `generate-summary/index.ts`, made with care:**
+`mergeAccepted` counted a page as covered because its section was ACCEPTED, not because it was STORED, so a refused section would have let an
+incomplete summary report `ready`. The write now answers with the sections as stored (`.select("sections")` on the same update, no extra round
+trip) and a page counts as covered only if its section is among them. Identical for a document whose write lands (all 240 document-path glue
+scenarios pass unedited). Proved: a refused section is swept and recovered; one that keeps naming a page leaves the unit uncovered, `partial`,
+`pages_not_summarised`, "Parts not covered: 2:00–4:00" (never `ready`); the heading and the overview are guarded too.
+The chapters and title prompts now say the source's noun (default "audio": `transcribe-source` runs for uploaded audio today).
+
+- **Existing tests changed, all mine from the audio slices and all because the copy or the prop changed on purpose** (`RecordingSummary.test.mjs`,
+  `RecordingQuiz.test.mjs`: the boolean `recording` became `media`/`timed`, "recording" became the noun, `THIS_RECORDING` became `mediaTopics`).
+  No test of the document path was edited. One source-text test (`thinking.test.mjs`) was kept green by reordering my code, as before.
+- **Proved:** 12 noun tests, 9 recording-summary and 11 recording-quiz tests (new ones for the short counts, the guard and the covered-only-if-stored
+  rule); 9 new server mutants (the guard on the section, heading and overview, covered-vs-stored twice, four on the short-count rule) all caught
+  (the heading one survived until a test named it); 33 UI/lib mutants by a scratch script, all caught (two survived until source-wiring assertions were
+  added). **Not proved:** the real model's prose never naming a page (the guard stops it being stored; the prompts still say "page" to the model).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

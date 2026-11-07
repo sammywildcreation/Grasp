@@ -1,0 +1,78 @@
+/**
+ * The summary panel's sentences that name the source, for a document and for each kind of media.
+ *
+ * Moved out of SummaryPanel so they can be tested without rendering it (it imports server actions). For a document every
+ * string is exactly what it was; for media the noun is `thingOf(media)`, defined once in `source-noun.ts`.
+ */
+import { capitalised, thingOf, type MediaNoun } from "./source-noun";
+
+export type Failure = { title: string; body: string; retry: boolean };
+
+export function summaryFailures(media: MediaNoun | null): Record<string, Failure> {
+  const thing = thingOf(media);
+  return {
+    no_credit: {
+      title: "Generation is unavailable right now",
+      body: `The service that writes summaries has no credit left on its account. Nothing is wrong with your ${thing} — it is still here, and generating will work again once the account is topped up.`,
+      retry: false,
+    },
+    generation_auth_failed: {
+      title: "Generation is unavailable right now",
+      body: `Grasp could not sign in to the service that writes summaries. This is a configuration problem on our side, not a problem with your ${thing}.`,
+      retry: false,
+    },
+    generation_rate_limited: {
+      title: "Too many requests at once",
+      body: `The service that writes summaries is busy. Your ${thing} is safe — try again in a minute.`,
+      retry: true,
+    },
+    generation_overloaded: {
+      title: "The service is overloaded",
+      body: `The service that writes summaries is temporarily overloaded. Your ${thing} is safe — try again shortly.`,
+      retry: true,
+    },
+    all_citations_rejected: {
+      title: "That summary could not be trusted",
+      body: media
+        ? "Every section came back pointing at a moment that does not exist, so none of it could be checked. Rather than show you a summary whose timestamps might be wrong, Grasp threw it away."
+        : "Every section came back citing a part of the document that does not exist, so none of it could be checked. Rather than show you a summary whose page numbers might be wrong, Grasp threw it away.",
+      retry: true,
+    },
+    no_text: {
+      title: "There is no text to summarise",
+      body: media ? "This source has no transcript yet." : "This source has no extracted text yet.",
+      retry: false,
+    },
+  };
+}
+
+export function summaryGenericFailure(media: MediaNoun | null): Failure {
+  return { title: "That did not work", body: `The summary could not be generated. Your ${thingOf(media)} is safe.`, retry: true };
+}
+
+/** A job that outlived any worker that could still be running it. */
+export function summaryStalled(stage: "reading" | "writing", media: MediaNoun | null): string {
+  const thing = thingOf(media);
+  // "Larger documents" has no plural for media that reads right ("audios"), so media says files. FLAGGED.
+  const cause = media ? "Longer files are the usual cause." : "Larger documents are the usual cause.";
+  return stage === "reading"
+    ? `Reading this ${thing} took longer than the processing job is allowed to run, so it was cut off. ${cause}`
+    : `Writing the summary took longer than the generation job is allowed to run, so it was cut off. ${cause}`;
+}
+
+export const summaryUnreadable = (media: MediaNoun | null): string => `This ${thingOf(media)} could not be read`;
+
+/** The line under a summary still being written, when the server has not named a phase. */
+export const summaryStillWriting = (media: MediaNoun | null): string =>
+  media ? `Still going through the ${media}…` : "Still reading the document…";
+
+export const summaryOverviewHeading = (media: MediaNoun | null): string => `${capitalised(thingOf(media))} Overview`;
+
+export const summarySubtitle = (media: MediaNoun | null): string =>
+  media
+    ? `A summary of this ${media}, with every point linked to the moment it came from.`
+    : "A summary of this document, with every point linked back to the page it came from.";
+
+/** The page-free partial notice's first line, and the reasons that named pages in the document's notice. */
+export const mediaPartialTitle = (media: MediaNoun): string => `This summary doesn’t cover the whole ${media}.`;
+export const mediaCovers = (media: MediaNoun): string => `Covers part of the ${media}`;

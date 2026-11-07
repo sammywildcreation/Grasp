@@ -1,3 +1,5 @@
+import type { MediaNoun } from "./source-noun";
+
 export type UploadStatus = "idle" | "uploading" | "processing" | "ready" | "failed";
 
 /**
@@ -19,10 +21,12 @@ export function readyDestination(sourceId: string): string {
 }
 
 /** The words on the working screen. The product never says "processing" (Sam, 29 Oct 2026). */
-export function workingCopy(status: "uploading" | "processing", kind: "document" | "audio"): { title: string; line: string } {
+export function workingCopy(status: "uploading" | "processing", kind: "document" | MediaNoun): { title: string; line: string } {
   if (status === "uploading") return { title: "Uploading", line: "Getting your file across. This part is quick." };
-  if (kind === "audio") {
-    return { title: "Listening to your audio", line: "Grasp is writing down every word. A long recording takes a few minutes." };
+  if (kind !== "document") {
+    // The noun is the source's own (`source-noun.ts`). "A long audio takes a few minutes" reads awkwardly with the word
+    // substituted literally (Sam's ruling); FLAGGED rather than reworded.
+    return { title: `Listening to your ${kind}`, line: `Grasp is writing down every word. A long ${kind} takes a few minutes.` };
   }
   return { title: "Reading your document", line: "Grasp is going through it page by page." };
 }

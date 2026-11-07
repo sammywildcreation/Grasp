@@ -121,7 +121,11 @@ export function decideStart(a: {
   const type = body.questionType;
   const difficulty = body.difficulty;
   if (!title) return refuse(400, { error: "Missing title" });
-  if (!(COUNTS as readonly number[]).includes(count)) {
+  // A source that can carry fewer than the smallest count is offered what it CAN carry (7 Nov 2026): refusing is right only
+  // when it can carry none. So a count below the smallest is accepted when it is exactly the capacity, and in no other case
+  // (a count of 3 against a capacity of 10 is still a 400). The quiz's own rule: the flashcards' request does not offer it.
+  const whatItCanCarry = Number.isInteger(count) && count >= 1 && count < COUNTS[0] && count === a.capacity;
+  if (!(COUNTS as readonly number[]).includes(count) && !whatItCanCarry) {
     return refuse(400, { error: `count must be one of ${COUNTS.join(", ")}` });
   }
   if (!["multiple_choice", "true_false", "mixed"].includes(type as string)) {

@@ -10,10 +10,15 @@ export const SEGMENT_MS = 10_000;
 export const LINE =
   "The speaker explains how an output is what a programme produces and an outcome is what changes for the people it reaches, and why the two must be measured apart.";
 
-export function transcriptOf(count: number, quiet: (i: number) => boolean = () => false) {
+export function transcriptOf(
+  count: number,
+  quiet: (i: number) => boolean = () => false,
+  /** Segments a fake model writes a page number about (marker "[pagey]"). */
+  pagey: (i: number) => boolean = () => false,
+) {
   return Array.from({ length: count }, (_, i) => ({
     id: i,
-    text: `${quiet(i) ? "[quiet] " : ""}Segment ${i} ${LINE}`,
+    text: `${quiet(i) ? "[quiet] " : ""}${pagey(i) ? "[pagey] " : ""}Segment ${i} ${LINE}`,
     start_ms: i * SEGMENT_MS,
     end_ms: (i + 1) * SEGMENT_MS,
   }));

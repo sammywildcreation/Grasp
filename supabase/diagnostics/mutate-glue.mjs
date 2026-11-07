@@ -259,6 +259,17 @@ const M = [
   ["chapters: an end before its start is accepted", 'if (end.value < start.value) return refuse("end_before_start"', 'if (false) return refuse("end_before_start"', TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
   ["chapters: the ceiling has no cap", "return Math.min(CHAPTER_TOKENS_CAP, Math.max(", "return Math.min(Infinity, Math.max(", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
   ["chapters: a short recording's ceiling drops below the old figure", "Math.max(MAX_CHAPTER_TOKENS, CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n)", "(CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n)", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+
+  // ---- the noun sweep, a short file's counts, and the summary's page-wording guard (7 Nov 2026) ----
+  ["summary guard: a section naming a page is stored", 'const bad = s && typeof s === "object" && sectionNamesAPageNumber(s);', "const bad = false;", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["summary guard: an overview naming a page is stored", 'if (typeof out.overview === "string" && PAGE_NUMBER.test(out.overview)) {', "if (false) {", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["summary guard: the heading is not checked", "return [s.heading, s.body].some(", "return [s.body].some(", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
+  ["summary guard: a page counts as covered whether or not its section was stored", "for (const section of accepted) if (stored.has(section.cite.page)) covered.add(section.cite.page);", "for (const section of accepted) covered.add(section.cite.page);", SUMMARY, { test: "recording" }],
+  ["summary guard: nothing counts as covered after a sweep", "for (const section of accepted) if (stored.has(section.cite.page)) covered.add(section.cite.page);", "for (const section of accepted) if (false) covered.add(section.cite.page);", SUMMARY, { test: "recording" }],
+  ["short count: any count below five is accepted", "count < COUNTS[0] && count === a.capacity;", "count < COUNTS[0];", ["generate-quiz"], { file: "_shared/quiz-request.ts", test: "recording-quiz" }],
+  ["short count: a count of the capacity is accepted at any size", "count >= 1 && count < COUNTS[0] && count === a.capacity;", "count >= 1 && count === a.capacity;", ["generate-quiz"], { file: "_shared/quiz-request.ts", test: "recording-quiz" }],
+  ["short count: none can be asked for none", "const whatItCanCarry = Number.isInteger(count) && count >= 1 &&", "const whatItCanCarry = Number.isInteger(count) && count >= 0 &&", ["generate-quiz"], { file: "_shared/quiz-request.ts", test: "recording-quiz" }],
+  ["short count: the offer is never accepted", "&& !whatItCanCarry) {", "&& true) {", ["generate-quiz"], { file: "_shared/quiz-request.ts", test: "recording-quiz" }],
 ];
 
 function run(dir, file = "glue") {

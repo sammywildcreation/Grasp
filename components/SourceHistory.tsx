@@ -6,6 +6,8 @@ import { Icon } from "./Icon";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
 import { coveredPages } from "@/lib/summary-cite";
+import { type MediaNoun } from "@/lib/source-noun";
+import { mediaCovers } from "@/lib/summary-copy";
 import { historySubtitle } from "@/lib/panel-view";
 import type { SummaryState } from "./SummaryPanel";
 import { quizMeta, showsInHistory, type QuizRowState } from "@/lib/quiz-view";
@@ -36,14 +38,14 @@ import {
  * truncated-generation copy, so the app speaks with one voice about the same
  * kind of event.
  */
-function summaryMeta(state: SummaryState, pageCount: number | null, recording = false): string {
+function summaryMeta(state: SummaryState, pageCount: number | null, media: MediaNoun | null = null): string {
   if (state.status === "processing" || state.status === "pending") {
     return "Writing now";
   }
   if (state.status === "failed") return "Stopped before finishing";
 
-  // A recording has no pages to count. COPY IS MINE, flagged.
-  if (recording && state.status === "partial") return "Covers part of the recording";
+  // Timed media has no pages to count. COPY IS MINE, flagged.
+  if (media && state.status === "partial") return mediaCovers(media);
 
   if (state.status === "partial") {
     const covered = new Set(coveredPages(state.sections)).size;
@@ -61,7 +63,7 @@ export function SourceHistory({
   tool,
   state,
   pageCount,
-  recording = false,
+  media = null,
   quiz = null,
   quizResult = null,
   flashcards = null,
@@ -74,8 +76,8 @@ export function SourceHistory({
   tool: Feature;
   state: SummaryState;
   pageCount: number | null;
-  /** A recording's summary cites moments, so its row never counts pages. */
-  recording?: boolean;
+  /** Timed media's summary cites moments, so its row never counts pages; the noun is the one for its kind. */
+  media?: MediaNoun | null;
   /** The quiz activity, or null when there is none. */
   quiz?: QuizRowState | null;
   /** The latest finished attempt's score, or null when the quiz has not been taken. */
@@ -136,7 +138,7 @@ export function SourceHistory({
         variant="secondary"
         onClick={() => onStartTool?.("summary")}
         disabled={running}
-        title={running ? summaryMeta(state, pageCount, recording) : undefined}
+        title={running ? summaryMeta(state, pageCount, media) : undefined}
       >
         New summary
       </Button>
@@ -167,7 +169,7 @@ export function SourceHistory({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <h3 className="text-onest-medium-lg text-text-strong-950">History</h3>
-        <p className="text-small text-text-sub-600">{historySubtitle(tool)}</p>
+        <p className="text-small text-text-sub-600">{historySubtitle(tool, media)}</p>
       </div>
 
       {tool === "summary" ? (
@@ -182,7 +184,7 @@ export function SourceHistory({
           <span className="min-w-0 flex-1">
             <span className="block text-ui-label text-text-strong-950">Summary</span>
             <span className="block truncate text-caption text-text-sub-600">
-              {summaryMeta(state, pageCount, recording)}
+              {summaryMeta(state, pageCount, media)}
             </span>
           </span>
           <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
