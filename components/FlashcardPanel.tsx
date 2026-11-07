@@ -30,16 +30,17 @@ import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import type { StartResult, TopicOption } from "@/lib/generation-setup";
+import type { MediaNoun } from "@/lib/source-noun";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
 import {
-  FLASHCARD_SETUP_COPY,
+  flashcardSetupCopy,
   deckName,
   type FlashcardChoice,
   type FlashcardForm,
 } from "@/lib/flashcard-setup";
 import {
-  FLASHCARDS_FAILED_COPY,
-  FLASHCARDS_GENERATING_COPY,
+  flashcardsFailedCopy,
+  flashcardsGeneratingCopy,
   FLASHCARDS_REPLACE_FAILED_COPY,
   hasDeck,
   type FlashcardRowState,
@@ -82,6 +83,7 @@ function doneCards(q: session.SessionState, byId: Record<string, ReviewCard>): D
 export function FlashcardPanel({
   sourceId,
   topics,
+  media = null,
   liveTitle,
   initial,
   openToken,
@@ -90,6 +92,8 @@ export function FlashcardPanel({
 }: {
   sourceId: string;
   topics: TopicOption[];
+  /** The source's noun when it is timed media: its words say that, and its cards cite moments, never pages. */
+  media?: MediaNoun | null;
   /** The name of the deck that exists now (the one a new deck replaces), or null. */
   liveTitle: string | null;
   initial: FlashcardRowState;
@@ -265,10 +269,10 @@ export function FlashcardPanel({
     if (result.code === "would_replace") {
       // The page did not know a deck exists. Say so, and the next press replaces.
       setForceReplace(true);
-      return { ok: false, message: FLASHCARD_SETUP_COPY.replaces };
+      return { ok: false, message: flashcardSetupCopy(media).replaces };
     }
     if (result.code === "exceeds_capacity") {
-      return { ok: false, message: FLASHCARD_SETUP_COPY.supports(result.capacity) };
+      return { ok: false, message: flashcardSetupCopy(media).supports(result.capacity) };
     }
     // Anything else did not start. The failure screen is the honest place for it.
     setRow((prev) => ({ ...prev, status: "failed", errorCode: result.code }));
@@ -503,6 +507,7 @@ export function FlashcardPanel({
             setHiddenExplanations((h) => (h.includes(card.id) ? h.filter((x) => x !== card.id) : [...h, card.id]))
           }
           onRate={rateCurrent}
+          timed={media !== null}
         />
       </>
     );
@@ -523,7 +528,7 @@ export function FlashcardPanel({
       ) : null}
       {screen === "generating" || screen === "stalled" ? (
         <GeneratingPanel
-          copy={FLASHCARDS_GENERATING_COPY}
+          copy={flashcardsGeneratingCopy(media)}
           done={row.progressDone}
           total={row.progressTotal}
           stalled={screen === "stalled"}
@@ -531,10 +536,11 @@ export function FlashcardPanel({
           onCancel={cancel}
         />
       ) : screen === "failed" ? (
-        <FailedPanel copy={FLASHCARDS_FAILED_COPY} busy={starting} onRetry={retry} />
+        <FailedPanel copy={flashcardsFailedCopy(media)} busy={starting} onRetry={retry} />
       ) : screen === "form" ? (
         <FlashcardSetup
           topics={topics}
+          media={media}
           replaces={replaces}
           loadCapacity={(scope) => getFlashcardsCapacity(sourceId, scope)}
           onGenerate={begin}
@@ -563,6 +569,7 @@ export function FlashcardPanel({
             cards={allCards}
             now={readerNow}
             tz={tz}
+            media={media}
             onBack={() => {
               setStage("home");
               setDeckNonce((n) => n + 1);
@@ -602,6 +609,7 @@ export function FlashcardPanel({
             summary={hasDeck(row) && deckLoaded && deckLoaded.ok ? deckLoaded.summary : null}
             hasSessions={deckLoaded && deckLoaded.ok ? deckLoaded.hasSessions : false}
             today={today}
+            media={media}
             onStart={() => {
               const s = deckLoaded && deckLoaded.ok ? deckLoaded.summary : null;
               if (!s) setStage("form");

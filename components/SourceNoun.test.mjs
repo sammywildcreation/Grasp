@@ -24,6 +24,10 @@ import { historySubtitle } from "../lib/panel-view.ts";
 import { mediaTopics, countOptions, reconcileCount, canGenerate } from "../lib/generation-setup.ts";
 import { mediaReaderCopy } from "../lib/media-reader-copy.ts";
 import { workingCopy } from "../lib/upload-status.ts";
+import { flashcardCapacityLine, flashcardSetupCopy, scopeLabel } from "../lib/flashcard-setup.ts";
+import { flashcardsFailedCopy, flashcardsGeneratingCopy } from "../lib/flashcard-view.ts";
+import { deckCopy, deckLine, farLine } from "../lib/flashcard-deck.ts";
+import { allCardsLineFor } from "../lib/flashcard-review.ts";
 import { RecordingPartialNotice } from "./RecordingPartialNotice.tsx";
 import { QuizSetup } from "./QuizSetup.tsx";
 import { SourceHistory } from "./SourceHistory.tsx";
@@ -52,6 +56,16 @@ function everything(noun) {
   add(mediaTopics(noun).map((t) => t.label));
   add(Object.values(mediaReaderCopy(noun)));
   for (const s of ["uploading", "processing"]) add(Object.values(workingCopy(s, noun)));
+  // The flashcards (7 Nov): the same sweep, because a deck persists and its words are read for as long as it lives.
+  const fsc = flashcardSetupCopy(noun);
+  add(fsc.subtitle, fsc.tooShort, fsc.supports(1), fsc.supports(2), fsc.supports(12), fsc.capacityFailed, fsc.replaces, fsc.heading, fsc.generate);
+  for (let c = 0; c <= 25; c++) add(flashcardCapacityLine(c, noun) ?? []);
+  const fg = flashcardsGeneratingCopy(noun), ff = flashcardsFailedCopy(noun);
+  add(fg.heading, fg.subtitle, fg.count(1, 5), ff.title, ff.body, ff.retry);
+  add(Object.values(deckCopy(noun)).map((v) => (typeof v === "string" ? v : Object.values(v))));
+  const sum = { inDeck: 10, dueToday: 4, newCount: 2, learningCount: 3, knownCount: 5, dueTomorrow: 2, nextDueDate: "2027-02-01", nextDueCount: 3, oldestOverdueDays: 0 };
+  for (const screen of ["first", "ready", "due", "caught"]) add(deckLine(sum, screen, "2026-11-07", noun));
+  add(farLine("2027-02-01", "2026-11-07", noun), allCardsLineFor(noun), scopeLabel(mediaTopics(noun)[0], noun));
   // The real components, rendered.
   for (const code of [null, "pages_not_summarised", "pages_without_content", "incomplete_coverage", "generation_rate_limited", "no_credit"]) {
     add(visible(renderToStaticMarkup(createElement(RecordingPartialNotice, { media: noun, errorCode: code, onRetry: () => {} }))));

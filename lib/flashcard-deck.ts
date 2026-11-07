@@ -1,3 +1,4 @@
+import { thingOf, type MediaNoun } from "./source-noun";
 /**
  * What the flashcards home says, from the deck's counts. Frames 02, 05, 10 and 11 of
  * "Flashcards — how it should work" (5986:7487, 5992:7624, 5986:9431, 5986:9674).
@@ -37,11 +38,14 @@ export const NO_DECK: DeckSummary = {
  */
 export const WAITING_NOTE_AFTER_DAYS = 3;
 
-export const DECK_COPY = {
+/** The deck home's words. The source's noun is `thingOf(media)`; "source page" becomes "source moment" for timed media. */
+export function deckCopy(media: MediaNoun | null = null) {
+  const thing = thingOf(media);
+  return {
   // Screen 02: no deck yet.
   firstTitle: "Flashcards",
   firstBody:
-    "Grasp turns this document into cards. Each one asks you something; you try to remember it, then check. Tell Grasp how you did, and it brings the hard ones back sooner. Five minutes a day is enough.",
+    `Grasp turns this ${thing} into cards. Each one asks you something; you try to remember it, then check. Tell Grasp how you did, and it brings the hard ones back sooner. Five minutes a day is enough.`,
   firstCta: "Make my first cards",
   // Screen 05: a deck has been made and not yet studied.
   readyBody:
@@ -50,9 +54,11 @@ export const DECK_COPY = {
   reviewEarly: "Review early",
   caughtUp: "All caught up",
   waitingNote: "Some of these have been waiting a while. Do what you can.",
-  viewAll: { title: "View all cards in full", subtitle: "Question, answer, source page and when it comes back" },
+  viewAll: { title: "View all cards in full", subtitle: `Question, answer, source ${media ? "moment" : "page"} and when it comes back` },
   makeNew: { title: "Make new cards", subtitle: "Replaces the cards you have now" },
-} as const;
+  } as const;
+}
+export const DECK_COPY = deckCopy(null);
 
 const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
 
@@ -181,16 +187,16 @@ export function farSpan(gapDays: number): string {
 }
 
 /** 11b's line. */
-export function farLine(nextDueDate: string, today: string): string {
-  return `Nothing comes back for ${farSpan(dayGap(nextDueDate, today))} \u2014 you\u2019ve worked through everything this document gave you.`;
+export function farLine(nextDueDate: string, today: string, media: MediaNoun | null = null): string {
+  return `Nothing comes back for ${farSpan(dayGap(nextDueDate, today))} \u2014 you\u2019ve worked through everything this ${thingOf(media)} gave you.`;
 }
 
-export function deckLine(s: DeckSummary, screen: DeckScreen, today: string): string {
-  if (screen === "first") return DECK_COPY.firstBody;
+export function deckLine(s: DeckSummary, screen: DeckScreen, today: string, media: MediaNoun | null = null): string {
+  if (screen === "first") return deckCopy(media).firstBody;
   if (screen === "ready") return DECK_COPY.readyBody;
-  if (screen === "due") return `${cards(s.inDeck)} in this deck, from this document.`;
+  if (screen === "due") return `${cards(s.inDeck)} in this deck, from this ${thingOf(media)}.`;
   if (s.nextDueDate === null || s.nextDueCount === 0) return "Nothing due today.";
-  if (deckFar(s, screen, today)) return farLine(s.nextDueDate, today);
+  if (deckFar(s, screen, today)) return farLine(s.nextDueDate, today, media);
   return `Nothing due today. Your next ${cards(s.nextDueCount)} ${s.nextDueCount === 1 ? "is" : "are"} due ${whenText(s.nextDueDate, today)}.`;
 }
 

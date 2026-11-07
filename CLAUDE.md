@@ -4051,6 +4051,44 @@ wrong method. So the approach now corrects this class itself:
   18 new mutants all caught. **Not proved:** how often the real model is rescued by the retry, or that 37 minutes fits the worker's time with a retry
   (a retry is one more model call of up to the ceiling).
 
+### Audio slice four, part three: flashcards of timed media (7 Nov 2026)
+
+The last generator, and the one whose output PERSISTS: a deck lives on with its due dates, so a bad citation written into it stays wrong across
+sessions. Same constraint (`citations.ts`, `slots.ts`, the chunker and the coverage logic untouched), the same two modules (the units and the
+database-boundary adapter), no third mechanism.
+- **A migration this time** (`20261107131552_flashcards_time_citation.sql`): `flashcards.page` was NOT NULL. It is now nullable, with `start_ms` and
+  `end_ms`, and a check that a card carries exactly ONE citation (a page, or a time range, never both and never neither). Existing rows all have a page
+  and still satisfy it. **Apply it BEFORE deploying `generate-flashcards`**: the new function writes `page: null`, which the old column refuses. No
+  function is redefined, so the verified review queue and the schedule are untouched (`npm run prove:flashcards`, 30 mutants, passes with it applied).
+- **Three seams in `generate-flashcards/index.ts`, all inert for a document** (stated as the other two were): `kind` on the source select, a
+  `recording: true` flag on the job (rides the handover), and `db = job.recording ? recordingDb(...) : rawDb`, plus the same wrap around the one
+  `loadChunks` call that answers capacity, and a 400 for a section scope on a timed source.
+- **The adapter learned the deck's tables:** a write to `flashcards` becomes `page: null` with the unit's real `start_ms`/`end_ms` (an unknown unit is an
+  error); `flashcard_rejections.chunk_page` is nulled; a card whose QUESTION, ANSWER or EXPLANATION names a page number is not stored (stricter than the
+  quiz: Grasp's own explanation is read for as long as the deck lives), so the run does not count it delivered, asks again, and loses the slot honestly
+  (`partial`, `cards_not_written`) if it names a page again.
+- **The review queue is unchanged, and so is the schedule.** The queue function returns `page`, null for a timed card; the server action
+  (`startFlashcardReview`) then reads `id, start_ms, end_ms` for those cards only (`idsNeedingTimes`, `applyTimes`). **A document's deck needs none, so
+  the document path makes exactly the calls it always did** (a test pins the guard). The all-cards read carries the times too.
+- **UI:** `FlashcardReview` takes `timed` and shows the summary's time chip (never a page chip, never "Page 0"); the all-cards "Source" for timed media is
+  plain text that plays the source from there; the deck home, setup form, generating and failed copy and the all-cards line all take the noun
+  (`deckCopy`, `deckLine`, `farLine`, `flashcardSetupCopy`, `flashcardsGeneratingCopy`, `flashcardsFailedCopy`, `allCardsLineFor`), each document string
+  byte-identical. The locked rule "cards are read-only because each stays tied to the page it came from" holds: for timed media it is tied to the MOMENT.
+- **Short files:** the same rule as the quiz, mirrored in `flashcard-request.ts` (the mirroring rule): a count below five is accepted only when it equals
+  the capacity; the form offers it ("2 Cards") and refuses only none. **Same caveat as the quiz: the server rule does not know the kind**, so a document
+  whose capacity is exactly 3 would accept a hand-sent 3; only the form is limited to timed media.
+- **Scope:** only "The whole audio" / "The whole video"; chapters as scope are not ruled and not built; no pages or headings are ever listed.
+- **Copy that is mine, flagged:** "Cards written from this audio, each one showing the moment it came from."; "This audio is too short to make flashcards from.
+  Try one a few minutes long."; "You can make up to N cards from this audio." / "You can make 1 card from this audio."; "We couldn't work out how many cards
+  this audio can make."; the all-cards line "…each card stays tied to the moment it came from."; "Question, answer, source moment and when it comes back".
+  Every other changed line is the document's with the noun. **Not changed (Sam's design copy):** the deck's name for a whole source reads "Whole audio ·
+  7 Nov" (never displayed).
+- **Proved:** 12 glue scenarios through the real index.ts on every write (the deck stores times and a null page, no write carries a page, a round trip
+  through the review queue / a replacement, the guard on question and explanation, scope, the short counts, the one-citation check at the schema); 12 node
+  tests rendering the real components for each noun; the noun sweep extended to every flashcard string. 16 server mutants (the explanation one survived
+  until a test named it) and 34 UI mutants (six survived until source-wiring assertions were added), all caught. **Not proved:** a real deck of audio taken
+  through a real review, and the model's cards on a real transcript.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

@@ -96,9 +96,18 @@ export function sectionNamesAPageNumber(s: Row): boolean {
   return [s.heading, s.body].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
 }
 
+/**
+ * The same rule for a flashcard: its question, its answer or its explanation (Grasp's words) naming a page number means the card
+ * is not stored. A deck PERSISTS with its due dates, so a wrong citation written into it stays wrong across sessions: the
+ * stricter rule is the point. The evidence is the speaker's own words and is not checked.
+ */
+export function cardNamesAPageNumber(c: Row): boolean {
+  return [c.question, c.answer, c.explanation].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
+}
+
 /** What the adapter does that differs between the tools that use it. */
 export type RecordingDbOptions = {
-  /** A quiz's `phase_pages` holds question numbers, not units, so it is kept. A summary's holds units, so it is dropped. */
+  /** A quiz's or a deck's `phase_pages` holds question or card numbers, not units, so it is kept. A summary's holds units, so it is dropped. */
   keepPhasePages?: boolean;
 };
 
@@ -129,7 +138,13 @@ function mapWrite(units: TranscriptUnit[], table: string, method: string, args: 
       if (!range) throw new Error(`A question cited unit ${String(((v as Row).cite as { page?: unknown })?.page)}, which is not a unit of this recording`);
       return { ...(v as Row), cite: range };
     }
-    if (table === "quiz_rejections" && "chunk_page" in v) return { ...(v as Row), chunk_page: null };
+    if ((table === "quiz_rejections" || table === "flashcard_rejections") && "chunk_page" in v) return { ...(v as Row), chunk_page: null };
+    if (table === "flashcards" && "page" in v) {
+      // A card of timed media cites its moment, stored as real times; `page` is cleared so no unit number is ever persisted.
+      const range = unitTimeRange(units, (v as Row).page);
+      if (!range) throw new Error(`A card cited unit ${String((v as Row).page)}, which is not a unit of this recording`);
+      return { ...(v as Row), page: null, start_ms: range.start_ms, end_ms: range.end_ms };
+    }
     return v;
   };
   let rows = Array.isArray(values) ? values.map(one) : one(values);
@@ -138,6 +153,14 @@ function mapWrite(units: TranscriptUnit[], table: string, method: string, args: 
     rows = rows.filter((r) => {
       const bad = r && typeof r === "object" && namesAPageNumber(r as Row);
       if (bad) console.warn(`generate-quiz: slot ${String((r as Row).slot)} named a page number for a recording; not stored`);
+      return !bad;
+    });
+  }
+  if (table === "flashcards" && Array.isArray(rows)) {
+    // The same, for a card: not stored, so not delivered, so asked again, and lost honestly (partial) if it fails again.
+    rows = rows.filter((r) => {
+      const bad = r && typeof r === "object" && cardNamesAPageNumber(r as Row);
+      if (bad) console.warn(`generate-flashcards: slot ${String((r as Row).slot)} named a page number for timed media; not stored`);
       return !bad;
     });
   }
@@ -176,7 +199,7 @@ function wrapBuilder(units: TranscriptUnit[], table: string, builder: any, opts:
 }
 
 /** The tables whose reads or writes carry a unit number and so go through the translation. */
-const TRANSLATED = new Set(["summaries", "activities", "quiz_questions", "quiz_rejections"]);
+const TRANSLATED = new Set(["summaries", "activities", "quiz_questions", "quiz_rejections", "flashcards", "flashcard_rejections"]);
 
 /** What `from("source_pages")...` resolves to for a recording: its units, as the rows the machinery expects. */
 function unitPagesQuery(units: TranscriptUnit[]) {

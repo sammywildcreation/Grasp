@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Button } from "./Button";
 import { scrollToSourcePage } from "@/lib/source-view";
-import { REVIEW_COPY, cardStateLabel, type LastRating } from "@/lib/flashcard-review";
+import { REVIEW_COPY, allCardsLineFor, cardStateLabel, type LastRating } from "@/lib/flashcard-review";
+import { formatMediaTime } from "@/lib/media-time";
+import { seekSourceTime } from "@/lib/source-view";
+import type { MediaNoun } from "@/lib/source-noun";
 
 /**
  * All cards in full (screen 12): the whole deck, read-only. Question, Response,
@@ -27,6 +30,8 @@ export type AllCard = {
   answer: string;
   explanation: string;
   page: number;
+  /** A card of timed media cites its moment (its `page` is then 0 and never shown). */
+  time?: { startMs: number; endMs: number } | null;
   dueAt: string | null;
   /** How the reader last rated it (the badge reports intent, not the scheduler's count). */
   lastRating: LastRating;
@@ -36,9 +41,12 @@ export function FlashcardAllCards({
   cards,
   now,
   tz,
+  media = null,
   onBack,
 }: {
   cards: AllCard[];
+  /** The source's noun when it is timed media: each card then cites a moment, never a page. */
+  media?: MediaNoun | null;
   /** The reader's clock (ms), kept current by `useReaderClock`: the badges are worked out from it. */
   now: number;
   tz: string;
@@ -59,7 +67,7 @@ export function FlashcardAllCards({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <div className="flex flex-col gap-2">
           <h3 className="text-cal-2xl text-text-strong-950">{REVIEW_COPY.allCards}</h3>
-          <p className="text-body text-text-sub-600">{REVIEW_COPY.allCardsLine}</p>
+          <p className="text-body text-text-sub-600">{allCardsLineFor(media)}</p>
         </div>
         <ul className="flex flex-col gap-3">
           {cards.map((c) => {
@@ -80,13 +88,27 @@ export function FlashcardAllCards({
                   <p className="text-ui-label text-text-strong-950">{REVIEW_COPY.source}</p>
                   {/* Plain text, as the frame draws it: no chip, no drop-down. Pressing it still
                       scrolls the document to the page. */}
-                  <button
-                    type="button"
-                    onClick={() => scrollToSourcePage(c.page)}
-                    className="cursor-pointer rounded-12 bg-bg-white-0 p-3 text-left text-small text-text-strong-950"
-                  >
-                    Page {c.page}
-                  </button>
+                  {media ? (
+                    // Timed media: the moment the card came from, as plain text that plays the source from there.
+                    c.time ? (
+                      <button
+                        type="button"
+                        onClick={() => seekSourceTime(c.time!.startMs)}
+                        aria-label={`Play from ${formatMediaTime(c.time.startMs)}`}
+                        className="cursor-pointer rounded-12 bg-bg-white-0 p-3 text-left text-small text-text-strong-950"
+                      >
+                        {formatMediaTime(c.time.startMs)}–{formatMediaTime(c.time.endMs)}
+                      </button>
+                    ) : null
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => scrollToSourcePage(c.page)}
+                      className="cursor-pointer rounded-12 bg-bg-white-0 p-3 text-left text-small text-text-strong-950"
+                    >
+                      Page {c.page}
+                    </button>
+                  )}
                 </div>
                 {/* The response and the explanation sit behind the card's own "Show answer", so an
                     answer cannot be read by scrolling and can always be had in one tap. */}

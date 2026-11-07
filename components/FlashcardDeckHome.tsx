@@ -5,6 +5,7 @@ import { StartBlob } from "./GetStarted";
 import { FLASHCARDS_ART } from "@/lib/start-art";
 import {
   DECK_COPY,
+  deckCopy,
   deckAction,
   deckFar,
   deckHeadline,
@@ -16,6 +17,7 @@ import {
   NO_DECK,
   type DeckSummary,
 } from "@/lib/flashcard-deck";
+import type { MediaNoun } from "@/lib/source-noun";
 
 /**
  * The flashcards home, in four states: 02 (no deck yet), 05 (never studied), 10 (cards due)
@@ -36,7 +38,10 @@ export function FlashcardDeckHome({
   onStart,
   onViewAll,
   onMakeNew,
+  media = null,
 }: {
+  /** The source's noun when it is timed media: "this audio", never "this document". */
+  media?: MediaNoun | null;
   /** Null while the counts are loading, or when there is no deck: the first-time screen. */
   summary: DeckSummary | null;
   /** Whether this deck has ever been studied: false is screen 05. */
@@ -68,7 +73,7 @@ export function FlashcardDeckHome({
         <StartBlob art={FLASHCARDS_ART} />
         <div className="flex w-full flex-col items-center gap-3">
           <h3 className="text-cal-2xl text-text-strong-950">{deckHeadline(s, screen)}</h3>
-          <p className="max-w-104 text-body text-text-sub-600">{deckLine(s, screen, today)}</p>
+          <p className="max-w-104 text-body text-text-sub-600">{deckLine(s, screen, today, media)}</p>
           {screen === "due" ? (
             <p className="text-body text-text-sub-600">{deckShape(s)}</p>
           ) : null}
@@ -89,7 +94,7 @@ export function FlashcardDeckHome({
       </div>
       {showsDeckRows(screen) ? (
         <div className="flex shrink-0 flex-col gap-2 pt-4">
-          <DeckRow {...DECK_COPY.viewAll} onClick={onViewAll} />
+          <DeckRow {...deckCopy(media).viewAll} onClick={onViewAll} />
           <DeckRow {...DECK_COPY.makeNew} onClick={onMakeNew} />
         </div>
       ) : null}

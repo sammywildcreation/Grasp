@@ -7,17 +7,18 @@ import { Select } from "./Select";
 import {
   canGenerateCount,
   countOptions,
-  capacityLine,
   reconcileCount,
   type CapacityResult,
   type CapacityState,
   type TopicOption,
 } from "@/lib/generation-setup";
 import {
-  FLASHCARD_SETUP_COPY as COPY,
+  flashcardCapacityLine,
+  flashcardSetupCopy,
   scopeLabel,
   type FlashcardChoice,
 } from "@/lib/flashcard-setup";
+import type { MediaNoun } from "@/lib/source-noun";
 
 /**
  * The flashcard setup form, from "Generate Flashcards" (380:17637, 380:19701) as
@@ -44,16 +45,20 @@ import {
 export function FlashcardSetup({
   topics,
   replaces,
+  media = null,
   loadCapacity,
   onGenerate,
 }: {
   topics: TopicOption[];
+  /** The source's noun when it is timed media: its setup says that word and offers what a short file can carry. */
+  media?: MediaNoun | null;
   /** A deck already exists, so generating replaces it. Said before, not after. */
   replaces: boolean;
   loadCapacity: (scope: FlashcardChoice["scope"]) => Promise<CapacityResult>;
   onGenerate: (choice: FlashcardChoice) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
   const ids = { topic: useId(), count: useId() };
+  const COPY = flashcardSetupCopy(media);
 
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
   const [count, setCount] = useState<number | null>(null);
@@ -92,7 +97,7 @@ export function FlashcardSetup({
         setAnswer({ asked, result });
         // A count already chosen that the new scope cannot support falls to the
         // largest that it can; one not yet chosen stays unchosen.
-        if (result.ok) setCount((c) => (c === null ? null : reconcileCount(c, result.capacity)));
+        if (result.ok) setCount((c) => (c === null ? null : reconcileCount(c, result.capacity, media !== null)));
       });
     return () => {
       stale = true;
@@ -102,16 +107,16 @@ export function FlashcardSetup({
   }, [asked]);
 
   const ready = capacity.status === "ready";
-  const options = ready ? countOptions(capacity.capacity) : [];
-  const line = ready ? capacityLine(capacity.capacity, COPY) : null;
-  const live = canGenerateCount({ count }, capacity, busy);
+  const options = ready ? countOptions(capacity.capacity, media !== null) : [];
+  const line = ready ? flashcardCapacityLine(capacity.capacity, media) : null;
+  const live = canGenerateCount({ count }, capacity, busy, media !== null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!live || count === null) return;
     setBusy(true);
     setMessage(null);
-    const result = await onGenerate({ count, scope, scopeLabel: scopeLabel(topic) });
+    const result = await onGenerate({ count, scope, scopeLabel: scopeLabel(topic, media) });
     setBusy(false);
     if (!result.ok) setMessage(result.message);
   }

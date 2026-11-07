@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { FlashcardCard } from "./FlashcardCard";
 import { Icon } from "./Icon";
 import { PageChip } from "./PageChip";
+import { TimeRangeChip } from "./TimeRangeChip";
 import { displayEvidence } from "@/lib/evidence";
 import { leftLabel } from "@/lib/flashcard-deck";
 import { DELAYS, REVIEW_COPY, type ReviewCard } from "@/lib/flashcard-review";
@@ -46,7 +47,10 @@ export function FlashcardReview({
   onReveal,
   onToggleExplanation,
   onRate,
+  timed = false,
 }: {
+  /** The source is timed media: the card cites its moment (a chip that plays it), never a page. */
+  timed?: boolean;
   owed: number;
   card: ReviewCard;
   /** The answer was already shown when this card appeared: it opens with the back facing. */
@@ -112,7 +116,11 @@ export function FlashcardReview({
                   Never hidden, and not the explanation's container. */}
               <div className="flex shrink-0 flex-col gap-2.5 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
                 <div>
-                  <PageChip page={card.page} />
+                  {timed ? (
+                    card.time ? <TimeRangeChip startMs={card.time.startMs} endMs={card.time.endMs} /> : null
+                  ) : (
+                    <PageChip page={card.page} />
+                  )}
                 </div>
                 {card.evidence.map((e, i) => (
                   <p key={i} className="text-onest-light-xs text-text-strong-950 [word-break:break-word]">

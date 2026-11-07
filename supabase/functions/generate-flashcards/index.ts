@@ -48,6 +48,7 @@ import {
   type Scope,
 } from "../_shared/flashcard-request.ts";
 import { runFlashcards, type FlashcardsFinish, type FlashcardStore } from "../_shared/flashcard-run.ts";
+import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "flashcards-slotted-2026-10-06b";
@@ -91,6 +92,8 @@ type Job = {
   setRunId: string;
   /** The call size a truncation settled on, carried across a handover. */
   batchSize?: number | null;
+  /** The source is timed media: see `run()` and `_shared/transcript-store.ts`. Rides the handover on the job. */
+  recording?: boolean;
 };
 
 /** The chunks of the source that fall inside the scope, in order. */
@@ -372,7 +375,12 @@ function supabaseFlashcardStore(
 }
 
 async function run(job: Job) {
-  const db = serviceClient();
+  const rawDb = serviceClient();
+  // A document's run is handed the service client itself, exactly as before. Timed media's is handed the same client behind
+  // the unit/time translation shared with the summary and the quiz (`_shared/transcript-store.ts`).
+  const db = job.recording
+    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })
+    : rawDb;
   const store = supabaseFlashcardStore(db, job);
   const started = Date.now();
 
@@ -492,7 +500,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, page_count")
+    .select("id, user_id, status, page_count, kind")
     .eq("id", sourceId)
     .single();
 
@@ -573,14 +581,21 @@ Deno.serve(async (req) => {
      set, which replaces the old one only when the caller says so. */
   const resume = body.resume === true;
 
+  const recording = source.kind === "audio";
   let scope: Scope | undefined;
   let capacity = 0;
   if (!resume) {
     const parsed = parseScope(body.scope, source.page_count);
     if (typeof parsed === "string") return json({ error: parsed }, 400);
     scope = parsed;
+    // Timed media is made into cards as a whole. Chapters as a scope are not ruled, and it has no pages or sections.
+    if (recording && scope.kind !== "document") return json({ error: "scope must be document for timed media" }, 400);
 
-    const { hasPages, chunks } = await loadChunks(db, sourceId, scope);
+    const { hasPages, chunks } = await loadChunks(
+      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,
+      sourceId,
+      scope,
+    );
     if (!hasPages || chunks.length === 0) return json({ error: "no_text" }, 409);
     capacity = flashcardCapacity(chunks);
 
@@ -741,6 +756,7 @@ Deno.serve(async (req) => {
       activityId,
       runId: runRow.id,
       setRunId: setRunId!,
+      ...(recording ? { recording: true } : {}),
     }),
   );
 

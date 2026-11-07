@@ -106,7 +106,11 @@ export function decideStart(a: {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const count = Number(body.count);
   if (!title) return refuse(400, { error: "Missing title" });
-  if (!(COUNTS as readonly number[]).includes(count)) {
+  // A source that can carry fewer than the smallest count is offered what it CAN carry: refusing is right only when it can carry
+  // none. So a count below the smallest is accepted when it is exactly the capacity, and in no other case. MIRRORS quiz-request.ts
+  // (the mirroring rule): the same line, the same reason, made in the same piece of work.
+  const whatItCanCarry = Number.isInteger(count) && count >= 1 && count < COUNTS[0] && count === a.capacity;
+  if (!(COUNTS as readonly number[]).includes(count) && !whatItCanCarry) {
     return refuse(400, { error: `count must be one of ${COUNTS.join(", ")}` });
   }
 

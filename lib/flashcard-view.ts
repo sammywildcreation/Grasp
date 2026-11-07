@@ -4,26 +4,32 @@
  */
 import { formatSourceDate } from "./source-format";
 import { CANCELLED, type GenerationRowState } from "./generation-view";
+import { thingOf, type MediaNoun } from "./source-noun";
 
 export type FlashcardRowState = GenerationRowState;
 
-/** "Generating Your Flashcards", 380:17142 with 5944:7332 and 5944:7333 (6 Oct 2026). */
-export const FLASHCARDS_GENERATING_COPY = {
-  heading: "Generating Your Flashcards",
-  subtitle:
-    "Writing one card for each part of the document. This keeps going if you leave the page.",
-  count: (done: number, total: number) => `${done} of ${total} cards written`,
-  cancel: "Cancel",
-  /** The quiz's sentence, which the frame cannot draw. */
-  stalled: "This is taking longer than it should. You can wait, or cancel and start again.",
-} as const;
+/** "Generating Your Flashcards", 380:17142 with 5944:7332 and 5944:7333 (6 Oct 2026). The source's noun is `thingOf(media)`. */
+export function flashcardsGeneratingCopy(media: MediaNoun | null = null) {
+  return {
+    heading: "Generating Your Flashcards",
+    subtitle: `Writing one card for each part of the ${thingOf(media)}. This keeps going if you leave the page.`,
+    count: (done: number, total: number) => `${done} of ${total} cards written`,
+    cancel: "Cancel",
+    /** The quiz's sentence, which the frame cannot draw. */
+    stalled: "This is taking longer than it should. You can wait, or cancel and start again.",
+  } as const;
+}
+export const FLASHCARDS_GENERATING_COPY = flashcardsGeneratingCopy(null);
 
 /** The quiz's failure screen, headed as Sam ruled on 6 Oct 2026. */
-export const FLASHCARDS_FAILED_COPY = {
-  title: "Flashcards didn't generate",
-  body: "Something failed on our side — your document is untouched. This usually works on a second try.",
-  retry: "Try again",
-} as const;
+export function flashcardsFailedCopy(media: MediaNoun | null = null) {
+  return {
+    title: "Flashcards didn't generate",
+    body: `Something failed on our side — your ${thingOf(media)} is untouched. This usually works on a second try.`,
+    retry: "Try again",
+  } as const;
+}
+export const FLASHCARDS_FAILED_COPY = flashcardsFailedCopy(null);
 
 /** The quiz's note with the noun changed. MINE: shown once, with Try again. */
 export const FLASHCARDS_REPLACE_FAILED_COPY = {

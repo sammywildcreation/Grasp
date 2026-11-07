@@ -14,7 +14,7 @@ import {
 import { startBody, type FlashcardForm } from "@/lib/flashcard-setup";
 import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
 import type { DeckSummary } from "@/lib/flashcard-deck";
-import { lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
+import { applyTimes, idsNeedingTimes, lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
 // Nothing but async functions may be exported from this file. The limits it
 // enforces live in @/lib/upload for that reason — see the note there.
@@ -604,7 +604,16 @@ export async function startFlashcardReview(
   ]);
   if (session.error || !session.data) return { ok: false, error: session.error?.message ?? "Could not start." };
   if (queue.error) return { ok: false, error: queue.error.message };
-  return { ok: true, sessionId: session.data.id as string, cards: parseQueue(queue.data) };
+  let cards = parseQueue(queue.data);
+  // A card of timed media has no page (the queue returns it null): read its times from the table. Nothing is read for a deck of a
+  // document, whose cards all have one, so the document path makes exactly the calls it always did.
+  const needing = idsNeedingTimes(queue.data);
+  if (needing.length > 0) {
+    const { data: times, error: timesError } = await supabase.from("flashcards").select("id, start_ms, end_ms").in("id", needing);
+    if (timesError) return { ok: false, error: timesError.message };
+    cards = applyTimes(cards, times);
+  }
+  return { ok: true, sessionId: session.data.id as string, cards };
 }
 
 /** One rating. The schedule is applied by `rate_flashcard` in the same transaction. */
@@ -645,6 +654,8 @@ export type DeckCard = {
   answer: string;
   explanation: string;
   page: number;
+  /** A card of timed media cites its moment, as real times; its `page` is then 0 and never shown. */
+  time?: { startMs: number; endMs: number } | null;
   dueAt: string | null;
   /** How the reader last rated it, from the event log; null if never rated. */
   lastRating: "got_it" | "bring_back" | null;
@@ -666,7 +677,7 @@ export async function listFlashcardDeck(
   if (!act?.live_set_run_id) return { ok: true, cards: [] };
   const { data: rows, error } = await supabase
     .from("flashcards")
-    .select("id, position, question, answer, explanation, page, flashcard_card_state(due_at)")
+    .select("id, position, question, answer, explanation, page, start_ms, end_ms, flashcard_card_state(due_at)")
     .eq("run_id", act.live_set_run_id)
     .order("position");
   if (error) return { ok: false, error: error.message };
@@ -689,7 +700,11 @@ export async function listFlashcardDeck(
       question: r.question as string,
       answer: r.answer as string,
       explanation: r.explanation as string,
-      page: r.page as number,
+      page: typeof r.page === "number" ? r.page : 0,
+      time:
+        typeof r.start_ms === "number" && typeof r.end_ms === "number"
+          ? { startMs: r.start_ms as number, endMs: r.end_ms as number }
+          : null,
       dueAt: due ?? null,
       lastRating: last.get(r.id as string) ?? null,
     };

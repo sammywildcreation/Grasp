@@ -740,6 +740,7 @@ export function SummaryPanel({
         <FlashcardPanel
           sourceId={sourceId}
           topics={topics}
+          media={media}
           liveTitle={flashcardsTitle}
           initial={flashcardsInitial}
           openToken={flashcardsOpenToken}

@@ -1,6 +1,7 @@
 import type { DeckSummary } from "./flashcard-deck";
 import { dayGap, weekdayName, whenFrom, whenText } from "./flashcard-deck";
 import type { Outcome } from "./flashcard-session";
+import type { MediaNoun } from "./source-noun";
 
 /**
  * The review and all-cards screens' data and words: screens 07-09 and 12 of
@@ -15,6 +16,8 @@ export type ReviewCard = {
   /** Grasp's own words. NOT a quotation, and shown apart from the evidence. */
   explanation: string;
   page: number;
+  /** A card of timed media cites the stretch it came from, as real times; its `page` is then 0 and never shown. */
+  time?: { startMs: number; endMs: number } | null;
   /** Verbatim sentences from the cited page, as stored. */
   evidence: { text: string }[];
   reps: number;
@@ -59,6 +62,35 @@ export function parseQueue(rows: unknown): ReviewCard[] {
     });
   }
   return out;
+}
+
+/**
+ * A card of timed media has no page: the queue returns it with a null `page`, and its times are read from the table (the review
+ * functions are untouched, so the verified schedule is too). Which cards those are, from the raw queue rows.
+ */
+export function idsNeedingTimes(rows: unknown): string[] {
+  if (!Array.isArray(rows)) return [];
+  return (rows as Record<string, unknown>[])
+    .filter((r) => typeof r?.card_id === "string" && (r.page === null || r.page === undefined))
+    .map((r) => r.card_id as string);
+}
+
+/** Puts the times read from `flashcards` on the cards that have no page. A card with a page is returned as it was. */
+export function applyTimes(cards: ReviewCard[], times: unknown): ReviewCard[] {
+  const byId = new Map<string, { startMs: number; endMs: number }>();
+  for (const t of Array.isArray(times) ? (times as Record<string, unknown>[]) : []) {
+    if (typeof t?.id === "string" && typeof t.start_ms === "number" && typeof t.end_ms === "number") {
+      byId.set(t.id, { startMs: t.start_ms, endMs: t.end_ms });
+    }
+  }
+  return cards.map((c) => (byId.has(c.id) ? { ...c, time: byId.get(c.id)! } : c));
+}
+
+/** What the all-cards screen says under its title. For timed media each card is tied to the MOMENT it came from. */
+export function allCardsLineFor(media: MediaNoun | null): string {
+  return media
+    ? "Every card in this deck, in full. Read-only — each card stays tied to the moment it came from."
+    : REVIEW_COPY.allCardsLine;
 }
 
 /** The reader's calendar date (YYYY-MM-DD) for an instant, in their time zone. */
