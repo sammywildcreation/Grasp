@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
+import { OriginalNotice } from "@/components/OriginalNotice";
 import { MediaReader, type MediaChapter, type MediaSegment } from "@/components/MediaReader";
 import {
   SummaryPanel,
@@ -66,7 +67,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at",
           )
           .eq("id", id)
           .single(),
@@ -132,7 +133,9 @@ export default async function SourcePage({
   const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }, { data: transcript }] = await Promise.all(
   [
     // A document's URL goes to pdf.js; an audio file's goes to the player. The page decides which below, by kind.
-    source.storage_path && (source.kind === "document" || source.kind === "audio")
+    // An audio source whose original is not (yet) there has nothing to sign: the player says so (OriginalNotice) and the rest still works.
+    source.storage_path &&
+    (source.kind === "document" || (source.kind === "audio" && (source.original_state === null || source.original_state === "ready")))
       ? time(
           "sign",
           supabase.storage
@@ -300,6 +303,16 @@ export default async function SourcePage({
                 segments={readSegments(transcript?.segments)}
                 chapters={readChapterList(transcript?.chapters)}
                 noun={noun ?? "audio"}
+                notice={
+                  source.original_state ? (
+                    <OriginalNotice
+                      sourceId={source.id}
+                      state={source.original_state}
+                      stateAt={source.original_state_at ?? null}
+                      originalBytes={(source.size_bytes as number | null) ?? null}
+                    />
+                  ) : undefined
+                }
               />
             ) : undefined
           }

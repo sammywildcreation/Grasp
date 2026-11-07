@@ -4089,6 +4089,58 @@ database-boundary adapter), no third mechanism.
   until a test named it) and 34 UI mutants (six survived until source-wiring assertions were added), all caught. **Not proved:** a real deck of audio taken
   through a real review, and the model's cards on a real transcript.
 
+### Audio slice two: squeeze in the browser, and send TWO files (7 Nov 2026)
+
+Sam hit the 25 MB limit on a 37-minute file and had to shrink it on a third-party website. The size limit is gone; the limit a reader meets is
+LENGTH ("This audio is longer than two hours. Try a shorter one."). Audio only: video is a later block.
+
+**THE APPROACH WAS DECIDED AND MEASURED BEFORE IT WAS BUILT.** Two ways to get audio out of a file in a browser:
+- **WebCodecs, through Mediabunny** (`mediabunny` 1.65.2, MPL-2.0, ~0.15 MB brotli, zero runtime dependencies): the browser's own decoders and Opus
+  encoder, reading the Blob lazily in slices. Coverage: Chrome, Edge, Opera, Samsung Internet and Android Chrome from 94, Firefox DESKTOP from 130 (not Firefox
+  for Android), Safari from 26. **Nigeria mobile (StatCounter, Oct 2026): Chrome 68.2%, Opera 19.5%, Safari 9.3%, Samsung 1.1%, UC 0.8%, Firefox 0.6%.** So at
+  least ~69% (Chrome plus Samsung) are certain to get the light path, up to ~88% if Opera is mostly Chromium-based Opera (it includes Opera Mini, which cannot
+  run it and is not separated in the data), and Safari 26+ adds some of the 9.3%. **Most people get the light path, so it is used, with the heavy tool as fallback.**
+- **ffmpeg compiled to WebAssembly** (`@ffmpeg/core` 0.12.10): **32.2 MB raw, 10.2 MB gzip, 9.3 MB brotli (jsDelivr serves brotli), plus a 112 KB loader.** It
+  lands on the FIRST audio upload of whoever needs it, on mobile data, so it is used only when the light path cannot decode the file or this browser cannot encode
+  Opus. Single-threaded. Measured in Chrome on this Mac: ten minutes of audio in 8.7 s; **NOT measured on a phone** (expect several times slower, so a two-hour file
+  may take many minutes there). **The core is built `--enable-gpl` (GPL-2.0-or-later; x264 and others, none used here): serving it to users' browsers is
+  distribution under the GPL, a licence question for SAM to settle before this ships; `FFMPEG_FALLBACK_ENABLED` in `lib/squeeze-ffmpeg.ts` turns the heavy path
+  off in one place** (stragglers then get "can't read"). It loads from a pinned jsDelivr URL with its SHA-256 checked, in an inline worker, with the input mounted
+  by WORKERFS (not copied into wasm memory). If the CDN cannot be reached the reader gets "Grasp can't read this file": there is no ruled sentence for that.
+
+**What is produced:** mono, 16 kHz (what Groq transcribes at), Opus at 24 kbps, in OGG (Groq's page lists ogg and webm and not bare Opus). **Measured in a real
+Chrome (`npm run check:squeeze`, not in `verify`): a TWO-HOUR input squeezes to 20.4 MB (the cap is 25 MiB) in 57 s, with a peak JS heap of 87 MB for a 230 MB
+input, with real progress; two hours and a minute is refused in 0.1 s before any work; real speech (macOS `say`, 16 s) came out at 47 KB (~23 kbps).** Inputs proved:
+WAV mono and 44.1 kHz stereo, AAC in M4A (both Mediabunny-written and `afconvert`-written), FLAC, and Ogg/Opus again. **NOT proved: MP3 (no sample or encoder here), that
+Groq accepts this Ogg/Opus (no Groq key on this machine: the first real upload is the proof), any browser but Chrome, any phone.** The check was itself proved: with the
+bitrate raised it fails (55.8 MB for two hours).
+
+**TWO FILES.** `createAudioUpload` signs `{user}/{source}/squeezed.ogg` and `original.{ext}`. The squeezed copy goes up FIRST and transcription starts on it at once; the
+original follows in the background (`lib/original-upload.ts`, module-level so it outlives the upload screen) and is what the player plays. `sources` gained (migration
+`20261107183313_audio_two_files.sql`): `transcribe_path` (the squeezed copy; `transcribe-source` reads it when set, else `storage_path`), `original_state`
+('uploading' | 'ready' | 'failed', null for a document and for older audio) and `original_state_at`. `storage_path` is unchanged: the original.
+- **A failed or abandoned original leaves a source that works for everything but playback, and says so** (`OriginalNotice`, `lib/original-state.ts`). The page tells four
+  situations apart: there, still uploading (in this tab, or started under ten minutes ago elsewhere), left behind (a row that says 'uploading' that this tab is not carrying and
+  is older than ten minutes: the reader closed the tab) and failed. For the last two it says playback is unavailable, that transcript/chapters/summary/quiz/flashcards still
+  work, and offers "Choose the file again" (same-size check, then upload to the same path; the server marks it 'ready' only if the object is really there and the size matches).
+  Leaving the tab mid-upload is warned about (`beforeunload`).
+- **The original's size is bounded by SUPABASE, not by Grasp.** The `sources` bucket sets no limit of its own; the project's global file size limit applies (50 MB on the free
+  plan). A larger original (a 37-minute WAV is ~390 MB) will fail to upload and the source will say it cannot be played; the transcript is unaffected. There is no resumable (TUS)
+  upload, so a large original on weak mobile data is fragile. Both are for Sam to weigh; neither can be fixed here.
+- **`transcribe-source`:** a squeezed copy over 25 MB means the AUDIO is too long and says so in the ruled words; a source with no squeezed copy keeps the old size checks and
+  the old sentence. The original's `size_bytes` no longer blocks a source that has a squeezed copy.
+- **Deleting a source removes both objects.**
+- **Deploy order: migration first.** The source page selects `original_state` and `original_state_at`; a column that does not exist is a PostgREST 42703 that 404s every source page.
+- **Existing tests changed on purpose, both because the limit went:** `lib/upload.test.mjs` (`maxBytesFor("audio")` was the 25 MB cap, now unbounded) and `lib/upload-status.test.mjs`
+  (the screen had to contain "That's too big for now — try an audio file under 25 MB.", which must no longer be there). No other test was edited.
+- **Copy that is mine, flagged:** "MP3, M4A, WAV, FLAC or OGG, up to two hours." (the picker's line); the original-upload notices ("The original is still uploading", "This audio can't be
+  played yet", their bodies, "Choose the file again", "That doesn't look like the file you uploaded. Choose the same one.", "That didn't upload. Try again."). The ruled copy ("Getting your file
+  ready", "Squeezing it down so it uploads quickly.", the too-long and unreadable lines) is verbatim. The notices say "audio" literally: they are shown for audio sources only.
+- **Proved:** `check:squeeze` (real Chrome, both paths); 16 + 8 node tests (the two-hour budget, the words, the heavy path's arguments, log parsing and pinned digests, the order of the upload
+  screen, the playback state machine and its honesty, the verification of the original); 7 glue scenarios (a squeezed copy transcribed as audio.ogg; a failed or unfinished original leaves a whole
+  transcript; any original size; the cap; a missing squeezed copy is not replaced by the original; a document is untouched); 6 server mutants and 44 client mutants, all caught (six survived until
+  tests named them). **Not proved:** a phone, a slow connection, Safari, Firefox, Groq's acceptance, and the whole flow in a signed-in session (no credentials here).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

@@ -8,8 +8,10 @@ import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
-import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy } from "@/lib/upload-status";
+import { createAudioUpload, createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { squeezeAudio, squeezeErrorMessage } from "@/lib/squeeze";
+import { uploadOriginal } from "@/lib/original-upload";
+import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
@@ -17,7 +19,7 @@ import {
   transcriptionPausedBody,
 } from "@/lib/transcription-copy";
 
-type Status = "idle" | "uploading" | "processing" | "ready" | "failed";
+type Status = UploadStatus;
 
 /**
  * Document upload, from "Document upload — file" (5590:13604).
@@ -41,6 +43,8 @@ export function DocumentUpload() {
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // How far the browser has got squeezing an audio file, 0 to 100, from real progress (never a guess).
+  const [squeezePercent, setSqueezePercent] = useState(0);
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
   // the tab only decides what the picker offers.
   const [tab, setTab] = useState<"document" | "audio">("document");
@@ -109,6 +113,60 @@ export function DocumentUpload() {
     refreshSource();
   }, [sourceId, refreshTranscript, refreshSource]);
 
+  /**
+   * Audio: squeeze in the browser (a real percentage under "Getting your file ready"), upload the squeezed copy, and let transcription
+   * start on it. The ORIGINAL follows in the background, for the player; if it never arrives the source still works without playback.
+   */
+  const handleAudio = useCallback(async (file: File) => {
+    setStatus("squeezing");
+    setSqueezePercent(0);
+    let squeezed;
+    try {
+      let last = -1;
+      squeezed = await squeezeAudio(file, {
+        // Whole percents only: the encoder reports many times a second and a state update per report would cost more than the work.
+        onProgress: (f) => {
+          const pct = Math.floor(f * 100);
+          if (pct !== last) {
+            last = pct;
+            setSqueezePercent(pct);
+          }
+        },
+      });
+    } catch (e) {
+      setStatus("idle");
+      setError(squeezeErrorMessage(e) ?? "Grasp can't read this file. Try MP3, M4A or WAV.");
+      return;
+    }
+
+    setStatus("uploading");
+    try {
+      const ticket = await createAudioUpload(file.name, file.size, file.type, squeezed.durationMs);
+      if (!ticket.ok) {
+        setStatus("idle");
+        setError(ticket.error);
+        return;
+      }
+      const supabase = createClient();
+      const { error: uploadError } = await supabase.storage
+        .from("sources")
+        .uploadToSignedUrl(ticket.squeezed.path, ticket.squeezed.token, squeezed.blob, { upsert: true });
+      if (uploadError) {
+        setStatus("failed");
+        setError(uploadError.message);
+        return;
+      }
+      // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the original goes up
+      // behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
+      void uploadOriginal(ticket.sourceId, file, ticket.original);
+      setStatus("processing");
+      setSourceId(ticket.sourceId);
+    } catch (e) {
+      setStatus("failed");
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
   const handleFile = useCallback(async (file: File) => {
     setError(null);
 
@@ -118,13 +176,17 @@ export function DocumentUpload() {
       setError("Grasp can't read this file. Try MP3, M4A or WAV.");
       return;
     }
-    if (file.size > maxBytesFor(upload.kind)) {
-      setError(upload.kind === "audio"
-          ? "That's too big for now — try an audio file under 25 MB."
-          : "That file is over 50MB.");
+    // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one.
+    if (upload.kind === "document" && file.size > maxBytesFor(upload.kind)) {
+      setError("That file is over 50MB.");
       return;
     }
     setKind(upload.kind);
+
+    if (upload.kind === "audio") {
+      await handleAudio(file);
+      return;
+    }
 
     setStatus("uploading");
 
@@ -159,7 +221,12 @@ export function DocumentUpload() {
       setStatus("failed");
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [handleAudio]);
+
+  if (status === "squeezing") {
+    const copy = workingCopy("squeezing", "audio");
+    return <ProcessingState title={copy.title} status={copy.line} value={squeezePercent} />;
+  }
 
   if (pausedUntil && status === "processing") {
     const time = formatResumeTime(pausedUntil);
@@ -293,7 +360,7 @@ export function DocumentUpload() {
             DOCX and TXT are not implemented and the accept filter is
             application/pdf, so the frame's line is ahead of the build. */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
-          {tab === "audio" ? "MP3, M4A, WAV, FLAC or OGG, up to 25MB." : "PDF, up to 50MB."}
+          {tab === "audio" ? "MP3, M4A, WAV, FLAC or OGG, up to two hours." : "PDF, up to 50MB."}
         </p>
 
         <input

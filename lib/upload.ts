@@ -18,9 +18,12 @@ export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 export const ACCEPTED_MIME_TYPES = new Set(["application/pdf"]);
 
 /**
- * Audio, slice one: Groq's free-tier ceiling per file (https://console.groq.com/docs/speech-to-text). The Edge Function
- * carries the same number as `MAX_AUDIO_BYTES` in _shared/transcription.ts; a test fails if they drift. Larger files
- * and video wait for the chunking slice.
+ * Groq's free-tier ceiling per file (https://console.groq.com/docs/speech-to-text). The Edge Function carries the same number as
+ * `MAX_AUDIO_BYTES` in _shared/transcription.ts; a test fails if they drift.
+ *
+ * Since audio slice two (7 Nov 2026) this is NOT a limit on what a reader may bring: the browser squeezes audio to a speech-bitrate copy
+ * (`lib/squeeze.ts`) and it is that copy that must fit. A reader meets the LENGTH limit (two hours) instead. It still bounds the old
+ * single-file route, and the squeezed file the Edge Function downloads.
  */
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
@@ -64,6 +67,9 @@ export function classifyUpload(name: string, mimeType: string): UploadClass | nu
   return null;
 }
 
-/** The size ceiling for what an upload is. */
+/**
+ * The size ceiling for what a reader brings. A document has one (50MB). Audio has NONE: it is squeezed in the browser, and the limit
+ * is how long it is (`MAX_AUDIO_DURATION_MS` in `lib/squeeze.ts`).
+ */
 export const maxBytesFor = (kind: UploadClass["kind"]) =>
-  kind === "audio" ? MAX_AUDIO_BYTES : MAX_UPLOAD_BYTES;
+  kind === "audio" ? Number.POSITIVE_INFINITY : MAX_UPLOAD_BYTES;

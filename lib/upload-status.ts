@@ -1,6 +1,7 @@
 import type { MediaNoun } from "./source-noun";
 
-export type UploadStatus = "idle" | "uploading" | "processing" | "ready" | "failed";
+/** `squeezing` is the browser getting an audio file ready, before anything is uploaded (audio slice two). */
+export type UploadStatus = "idle" | "squeezing" | "uploading" | "processing" | "ready" | "failed";
 
 /**
  * What the upload screen shows once a source row exists. A source is born `pending` and the job flips it to
@@ -21,7 +22,9 @@ export function readyDestination(sourceId: string): string {
 }
 
 /** The words on the working screen. The product never says "processing" (Sam, 29 Oct 2026). */
-export function workingCopy(status: "uploading" | "processing", kind: "document" | MediaNoun): { title: string; line: string } {
+export function workingCopy(status: "squeezing" | "uploading" | "processing", kind: "document" | MediaNoun): { title: string; line: string } {
+  // Ruled copy (7 Nov 2026): a real percentage runs under it, because a silent minute is how people close the tab.
+  if (status === "squeezing") return { title: "Getting your file ready", line: "Squeezing it down so it uploads quickly." };
   if (status === "uploading") return { title: "Uploading", line: "Getting your file across. This part is quick." };
   if (kind !== "document") {
     // The noun is the source's own (`source-noun.ts`). "A long audio takes a few minutes" reads awkwardly with the word

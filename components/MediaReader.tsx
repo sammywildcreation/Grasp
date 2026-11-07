@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import { formatMediaTime, segmentAt } from "@/lib/media-time";
 import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
@@ -29,6 +29,7 @@ export function MediaReader({
   segments,
   chapters,
   noun,
+  notice,
 }: {
   audioUrl: string | null;
   durationMs: number | null;
@@ -37,6 +38,8 @@ export function MediaReader({
   chapters: MediaChapter[] | null;
   /** What this source is called (`source-noun.ts`), for the sentences that name it. */
   noun: MediaNoun;
+  /** Said above the player when the original file is not there to play (`OriginalNotice`). A slot, so this component imports nothing that talks to the server. */
+  notice?: ReactNode;
 }) {
   const words = mediaReaderCopy(noun);
   const audio = useRef<HTMLAudioElement>(null);
@@ -98,6 +101,8 @@ export function MediaReader({
   return (
     <div className="mx-auto flex w-full max-w-180 flex-col gap-6">
       {audioUrl ? <audio ref={audio} src={audioUrl} preload="metadata" /> : null}
+
+      {notice}
 
       <div className="flex flex-col gap-3 rounded-18 bg-bg-weak-50 p-4">
         <div className="flex items-center justify-center gap-4">

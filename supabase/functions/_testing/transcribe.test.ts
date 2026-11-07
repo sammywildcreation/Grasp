@@ -1224,3 +1224,96 @@ scenario("transcribe: a clock string is refused, retried with the reason, and th
   assert.ok(!/SECRET|quokka|0:00|0:30/.test(`${o.chapters_outcome} ${o.chapters_detail}`), "names and types only: never a value, never text");
   assert.match(divides(w)[1].user, /not strings, not clock times/, "and the model is told what shape to use");
 });
+
+/* ------------------------------------------- two files: a squeezed copy is transcribed, the original is the player's (7 Nov) */
+
+/** A source made by the two-file upload: the squeezed copy at transcribe_path, the original at storage_path (which may never arrive). */
+async function twoFiles(w: World, over: { original?: boolean; originalState?: string | null; originalBytes?: number | null; squeezedBytes?: number } = {}) {
+  const dir = `${USER_A}/two-${Math.random().toString(36).slice(2, 8)}`;
+  const sid = await fresh(w, { storagePath: `${dir}/original.m4a`, size: over.originalBytes ?? 80 * 1024 * 1024, title: "long interview" });
+  w.files.delete(`sources/${dir}/original.m4a`); // the original is NOT there unless the scenario puts it there
+  if (over.original) w.files.set(`sources/${dir}/original.m4a`, AUDIO);
+  w.files.set(`sources/${dir}/squeezed.ogg`, new Uint8Array(over.squeezedBytes ?? 4096).fill(9));
+  await db.query(`update public.sources set transcribe_path = $2, original_state = $3, original_state_at = now() where id = $1`, [
+    sid, `${dir}/squeezed.ogg`, over.originalState === undefined ? "uploading" : over.originalState,
+  ]);
+  return { sid, dir };
+}
+
+scenario("transcribe: a source with a squeezed copy transcribes THAT, as audio.ogg, and the original is never needed", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  const { sid } = await twoFiles(w, { original: false });
+  title(w, "Measuring social impact");
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 1);
+  assert.equal(w.groqCalls[0].filename, "audio.ogg", "the extension of the squeezed copy is what Groq reads the format from");
+  assert.equal(w.groqCalls[0].bytes, 4096, "the squeezed bytes were sent, not the original");
+  assert.equal((await tr(sid)).status, "ready");
+  assert.equal((await src(sid)).status, "ready");
+});
+
+scenario("transcribe: a failed or unfinished original leaves a source that works for everything but playback: the transcript is whole", async ({ w }) => {
+  for (const state of ["failed", "uploading"]) {
+    w.groq = () => ({ status: 200, body: goodTranscript() });
+    const { sid } = await twoFiles(w, { original: false, originalState: state });
+    title(w, "Measuring social impact");
+    await started(w, sid);
+    const t = await tr(sid);
+    assert.equal(t.status, "ready", state);
+    assert.ok(t.full_text.length > 0 && t.segments.length > 0, `${state}: the transcript is real`);
+    assert.equal((await src(sid)).status, "ready", state);
+    assert.equal((await src(sid)).title, "Measuring social impact", `${state}: even the title step ran`);
+    const row = (await db.query<{ original_state: string }>(`select original_state from public.sources where id = $1`, [sid])).rows[0];
+    assert.equal(row.original_state, state, "transcription does not touch the state of the original: that is the upload's to report");
+  }
+});
+
+scenario("transcribe: the original may be ANY size when a squeezed copy exists: the length is the limit, not the file", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  const { sid } = await twoFiles(w, { original: true, originalBytes: 900 * 1024 * 1024 });
+  title(w, "Measuring social impact");
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 202, JSON.stringify(r.json));
+  await settle();
+  assert.equal((await tr(sid)).status, "ready");
+});
+
+scenario("transcribe: a source with NO squeezed copy is still held to the cap up front, as it always was", async ({ w }) => {
+  const sid = await fresh(w, { size: MAX_AUDIO_BYTES + 1 });
+  const r = await call(w, FN, { sourceId: sid });
+  assert.equal(r.status, 400);
+  assert.equal(r.json.error, "file_too_large");
+});
+
+scenario("transcribe: a squeezed copy over the cap means the AUDIO is too long, and says so in the ruled words", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  const { sid } = await twoFiles(w, { original: false, squeezedBytes: MAX_AUDIO_BYTES + 1 });
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 0, "nothing is spent on it");
+  const s = await src(sid);
+  assert.equal(s.status, "failed");
+  assert.equal(s.error_code, "file_too_large");
+  assert.equal(s.error_message, "This audio is longer than two hours. Try a shorter one.");
+  const old = await fresh(w, { storagePath: `${USER_A}/old-big/original.m4a`, title: "legacy" });
+  w.files.set(`sources/${USER_A}/old-big/original.m4a`, new Uint8Array(MAX_AUDIO_BYTES + 1));
+  await started(w, old);
+  assert.equal((await src(old)).error_message, "The file is over 25MB", "a source with no squeezed copy keeps the old sentence");
+});
+
+scenario("transcribe: a squeezed copy that is missing fails as download_failed, never by reading the original instead", async ({ w }) => {
+  const { sid, dir } = await twoFiles(w, { original: true });
+  w.files.delete(`sources/${dir}/squeezed.ogg`);
+  await started(w, sid);
+  assert.equal(w.groqCalls.length, 0, "the original is a different file: it is not quietly sent in its place");
+  assert.equal((await src(sid)).error_code, "download_failed");
+});
+
+scenario("transcribe: the two-file columns are absent for a document and for older audio, and the function still runs on storage_path", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: goodTranscript() });
+  const sid = await fresh(w);
+  title(w, "Measuring social impact");
+  await started(w, sid);
+  assert.equal(w.groqCalls[0].filename, "audio.m4a");
+  const row = (await db.query<{ transcribe_path: string | null; original_state: string | null }>(`select transcribe_path, original_state from public.sources where id = $1`, [sid])).rows[0];
+  assert.deepEqual(row, { transcribe_path: null, original_state: null });
+});

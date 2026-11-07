@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { classifyUpload, maxBytesFor } from "@/lib/upload";
+import { classifyUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
+import { MAX_AUDIO_DURATION_MS, SQUEEZE } from "@/lib/squeeze";
+import { isSameFile, type OriginalState } from "@/lib/original-state";
 import {
   FLASHCARDS_START,
   interpretCapacity,
@@ -38,7 +40,9 @@ export async function createUpload(
   if (!upload) {
     return { ok: false, error: "That file type isn't supported yet." };
   }
-  if (size > maxBytesFor(upload.kind)) {
+  // The audio path through the browser's squeezer is `createAudioUpload`, which has no byte limit. This one is a document's, and the
+  // old single-file route for audio, which keeps Groq's cap because the file it takes is what gets transcribed.
+  if (upload.kind === "audio" ? size > MAX_AUDIO_BYTES : size > maxBytesFor(upload.kind)) {
     return {
       ok: false,
       error: upload.kind === "audio" ? "That file is over 25MB." : "That file is over 50MB.",
@@ -90,6 +94,127 @@ export async function createUpload(
   await supabase.from("sources").update({ storage_path: path }).eq("id", source.id);
 
   return { ok: true, sourceId: source.id, path, token: signed.token };
+}
+
+export type AudioUploadTicket =
+  | {
+      ok: true;
+      sourceId: string;
+      /** The squeezed copy: uploaded first, and transcribed. */
+      squeezed: { path: string; token: string };
+      /** What the reader brought: uploaded after, in the background, and played. */
+      original: { path: string; token: string };
+    }
+  | { ok: false; error: string };
+
+/**
+ * An audio upload is TWO files (audio slice two): the browser squeezes the audio to a speech-bitrate copy and sends that first so
+ * transcription can start at once, then sends the original in the background for the player. There is no size limit here: the
+ * limit a reader meets is length, which the browser measured (`durationMs`) and which is checked again here.
+ */
+export async function createAudioUpload(
+  name: string,
+  originalBytes: number,
+  mimeType: string,
+  durationMs: number,
+): Promise<AudioUploadTicket> {
+  const upload = classifyUpload(name, mimeType);
+  if (!upload || upload.kind !== "audio") return { ok: false, error: "That file type isn't supported yet." };
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return { ok: false, error: "Grasp can't read this file. Try MP3, M4A or WAV." };
+  if (durationMs > MAX_AUDIO_DURATION_MS) return { ok: false, error: "This audio is longer than two hours. Try a shorter one." };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
+  if (!user) return { ok: false, error: "Not signed in." };
+
+  const { data: source, error: insertError } = await supabase
+    .from("sources")
+    .insert({
+      user_id: String(user.sub),
+      kind: "audio",
+      title: name.replace(/\.[^.]+$/, ""),
+      original_name: name,
+      mime_type: mimeType,
+      size_bytes: originalBytes,
+      status: "pending",
+      original_state: "uploading",
+      original_state_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
+  if (insertError || !source) return { ok: false, error: insertError?.message ?? "Could not create source." };
+
+  const base = `${String(user.sub)}/${source.id}`;
+  const squeezedPath = `${base}/squeezed.${SQUEEZE.extension}`;
+  const originalPath = `${base}/original.${upload.ext}`;
+  const [squeezed, original] = await Promise.all([
+    supabase.storage.from("sources").createSignedUploadUrl(squeezedPath, { upsert: true }),
+    supabase.storage.from("sources").createSignedUploadUrl(originalPath, { upsert: true }),
+  ]);
+  if (squeezed.error || !squeezed.data || original.error || !original.data) {
+    await supabase.from("sources").delete().eq("id", source.id);
+    return { ok: false, error: squeezed.error?.message ?? original.error?.message ?? "Could not sign upload." };
+  }
+  await supabase.from("sources").update({ storage_path: originalPath, transcribe_path: squeezedPath }).eq("id", source.id);
+
+  return {
+    ok: true,
+    sourceId: source.id,
+    squeezed: { path: squeezedPath, token: squeezed.data.token },
+    original: { path: originalPath, token: original.data.token },
+  };
+}
+
+/**
+ * The background upload of the original has ended, one way or the other. The row is the record the page reads: 'ready' only when the
+ * object is really there and the size is the one the reader brought; otherwise 'failed', and the source goes on working without playback.
+ */
+export async function finishOriginalUpload(
+  sourceId: string,
+  uploaded: boolean,
+): Promise<{ ok: true; state: "ready" | "failed" } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const { data: source } = await supabase.from("sources").select("storage_path, size_bytes").eq("id", sourceId).maybeSingle();
+  if (!source?.storage_path) return { ok: false, error: "Not found." };
+
+  let state: "ready" | "failed" = "failed";
+  if (uploaded) {
+    const slash = source.storage_path.lastIndexOf("/");
+    const { data: listed } = await supabase.storage
+      .from("sources")
+      .list(source.storage_path.slice(0, slash), { search: source.storage_path.slice(slash + 1) });
+    const object = listed?.find((o) => o.name === source.storage_path!.slice(slash + 1));
+    const size = (object?.metadata as { size?: number } | null | undefined)?.size;
+    // A size we cannot read is not verified, and an unverified original is not called ready: a false "failed" costs the reader one more
+    // choosing of the file, a false "ready" is a player with nothing to play.
+    if (object && typeof size === "number" && isSameFile({ size }, source.size_bytes as number | null)) state = "ready";
+  }
+  const { error } = await supabase
+    .from("sources")
+    .update({ original_state: state satisfies Exclude<OriginalState, null>, original_state_at: new Date().toISOString() })
+    .eq("id", sourceId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, state };
+}
+
+/**
+ * A fresh signed URL to upload the original again, for a source whose original never arrived. The row goes back to 'uploading'.
+ */
+export async function createOriginalTicket(
+  sourceId: string,
+): Promise<{ ok: true; path: string; token: string; bytes: number | null } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+  const { data: source } = await supabase.from("sources").select("storage_path, size_bytes, kind").eq("id", sourceId).maybeSingle();
+  if (!source?.storage_path || source.kind !== "audio") return { ok: false, error: "Not found." };
+  const { data: signed, error } = await supabase.storage.from("sources").createSignedUploadUrl(source.storage_path, { upsert: true });
+  if (error || !signed) return { ok: false, error: error?.message ?? "Could not sign upload." };
+  await supabase.from("sources").update({ original_state: "uploading", original_state_at: new Date().toISOString() }).eq("id", sourceId);
+  return { ok: true, path: source.storage_path, token: signed.token, bytes: (source.size_bytes as number | null) ?? null };
 }
 
 /**
@@ -501,7 +626,7 @@ export async function deleteSource(
   // and after the delete there is no way to find it again.
   const { data: source } = await supabase
     .from("sources")
-    .select("storage_path")
+    .select("storage_path, transcribe_path")
     .eq("id", sourceId)
     .maybeSingle();
 
@@ -513,10 +638,10 @@ export async function deleteSource(
   if (error) return { ok: false, error: error.message };
   if (!count) return { ok: false, error: "That source is not yours to delete." };
 
-  if (source?.storage_path) {
-    const { error: storageError } = await supabase.storage
-      .from("sources")
-      .remove([source.storage_path]);
+  // An audio source can hold TWO objects (the original and the squeezed copy); a document holds one.
+  const paths = [source?.storage_path, source?.transcribe_path].filter((p): p is string => typeof p === "string" && p.length > 0);
+  if (paths.length > 0) {
+    const { error: storageError } = await supabase.storage.from("sources").remove(paths);
 
     // Recorded and moved past, on purpose. The reader asked for the source to
     // be gone and it is gone; an orphaned object is our problem, not theirs,
@@ -524,7 +649,7 @@ export async function deleteSource(
     // not.
     if (storageError) {
       console.error(
-        `[delete] orphaned object ${source.storage_path}: ${storageError.message}`,
+        `[delete] orphaned object ${paths.join(", ")}: ${storageError.message}`,
       );
     }
   }

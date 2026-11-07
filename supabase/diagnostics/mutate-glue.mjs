@@ -127,9 +127,9 @@ const M = [
   ["a lost claim to the attempt lock is a 500", "if (refusal) return json(refusal.body, refusal.status);", "", ["generate-quiz"]],
   /* --------------------------------------------------------------------------- transcribe-source only */
   ["transcribe: kind is not checked", "if (source.kind !== \"audio\") return json(", "if (false) return json(", TRANSCRIBE],
-  ["transcribe: a source with no file is accepted", "if (!source.storage_path) return json({ error: \"Source has no file\" }, 400);", "", TRANSCRIBE],
+  ["transcribe: a source with no file is accepted", "if (!source.storage_path && !source.transcribe_path) return json({ error: \"Source has no file\" }, 400);", "", TRANSCRIBE],
   ["transcribe: a ready source is transcribed again", "if (source.status === \"ready\") return json({ error: \"Source is already transcribed\" }, 409);", "", TRANSCRIBE],
-  ["transcribe: the claimed size is not checked", "if (typeof source.size_bytes === \"number\" && source.size_bytes > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
+  ["transcribe: the claimed size is not checked", "if (!source.transcribe_path && typeof source.size_bytes === \"number\" && source.size_bytes > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
   ["transcribe: the cheap running check is gone", "if (prior && isRunning(prior, RUNNING_WINDOW_MS)) {", "if (false) {", TRANSCRIBE],
   ["transcribe: the claim's window is zero", "windowMs: RUNNING_WINDOW_MS,", "windowMs: 0,", TRANSCRIBE],
   ["transcribe: a refusal is not 409", "json({ error: \"already_running\", status: \"processing\", sourceId }, 409)", "json({ error: \"already_running\", status: \"processing\", sourceId }, 200)", TRANSCRIBE],
@@ -148,7 +148,6 @@ const M = [
   ["transcribe: a heartbeat that landed nowhere is carried on from", ".select(\"source_id\");\n    if (!data || data.length === 0) throw new RunCancelled();\n  };", ".select(\"source_id\");\n  };", TRANSCRIBE],
   ["transcribe: a missing file is not noticed", "if (dlError || !file) return fail(", "if (false) return fail(", TRANSCRIBE],
   ["transcribe: an empty file is sent", "if (file.size === 0) return fail(\"download_failed\", \"The file is empty\");", "", TRANSCRIBE],
-  ["transcribe: an oversized stored file is sent", "if (file.size > MAX_AUDIO_BYTES) return fail(\"file_too_large\", \"The file is over 25MB\");", "", TRANSCRIBE],
   ["transcribe: an unknown file type is sent", "if (!filename) return fail(\"unsupported_file\"", "if (false) return fail(\"unsupported_file\"", TRANSCRIBE],
   ["transcribe: no liveness check before the call", "if (!(await isLive())) throw new RunCancelled();\n        const form = new FormData();", "const form = new FormData();", TRANSCRIBE],
   ["transcribe: no liveness check after the call", "const bodyText = await res.text();\n        if (!(await isLive())) throw new RunCancelled();", "const bodyText = await res.text();", TRANSCRIBE],
@@ -318,6 +317,12 @@ const M = [
   ["flashcards recording: a count of the capacity is accepted at any size", "count >= 1 && count < COUNTS[0] && count === a.capacity;", "count >= 1 && count === a.capacity;", ["generate-flashcards"], { file: "_shared/flashcard-request.ts", test: "recording-flashcards" }],
   ["flashcards recording: none can be asked for none", "const whatItCanCarry = Number.isInteger(count) && count >= 1 &&", "const whatItCanCarry = Number.isInteger(count) && count >= 0 &&", ["generate-flashcards"], { file: "_shared/flashcard-request.ts", test: "recording-flashcards" }],
   ["flashcards recording: the short-count offer is never accepted", "&& !whatItCanCarry) {", "&& true) {", ["generate-flashcards"], { file: "_shared/flashcard-request.ts", test: "recording-flashcards" }],
+  ["two files: the squeezed copy is ignored and the original transcribed", "(source.transcribe_path ?? source.storage_path) as string", "source.storage_path as string", TRANSCRIBE],
+  ["two files: a squeezed copy over the cap says the file is too big", "job.squeezed ? \"This audio is longer than two hours. Try a shorter one.\" : \"The file is over 25MB\"", "\"The file is over 25MB\"", TRANSCRIBE],
+  ["two files: the squeezed flag is not carried", "...(source.transcribe_path ? { squeezed: true } : {}),", "", TRANSCRIBE],
+  ["two files: the original's size still blocks a squeezed source", "if (!source.transcribe_path && typeof source.size_bytes === \"number\"", "if (typeof source.size_bytes === \"number\"", TRANSCRIBE],
+  ["two files: a source with neither file is accepted", "if (!source.storage_path && !source.transcribe_path) return", "if (false) return", TRANSCRIBE],
+  ["two files: the cap on the downloaded file is gone", "if (file.size > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
 ];
 
 function run(dir, file = "glue") {
@@ -331,7 +336,7 @@ function run(dir, file = "glue") {
     const failed = [...plain.matchAll(/^✖ (.*?) \(/gm)].map((m) => m[1]).filter((n) => !n.endsWith(".mjs"));
     return { code: r.status, failed, out: plain };
   }
-  const r = spawnSync(DENO, ["test", "--no-check", "--allow-all", `_testing/${file}.test.ts`], { cwd: join(dir, "supabase/functions"), encoding: "utf8", timeout: 240_000 });
+  const r = spawnSync(DENO, ["test", "--no-check", "--allow-all", `_testing/${file}.test.ts`], { cwd: join(dir, "supabase/functions"), encoding: "utf8", timeout: 600_000 });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
   const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
   const failed = [...plain.matchAll(/^(.*?) \.\.\. FAILED/gm)].map((m) => m[1]);

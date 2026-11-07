@@ -58,7 +58,10 @@ type Job = {
   sourceId: string;
   userId: string;
   runId: string;
+  /** The file that is transcribed: the squeezed copy when there is one, else the original. */
   storagePath: string;
+  /** The squeezed copy is what `storagePath` names, so a file over the cap means the AUDIO is too long, not the file too big. */
+  squeezed?: boolean;
   /** The title the source had when the run started: the one a generated title may replace, and no other. */
   fileTitle: string;
   subjectHint: string | null;
@@ -117,7 +120,10 @@ async function run(job: Job) {
     const { data: file, error: dlError } = await db.storage.from("sources").download(job.storagePath);
     if (dlError || !file) return fail("download_failed", dlError?.message ?? "Could not read the file");
     if (file.size === 0) return fail("download_failed", "The file is empty");
-    if (file.size > MAX_AUDIO_BYTES) return fail("file_too_large", "The file is over 25MB");
+    if (file.size > MAX_AUDIO_BYTES) {
+      // A squeezed copy is three kilobytes a second, so over the cap means over two hours: the length is what the reader can change.
+      return fail("file_too_large", job.squeezed ? "This audio is longer than two hours. Try a shorter one." : "The file is over 25MB");
+    }
     const filename = audioFilename(job.storagePath);
     if (!filename) return fail("unsupported_file", "This kind of audio file is not supported");
 
@@ -386,15 +392,17 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, kind, status, title, storage_path, subject_hint, size_bytes")
+    .select("id, user_id, kind, status, title, storage_path, transcribe_path, subject_hint, size_bytes")
     .eq("id", sourceId)
     .single();
 
   if (!source) return json({ error: "Not found" }, 404);
   if (source.kind !== "audio") return json({ error: `transcribe-source does not handle ${source.kind}` }, 400);
-  if (!source.storage_path) return json({ error: "Source has no file" }, 400);
+  if (!source.storage_path && !source.transcribe_path) return json({ error: "Source has no file" }, 400);
   if (source.status === "ready") return json({ error: "Source is already transcribed" }, 409);
-  if (typeof source.size_bytes === "number" && source.size_bytes > MAX_AUDIO_BYTES) {
+  // size_bytes is the ORIGINAL's size. When a squeezed copy exists the original may be any size (the length is the limit, and the
+  // squeezed file is checked once it is downloaded); only a source with no squeezed copy is held to the cap up front.
+  if (!source.transcribe_path && typeof source.size_bytes === "number" && source.size_bytes > MAX_AUDIO_BYTES) {
     return json({ error: "file_too_large" }, 400);
   }
 
@@ -479,7 +487,8 @@ Deno.serve(async (req) => {
       sourceId,
       userId: source.user_id,
       runId: runRow.id,
-      storagePath: source.storage_path,
+      storagePath: (source.transcribe_path ?? source.storage_path) as string,
+      ...(source.transcribe_path ? { squeezed: true } : {}),
       fileTitle: source.title,
       subjectHint: source.subject_hint ?? null,
     }),
