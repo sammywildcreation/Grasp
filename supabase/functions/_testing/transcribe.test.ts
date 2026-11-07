@@ -785,7 +785,10 @@ scenario("transcribe: a chapter on a timestamp the model made up rejects the who
     ["an end that is no segment's end", [{ ...GOOD[0], end_ms: 25000 }]],
     ["an end before its start", [{ ...GOOD[0], start_ms: 30000, end_ms: 20000 }]],
     ["chapters that overlap", [GOOD[0], { ...GOOD[1], start_ms: 20000 }]],
-    ["one good chapter beside one bad one", [GOOD[0], { ...GOOD[1], end_ms: 79999 }]],
+    // CHANGED ON PURPOSE (7 Nov 2026): this was end_ms 79999, 1 ms from a real end. A near miss now snaps to the real
+    // boundary instead of rejecting (see "a timestamp a little off snaps..."), so the "bad" value is now genuinely far
+    // from any boundary: 5 s out against a 1 s tolerance.
+    ["one good chapter beside one bad one", [GOOD[0], { ...GOOD[1], end_ms: 75000 }]],
     ["a title that is a sentence", [{ ...GOOD[0], title: "one two three four five six seven eight nine ten eleven" }]],
     ["no description", [{ ...GOOD[0], description: " " }]],
     ["times as strings", [{ ...GOOD[0], start_ms: "0" }]],
@@ -901,4 +904,92 @@ scenario("transcribe: chapters are written only for the run that is still live, 
     !w.writes.slice(writeAt + 1).some((x) => x.table === "transcripts" && x.body.includes('"status":"ready"')),
     "the run stopped at the chapters write; it did not go on to try to finish (a later guard would hide that)",
   );
+});
+
+
+/* ---------------------------------------------------- chapters: why it failed, snapping, and the ceiling (7 Nov) */
+
+const runOutcome = async () =>
+  (await db.query<{ chapters_outcome: string | null; chapters_detail: string | null }>(
+    `select chapters_outcome, chapters_detail from public.generation_runs where kind = 'transcription' order by created_at desc limit 1`,
+  )).rows[0];
+
+/** A 37-minute recording: 222 ten-second segments, so 19 two-minute units. */
+const THIRTY_SEVEN_MIN = goodTranscript({
+  text: undefined,
+  duration: 2220,
+  words: [],
+  segments: Array.from({ length: 222 }, (_, i) => ({
+    id: i, start: i * 10, end: i * 10 + 10, avg_logprob: -0.1, compression_ratio: 1.2, no_speech_prob: 0.01,
+    text: ` Segment number ${i + 1} is about how a venture proves that the change it claims is real, and what a funder wants to see.`,
+  })),
+});
+
+scenario("transcribe: a timestamp a little off snaps to the real boundary, is stored as the transcript's own number, and the snap is recorded", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  // 200 ms and 300 ms off: the case that cost a 37-minute recording all its chapters.
+  asChapters(w, [{ ...GOOD[0], start_ms: 200, end_ms: 29_700 }, { ...GOOD[1], start_ms: 30_300, end_ms: 80_000 }]);
+  await started(w, sid);
+  assert.deepEqual(await chapters(sid), GOOD, "stored on the real boundaries, not on what the model wrote");
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "written");
+  assert.match(o.chapters_detail!, /chapters=2 snapped=3 max_snap_ms=300 /);
+});
+
+scenario("transcribe: every way the chapters step goes wrong is recorded on the run with its reason, numbers only", async ({ w }) => {
+  const reply = (chapters_: unknown, over: Record<string, unknown> = {}) => (c: { system: string }) =>
+    c.system.startsWith("You divide") ? { text: JSON.stringify({ chapters: chapters_ }), ...over } : { text: "Measuring social impact" };
+  const cases: Array<[string, (c: { system: string }) => unknown, RegExp, RegExp | null]> = [
+    ["a start no segment starts", reply([{ ...GOOD[0], start_ms: 5000 }]), /^rejected_start_not_near_a_segment_start$/, /chapter=1 value=5000 nearest=\d+ off_ms=\d+ out_tokens=\d+ ceiling=4000 units=\d+/],
+    ["an end no segment ends", reply([{ ...GOOD[0], end_ms: 25_000 }]), /^rejected_end_not_near_a_segment_end$/, /chapter=1 value=25000/],
+    ["an end before its start", reply([{ ...GOOD[0], start_ms: 30_000, end_ms: 20_000 }]), /^rejected_end_before_start$/, /chapter=1/],
+    ["chapters out of order", reply([GOOD[1], GOOD[0]]), /^rejected_out_of_order$/, /chapter=2/],
+    ["chapters that overlap", reply([GOOD[0], { ...GOOD[1], start_ms: 20_000 }]), /^rejected_overlapping$/, /chapter=2 start=20000 previous_end=30000/],
+    ["a title that is a sentence", reply([{ ...GOOD[0], title: "one two three four five six seven eight nine ten eleven" }]), /^rejected_title_invalid$/, /chapter=1 words=11/],
+    ["a description over its limit", reply([{ ...GOOD[0], description: "d".repeat(601) }]), /^rejected_description_invalid$/, /chapter=1 chars=601/],
+    ["times as strings", reply([{ ...GOOD[0], start_ms: "0" }]), /^rejected_bad_shape$/, /chapter=1 time_fields/],
+    ["a reply that is not JSON", (c) => ({ text: c.system.startsWith("You divide") ? "no chapters here" : "Measuring social impact" }), /^rejected_unparseable$/, /reply_chars=16$/],
+    ["a reply cut off at the ceiling", reply(GOOD, { stop: "max_tokens", outTokens: 4000 }), /^rejected_truncated$/, /out_tokens=4000 ceiling=4000/],
+    ["a failing call", (c) => (c.system.startsWith("You divide") ? { status: 500, body: "{}" } : { text: "Measuring social impact" }), /^failed_call$/, null],
+    ["nothing worth dividing", reply([]), /^nothing_to_divide$/, /chapters=0 /],
+  ];
+  for (const [label, claude, outcome, detail] of cases) {
+    w.groq = () => ({ status: 200, body: LONG });
+    const sid = await fresh(w, { storagePath: `${USER_A}/${label.length}/original.m4a`, title: `r-${label}` });
+    w.claude = claude as never;
+    await started(w, sid);
+    const o = await runOutcome();
+    assert.match(o.chapters_outcome ?? "", outcome, label);
+    if (detail) assert.match(o.chapters_detail ?? "", detail, label);
+    assert.ok(!/Why proof matters|Real change|funder/.test(`${o.chapters_outcome} ${o.chapters_detail}`), `${label}: never a word from the recording`);
+    assert.equal((await tr(sid)).status, "ready", `${label}: the transcript is not lost`);
+  }
+});
+
+scenario("transcribe: a transcript too short, and no key, are recorded as skipped, not as a failure", async ({ w }) => {
+  const sid = await fresh(w);
+  title(w, "x");
+  await started(w, sid);
+  assert.equal((await runOutcome()).chapters_outcome, "skipped_too_short");
+});
+
+scenario("transcribe: no key is recorded as skipped_no_key", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: LONG });
+  const sid = await fresh(w);
+  await started(w, sid);
+  assert.equal((await runOutcome()).chapters_outcome, "skipped_no_key");
+}, { ANTHROPIC_API_KEY: undefined });
+
+scenario("transcribe: the chapters ceiling follows the recording: 37 minutes asks for more than a clip, and the cap holds", async ({ w }) => {
+  w.groq = () => ({ status: 200, body: THIRTY_SEVEN_MIN });
+  const sid = await fresh(w);
+  asChapters(w, [{ title: "Whole talk", start_ms: 0, end_ms: 2_220_000, description: "All of it." }]);
+  await started(w, sid);
+  const call = w.claudeCalls.find((c) => c.system.startsWith("You divide"))!;
+  assert.equal(call.maxTokens, 7750, "19 two-minute units");
+  assert.ok(call.maxTokens > 4000 && call.maxTokens <= 8000);
+  const o = await runOutcome();
+  assert.equal(o.chapters_outcome, "written");
+  assert.match(o.chapters_detail!, /ceiling=7750 units=19/);
 });

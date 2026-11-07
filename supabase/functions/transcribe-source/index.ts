@@ -19,7 +19,8 @@
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { transcriptClaimStore } from "../_shared/transcript-claim-store.ts";
-import { callClaude, GenerationError, MODEL, parseJsonObject } from "../_shared/generation.ts";
+import { callClaude, callClaudeDetailed, GenerationError, MODEL, parseJsonObject } from "../_shared/generation.ts";
+import { buildTranscriptUnits } from "../_shared/transcript-units.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import {
   audioFilename,
@@ -31,12 +32,12 @@ import {
   hasSpeech,
   MAX_AUDIO_BYTES,
   MAX_TITLE_TOKENS,
-  MAX_CHAPTER_TOKENS,
   CHAPTERS_INPUT_MAX_CHARS,
   chaptersSystemPrompt,
   chaptersInput,
   worthChaptering,
-  readChapters,
+  inspectChapters,
+  chapterTokenCeiling,
   parseRetryAfter,
   readTranscription,
   titleInput,
@@ -243,46 +244,53 @@ async function run(job: Job) {
     /* After the transcript is saved, so nothing here can cost it. Every way this goes wrong leaves `chapters` null, which
        the Chapters tab reports honestly; `[]` is written only when the model was reached and found nothing to divide.
        Phase "titling" is reused as the heartbeat: a new phase value would need its own migration for a few seconds. */
-    if (!worthChaptering(segments)) return;
+    /* What became of this step is recorded on the run, and logged, with the reason: `chapters` null reads the same for
+       "never asked", "refused" and "cut off", and a failure on a real file could only be guessed at. Numbers only. */
+    const record = async (outcome: string, detail: string | null = null) => {
+      console.log(`transcribe-source: chapters ${outcome}${detail ? ` (${detail})` : ""}`);
+      try {
+        await db.from("generation_runs").update({ chapters_outcome: outcome, chapters_detail: detail }).eq("id", job.runId);
+      } catch (e) {
+        console.error(`transcribe-source: could not record the chapters outcome: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    };
+    if (!worthChaptering(segments)) return record("skipped_too_short");
     const anthropicKey = Deno.env.get("ANTHROPIC_API_KEY");
-    if (!anthropicKey) {
-      console.log("transcribe-source: no ANTHROPIC_API_KEY; no chapters");
-      return;
-    }
+    if (!anthropicKey) return record("skipped_no_key");
     const input = chaptersInput(segments);
-    if (input.length > CHAPTERS_INPUT_MAX_CHARS) {
-      console.log(`transcribe-source: transcript too long for chapters (${input.length} chars); none written`);
-      return;
-    }
+    if (input.length > CHAPTERS_INPUT_MAX_CHARS) return record("skipped_too_long", `chars=${input.length}`);
+    // The ceiling follows how long the recording is, in the two-minute units the summary and quiz already use.
+    const units = buildTranscriptUnits(segments).length;
+    const ceiling = chapterTokenCeiling(units);
     try {
       await setPhase("titling");
       if (!(await live())) throw new RunCancelled();
-      const reply = await callClaude(anthropicKey, chaptersSystemPrompt(), input, MAX_CHAPTER_TOKENS);
+      const reply = await callClaudeDetailed(anthropicKey, chaptersSystemPrompt(), input, ceiling);
       if (!(await live())) throw new RunCancelled();
-      if (reply.truncated) {
-        console.log("transcribe-source: chapters reply was cut off; none written");
-        return;
-      }
+      const used = `out_tokens=${reply.usage.outputTokens} ceiling=${ceiling} units=${units}`;
+      if (reply.truncated) return record("rejected_truncated", used);
       let parsed: unknown = null;
       try {
         parsed = parseJsonObject(reply.text);
       } catch {
-        parsed = null;
+        return record("rejected_unparseable", `${used} reply_chars=${reply.text.length}`);
       }
-      const chapters = readChapters(parsed, segments);
-      if (!chapters) {
-        console.log("transcribe-source: chapters reply was not usable; none written");
-        return;
-      }
+      const checked = inspectChapters(parsed, segments);
+      if (!checked.chapters) return record(`rejected_${checked.reason}`, `${checked.detail ?? ""} ${used}`.trim());
       const { data } = await mine()
-        .update({ chapters })
+        .update({ chapters: checked.chapters })
         .eq("source_id", j.sourceId)
         .eq("run_id", j.runId)
         .select("source_id");
       if (!data || data.length === 0) throw new RunCancelled();
+      await record(
+        checked.chapters.length === 0 ? "nothing_to_divide" : "written",
+        `chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} ${used}`,
+      );
     } catch (e) {
       if (e instanceof RunCancelled) throw e;
       console.error(`transcribe-source: chapters step failed: ${e instanceof Error ? e.message : String(e)}`);
+      await record("failed_call");
     }
   }
 

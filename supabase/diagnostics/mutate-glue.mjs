@@ -195,14 +195,14 @@ const M = [
   ["transcribe: a truncated title is used", "const title = reply.truncated ? null : cleanTitle(reply.text);", "const title = cleanTitle(reply.text);", TRANSCRIBE],
   ["transcribe: a title overwrites a name someone set", ".update({ title }).eq(\"id\", j.sourceId).eq(\"title\", j.fileTitle);", ".update({ title }).eq(\"id\", j.sourceId);", TRANSCRIBE],
   ["transcribe: a title is never written", "await db.from(\"sources\").update({ title }).eq(\"id\", j.sourceId).eq(\"title\", j.fileTitle);", "", TRANSCRIBE],
-  ["transcribe: chapters are asked for a short transcript", "if (!worthChaptering(segments)) return;", "", TRANSCRIBE],
-  ["transcribe: chapters are attempted without a key", "console.log(\"transcribe-source: no ANTHROPIC_API_KEY; no chapters\");\n      return;", "console.log(\"x\");", TRANSCRIBE],
-  ["transcribe: no liveness check before chapters", "if (!(await live())) throw new RunCancelled();\n      const reply = await callClaude(anthropicKey, chaptersSystemPrompt()", "const reply = await callClaude(anthropicKey, chaptersSystemPrompt()", TRANSCRIBE],
-  ["transcribe: no liveness check after chapters", "MAX_CHAPTER_TOKENS);\n      if (!(await live())) throw new RunCancelled();", "MAX_CHAPTER_TOKENS);", TRANSCRIBE],
-  ["transcribe: a truncated chapters reply is used", "if (reply.truncated) {", "if (false) {", TRANSCRIBE],
-  ["transcribe: chapters are not validated against the segments", "const chapters = readChapters(parsed, segments);", "const chapters = ((parsed as { chapters?: never[] } | null)?.chapters ?? null);", TRANSCRIBE],
-  ["transcribe: chapters are written by a run that is not the live one", ".update({ chapters })\n        .eq(\"source_id\", j.sourceId)\n        .eq(\"run_id\", j.runId)", ".update({ chapters })\n        .eq(\"source_id\", j.sourceId)", TRANSCRIBE],
-  ["transcribe: a chapters write that landed nowhere is ignored", "if (!data || data.length === 0) throw new RunCancelled();\n    } catch (e) {\n      if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", "} catch (e) {\n      if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", TRANSCRIBE],
+  ["transcribe: chapters are asked for a short transcript", "if (!worthChaptering(segments)) return record(\"skipped_too_short\");", "", TRANSCRIBE],
+  ["transcribe: chapters are attempted without a key", "if (!anthropicKey) return record(\"skipped_no_key\");", "", TRANSCRIBE],
+  ["transcribe: no liveness check before chapters", "if (!(await live())) throw new RunCancelled();\n      const reply = await callClaudeDetailed(", "const reply = await callClaudeDetailed(", TRANSCRIBE],
+  ["transcribe: no liveness check after chapters", "input, ceiling);\n      if (!(await live())) throw new RunCancelled();", "input, ceiling);", TRANSCRIBE],
+  ["transcribe: a truncated chapters reply is used", "if (reply.truncated) return record(\"rejected_truncated\", used);", "", TRANSCRIBE],
+  ["transcribe: chapters are not validated against the segments", "const checked = inspectChapters(parsed, segments);\n      if (!checked.chapters) return record(`rejected_${checked.reason}`, `${checked.detail ?? \"\"} ${used}`.trim());", "const checked = { chapters: ((parsed as { chapters?: never[] } | null)?.chapters ?? null) as never, snapped: 0, maxSnapMs: 0 };\n      if (!checked.chapters) return;", TRANSCRIBE],
+  ["transcribe: chapters are written by a run that is not the live one", ".update({ chapters: checked.chapters })\n        .eq(\"source_id\", j.sourceId)\n        .eq(\"run_id\", j.runId)", ".update({ chapters: checked.chapters })\n        .eq(\"source_id\", j.sourceId)", TRANSCRIBE],
+  ["transcribe: a chapters write that landed nowhere is ignored", "if (!data || data.length === 0) throw new RunCancelled();\n      await record(", "await record(", TRANSCRIBE],
   ["transcribe: a failing chapters step fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: chapters", "throw e;\n      console.error(`transcribe-source: chapters", TRANSCRIBE],
   ["transcribe: chapters are never asked for", "    await titleStep(job, transcript.text, isLive);\n    await chaptersStep(job, transcript.segments, isLive);", "    await titleStep(job, transcript.text, isLive);", TRANSCRIBE],
   ["transcribe: a failing title fails the run", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: title step", "throw e;\n      console.error(`transcribe-source: title step", TRANSCRIBE],
@@ -241,11 +241,31 @@ const M = [
   ["recording quiz: the quiz's question numbers are dropped as if they were units", 'if ("phase_pages" in out && !keepPhasePages) out.phase_pages = null;', 'if ("phase_pages" in out) out.phase_pages = null;', ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
   ["recording quiz: the stored prose is not checked, only the options", "return [q.stem, q.explanation, ...options].some(", "return [...options].some(", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
   ["recording quiz: a write whose every row was refused is still sent", "if (Array.isArray(args[0]) && args[0].length > 0 && Array.isArray(mapped[0]) && mapped[0].length === 0) {", "if (false) {", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
+
+  // ---- chapters: why it failed, snapping, the ceiling (7 Nov 2026) ----
+  ["chapters: the ceiling is the old flat figure again", "const ceiling = chapterTokenCeiling(units);", "const ceiling = 4000;", TRANSCRIBE],
+  ["chapters: the ceiling is counted from nothing", "const units = buildTranscriptUnits(segments).length;", "const units = 0;", TRANSCRIBE],
+  ["chapters: the outcome is never recorded", "await db.from(\"generation_runs\").update({ chapters_outcome: outcome, chapters_detail: detail }).eq(\"id\", job.runId);", "", TRANSCRIBE],
+  ["chapters: a recorded outcome carries the reason's words, not its code", "return record(`rejected_${checked.reason}`", "return record(`rejected`", TRANSCRIBE],
+  ["chapters: a truncated reply is called unusable", 'return record("rejected_truncated", used);', 'return record("rejected_unparseable", used);', TRANSCRIBE],
+  ["chapters: a failed call is not recorded", 'await record("failed_call");', "", TRANSCRIBE],
+  ["chapters: a snap is not counted", "snapped += 1;", "", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: the tolerance is gone", "export const CHAPTER_SNAP_MS = 1000;", "export const CHAPTER_SNAP_MS = 0;", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: the tolerance is far too wide", "export const CHAPTER_SNAP_MS = 1000;", "export const CHAPTER_SNAP_MS = 60000;", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: a value outside the tolerance snaps anyway", "if (best === null || Math.abs(best - value) > tolerance) return null;", "if (best === null) return null;", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: the model's own number is stored, not the boundary", "out.push({ title, start_ms: start.value, end_ms: end.value, description });", "out.push({ title, start_ms: c.start_ms, end_ms: c.end_ms, description });", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: order is checked on the raw values, before snapping", "if (start.value < previousEnd) return refuse(\"overlapping\", `chapter=${i + 1} start=${start.value} previous_end=${previousEnd}`);\n    previousStart = start.value;\n    previousEnd = end.value;", "if (c.start_ms < previousEnd) return refuse(\"overlapping\", `chapter=${i + 1}`);\n    previousStart = start.value;\n    previousEnd = c.end_ms;", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: a reversal is not noticed", 'if (start.value < previousStart) return refuse("out_of_order"', 'if (false) return refuse("out_of_order"', TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: an end before its start is accepted", 'if (end.value < start.value) return refuse("end_before_start"', 'if (false) return refuse("end_before_start"', TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: the ceiling has no cap", "return Math.min(CHAPTER_TOKENS_CAP, Math.max(", "return Math.min(Infinity, Math.max(", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
+  ["chapters: a short recording's ceiling drops below the old figure", "Math.max(MAX_CHAPTER_TOKENS, CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n)", "(CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n)", TRANSCRIBE, { file: "_shared/transcription.ts", test: "node:_shared/transcription.test.mjs" }],
 ];
 
 function run(dir, file = "glue") {
   // "node:<path under supabase/functions>" runs a pure node test file against the mutated copy instead of a glue file.
   if (file.startsWith("node:")) {
+    // Some of these tests import from ../../../lib, so the copy carries lib too (it is never mutated).
+    cpSync(join(ROOT, "lib"), join(dir, "lib"), { recursive: true });
     const test = join(dir, "supabase/functions", file.slice(5));
     const r = spawnSync(process.execPath, ["--import", join(ROOT, "scripts/tsx-loader.mjs"), "--test", test], { cwd: ROOT, encoding: "utf8", timeout: 120_000 });
     const plain = ((r.stdout ?? "") + (r.stderr ?? "")).replace(/\x1b\[[0-9;]*m/g, "");

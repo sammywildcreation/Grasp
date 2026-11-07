@@ -239,8 +239,49 @@ export function cleanTitle(raw: string | null | undefined): string | null {
 
 export type Chapter = { title: string; start_ms: number; end_ms: number; description: string };
 
-/** A reply ceiling, flat (the truncation lesson in CLAUDE.md). A long recording has a few dozen chapters, not thousands. */
+/**
+ * The reply ceiling for chapters. It was a flat 4000 and is now a function of how long the recording is
+ * (`chapterTokenCeiling`); this is its floor, so a short recording asks for exactly what it always did.
+ */
 export const MAX_CHAPTER_TOKENS = 4000;
+/** What a recording adds to the ceiling per two-minute unit it holds, and the base it grows from. Untuned: see chapterTokenCeiling. */
+export const CHAPTER_TOKENS_BASE = 3000;
+export const CHAPTER_TOKENS_PER_UNIT = 250;
+/**
+ * The most a chapters reply may ask for. Not a quality limit: a worker is killed at 150s and the transcript, the title
+ * and Groq's call all ran before this one, so a ceiling that took minutes to fill would risk the source never being
+ * marked ready. 8000 output tokens is about two minutes at the slow end, and a real reply is far shorter than its ceiling.
+ */
+export const CHAPTER_TOKENS_CAP = 8000;
+
+/**
+ * How many tokens the chapters reply may use, from how many two-minute units the transcript holds (the units the
+ * summary and quiz already cut it into: `buildTranscriptUnits`).
+ *
+ * WHY SCALED AND NOT A BIGGER FLAT NUMBER. The ceiling is per reply and cannot know how long this recording is: a flat
+ * figure big enough for two hours wastes nothing (it is a ceiling, not an allocation) but also runs the worker toward its
+ * kill for a recording that never needed it, and a flat figure that suits a 40-second clip truncates a 37-minute file.
+ * The number of chapters grows with the recording, so the ceiling does too: 37 minutes is 19 units and asks for 7750.
+ * The model's hidden reasoning is billed against this ceiling as well (measured at about twofold run to run on the
+ * flashcards), which is why the base is generous and not the bare cost of the visible JSON.
+ */
+export function chapterTokenCeiling(units: number): number {
+  const n = Number.isFinite(units) && units > 0 ? Math.floor(units) : 0;
+  return Math.min(CHAPTER_TOKENS_CAP, Math.max(MAX_CHAPTER_TOKENS, CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n));
+}
+
+/**
+ * How far a timestamp the model wrote may sit from a real segment boundary and still be that boundary.
+ *
+ * WHY 1000 ms. The model is asked to COPY integers, and when it errs it errs in one of two ways: it rounds (to the second
+ * at worst, so up to 500 ms off, which is the case this exists for: one value 200 ms out cost a whole 37-minute file its
+ * chapters), or it mis-copies a digit, which lands hundreds of milliseconds to seconds or minutes away. A second covers the
+ * first with room to spare and is well inside the second kind's usual size; anything farther is a genuine error and still
+ * rejects the whole reply. It is also well under a segment (Whisper's run seconds), so the nearest boundary is rarely
+ * ambiguous. The worst a snap can do is place a chapter edge less than one second from where the model meant: still a real
+ * moment from the transcript, never an invented one.
+ */
+export const CHAPTER_SNAP_MS = 1000;
 /** More transcript than this is not sent: chapters over half a recording would claim to cover all of it. Untuned. */
 export const CHAPTERS_INPUT_MAX_CHARS = 250_000;
 /** A chapter heading is short; one that is a sentence is the model describing, not naming. Untuned. */
@@ -256,7 +297,7 @@ You are given its transcript as numbered lines, each beginning with [start-end] 
 - title: a heading of at most ${CHAPTER_TITLE_MAX_WORDS} words naming what that stretch is about
 - start_ms: the start value copied exactly from the FIRST line of the chapter
 - end_ms: the end value copied exactly from the LAST line of the chapter
-- description: one or two sentences saying what is covered, using only what is actually said
+- description: ONE short sentence (about 25 words) saying what is covered, using only what is actually said
 
 Rules:
 - Copy start_ms and end_ms from the lines you were given. Never calculate, round or invent a time.
@@ -276,37 +317,121 @@ export function worthChaptering(segments: { text: string }[]): boolean {
   return words >= MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS;
 }
 
+/** Why a chapters reply was refused. Distinguished where each rule is decided, so a failure says which one bit. */
+export type ChapterRejection =
+  | "not_an_object"
+  | "no_chapters_list"
+  | "bad_shape"
+  | "title_invalid"
+  | "description_invalid"
+  | "start_not_near_a_segment_start"
+  | "end_not_near_a_segment_end"
+  | "end_before_start"
+  | "out_of_order"
+  | "overlapping";
+
+export type ChapterInspection = {
+  chapters: Chapter[] | null;
+  /** Null when the reply was accepted. */
+  reason: ChapterRejection | null;
+  /** Counts and numbers only, never a title or a description: those can quote the recording. */
+  detail: string | null;
+  /** How many of the model's timestamps were snapped to a real boundary, and the farthest one moved. */
+  snapped: number;
+  maxSnapMs: number;
+};
+
+/** The nearest value of a sorted list to `value`, if it is within `tolerance`. */
+function nearest(sorted: number[], value: number, tolerance: number): { value: number; off: number } | null {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  let best: number | null = null;
+  for (const i of [lo - 1, lo]) {
+    if (i < 0 || i >= sorted.length) continue;
+    if (best === null || Math.abs(sorted[i] - value) < Math.abs(best - value)) best = sorted[i];
+  }
+  if (best === null || Math.abs(best - value) > tolerance) return null;
+  return { value: best, off: Math.abs(best - value) };
+}
+
 /**
- * The model's reply as chapters, or null when it cannot be trusted. The timestamps are checked HERE: every start must
- * equal the start of a real segment and every end the end of a real segment, in order, without overlap. One chapter that
- * breaks a rule rejects the whole reply, never trimmed and never repaired: a list half of which the reader cannot trust
- * is worse than the honest empty tab. `[]` is a valid answer ("nothing worth dividing") and is returned as `[]`.
+ * The model's reply as chapters, with the reason when it cannot be trusted.
+ *
+ * THE PRINCIPLE, which snapping does not change: a chapter always begins at a real segment start and ends at a real
+ * segment end, and no timestamp is ever invented. A value within CHAPTER_SNAP_MS of a real boundary IS that boundary,
+ * misread; it snaps to it, and what is stored is the transcript's own number. A value outside the tolerance is a genuine
+ * error and still rejects the whole reply. Order and overlap are checked AFTER snapping, on the real boundaries.
+ *
+ * One chapter that breaks a rule rejects the whole reply, never trimmed and never repaired beyond the snap: a list half of
+ * which the reader cannot trust is worse than the honest empty tab. `[]` is a valid answer ("nothing worth dividing").
  */
+export function inspectChapters(
+  raw: unknown,
+  segments: { start_ms: number; end_ms: number }[],
+): ChapterInspection {
+  let snapped = 0;
+  let maxSnapMs = 0;
+  const refuse = (reason: ChapterRejection, detail: string | null = null): ChapterInspection => ({
+    chapters: null, reason, detail, snapped, maxSnapMs,
+  });
+  if (!raw || typeof raw !== "object") return refuse("not_an_object");
+  const list = (raw as Record<string, unknown>).chapters;
+  if (!Array.isArray(list)) return refuse("no_chapters_list");
+  const starts = [...new Set(segments.map((s) => s.start_ms))].sort((x, y) => x - y);
+  const ends = [...new Set(segments.map((s) => s.end_ms))].sort((x, y) => x - y);
+  const out: Chapter[] = [];
+  let previousEnd = -1;
+  let previousStart = -1;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!item || typeof item !== "object") return refuse("bad_shape", `chapter=${i + 1}`);
+    const c = item as Record<string, unknown>;
+    if (typeof c.title !== "string" || typeof c.description !== "string") return refuse("bad_shape", `chapter=${i + 1} text_fields`);
+    if (typeof c.start_ms !== "number" || typeof c.end_ms !== "number") return refuse("bad_shape", `chapter=${i + 1} time_fields`);
+    const title = c.title.replace(/\s+/g, " ").trim();
+    const description = c.description.replace(/\s+/g, " ").trim();
+    if (!title || !/\p{L}/u.test(title) || wordCount(title) > CHAPTER_TITLE_MAX_WORDS || title.length > CHAPTER_TITLE_MAX_CHARS) {
+      return refuse("title_invalid", `chapter=${i + 1} words=${wordCount(title)} chars=${title.length}`);
+    }
+    if (!description || description.length > CHAPTER_DESCRIPTION_MAX_CHARS) {
+      return refuse("description_invalid", `chapter=${i + 1} chars=${description.length}`);
+    }
+    const start = nearest(starts, c.start_ms, CHAPTER_SNAP_MS);
+    if (!start) {
+      const near = nearest(starts, c.start_ms, Infinity);
+      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${c.start_ms} nearest=${near?.value ?? "none"} off_ms=${near?.off ?? "none"}`);
+    }
+    const end = nearest(ends, c.end_ms, CHAPTER_SNAP_MS);
+    if (!end) {
+      const near = nearest(ends, c.end_ms, Infinity);
+      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${c.end_ms} nearest=${near?.value ?? "none"} off_ms=${near?.off ?? "none"}`);
+    }
+    for (const off of [start.off, end.off]) {
+      if (off > 0) {
+        snapped += 1;
+        maxSnapMs = Math.max(maxSnapMs, off);
+      }
+    }
+    if (end.value < start.value) return refuse("end_before_start", `chapter=${i + 1} start=${start.value} end=${end.value}`);
+    // Before the previous chapter began is out of order; after it began but before it ended is an overlap.
+    if (start.value < previousStart) return refuse("out_of_order", `chapter=${i + 1} start=${start.value} previous_start=${previousStart}`);
+    if (start.value < previousEnd) return refuse("overlapping", `chapter=${i + 1} start=${start.value} previous_end=${previousEnd}`);
+    previousStart = start.value;
+    previousEnd = end.value;
+    out.push({ title, start_ms: start.value, end_ms: end.value, description });
+  }
+  return { chapters: out, reason: null, detail: null, snapped, maxSnapMs };
+}
+
+/** The accepted chapters, or null. Kept for callers that do not need the reason. */
 export function readChapters(
   raw: unknown,
   segments: { start_ms: number; end_ms: number }[],
 ): Chapter[] | null {
-  if (!raw || typeof raw !== "object") return null;
-  const list = (raw as Record<string, unknown>).chapters;
-  if (!Array.isArray(list)) return null;
-  const starts = new Set(segments.map((s) => s.start_ms));
-  const ends = new Set(segments.map((s) => s.end_ms));
-  const out: Chapter[] = [];
-  let previousEnd = -1;
-  for (const item of list) {
-    if (!item || typeof item !== "object") return null;
-    const c = item as Record<string, unknown>;
-    if (typeof c.title !== "string" || typeof c.description !== "string") return null;
-    if (typeof c.start_ms !== "number" || typeof c.end_ms !== "number") return null;
-    const title = c.title.replace(/\s+/g, " ").trim();
-    const description = c.description.replace(/\s+/g, " ").trim();
-    if (!title || !/\p{L}/u.test(title) || wordCount(title) > CHAPTER_TITLE_MAX_WORDS || title.length > CHAPTER_TITLE_MAX_CHARS) return null;
-    if (!description || description.length > CHAPTER_DESCRIPTION_MAX_CHARS) return null;
-    if (!starts.has(c.start_ms) || !ends.has(c.end_ms)) return null;
-    if (c.end_ms < c.start_ms) return null;
-    if (c.start_ms < previousEnd) return null;
-    previousEnd = c.end_ms;
-    out.push({ title, start_ms: c.start_ms, end_ms: c.end_ms, description });
-  }
-  return out;
+  return inspectChapters(raw, segments).chapters;
 }

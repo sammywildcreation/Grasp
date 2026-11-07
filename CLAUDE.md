@@ -3894,6 +3894,51 @@ Sam verified part one end to end; the approach is reused, not re-invented. **The
   the adapter's page-guard test in `transcript-units.test.mjs`. **Mutation: 13 server mutants of the quiz seam and adapter in
   `npm run mutate:glue` (the three that survived at first were the guard's, above), all caught; 17 UI mutants by a scratch script, all caught.**
 
+### Chapters failed on a real 37-minute file: reasons, snapping, the ceiling (7 Nov 2026)
+
+Sam's first long file: transcript, summary and quiz fine, the Chapters tab said "Grasp couldn't divide this recording into
+chapters." A 40-second clip having none is correct; 37 minutes is what chapters are for, so this was a failure. **Nobody could tell
+which rule bit, and from here it still cannot be said which one did** (no log or database access): the step logged
+"cut off" and "not usable" as different lines, so Sam's function log for that run holds the answer, and the next failure now
+records it itself. Three changes, in the order the brief gave:
+
+1. **The reason is recorded where it is decided.** `inspectChapters` returns the rule that bit: `not_an_object`,
+   `no_chapters_list`, `bad_shape`, `title_invalid`, `description_invalid`, `start_not_near_a_segment_start`,
+   `end_not_near_a_segment_end`, `end_before_start`, `out_of_order`, `overlapping`; the step adds `rejected_truncated`,
+   `rejected_unparseable`, `failed_call` and the skips (`skipped_too_short`, `skipped_no_key`, `skipped_too_long`); a good run is
+   `written` or `nothing_to_divide`. It is logged and stored on the RUN (`generation_runs.chapters_outcome` and `chapters_detail`,
+   migration `20261107075300_chapters_outcome.sql`, beside `overview_truncated` and for the same reason: the run did not fail).
+   **The detail is numbers only** (the chapter, the offending timestamp and its nearest real boundary, output tokens against the
+   ceiling, units, how many values snapped) and never a title or description, which can quote the recording; a test fails if one appears.
+   **Apply the migration before deploying `transcribe-source`**: until then the outcome write fails (logged, never fatal) and nothing is recorded.
+   To read it: `select chapters_outcome, chapters_detail from generation_runs where kind = 'transcription' order by created_at desc`.
+2. **Snapping, not loosening.** The principle is unchanged: a chapter always begins at a real segment START and ends at a real
+   segment END, and no timestamp is ever invented. A value within `CHAPTER_SNAP_MS` (1000) of a real boundary snaps to the
+   NEAREST boundary of the right kind and the transcript's own number is stored; farther is a real error and still rejects the whole
+   reply. The reason for 1000: the model errs by rounding (to the second at worst, 500 ms, which is the 200 ms case that cost the
+   file) or by mis-copying a digit (hundreds of ms to minutes away), and a second covers the first with room and sits far under a
+   segment; the worst a snap can do is put an edge under a second from where the model meant, on a real moment. Order and overlap are
+   checked AFTER snapping, so a raw overlap that is one real boundary is no overlap (and a real overlap or reversal still refuses).
+3. **The ceiling, scaled and the description asked for less.** `MAX_CHAPTER_TOKENS` was a flat 4000. Whether it truncated Sam's file
+   is NOT known from here: the evidence is an estimate (a dozen-plus chapters at up to 600-character descriptions is about 3000
+   visible tokens, and the model's hidden reasoning is billed against the same ceiling and was measured varying about twofold), so it
+   was plausibly binding and the two cheapest causes could not be told apart. **Both levers were pulled**: the prompt now asks for ONE
+   short sentence (about 25 words) per chapter (validation still allows 600 characters; relaxing a limit would hide the cause), and
+   the ceiling is `chapterTokenCeiling(units)` = 3000 + 250 per two-minute unit, floor 4000 (a short recording asks for exactly what it
+   did), cap 8000: 37 minutes is 19 units and asks for 7750. A flat bigger number was refused: a ceiling is per reply and cannot know
+   how long this recording is. **The cap is a timing limit, not a quality one**: a worker is killed at 150 s and Groq, the title and
+   this call share it, so a ceiling that took minutes to fill would risk the source never being marked ready; 8000 tokens is about two
+   minutes at the slow end and a real reply is far shorter. UNPROVEN: that 37 minutes now completes within the worker's time.
+   The recorded `out_tokens` against `ceiling` will say next time.
+- **Existing tests changed on purpose, all chapters, all because the behaviour changed** (a behaviour change carries its tests):
+  `transcription.test.mjs` "timestamps must be real segment boundaries" (a value 1 ms off used to be refused; it now snaps, and 1500 ms
+  off still refuses) and `transcribe.test.ts` "a chapter on a timestamp the model made up" (the "good beside bad" case was 1 ms off, now
+  5 s off). Nothing else was edited.
+- **Proved:** 7 new unit tests and 4 new glue scenarios (each rule's reason, the snap through the whole function, the recorded outcome on
+  every path, the ceiling at 37 minutes); 8 older chapters mutants re-pointed at the new text and 17 new mutants (the tolerance gone,
+  too wide, a value outside it snapping, the model's number stored instead of the boundary's, order checked on raw values, the cap
+  and floor of the ceiling, each recording path), all caught. **Not proved:** the real model's chapters on a long file.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
