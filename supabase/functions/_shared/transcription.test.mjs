@@ -152,37 +152,84 @@ test("the model is whisper-large-v3-turbo and the endpoint is Groq's transcripti
 
 import {
   readChapters, worthChaptering, chaptersInput, inspectChapters, chapterTokenCeiling, chaptersSystemPrompt,
-  CHAPTER_SNAP_MS, CHAPTER_TOKENS_CAP, MAX_CHAPTER_TOKENS,
+  describeShape, chaptersRetryInput, CHAPTER_TOKENS_CAP, MAX_CHAPTER_TOKENS,
 } from "./transcription.ts";
+import * as transcription from "./transcription.ts";
 
 const SEGS = [
   { start_ms: 0, end_ms: 6000, text: "a" },
   { start_ms: 6000, end_ms: 9000, text: "b" },
   { start_ms: 9000, end_ms: 12000, text: "c" },
 ];
-const ch = (over = {}) => ({ title: "Why proof matters", start_ms: 0, end_ms: 9000, description: "What it covers.", ...over });
+const ch = (over = {}) => ({ title: "Why proof matters", first_line: 1, last_line: 2, description: "What it covers.", ...over });
 
-test("chapters: timestamps must be real segment boundaries, or the whole reply is refused", () => {
-  assert.deepEqual(readChapters({ chapters: [ch()] }, SEGS), [ch()]);
-  // CHANGED ON PURPOSE (7 Nov 2026): these two used to assert that a value 1 ms from a boundary was refused. That exactness
-  // is the brittleness being fixed (one value 200 ms out cost a 37-minute recording all its chapters), so a near miss now
-  // SNAPS to the real boundary (see "chapters: a timestamp within the tolerance snaps"). Farther than the tolerance still refuses.
-  assert.deepEqual(readChapters({ chapters: [ch({ start_ms: 1 })] }, SEGS), [ch()], "snaps to the real start");
-  assert.deepEqual(readChapters({ chapters: [ch({ end_ms: 8999 })] }, SEGS), [ch()], "snaps to the real end");
-  assert.equal(readChapters({ chapters: [ch({ start_ms: 1500 })] }, SEGS), null, "1500 ms from any start is a real error");
-  assert.equal(readChapters({ chapters: [ch({ end_ms: 7500 })] }, SEGS), null, "1500 ms from any end is a real error");
-  assert.equal(readChapters({ chapters: [ch({ start_ms: 9000, end_ms: 6000 })] }, SEGS), null);
-  // a start must be a segment START and an end a segment END: 6000 is both here, 9000 too, but not for a mid-pair swap
-  assert.equal(readChapters({ chapters: [ch({ start_ms: 12000, end_ms: 12000 })] }, SEGS), null, "12000 starts no segment");
+test("chapters: a chapter's times are exactly its named lines' own segment boundaries", () => {
+  assert.deepEqual(readChapters({ chapters: [ch()] }, SEGS), [
+    { title: "Why proof matters", start_ms: 0, end_ms: 9000, description: "What it covers." },
+  ]);
+  const one = readChapters({ chapters: [ch({ first_line: 2, last_line: 3 })] }, SEGS);
+  assert.deepEqual([one[0].start_ms, one[0].end_ms], [6000, 12000]);
+  const single = readChapters({ chapters: [ch({ first_line: 3, last_line: 3 })] }, SEGS);
+  assert.deepEqual([single[0].start_ms, single[0].end_ms], [9000, 12000], "one line is a chapter");
+});
+
+// The REAL failure (7 Nov 2026): chapter 9 value=873540 nearest=872100, chapter 13 value=1608059 nearest=1606619, both off by 1440 ms,
+// on a transcript that had come back with 475-485 segments. Whatever the cause, the model cannot write a wrong time any more,
+// because it does not write a time. A reply naming lines produces chapters on those lines' own boundaries.
+const REAL = Array.from({ length: 480 }, (_, i) => ({ start_ms: i * 4_620 + (i % 7) * 31, end_ms: i * 4_620 + 4_000 + (i % 5) * 17, text: `line ${i}` }));
+
+test("chapters: from the real failure: a reply naming line numbers lands exactly on those lines' own boundaries, whatever the numbers are", () => {
+  const reply = { chapters: [
+    { title: "Opening", first_line: 1, last_line: 190, description: "d" },
+    { title: "Middle", first_line: 191, last_line: 349, description: "d" },
+    { title: "Close", first_line: 350, last_line: 480, description: "d" },
+  ] };
+  const got = inspectChapters(reply, REAL);
+  assert.equal(got.reason, null);
+  assert.deepEqual(got.chapters.map((c) => [c.start_ms, c.end_ms]), [
+    [REAL[0].start_ms, REAL[189].end_ms],
+    [REAL[190].start_ms, REAL[348].end_ms],
+    [REAL[349].start_ms, REAL[479].end_ms],
+  ]);
+  // Every stored edge is a number out of the transcript, by construction.
+  const own = new Set(REAL.flatMap((s) => [s.start_ms, s.end_ms]));
+  for (const c of got.chapters) assert.ok(own.has(c.start_ms) && own.has(c.end_ms));
+});
+
+test("chapters: a line number outside the transcript refuses the whole reply", () => {
+  for (const [over, why] of [
+    [{ first_line: 0 }, "line 0 does not exist"],
+    [{ last_line: 4 }, "line 4 does not exist in a 3-line transcript"],
+    [{ first_line: -1 }, "negative"],
+    [{ first_line: 4, last_line: 4 }, "past the end"],
+    [{ first_line: 4, last_line: 2 }, "first past the end, and also before last: the line is what is wrong"],
+    [{ first_line: 1, last_line: 0 }, "last line zero"],
+  ]) {
+    const r = inspectChapters({ chapters: [ch(over)] }, SEGS);
+    assert.equal(r.chapters, null, why);
+    assert.equal(r.reason, "line_out_of_range", why);
+  }
+  assert.match(inspectChapters({ chapters: [ch({ last_line: 99 })] }, SEGS).detail, /^chapter=1 first_line=1 last_line=99 lines=3$/);
+  // Beside a good chapter, one bad one still refuses everything.
+  assert.equal(inspectChapters({ chapters: [ch({ first_line: 1, last_line: 1 }), ch({ first_line: 2, last_line: 9 })] }, SEGS).chapters, null);
+});
+
+test("chapters: first must not come after last", () => {
+  const r = inspectChapters({ chapters: [ch({ first_line: 3, last_line: 2 })] }, SEGS);
+  assert.equal(r.reason, "first_after_last");
+  assert.equal(r.detail, "chapter=1 first_line=3 last_line=2");
 });
 
 test("chapters: ordered and non-overlapping, and one bad chapter refuses all", () => {
-  const a = ch({ start_ms: 0, end_ms: 6000 });
-  const b = ch({ title: "Next", start_ms: 6000, end_ms: 12000 });
+  const a = ch({ first_line: 1, last_line: 1 });
+  const b = ch({ first_line: 2, last_line: 3 });
   assert.equal(readChapters({ chapters: [a, b] }, SEGS)?.length, 2);
-  assert.equal(readChapters({ chapters: [b, a] }, SEGS), null, "out of order");
-  assert.equal(readChapters({ chapters: [ch({ start_ms: 0, end_ms: 9000 }), ch({ start_ms: 6000, end_ms: 12000 })] }, SEGS), null, "overlap");
+  assert.equal(inspectChapters({ chapters: [b, a] }, SEGS).reason, "out_of_order");
+  assert.equal(inspectChapters({ chapters: [ch({ first_line: 1, last_line: 2 }), ch({ first_line: 2, last_line: 3 })] }, SEGS).reason, "overlapping", "sharing a line is an overlap");
+  assert.equal(inspectChapters({ chapters: [ch({ first_line: 1, last_line: 3 }), ch({ first_line: 1, last_line: 3 })] }, SEGS).reason, "overlapping");
   assert.equal(readChapters({ chapters: [a, ch({ title: "" })] }, SEGS), null);
+  // A gap between chapters is fine: a stretch the model could not name is left out.
+  assert.equal(readChapters({ chapters: [ch({ first_line: 1, last_line: 1 }), ch({ first_line: 3, last_line: 3 })] }, SEGS)?.length, 2);
 });
 
 test("chapters: an empty list is an answer, anything not a list is not", () => {
@@ -197,90 +244,46 @@ test("chapters: titles and descriptions are tidied, never trimmed to fit", () =>
   assert.equal(readChapters({ chapters: [ch({ title: "123" })] }, SEGS), null, "a title needs a letter");
 });
 
-test("chapters: only a transcript with something to divide is worth the call; the model is given real times", () => {
+test("chapters: only a transcript with something to divide is worth the call; the model is given line numbers and NO time", () => {
   assert.equal(worthChaptering([{ text: "short" }]), false);
   assert.equal(worthChaptering([{ text: "word ".repeat(60) }]), true);
-  assert.equal(chaptersInput(SEGS), "1. [0-6000] a\n2. [6000-9000] b\n3. [9000-12000] c");
+  assert.equal(chaptersInput(SEGS), "[1] a\n[2] b\n[3] c");
+  assert.ok(!/\d{3,}/.test(chaptersInput(REAL.slice(0, 3).map((s) => ({ ...s, text: "w" })))), "no millisecond value reaches the model");
 });
 
-const SEG10 = Array.from({ length: 30 }, (_, i) => ({ start_ms: i * 10_000, end_ms: (i + 1) * 10_000, text: "x" }));
-const c10 = (over = {}) => ({ title: "Why proof matters", start_ms: 0, end_ms: 30_000, description: "What it covers.", ...over });
-
-test("chapters: a timestamp within the tolerance snaps to the real boundary, and what is stored is the transcript's own number", () => {
-  assert.equal(CHAPTER_SNAP_MS, 1000);
-  const r = inspectChapters({ chapters: [c10({ start_ms: 10_200, end_ms: 29_800 })] }, SEG10);
-  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [10_000, 30_000]);
-  assert.equal(r.snapped, 2);
-  assert.equal(r.maxSnapMs, 200);
-  const exact = inspectChapters({ chapters: [c10()] }, SEG10);
-  assert.equal(exact.snapped, 0, "an exact copy is not counted as a snap");
-  // Whatever the model wrote, every stored time is one of the transcript's own.
-  const starts = new Set(SEG10.map((s) => s.start_ms)), ends = new Set(SEG10.map((s) => s.end_ms));
-  for (const off of [-1000, -999, -200, -1, 1, 250, 999, 1000]) {
-    const got = inspectChapters({ chapters: [c10({ start_ms: 50_000 + off, end_ms: 90_000 + off })] }, SEG10).chapters;
-    assert.ok(starts.has(got[0].start_ms) && ends.has(got[0].end_ms), `off ${off}`);
+test("chapters: nothing that only existed to cope with the model's timestamps is left", () => {
+  for (const gone of ["CHAPTER_SNAP_MS", "asMilliseconds"]) assert.equal(transcription[gone], undefined, gone);
+  const src = fs.readFileSync(new URL("./transcription.ts", import.meta.url), "utf8");
+  for (const word of ["snap", "tolerance", "other_side", "otherSide", "start_not_near", "end_not_near", "timeFields"]) {
+    assert.ok(!new RegExp(word, "i").test(src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), `${word} is dead code`);
   }
-});
-
-test("chapters: the tolerance is exactly 1000 ms: 1000 snaps, 1001 is a real error and refuses the whole reply", () => {
-  assert.ok(inspectChapters({ chapters: [c10({ start_ms: 11_000 })] }, SEG10).chapters, "1000 off a start snaps");
-  assert.equal(inspectChapters({ chapters: [c10({ start_ms: 11_001, end_ms: 30_000 })] }, [SEG10[0], SEG10[1], SEG10[2]]).reason, "start_not_near_a_segment_start");
-  assert.equal(inspectChapters({ chapters: [c10({ end_ms: 31_001 })] }, SEG10.slice(0, 3)).reason, "end_not_near_a_segment_end");
-  // One bad value rejects the whole reply, even beside a good chapter.
-  const r = inspectChapters({ chapters: [c10({ start_ms: 0, end_ms: 20_000 }), c10({ start_ms: 25_000, end_ms: 30_000 })] }, SEG10);
-  assert.equal(r.chapters, null);
-});
-
-test("chapters: a start snaps to a segment START and an end to a segment END, to the nearest, not to the other kind", () => {
-  // 6000 is both an end and a start in SEGS; 5900 is nearest the end of segment one and the start of segment two.
-  const r = inspectChapters({ chapters: [ch({ start_ms: 5900, end_ms: 9100 })] }, SEGS);
-  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [6000, 9000]);
-  // CHANGED ON PURPOSE (7 Nov 2026, from a real failure): this asserted that a start near a segment END (5000) that is no
-  // segment's start must be refused. Across a pause that is the other honest description of the same boundary, so it is now
-  // accepted and resolves FORWARD to the next segment's own start (8000). See "chapters: a boundary has two descriptions".
-  const gap = [{ start_ms: 0, end_ms: 5000, text: "a" }, { start_ms: 8000, end_ms: 12000, text: "b" }];
-  const across = inspectChapters({ chapters: [ch({ start_ms: 5400, end_ms: 12000 })] }, gap);
-  assert.equal(across.chapters[0].start_ms, 8000, "resolved to the transcript's own start");
-});
-
-test("chapters: order and overlap are checked AFTER snapping, on the real boundaries", () => {
-  // Raw, the second starts 300 ms before the first ends; both are the same real moment, so after snapping they touch.
-  const touching = inspectChapters({ chapters: [c10({ start_ms: 0, end_ms: 10_400 }), c10({ start_ms: 10_100, end_ms: 20_000 })] }, SEG10);
-  assert.equal(touching.reason, null, "a near-miss overlap that is one real boundary is not an overlap");
-  assert.deepEqual(touching.chapters.map((c) => [c.start_ms, c.end_ms]), [[0, 10_000], [10_000, 20_000]]);
-  // A real overlap, and a real reversal, still refuse.
-  assert.equal(inspectChapters({ chapters: [c10({ start_ms: 0, end_ms: 20_000 }), c10({ start_ms: 10_000, end_ms: 30_000 })] }, SEG10).reason, "overlapping");
-  assert.equal(inspectChapters({ chapters: [c10({ start_ms: 10_000, end_ms: 20_000 }), c10({ start_ms: 0, end_ms: 10_000 })] }, SEG10).reason, "out_of_order");
-  assert.equal(inspectChapters({ chapters: [c10({ start_ms: 20_000, end_ms: 10_000 })] }, SEG10).reason, "end_before_start");
 });
 
 test("chapters: every refusal names its rule, with numbers and never a word from the recording", () => {
   const cases = [
     [null, "not_an_object"], [{}, "no_chapters_list"], [{ chapters: [null] }, "bad_shape"],
-    [{ chapters: [{ title: 1, description: "x", start_ms: 0, end_ms: 10_000 }] }, "bad_shape"],
-    // CHANGED ON PURPOSE (7 Nov 2026): this was start_ms "0", a string of digits. That is now read as the number it says (tolerant at
-    // the edge), so the case that still refuses is a CLOCK string, which is ambiguous against a millisecond field.
-    [{ chapters: [{ title: "T", description: "x", start_ms: "0:00", end_ms: 10_000 }] }, "bad_shape"],
-    [{ chapters: [c10({ title: "" })] }, "title_invalid"],
-    [{ chapters: [c10({ title: "a b c d e f g h i j k" })] }, "title_invalid"],
-    [{ chapters: [c10({ description: "" })] }, "description_invalid"],
-    [{ chapters: [c10({ description: "d".repeat(601) })] }, "description_invalid"],
-    [{ chapters: [c10({ start_ms: 5000 })] }, "start_not_near_a_segment_start"],
-    [{ chapters: [c10({ end_ms: 5000 })] }, "end_not_near_a_segment_end"],
-    [{ chapters: [c10({ start_ms: 20_000, end_ms: 10_000 })] }, "end_before_start"],
-    [{ chapters: [c10({ start_ms: 0, end_ms: 20_000 }), c10({ start_ms: 10_000, end_ms: 30_000 })] }, "overlapping"],
-    [{ chapters: [c10({ start_ms: 10_000, end_ms: 20_000 }), c10({ start_ms: 0, end_ms: 10_000 })] }, "out_of_order"],
+    [{ chapters: [{ title: 1, description: "x", first_line: 1, last_line: 2 }] }, "bad_shape"],
+    [{ chapters: [{ title: "T", description: "x", first_line: "1", last_line: 2 }] }, "bad_shape"],
+    [{ chapters: [{ title: "T", description: "x", first_line: 1.5, last_line: 2 }] }, "bad_shape"],
+    [{ chapters: [{ title: "T", description: "x", start_ms: 0, end_ms: 9000 }] }, "bad_shape"],
+    [{ chapters: [ch({ title: "" })] }, "title_invalid"],
+    [{ chapters: [ch({ title: "a b c d e f g h i j k" })] }, "title_invalid"],
+    [{ chapters: [ch({ description: "" })] }, "description_invalid"],
+    [{ chapters: [ch({ description: "d".repeat(601) })] }, "description_invalid"],
+    [{ chapters: [ch({ last_line: 9 })] }, "line_out_of_range"],
+    [{ chapters: [ch({ first_line: 3, last_line: 2 })] }, "first_after_last"],
+    [{ chapters: [ch({ first_line: 1, last_line: 2 }), ch({ first_line: 2, last_line: 3 })] }, "overlapping"],
+    [{ chapters: [ch({ first_line: 2, last_line: 3 }), ch({ first_line: 1, last_line: 1 })] }, "out_of_order"],
   ];
   for (const [raw, reason] of cases) {
-    const r = inspectChapters(raw, SEG10);
+    const r = inspectChapters(raw, SEGS);
     assert.equal(r.chapters, null, reason);
     assert.equal(r.reason, reason);
-    if (r.detail) assert.ok(!/[A-Za-z]{4,}/.test(r.detail.replace(/chapter|value|nearest|off_ms|start|end|previous_start|previous_end|words|chars|text_fields|time_fields|none|keys|other|item|title|description|string|number|boolean|object|array|null|undefined/g, "")), `detail is numbers only: ${r.detail}`);
+    if (r.detail) assert.ok(!/[A-Za-z]{4,}/.test(r.detail.replace(/chapter|first_line|last_line|lines|previous_first_line|previous_last_line|chars|words|text_fields|line_fields|none|keys|other|item|title|description|string|number|boolean|object|array|null|undefined|start_ms|end_ms/g, "")), `detail is numbers only: ${r.detail}`);
   }
-  const far = inspectChapters({ chapters: [c10({ start_ms: 15_000 })] }, SEG10);
-  assert.match(far.detail, /chapter=1 value=15000 nearest=\d+ off_ms=5000/);
-  assert.equal(inspectChapters({ chapters: [] }, SEG10).reason, null, "an empty list is an answer, not a refusal");
+  assert.equal(inspectChapters({ chapters: [] }, SEGS).reason, null, "an empty list is an answer, not a refusal");
 });
+
 
 test("chapters: the reply ceiling follows the recording's length, from the old flat figure up to a cap", () => {
   assert.equal(MAX_CHAPTER_TOKENS, 4000);
@@ -292,77 +295,6 @@ test("chapters: the reply ceiling follows the recording's length, from the old f
   for (const bad of [0, -3, NaN, Infinity * 0, undefined]) assert.equal(chapterTokenCeiling(bad), 4000);
   let last = 0;
   for (let u = 0; u < 80; u++) { const c = chapterTokenCeiling(u); assert.ok(c >= last && c >= 4000 && c <= CHAPTER_TOKENS_CAP); last = c; }
-});
-
-test("chapters: the model is asked for one short sentence per chapter, and still told to copy its times", () => {
-  const p = chaptersSystemPrompt();
-  assert.match(p, /ONE short sentence/);
-  assert.match(p, /Copy start_ms and end_ms from the lines you were given/);
-});
-
-/* ------------------------------------------------- a boundary has two legitimate descriptions (7 Nov 2026) */
-
-// The REAL failure: chapter 17 of a 37-minute file ended at 1980965. Speech stopped at 1978365 and the next segment began at
-// 1980965, so the model described the boundary from the far side of a 2600 ms pause.
-const PAUSE = [
-  { start_ms: 1_975_000, end_ms: 1_978_365, text: "before the pause" },
-  { start_ms: 1_980_965, end_ms: 1_983_000, text: "after the pause" },
-  { start_ms: 1_983_000, end_ms: 1_990_000, text: "and on" },
-];
-const real = (over = {}) => ({ title: "Chapter seventeen", start_ms: 1_975_000, end_ms: 1_978_365, description: "What it covers.", ...over });
-
-test("chapters: a boundary has two descriptions: the real failure (end at the NEXT segment's start) is accepted and stored as the preceding end", () => {
-  const r = inspectChapters({ chapters: [real({ end_ms: 1_980_965 })] }, PAUSE);
-  assert.equal(r.reason, null, r.detail);
-  assert.equal(r.chapters[0].end_ms, 1_978_365, "stored as the transcript's own end of the speech that precedes the pause");
-  assert.equal(r.otherSide, 1);
-  assert.equal(r.snapped, 0, "this is not a near miss, so it is not counted as one");
-});
-
-test("chapters: the direct description still works, and is not counted as the other side", () => {
-  const r = inspectChapters({ chapters: [real()] }, PAUSE);
-  assert.equal(r.chapters[0].end_ms, 1_978_365);
-  assert.equal(r.otherSide, 0);
-});
-
-test("chapters: a start may be the END of the preceding segment, and resolves forward to the following segment's own start", () => {
-  const r = inspectChapters({ chapters: [real({ start_ms: 1_978_365, end_ms: 1_983_000 })] }, PAUSE);
-  assert.equal(r.reason, null, r.detail);
-  assert.equal(r.chapters[0].start_ms, 1_980_965);
-  assert.equal(r.chapters[0].end_ms, 1_983_000);
-  assert.equal(r.otherSide, 1);
-});
-
-test("chapters: a value matching NEITHER side of the pause still refuses the whole reply", () => {
-  // 1300 ms from the end before the pause and from the start after it: more than the tolerance from both.
-  const r = inspectChapters({ chapters: [real({ end_ms: 1_979_665 })] }, PAUSE);
-  assert.equal(r.chapters, null);
-  assert.equal(r.reason, "end_not_near_a_segment_end");
-  assert.match(r.detail, /chapter=1 value=1979665 nearest=\d+ off_ms=1300/);
-  assert.equal(inspectChapters({ chapters: [real({ start_ms: 1_979_665, end_ms: 1_983_000 })] }, PAUSE).reason, "start_not_near_a_segment_start");
-});
-
-test("chapters: the tolerance applies around either side of a pause, and is not widened by it", () => {
-  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_981_900 })] }, PAUSE).chapters[0].end_ms, 1_978_365, "935 ms past the next start still snaps");
-  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_981_999 })] }, PAUSE).reason, "end_not_near_a_segment_end", "1034 ms past it, and 1001 from the next real end: outside both");
-  // And the direct side, on the other end of the pause.
-  assert.equal(inspectChapters({ chapters: [real({ end_ms: 1_979_300 })] }, PAUSE).chapters[0].end_ms, 1_978_365, "935 ms after the end snaps");
-});
-
-test("chapters: nothing is invented: every value accepted through either description is one of the transcript's own numbers", () => {
-  const own = new Set(PAUSE.flatMap((s) => [s.start_ms, s.end_ms]));
-  for (let v = 1_974_000; v <= 1_991_000; v += 137) {
-    for (const [start_ms, end_ms] of [[1_975_000, v], [v, 1_990_000]]) {
-      const r = inspectChapters({ chapters: [real({ start_ms, end_ms })] }, PAUSE);
-      if (r.chapters) assert.ok(own.has(r.chapters[0].start_ms) && own.has(r.chapters[0].end_ms), `${start_ms}-${end_ms}`);
-    }
-  }
-});
-
-test("chapters: a pause-encoded end followed by a chapter starting on the same boundary keeps order after resolving", () => {
-  const two = inspectChapters({ chapters: [real({ end_ms: 1_980_965 }), real({ title: "Eighteen", start_ms: 1_980_965, end_ms: 1_990_000 })] }, PAUSE);
-  assert.equal(two.reason, null, two.detail);
-  assert.deepEqual(two.chapters.map((c) => [c.start_ms, c.end_ms]), [[1_975_000, 1_978_365], [1_980_965, 1_990_000]]);
 });
 
 /* ------------------------------------------------------------------ how many chapters to ask for (7 Nov) */
@@ -398,79 +330,42 @@ test("chapters: the prompt asks for that count, as several minutes and a change 
   assert.ok(!/Write about/.test(chaptersSystemPrompt()), "the old call, with no range, is unchanged");
 });
 
-/* --------------------------------- tolerant at the edge, strict after it; a wrong shape says what arrived (7 Nov) */
 
-import { asMilliseconds, describeShape, chaptersRetryInput } from "./transcription.ts";
-
-test("chapters: a numeric STRING is read as the number it says, then validated like any other", () => {
-  const r = inspectChapters({ chapters: [c10({ start_ms: "10000", end_ms: "30000" })] }, SEG10);
-  assert.equal(r.reason, null, r.detail);
-  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [10_000, 30_000], "stored as NUMBERS");
-  assert.equal(typeof r.chapters[0].start_ms, "number");
-  assert.deepEqual(inspectChapters({ chapters: [c10({ start_ms: " 10000.0 ", end_ms: "29800" })] }, SEG10).chapters.map((c) => [c.start_ms, c.end_ms]), [[10_000, 30_000]], "and snapped like a number");
-  // Strict after the edge: a string that is a wrong number is a wrong number.
-  assert.equal(inspectChapters({ chapters: [c10({ start_ms: "5000" })] }, SEG10).reason, "start_not_near_a_segment_start");
-});
-
-test("chapters: 'start' and 'end' are read as start_ms and end_ms, and start_ms wins when both are present", () => {
-  const named = { title: "Why proof matters", description: "What it covers.", start: 10_000, end: 30_000 };
-  const r = inspectChapters({ chapters: [named] }, SEG10);
-  assert.equal(r.reason, null, r.detail);
-  assert.deepEqual([r.chapters[0].start_ms, r.chapters[0].end_ms], [10_000, 30_000]);
-  const both = inspectChapters({ chapters: [{ ...named, start_ms: 0, end_ms: 10_000 }] }, SEG10);
-  assert.deepEqual([both.chapters[0].start_ms, both.chapters[0].end_ms], [0, 10_000]);
-  const strings = inspectChapters({ chapters: [{ ...named, start: "10000", end: "30000" }] }, SEG10);
-  assert.deepEqual([strings.chapters[0].start_ms, strings.chapters[0].end_ms], [10_000, 30_000], "the two tolerances compose");
-  // The same validation runs after the alias: a wrong value under "start" still refuses.
-  assert.equal(inspectChapters({ chapters: [{ ...named, start: 5_000 }] }, SEG10).reason, "start_not_near_a_segment_start");
-});
-
-test("chapters: a CLOCK string is refused, never guessed", () => {
-  for (const bad of ["33:05", "0:33:05", "00:00", "1:02", "12.5s", "1,978,365", "", " ", "abc", "-5", "1e6"]) {
-    assert.equal(asMilliseconds(bad), null, JSON.stringify(bad));
-    const r = inspectChapters({ chapters: [c10({ start_ms: bad })] }, SEG10);
-    assert.equal(r.chapters, null, bad);
-    assert.equal(r.reason, "bad_shape", bad);
-  }
-  assert.equal(inspectChapters({ chapters: [c10({ end_ms: "33:05" })] }, SEG10).reason, "bad_shape");
-  assert.equal(inspectChapters({ chapters: [{ title: "T", description: "d", start: "0:00", end: "0:30" }] }, SEG10).reason, "bad_shape");
-});
-
-test("chapters: asMilliseconds is exactly numbers and digit strings", () => {
-  assert.equal(asMilliseconds(5), 5);
-  assert.equal(asMilliseconds(0), 0);
-  assert.equal(asMilliseconds("1978365"), 1_978_365);
-  assert.equal(asMilliseconds(NaN), null);
-  assert.equal(asMilliseconds(Infinity), null);
-  for (const v of [null, undefined, true, [], {}, [5]]) assert.equal(asMilliseconds(v), null);
+test("chapters: the model is asked for line numbers, never times, and one short sentence per chapter", () => {
+  const p = chaptersSystemPrompt();
+  assert.match(p, /ONE short sentence/);
+  assert.match(p, /first_line/);
+  assert.match(p, /last_line/);
+  assert.match(p, /Never write a time/);
+  assert.ok(!/start_ms|end_ms|milliseconds/.test(p), "the prompt no longer mentions a time field");
 });
 
 test("chapters: a wrong shape says what ARRIVED: the field names and the type of each value, never a value or any text", () => {
-  const r = inspectChapters({ chapters: [{ title: "SECRET-TITLE-WORDS", description: "SECRET-DESCRIPTION", start: "33:05", end: 2000 }] }, SEG10);
+  const r = inspectChapters({ chapters: [{ title: "SECRET-TITLE-WORDS", description: "SECRET-DESCRIPTION", start: "33:05", end: 2000 }] }, SEGS);
   assert.equal(r.reason, "bad_shape");
-  assert.match(r.detail, /chapter=1 time_fields keys=title:string,description:string,start:string,end:number$/);
+  assert.match(r.detail, /chapter=1 line_fields keys=title:string,description:string,start:string,end:number$/, "a model that went back to writing times shows it");
   assert.ok(!/SECRET|33:05|2000/.test(r.detail), r.detail);
   // A name the model invented is counted, never written: it is model output and can carry words from the recording.
-  const odd = inspectChapters({ chapters: [{ title: "T", description: "d", start_ms: "0:00", end_ms: 1, "the-speaker-said-recipe": 1, quokka: 2 }] }, SEG10);
-  assert.match(odd.detail, /keys=title:string,description:string,start_ms:string,end_ms:number other=2$/);
+  const odd = inspectChapters({ chapters: [{ title: "T", description: "d", first_line: "x", last_line: 1, "the-speaker-said-recipe": 1, quokka: 2 }] }, SEGS);
+  assert.match(odd.detail, /keys=title:string,description:string,first_line:string,last_line:number other=2$/);
   assert.ok(!/recipe|quokka/.test(odd.detail));
   assert.equal(describeShape(null), "item=null");
   assert.equal(describeShape("x"), "item=string");
   assert.equal(describeShape([]), "item=array");
   assert.equal(describeShape({}), "keys=none");
-  assert.equal(describeShape({ start: null, end: [1], title: {}, description: undefined }), "keys=start:null,end:array,title:object,description:undefined");
-  // Text-field failures are described the same way.
-  assert.match(inspectChapters({ chapters: [{ title: 5, description: "d", start_ms: 0, end_ms: 10_000 }] }, SEG10).detail, /text_fields keys=title:number,description:string,start_ms:number,end_ms:number/);
+  assert.equal(describeShape({ first_line: null, last_line: [1], title: {}, description: undefined }), "keys=first_line:null,last_line:array,title:object,description:undefined");
+  assert.match(inspectChapters({ chapters: [{ title: 5, description: "d", first_line: 1, last_line: 2 }] }, SEGS).detail, /text_fields keys=title:number,description:string,first_line:number,last_line:number/);
 });
 
 test("chapters: the retry asks again with the transcript, the refused reply, and the rule with its numbers", () => {
-  const text = chaptersRetryInput("1. [0-10000] words", '{"chapters":[...]}', "end_not_near_a_segment_end", "chapter=17 value=1980965 nearest=1978365 off_ms=2600");
-  assert.ok(text.startsWith("1. [0-10000] words"), "the transcript comes first, as in the first ask");
+  const text = chaptersRetryInput("[1] words", '{"chapters":[...]}', "line_out_of_range", "chapter=3 first_line=9 last_line=99 lines=40");
+  assert.ok(text.startsWith("[1] words"), "the transcript comes first, as in the first ask");
   assert.match(text, /Your previous reply:\n\{"chapters":\[\.\.\.\]\}/);
-  assert.match(text, /end_not_near_a_segment_end; chapter=17 value=1980965 nearest=1978365 off_ms=2600/);
-  assert.match(text, /Copy it from the last line of the chapter/);
+  assert.match(text, /line_out_of_range; chapter=3 first_line=9 last_line=99 lines=40/);
+  assert.match(text, /Use only the numbers in the brackets/);
   assert.match(text, /complete corrected JSON/);
-  assert.match(chaptersRetryInput("x", "y", "bad_shape", "chapter=1 time_fields keys=start:string"), /NUMBERS of milliseconds[^.]*not strings, not clock times/);
+  assert.match(text, /using only line numbers from the lines above/);
+  assert.match(chaptersRetryInput("x", "y", "bad_shape", "chapter=1 line_fields keys=first_line:string"), /whole JSON numbers \(line numbers, not times\)/);
   assert.match(chaptersRetryInput("x", "y", "something_new", null), /could not be used/, "an unknown rule still gets a sentence");
   const long = chaptersRetryInput("x", "z".repeat(50_000), "bad_shape", null);
   assert.ok(long.length < 20_000, "the echo of its own reply is bounded");

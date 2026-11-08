@@ -3896,6 +3896,8 @@ Sam verified part one end to end; the approach is reused, not re-invented. **The
 
 ### Chapters failed on a real 37-minute file: reasons, snapping, the ceiling (7 Nov 2026)
 
+**SUPERSEDED 8 Nov 2026 for everything about timestamps (snapping, the tolerance, the pause rule): the model no longer writes them. See "Chapters: the model stops writing timestamps". The reasons-and-outcomes recording, the ceiling and the count guidance below still stand.**
+
 Sam's first long file: transcript, summary and quiz fine, the Chapters tab said "Grasp couldn't divide this recording into
 chapters." A 40-second clip having none is correct; 37 minutes is what chapters are for, so this was a failure. **Nobody could tell
 which rule bit, and from here it still cannot be said which one did** (no log or database access): the step logged
@@ -3992,6 +3994,8 @@ The chapters and title prompts now say the source's noun (default "audio": `tran
 
 ### Chapters, second failure: a boundary has two descriptions, and too many chapters (7 Nov 2026)
 
+**SUPERSEDED 8 Nov 2026 for everything about timestamps (snapping, the tolerance, the pause rule): the model no longer writes them. See "Chapters: the model stops writing timestamps". The reasons-and-outcomes recording, the ceiling and the count guidance below still stand.**
+
 The recorded outcomes did their job. A real 37-minute file gave `rejected_truncated out_tokens=8000 ceiling=8000` (before the one-sentence
 description prompt) and then `rejected_end_not_near_a_segment_end chapter=17 value=1980965 nearest=1978365 off_ms=2600 out_tokens=2026`.
 **Truncation is solved by the shorter-description prompt (8000 tokens down to 2026) and is left alone.**
@@ -4018,7 +4022,43 @@ description prompt) and then `rejected_end_not_near_a_segment_end chapter=17 val
   the count range at every length; 14 new chapters mutants for this block (the two descriptions, what each resolves to, the count constants and the ask), all caught; the full pass is 279 caught, 0 survived, 0 skipped.
   **Not proved:** the real model's chapter count on a real file.
 
+### Chapters: the model stops writing timestamps (8 Nov 2026) — SUPERSEDES the snapping, the two-sided pause rule and the string/field coercion
+
+Fourth chapters failure, and the data said the approach was wrong, not the tolerance: `rejected_end_not_near_a_segment_end` at `chapter=9
+value=873540 nearest=872100 off_ms=1440` on the first ask and `chapter=13 value=1608059 nearest=1606619 off_ms=1440` on the retry. An
+identical offset in two different places is systematic, and no tolerance we pick covers a cause we cannot see. (The same audio had also
+come back as 475-485 segments where it once returned 434 after compression: not the cause, but the input is no longer what it was.)
+
+- **The contract now matches citations.** For a citation the model writes a chunk id and code maps it to a place, which is why citations have
+  never hallucinated. Chapters had handed the model raw milliseconds and asked for them back, the one thing it is bad at. Now `chaptersInput`
+  numbers the segments `[N] text` with **no time on them at all**, the model replies `{"chapters":[{"title","first_line","last_line","description"}]}`,
+  and `inspectChapters` sets `start_ms = segments[first-1].start_ms` and `end_ms = segments[last-1].end_ms` from OUR data. **A wrong timestamp
+  is not caught, it cannot be produced.** The array given to `inspectChapters` must be the one `chaptersInput` numbered (line N is `segments[N-1]`).
+- **What is validated is all that is left:** the lines exist (`line_out_of_range`), first <= last (`first_after_last`), chapters in order
+  (`out_of_order`) and not overlapping (`overlapping`: a chapter may not start on or before the previous one's last line), plus the title and
+  description rules and the shape. A gap between chapters is allowed (a stretch the model could not name is left out). Line numbers must be JSON
+  whole numbers: `"1"`, `1.5`, and a model that goes back to writing times are `bad_shape`, and **there is no coercion left**.
+- **Deleted, not left "just in case":** `CHAPTER_SNAP_MS` and the snapping, the two-sided pause boundaries (`Boundary`, `nearest`), `asMilliseconds`,
+  `timeFields` (the `start`/`end` aliases), `start_not_near_a_segment_start`, `end_not_near_a_segment_end`, `end_before_start`, and the
+  `snapped=` / `max_snap_ms=` / `other_side=` fields of `chapters_detail`. A test asserts none of them reappears in the source. The mutation pass
+  found one more piece of dead validation on the way (a `typeof` check that `Number.isInteger` already makes redundant), and it went too.
+- **Kept:** the one retry with the reason (it rescued a real run), `chapters_outcome` / `chapters_detail` (numbers only; the detail for a line
+  failure is `chapter=N first_line=A last_line=B lines=M`), the all-or-nothing rejection, `chapterTokenCeiling`, `chapterCountRange`, and the
+  allowlisted field names in a shape failure (the time names stay on the list on purpose: a model that goes back to writing times will show it).
+- **Existing tests changed on purpose, all in chapters, all because the contract changed** (a behaviour change carries its tests): the
+  timestamp, snapping, tolerance, pause, string/alias and clock-string tests in `transcription.test.mjs` were replaced by line-number ones, and the
+  matching scenarios in `transcribe.test.ts` (and their mutants in `mutate-glue.mjs`) were rewritten from times to lines. Nothing outside chapters
+  was edited.
+- **Proved:** a test from the real failure (a reply naming lines produces chapters whose times are exactly those lines' own segment
+  boundaries, on a 480-segment transcript and through the whole function on awkward 1440 ms boundaries); a line number outside the transcript
+  rejects (and so do 0, negative, a fractional number, a string); a real 2600 ms pause needs no rule. **Not proved:** that the real model copies
+  line numbers faithfully (it should be far better at an integer it is shown than a millisecond value, but the first real 37-minute run is the
+  proof; read `chapters_outcome` / `chapters_detail`).
+- **Deploy:** `npx supabase functions deploy transcribe-source --project-ref <ref>`. No migration, no app change.
+
 ### Chapters, third failure, and the method changed (7 Nov 2026)
+
+**PARTLY SUPERSEDED 8 Nov 2026: the retry, the outcome recording and the shape diagnostics stand; the numeric-string and `start`/`end` coercion are deleted. See "Chapters: the model stops writing timestamps".**
 
 Third distinct cause in three rounds, each costing Sam a deploy and a 37-minute re-upload: `rejected_bad_shape chapter=1 time_fields
 out_tokens=350` (chapter 1's start or end was not a number). The individual fixes were right; fixing one variation at a time was the

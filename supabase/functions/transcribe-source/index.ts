@@ -336,7 +336,7 @@ async function run(job: Job) {
       if (!data || data.length === 0) throw new RunCancelled();
       await record(
         checked.chapters.length === 0 ? "nothing_to_divide" : "written",
-        `${prefix}chapters=${checked.chapters.length} snapped=${checked.snapped} max_snap_ms=${checked.maxSnapMs} other_side=${checked.otherSide} ${result.used}`,
+        `${prefix}chapters=${checked.chapters.length} ${result.used}`,
       );
     } catch (e) {
       if (e instanceof RunCancelled) throw e;

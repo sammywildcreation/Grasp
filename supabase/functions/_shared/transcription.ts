@@ -275,18 +275,6 @@ export function chapterTokenCeiling(units: number): number {
   return Math.min(CHAPTER_TOKENS_CAP, Math.max(MAX_CHAPTER_TOKENS, CHAPTER_TOKENS_BASE + CHAPTER_TOKENS_PER_UNIT * n));
 }
 
-/**
- * How far a timestamp the model wrote may sit from a real segment boundary and still be that boundary.
- *
- * WHY 1000 ms. The model is asked to COPY integers, and when it errs it errs in one of two ways: it rounds (to the second
- * at worst, so up to 500 ms off, which is the case this exists for: one value 200 ms out cost a whole 37-minute file its
- * chapters), or it mis-copies a digit, which lands hundreds of milliseconds to seconds or minutes away. A second covers the
- * first with room to spare and is well inside the second kind's usual size; anything farther is a genuine error and still
- * rejects the whole reply. It is also well under a segment (Whisper's run seconds), so the nearest boundary is rarely
- * ambiguous. The worst a snap can do is place a chapter edge less than one second from where the model meant: still a real
- * moment from the transcript, never an invented one.
- */
-export const CHAPTER_SNAP_MS = 1000;
 /** More transcript than this is not sent: chapters over half a recording would claim to cover all of it. Untuned. */
 export const CHAPTERS_INPUT_MAX_CHARS = 250_000;
 /** A chapter heading is short; one that is a sentence is the model describing, not naming. Untuned. */
@@ -325,24 +313,28 @@ export function chapterCountRange(durationMs: number): ChapterCountRange {
 export function chaptersSystemPrompt(noun: string = "audio", range?: ChapterCountRange) {
   return `You divide the ${noun} into chapters for the person who made it.
 
-You are given its transcript as numbered lines, each beginning with [start-end] in milliseconds. Group consecutive lines into chapters. For each chapter write:
+You are given its transcript as numbered lines, each beginning with its line number in square brackets, like [12]. Group consecutive lines into chapters. For each chapter write:
 - title: a heading of at most ${CHAPTER_TITLE_MAX_WORDS} words naming what that stretch is about
-- start_ms: the start value copied exactly from the FIRST line of the chapter
-- end_ms: the end value copied exactly from the LAST line of the chapter
+- first_line: the number of the FIRST line of the chapter
+- last_line: the number of the LAST line of the chapter
 - description: ONE short sentence (about 25 words) saying what is covered, using only what is actually said
 
 Rules:
-- Copy start_ms and end_ms from the lines you were given. Never calculate, round or invent a time.
-- Chapters are in order and never overlap.${range ? `
+- first_line and last_line are line numbers, whole numbers taken from the brackets. Never write a time.
+- Chapters are in order and never overlap: a chapter's first_line comes after the previous chapter's last_line.${range ? `
 - Write about ${range.fewest === range.most ? range.most : `${range.fewest} to ${range.most}`} chapters. A chapter is a change of subject that runs for several minutes, not a paragraph: fewer, longer chapters are better than many short ones.` : ""}
 - Write only what the transcript says. If it does not say what a stretch is about, leave that stretch out.
-- Reply with JSON only: {"chapters":[{"title":"","start_ms":0,"end_ms":0,"description":""}]}
+- Reply with JSON only: {"chapters":[{"title":"","first_line":1,"last_line":1,"description":""}]}
 - If there is nothing worth dividing, reply {"chapters":[]}.`;
 }
 
-/** The segments as the model reads them. Times are the segment's own, so the model has them to copy. */
-export function chaptersInput(segments: { text: string; start_ms: number; end_ms: number }[]): string {
-  return segments.map((s, i) => `${i + 1}. [${s.start_ms}-${s.end_ms}] ${s.text}`).join("\n");
+/**
+ * The segments as the model reads them: a line number and the words, and NO time. The model never sees a timestamp and so
+ * cannot copy one wrongly; a chapter's times come from the lines it names, out of our own data (`inspectChapters`).
+ * The number is the segment's position in the array given, which is the same array `inspectChapters` is given.
+ */
+export function chaptersInput(segments: { text: string }[]): string {
+  return segments.map((s, i) => `[${i + 1}] ${s.text}`).join("\n");
 }
 
 export function worthChaptering(segments: { text: string }[]): boolean {
@@ -350,33 +342,16 @@ export function worthChaptering(segments: { text: string }[]): boolean {
   return words >= MIN_TRANSCRIPT_WORDS_FOR_CHAPTERS;
 }
 
-/* ---------- tolerant at the edge, strict after it */
-
-/**
- * A chapter edge as milliseconds, or null. A JSON number passes. A string of digits ("1978365", "1978365.0") is the same
- * answer phrased differently and becomes a number. A CLOCK string ("33:05") is refused here and stays a string, so the shape
- * rule refuses it: against a millisecond field it is ambiguous (minutes and seconds? seconds and milliseconds?), and guessing is how
- * a wrong timestamp gets stored. Whatever comes out then goes through the SAME checks as any number: real boundary, tolerance, the
- * two-sided pause rule, order, overlap.
- */
-export function asMilliseconds(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string" && /^\s*\d+(\.\d+)?\s*$/.test(v)) return Number(v);
-  return null;
-}
-
-/** The time fields a chapter may carry under the other obvious names. `start_ms`/`end_ms` win when both are present. */
-function timeFields(c: Record<string, unknown>): { start: unknown; end: unknown } {
-  return { start: c.start_ms !== undefined ? c.start_ms : c.start, end: c.end_ms !== undefined ? c.end_ms : c.end };
-}
+/* ---------- the model names lines; we own the times */
 
 /**
  * Field names worth recording when a reply has the wrong shape. A name is the model's own output and can in principle carry
  * words from the recording, so only names from this list are ever recorded; any other is counted ("other=N"), never written.
+ * The time names stay on the list on purpose: a model that goes back to writing times is exactly what this should show.
  */
 const KNOWN_FIELD_NAMES = new Set([
-  "title", "heading", "name", "description", "summary", "text", "start_ms", "end_ms", "start", "end", "from", "to", "begin",
-  "finish", "start_time", "end_time", "timestamp", "time", "start_sec", "end_sec", "seconds", "id", "index",
+  "title", "heading", "name", "description", "summary", "text", "first_line", "last_line", "line", "lines", "start_ms",
+  "end_ms", "start", "end", "from", "to", "begin", "finish", "start_time", "end_time", "timestamp", "time", "id", "index",
 ]);
 
 function typeOf(v: unknown): string {
@@ -401,9 +376,8 @@ export type ChapterRejection =
   | "bad_shape"
   | "title_invalid"
   | "description_invalid"
-  | "start_not_near_a_segment_start"
-  | "end_not_near_a_segment_end"
-  | "end_before_start"
+  | "line_out_of_range"
+  | "first_after_last"
   | "out_of_order"
   | "overlapping";
 
@@ -413,88 +387,46 @@ export type ChapterInspection = {
   reason: ChapterRejection | null;
   /** Counts and numbers only, never a title or a description: those can quote the recording. */
   detail: string | null;
-  /** How many of the model's timestamps were snapped to a real boundary, and the farthest one moved. */
-  snapped: number;
-  maxSnapMs: number;
-  /** How many edges the model wrote from the other side of a pause (see inspectChapters). */
-  otherSide: number;
 };
 
-/**
- * A moment a chapter edge may name. `match` is the number the model may write; `resolved` is the transcript's own number it
- * is stored as. For a boundary written the way the transcript has it they are equal (`direct`). Across a pause there are two
- * honest descriptions of one boundary (see inspectChapters), and the second resolves to the other side of the pause.
- */
-type Boundary = { match: number; resolved: number; direct: boolean };
-
-/** The boundary whose `match` is nearest `value`, if within `tolerance`. A tie keeps the first, which is the direct encoding (pushed first; a tie of the two encodings resolves to the same number anyway). */
-function nearest(candidates: Boundary[], value: number, tolerance: number): { resolved: number; match: number; off: number; direct: boolean } | null {
-  let best: Boundary | null = null;
-  let bestOff = Infinity;
-  for (const c of candidates) {
-    const off = Math.abs(c.match - value);
-    if (off < bestOff) {
-      best = c;
-      bestOff = off;
-    }
-  }
-  if (best === null || bestOff > tolerance) return null;
-  return { resolved: best.resolved, match: best.match, off: bestOff, direct: best.direct };
-}
+/** A line number is a JSON whole number. Anything else, strings included ("1"), is not one; there is no coercion. */
+const isLineNumber = (v: unknown): v is number => Number.isInteger(v);
 
 /**
  * The model's reply as chapters, with the reason when it cannot be trusted.
  *
- * THE PRINCIPLE, which snapping does not change: a chapter always begins at a real segment start and ends at a real
- * segment end, and no timestamp is ever invented. A value within CHAPTER_SNAP_MS of a real boundary IS that boundary,
- * misread; it snaps to it, and what is stored is the transcript's own number. A value outside the tolerance is a genuine
- * error and still rejects the whole reply. Order and overlap are checked AFTER snapping, on the real boundaries.
+ * THE CONTRACT, the same one citations follow: the model names a place by an identifier we gave it (a line number), and code
+ * maps that to the location from our own data. A chapter's `start_ms` is the start of its first line's segment and its
+ * `end_ms` the end of its last line's segment, so a wrong timestamp is not something we catch: it cannot be produced. What is
+ * left to validate is only that the lines exist, that first <= last, and that chapters are in order and do not overlap.
  *
- * One chapter that breaks a rule rejects the whole reply, never trimmed and never repaired beyond the snap: a list half of
- * which the reader cannot trust is worse than the honest empty tab. `[]` is a valid answer ("nothing worth dividing").
+ * `segments` must be the array `chaptersInput` numbered (line N is `segments[N - 1]`).
+ *
+ * One chapter that breaks a rule rejects the whole reply, never trimmed and never repaired: a list half of which the reader
+ * cannot trust is worse than the honest empty tab. `[]` is a valid answer ("nothing worth dividing").
  */
 export function inspectChapters(
   raw: unknown,
   segments: { start_ms: number; end_ms: number }[],
 ): ChapterInspection {
-  let snapped = 0;
-  let maxSnapMs = 0;
-  let otherSide = 0;
-  const refuse = (reason: ChapterRejection, detail: string | null = null): ChapterInspection => ({
-    chapters: null, reason, detail, snapped, maxSnapMs, otherSide,
-  });
+  const refuse = (reason: ChapterRejection, detail: string | null = null): ChapterInspection => ({ chapters: null, reason, detail });
   if (!raw || typeof raw !== "object") return refuse("not_an_object");
   const list = (raw as Record<string, unknown>).chapters;
   if (!Array.isArray(list)) return refuse("no_chapters_list");
-  // The segments in time order, so "the one before" and "the one after" mean what they say.
-  const ordered = [...segments].sort((x, y) => x.start_ms - y.start_ms);
-  const starts: Boundary[] = [];
-  const ends: Boundary[] = [];
-  ordered.forEach((seg, k) => {
-    starts.push({ match: seg.start_ms, resolved: seg.start_ms, direct: true });
-    ends.push({ match: seg.end_ms, resolved: seg.end_ms, direct: true });
-    // A pause between two segments is ONE boundary with two honest descriptions: where the speech before it stopped, and
-    // where the speech after it began. A chapter may end at either (it ends at the earlier, the transcript's own end), and
-    // begin at either (it begins at the later, the transcript's own start). Nothing is invented: both resolve to a real
-    // number from the transcript, and the tolerance around each is the same one.
-    const next = ordered[k + 1];
-    if (next) {
-      starts.push({ match: seg.end_ms, resolved: next.start_ms, direct: false });
-      ends.push({ match: next.start_ms, resolved: seg.end_ms, direct: false });
-    }
-  });
+  const lines = segments.length;
   const out: Chapter[] = [];
-  let previousEnd = -1;
-  let previousStart = -1;
+  let previousFirst = 0;
+  let previousLast = 0;
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
     if (!item || typeof item !== "object") return refuse("bad_shape", `chapter=${i + 1} ${describeShape(item)}`);
     const c = item as Record<string, unknown>;
     if (typeof c.title !== "string" || typeof c.description !== "string") return refuse("bad_shape", `chapter=${i + 1} text_fields ${describeShape(c)}`);
-    const raw_ = timeFields(c);
-    const startRaw = asMilliseconds(raw_.start);
-    const endRaw = asMilliseconds(raw_.end);
-    if (startRaw === null || endRaw === null) return refuse("bad_shape", `chapter=${i + 1} time_fields ${describeShape(c)}`);
+    const first = c.first_line;
+    const last = c.last_line;
+    if (!isLineNumber(first) || !isLineNumber(last)) {
+      return refuse("bad_shape", `chapter=${i + 1} line_fields ${describeShape(c)}`);
+    }
     const title = c.title.replace(/\s+/g, " ").trim();
     const description = c.description.replace(/\s+/g, " ").trim();
     if (!title || !/\p{L}/u.test(title) || wordCount(title) > CHAPTER_TITLE_MAX_WORDS || title.length > CHAPTER_TITLE_MAX_CHARS) {
@@ -503,35 +435,18 @@ export function inspectChapters(
     if (!description || description.length > CHAPTER_DESCRIPTION_MAX_CHARS) {
       return refuse("description_invalid", `chapter=${i + 1} chars=${description.length}`);
     }
-    const start = nearest(starts, startRaw, CHAPTER_SNAP_MS);
-    if (!start) {
-      const near = nearest(starts, startRaw, Infinity);
-      return refuse("start_not_near_a_segment_start", `chapter=${i + 1} value=${startRaw} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
+    if (first < 1 || first > lines || last < 1 || last > lines) {
+      return refuse("line_out_of_range", `chapter=${i + 1} first_line=${first} last_line=${last} lines=${lines}`);
     }
-    const end = nearest(ends, endRaw, CHAPTER_SNAP_MS);
-    if (!end) {
-      const near = nearest(ends, endRaw, Infinity);
-      return refuse("end_not_near_a_segment_end", `chapter=${i + 1} value=${endRaw} nearest=${near?.match ?? "none"} off_ms=${near?.off ?? "none"}`);
-    }
-    for (const edge of [start, end]) {
-      if (edge.off > 0) {
-        snapped += 1;
-        maxSnapMs = Math.max(maxSnapMs, edge.off);
-      }
-      // Counted apart from the tolerance: this is not a near miss, it is the other side of a pause.
-      if (!edge.direct && edge.resolved !== edge.match) otherSide += 1;
-    }
-    const startMs = start.resolved;
-    const endMs = end.resolved;
-    if (endMs < startMs) return refuse("end_before_start", `chapter=${i + 1} start=${startMs} end=${endMs}`);
-    // Before the previous chapter began is out of order; after it began but before it ended is an overlap.
-    if (startMs < previousStart) return refuse("out_of_order", `chapter=${i + 1} start=${startMs} previous_start=${previousStart}`);
-    if (startMs < previousEnd) return refuse("overlapping", `chapter=${i + 1} start=${startMs} previous_end=${previousEnd}`);
-    previousStart = startMs;
-    previousEnd = endMs;
-    out.push({ title, start_ms: startMs, end_ms: endMs, description });
+    if (last < first) return refuse("first_after_last", `chapter=${i + 1} first_line=${first} last_line=${last}`);
+    // Before the previous chapter began is out of order; after it began but not past its end is an overlap.
+    if (first < previousFirst) return refuse("out_of_order", `chapter=${i + 1} first_line=${first} previous_first_line=${previousFirst}`);
+    if (first <= previousLast) return refuse("overlapping", `chapter=${i + 1} first_line=${first} previous_last_line=${previousLast}`);
+    previousFirst = first;
+    previousLast = last;
+    out.push({ title, start_ms: segments[first - 1].start_ms, end_ms: segments[last - 1].end_ms, description });
   }
-  return { chapters: out, reason: null, detail: null, snapped, maxSnapMs, otherSide };
+  return { chapters: out, reason: null, detail: null };
 }
 
 /** The accepted chapters, or null. Kept for callers that do not need the reason. */
@@ -550,14 +465,13 @@ const REJECTION_ADVICE: Record<string, string> = {
   unparseable: "The reply was not a single JSON object.",
   not_an_object: "The reply was not a JSON object.",
   no_chapters_list: 'The reply had no "chapters" list.',
-  bad_shape: "A chapter was missing a field or had one of the wrong type. Every chapter needs title and description as text, and start_ms and end_ms as JSON NUMBERS of milliseconds copied from the lines (not strings, not clock times like 33:05).",
+  bad_shape: "A chapter was missing a field or had one of the wrong type. Every chapter needs title and description as text, and first_line and last_line as whole JSON numbers (line numbers, not times).",
   title_invalid: "A title was empty, had no letters, or was too long.",
   description_invalid: "A description was empty or too long.",
-  start_not_near_a_segment_start: "A start_ms was not within a second of the start of any line. Copy it from the first line of the chapter.",
-  end_not_near_a_segment_end: "An end_ms was not within a second of the end of any line. Copy it from the last line of the chapter.",
-  end_before_start: "A chapter ended before it started.",
+  line_out_of_range: "A first_line or last_line was not the number of any line. Use only the numbers in the brackets.",
+  first_after_last: "A chapter's last_line came before its first_line.",
   out_of_order: "Chapters were not in order.",
-  overlapping: "Two chapters overlapped.",
+  overlapping: "Two chapters overlapped: a chapter's first_line must come after the previous chapter's last_line.",
 };
 
 /** The most of its own earlier reply the model is shown again. Far above any real reply; a bound, not a tuning. */
@@ -579,5 +493,5 @@ ${previousReply.slice(0, CHAPTERS_RETRY_ECHO_MAX_CHARS)}
 
 Why it was refused (${reason}${detail ? `; ${detail}` : ""}): ${advice}
 
-Reply again with the complete corrected JSON, in the same format, using only start and end values copied from the lines above.`;
+Reply again with the complete corrected JSON, in the same format, using only line numbers from the lines above.`;
 }
