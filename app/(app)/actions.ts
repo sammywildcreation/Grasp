@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { classifyUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
-import { MAX_AUDIO_DURATION_MS, SQUEEZE } from "@/lib/squeeze";
-import { isSameFile, type OriginalState } from "@/lib/original-state";
+import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE } from "@/lib/squeeze";
+import type { OriginalState } from "@/lib/original-state";
 import {
   FLASHCARDS_START,
   interpretCapacity,
@@ -102,15 +102,17 @@ export type AudioUploadTicket =
       sourceId: string;
       /** The squeezed copy: uploaded first, and transcribed. */
       squeezed: { path: string; token: string };
-      /** What the reader brought: uploaded after, in the background, and played. */
+      /** The LISTENING copy the browser makes for the player (`LISTEN`): made and uploaded after, in the background. Not the reader's original. */
       original: { path: string; token: string };
     }
   | { ok: false; error: string };
 
 /**
  * An audio upload is TWO files (audio slice two): the browser squeezes the audio to a speech-bitrate copy and sends that first so
- * transcription can start at once, then sends the original in the background for the player. There is no size limit here: the
- * limit a reader meets is length, which the browser measured (`durationMs`) and which is checked again here.
+ * transcription can start at once, then makes a LISTENING copy of its own and sends that in the background for the player (it used to
+ * send the reader's original, which the storage plan caps at 50 MB). There is no size limit here: the limit a reader meets is length,
+ * which the browser measured (`durationMs`) and which is checked again here. `size_bytes` stays the size of the reader's own file: it is
+ * how "choose the file again" recognises the file they brought.
  */
 export async function createAudioUpload(
   name: string,
@@ -147,7 +149,7 @@ export async function createAudioUpload(
 
   const base = `${String(user.sub)}/${source.id}`;
   const squeezedPath = `${base}/squeezed.${SQUEEZE.extension}`;
-  const originalPath = `${base}/original.${upload.ext}`;
+  const originalPath = `${base}/listen.${LISTEN.extension}`;
   const [squeezed, original] = await Promise.all([
     supabase.storage.from("sources").createSignedUploadUrl(squeezedPath, { upsert: true }),
     supabase.storage.from("sources").createSignedUploadUrl(originalPath, { upsert: true }),
@@ -167,30 +169,32 @@ export async function createAudioUpload(
 }
 
 /**
- * The background upload of the original has ended, one way or the other. The row is the record the page reads: 'ready' only when the
- * object is really there and the size is the one the reader brought; otherwise 'failed', and the source goes on working without playback.
+ * The background making and upload of the listening copy has ended, one way or the other. The row is the record the page reads: 'ready'
+ * only when the object is really there and exactly the size the browser says it sent; otherwise 'failed', and the source goes on working
+ * without playback. (The column keeps its original name, `original_state`; it now describes the playback file.)
  */
 export async function finishOriginalUpload(
   sourceId: string,
   uploaded: boolean,
+  bytes: number,
 ): Promise<{ ok: true; state: "ready" | "failed" } | { ok: false; error: string }> {
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) return { ok: false, error: "Not signed in." };
-  const { data: source } = await supabase.from("sources").select("storage_path, size_bytes").eq("id", sourceId).maybeSingle();
+  const { data: source } = await supabase.from("sources").select("storage_path").eq("id", sourceId).maybeSingle();
   if (!source?.storage_path) return { ok: false, error: "Not found." };
 
   let state: "ready" | "failed" = "failed";
-  if (uploaded) {
+  if (uploaded && Number.isFinite(bytes) && bytes > 0) {
     const slash = source.storage_path.lastIndexOf("/");
     const { data: listed } = await supabase.storage
       .from("sources")
       .list(source.storage_path.slice(0, slash), { search: source.storage_path.slice(slash + 1) });
     const object = listed?.find((o) => o.name === source.storage_path!.slice(slash + 1));
     const size = (object?.metadata as { size?: number } | null | undefined)?.size;
-    // A size we cannot read is not verified, and an unverified original is not called ready: a false "failed" costs the reader one more
+    // A size we cannot read is not verified, and an unverified copy is not called ready: a false "failed" costs the reader one more
     // choosing of the file, a false "ready" is a player with nothing to play.
-    if (object && typeof size === "number" && isSameFile({ size }, source.size_bytes as number | null)) state = "ready";
+    if (object && typeof size === "number" && size === bytes) state = "ready";
   }
   const { error } = await supabase
     .from("sources")
@@ -201,7 +205,10 @@ export async function finishOriginalUpload(
 }
 
 /**
- * A fresh signed URL to upload the original again, for a source whose original never arrived. The row goes back to 'uploading'.
+ * A fresh signed URL to upload the listening copy again, for a source whose copy never arrived. The row goes back to 'uploading'.
+ *
+ * An audio source made before 9 Nov 2026 has the reader's ORIGINAL at its path (`original.m4a`): a listening copy is WebM and must not
+ * be written under another format's name, so the source is pointed at `listen.webm` in the same folder. Nothing else reads the path.
  */
 export async function createOriginalTicket(
   sourceId: string,
@@ -211,10 +218,15 @@ export async function createOriginalTicket(
   if (!claims?.claims) return { ok: false, error: "Not signed in." };
   const { data: source } = await supabase.from("sources").select("storage_path, size_bytes, kind").eq("id", sourceId).maybeSingle();
   if (!source?.storage_path || source.kind !== "audio") return { ok: false, error: "Not found." };
-  const { data: signed, error } = await supabase.storage.from("sources").createSignedUploadUrl(source.storage_path, { upsert: true });
+  const folder = source.storage_path.slice(0, source.storage_path.lastIndexOf("/"));
+  const path = `${folder}/listen.${LISTEN.extension}`;
+  const { data: signed, error } = await supabase.storage.from("sources").createSignedUploadUrl(path, { upsert: true });
   if (error || !signed) return { ok: false, error: error?.message ?? "Could not sign upload." };
-  await supabase.from("sources").update({ original_state: "uploading", original_state_at: new Date().toISOString() }).eq("id", sourceId);
-  return { ok: true, path: source.storage_path, token: signed.token, bytes: (source.size_bytes as number | null) ?? null };
+  await supabase
+    .from("sources")
+    .update({ storage_path: path, original_state: "uploading", original_state_at: new Date().toISOString() })
+    .eq("id", sourceId);
+  return { ok: true, path, token: signed.token, bytes: (source.size_bytes as number | null) ?? null };
 }
 
 /**

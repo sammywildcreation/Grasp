@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -9,8 +9,8 @@ import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { createAudioUpload, createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
-import { squeezeAudio, squeezeErrorMessage } from "@/lib/squeeze";
-import { uploadOriginal } from "@/lib/original-upload";
+import { canOpenAudioHere, squeezeAudio, squeezeErrorMessage, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
+import { prepareListeningCopy } from "@/lib/listening-copy";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
 import {
@@ -48,11 +48,26 @@ export function DocumentUpload() {
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
   // the tab only decides what the picker offers.
   const [tab, setTab] = useState<"document" | "audio">("document");
+  // Whether this browser can open audio at all, asked the moment the audio tab is chosen and BEFORE any file is: nobody should choose
+  // a file and only then be refused. "unknown" until the answer (a few milliseconds) and the picker is live meanwhile; the squeezer
+  // refuses again at the point of use, so a click in that moment is still told the truth.
+  const [audioHere, setAudioHere] = useState<"unknown" | "yes" | "no">("unknown");
   const [kind, setKind] = useState<UploadClass["kind"]>("document");
   // Set while the transcript row says paused: the real time the provider said to come back after.
   const [pausedUntil, setPausedUntil] = useState<string | null>(null);
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (tab !== "audio") return;
+    let current = true;
+    void canOpenAudioHere().then((yes) => {
+      if (current) setAudioHere(yes ? "yes" : "no");
+    });
+    return () => {
+      current = false;
+    };
+  }, [tab]);
 
   // Subscribe before the job starts, catch up after joining, and poll
   // underneath. See lib/use-watched-row — the previous version triggered
@@ -115,7 +130,8 @@ export function DocumentUpload() {
 
   /**
    * Audio: squeeze in the browser (a real percentage under "Getting your file ready"), upload the squeezed copy, and let transcription
-   * start on it. The ORIGINAL follows in the background, for the player; if it never arrives the source still works without playback.
+   * start on it. A LISTENING copy follows in the background, made by the browser, for the player (it was the reader's original until
+   * 9 Nov 2026); if it never arrives the source still works without playback.
    */
   const handleAudio = useCallback(async (file: File) => {
     setStatus("squeezing");
@@ -135,7 +151,7 @@ export function DocumentUpload() {
       });
     } catch (e) {
       setStatus("idle");
-      setError(squeezeErrorMessage(e) ?? "Grasp can't read this file. Try MP3, M4A or WAV.");
+      setError(squeezeErrorMessage(e) ?? SQUEEZE_COPY.unreadable);
       return;
     }
 
@@ -150,15 +166,15 @@ export function DocumentUpload() {
       const supabase = createClient();
       const { error: uploadError } = await supabase.storage
         .from("sources")
-        .uploadToSignedUrl(ticket.squeezed.path, ticket.squeezed.token, squeezed.blob, { upsert: true });
+        .uploadToSignedUrl(ticket.squeezed.path, ticket.squeezed.token, squeezed.blob, { upsert: true, contentType: SQUEEZE.mimeType });
       if (uploadError) {
         setStatus("failed");
         setError(uploadError.message);
         return;
       }
-      // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the original goes up
-      // behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
-      void uploadOriginal(ticket.sourceId, file, ticket.original);
+      // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the listening copy is made
+      // and uploaded behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
+      void prepareListeningCopy(ticket.sourceId, file, ticket.original);
       setStatus("processing");
       setSourceId(ticket.sourceId);
     } catch (e) {
@@ -272,6 +288,8 @@ export function DocumentUpload() {
     );
   }
 
+  const browserCannotOpenAudio = tab === "audio" && audioHere === "no";
+
   return (
     <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
       {/* The frame's three tabs. Record is not built: rendered disabled, as the Home tiles are, not hidden. */}
@@ -376,10 +394,18 @@ export function DocumentUpload() {
         <Button
           variant="primary"
           className="mt-2 h-12 px-6 sm:mt-4 sm:h-10.5 sm:px-4"
+          disabled={browserCannotOpenAudio}
           onClick={() => fileInput.current?.click()}
         >
           Browse files
         </Button>
+
+        {/* This browser cannot open audio, and the file has nothing to do with it: said before any file is chosen, blaming the browser. */}
+        {browserCannotOpenAudio ? (
+          <p role="alert" className="mt-4 max-w-100 text-center text-small text-state-error-text">
+            {SQUEEZE_COPY.unsupportedBrowser}
+          </p>
+        ) : null}
 
         {error ? (
           <p role="alert" className="mt-4 max-w-100 text-center text-small text-state-error-text">

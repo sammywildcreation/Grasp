@@ -30,6 +30,8 @@ export function MediaReader({
   chapters,
   noun,
   notice,
+  pending = false,
+  initialTab = "chapters",
 }: {
   audioUrl: string | null;
   durationMs: number | null;
@@ -40,10 +42,18 @@ export function MediaReader({
   noun: MediaNoun;
   /** Said above the player when the original file is not there to play (`OriginalNotice`). A slot, so this component imports nothing that talks to the server. */
   notice?: ReactNode;
+  /**
+   * The transcript, or its chapters, are still being made (`isTranscriptPending`). An empty tab is then "not yet", never "could not":
+   * saying Grasp couldn't divide a recording whose chapters have not been written yet is a claim about a step that has not finished.
+   * `MediaReaderLive` watches for the end of the wait and the page is fetched again.
+   */
+  pending?: boolean;
+  /** The tab shown first. Chapters unless a caller (a test) says otherwise: the reader's choice is this component's own state after that. */
+  initialTab?: Tab;
 }) {
   const words = mediaReaderCopy(noun);
   const audio = useRef<HTMLAudioElement>(null);
-  const [tab, setTab] = useState<Tab>("chapters");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [length, setLength] = useState(durationMs ?? 0);
@@ -200,8 +210,10 @@ export function MediaReader({
               ))}
             </ol>
           ) : (
-            // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for.
-            <p className="text-body text-text-sub-600">{words.chaptersEmpty}</p>
+            // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for. While the work is still going it says "not yet".
+            <p className="text-body text-text-sub-600">
+              {pending ? (segments.length > 0 ? words.chaptersPending : words.transcriptPending) : words.chaptersEmpty}
+            </p>
           )
         ) : segments.length > 0 ? (
           <ol className="flex flex-col gap-4">
@@ -213,7 +225,7 @@ export function MediaReader({
             ))}
           </ol>
         ) : (
-          <p className="text-body text-text-sub-600">{words.noTranscript}</p>
+          <p className="text-body text-text-sub-600">{pending ? words.transcriptPending : words.noTranscript}</p>
         )}
       </div>
     </div>

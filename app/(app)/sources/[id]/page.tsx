@@ -2,7 +2,9 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
 import { OriginalNotice } from "@/components/OriginalNotice";
-import { MediaReader, type MediaChapter, type MediaSegment } from "@/components/MediaReader";
+import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
+import { MediaReaderLive } from "@/components/MediaReaderLive";
+import { isTranscriptPending } from "@/lib/transcript-live";
 import {
   SummaryPanel,
   type Section,
@@ -216,7 +218,7 @@ export default async function SourcePage({
     source.kind === "audio"
       ? time(
           "transcript",
-          supabase.from("transcripts").select("segments, chapters").eq("source_id", id).maybeSingle(),
+          supabase.from("transcripts").select("segments, chapters, status").eq("source_id", id).maybeSingle(),
         )
       : Promise.resolve({ data: null }),
   ]);
@@ -297,7 +299,9 @@ export default async function SourcePage({
           pdfUrl={source.kind === "document" ? (signed?.signedUrl ?? null) : null}
           media={
             source.kind === "audio" ? (
-              <MediaReader
+              <MediaReaderLive
+                sourceId={source.id}
+                pending={isTranscriptPending(transcript?.status, source.status)}
                 audioUrl={signed?.signedUrl ?? null}
                 durationMs={source.duration_ms ?? null}
                 segments={readSegments(transcript?.segments)}

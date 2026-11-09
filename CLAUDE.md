@@ -4131,6 +4131,8 @@ database-boundary adapter), no third mechanism.
 
 ### Audio slice two: squeeze in the browser, and send TWO files (7 Nov 2026)
 
+**PARTLY SUPERSEDED 9 Nov 2026: the heavy ffmpeg path is OFF (`FFMPEG_FALLBACK_ENABLED`, now in `lib/squeeze.ts`), and the second file is a LISTENING COPY made in the browser, not the reader's original. See "Audio slice two, revised". The transcription copy, the length limit and the measurements below still stand.**
+
 Sam hit the 25 MB limit on a 37-minute file and had to shrink it on a third-party website. The size limit is gone; the limit a reader meets is
 LENGTH ("This audio is longer than two hours. Try a shorter one."). Audio only: video is a later block.
 
@@ -4180,6 +4182,89 @@ original follows in the background (`lib/original-upload.ts`, module-level so it
   screen, the playback state machine and its honesty, the verification of the original); 7 glue scenarios (a squeezed copy transcribed as audio.ogg; a failed or unfinished original leaves a whole
   transcript; any original size; the cap; a missing squeezed copy is not replaced by the original; a document is untouched); 6 server mutants and 44 client mutants, all caught (six survived until
   tests named them). **Not proved:** a phone, a slow connection, Safari, Firefox, Groq's acceptance, and the whole flow in a signed-in session (no credentials here).
+
+### Audio slice two, revised: the ffmpeg path is off, the second file is a listening copy, the Chapters tab is live (9 Nov 2026)
+
+Three rulings by Sam, built together. **They supersede the matching parts of "Audio slice two: squeeze in the browser, and send TWO files"**
+(the heavy path being shipped, the second file being the reader's original, and the 7 Nov notices' wording); what that section says about
+the transcription copy, the length limit and the real-Chrome measurements still stands.
+
+**1. The ffmpeg fallback is OFF, by one constant, and the code stays.** `FFMPEG_FALLBACK_ENABLED` is `false` in `lib/squeeze.ts` (it moved
+there from `squeeze-ffmpeg.ts`, next to the gate that reads it; nothing in the heavy path reads it any more). Why, in Sam's words: it
+serves browsers WebCodecs misses, which on Nigerian mobile is essentially Firefox on Android at 0.6%, and nobody there uses it; against
+that, a silent 9 MB download onto someone's mobile data at their first upload, and a GPL question in a product he intends to pitch.
+Shipping it later is that constant (and the licence question settled first). Forcing `engine: "ffmpeg"` bypasses the flag, so
+`npm run check:squeeze` still proves the code behind it (60 s and 10 min through it, too-long, not-audio) while it is off.
+- **A browser without WebCodecs is told so, blaming the BROWSER**: "Grasp can't open audio in this browser. Try Chrome, Edge or Safari."
+  (`SQUEEZE_COPY.unsupportedBrowser`, `UnsupportedBrowserError`). **FLAGGED, mine in the exact words:** Sam said "something like"; and it points a
+  Safari that is too old at Safari, because the code cannot tell an old Safari from a new one.
+- **Asked as early as possible: when the audio tab is chosen, before the file picker** (`canOpenAudioHere()`; the picker is disabled and the
+  sentence shown). The squeezer asks again at the point of use, so a drop or a click in the few milliseconds before the answer is told the
+  same thing, with nothing done to the file. A document never asks. If the browser CAN do the work but not read THIS file (a codec it cannot
+  decode), it is still the file that is "unreadable": that is true of the file, and the fallback is off.
+
+**2. The second file is a LISTENING COPY the browser makes, not the reader's original.** The original was capped at 50 MB by the storage plan,
+so a large file transcribed fine and then never played. Now the small copy goes first and transcription starts on it (unchanged), and a
+copy Grasp makes follows in the background at a quality comfortable for speech and a size that always fits. The reader keeps their own
+file; Grasp is a study tool, not a storage locker. Everything else about the two-file flow stays: background, module-level, survives the
+screen unmounting, `beforeunload` warning, the honest "can't play yet" path as the safety net (it should now almost never fire).
+- **What it is (`LISTEN` in `lib/squeeze.ts`): mono, 48 kHz, Opus at 28 kbps, in WebM.** WebM and not Ogg because Safari plays Opus in WebM
+  (17.4 and up, consistently) and has not been shown to play it in Ogg (WebKit bug reports; I did not test Safari). Made in the browser by the
+  same pipeline as the other copy (`makeListeningCopy`, another profile), decoding the reader's file a second time, in the background.
+  A WebM written to memory has a duration and cues: Chrome's `<audio>` loads it with the real length and SEEKS (checked).
+- **THE TWO NUMBERS Sam asked for, measured in a real Chrome on two real hours (`npm run check:squeeze`):**
+  - **Bitrate 28 kbps; a two-hour input makes 25.9 MB, 52% of the 50 MB storage limit** (the bar is under 60%). 32 kbps was the first choice and
+    measured 29.6 MB (59% on synthetic audio, over 60% on real speech): not "well under", for a difference nobody can hear in speech, so it was
+    refused on its own bar once measured. Real speech (macOS `say`) came out at an effective 27.0 / 30.1 / 33.3 kbps for targets 24 / 28 / 32.
+  - **Could ONE file have served both transcription and playback? Almost, and not comfortably.** WebM at 24 kbps, two hours, is **22.5 MB: it
+    fits Groq's 25 MB cap**, with about 10% to spare. 28 kbps is 25.9 MB: **over by 4%**. The highest WebM rate that fits is about 26.5 kbps. So a
+    single file would have to sit at 24 to 26 kbps, with margins that a long, busy recording could erode (real speech ran about 3% above the
+    synthetic figure). Whether 24 kbps is comfortable to LISTEN to is a matter of ears, and is Sam's to judge before the simplification is put to
+    him: `SQUEEZE_SAMPLES_DIR=<dir> npm run check:squeeze` writes the same 22-second passage of real speech at each rate (the transcription
+    copy, 24, 28 and 32 kbps) to listen to. A set was written to `Claude outputs/listening-samples/`.
+- **The container's framing was under-estimated, and the real encode said so.** The estimate used 1.03 (measured for Ogg) for both. WebM spends a
+  block header on every 20 ms packet and measured 1.08 to 1.09 at these rates, so the estimate came out 4% under what an encode weighs. The
+  overhead is now a field of each profile (Ogg 1.03, WebM 1.10, rounded up), and a test holds the estimate at or above every real encode measured.
+- **The server side:** `createAudioUpload` signs `listen.webm` (not `original.<ext>`) and still sets `size_bytes` to the size of the reader's OWN
+  file, which is how "choose the file again" recognises the file they brought. `finishOriginalUpload(sourceId, uploaded, bytes)` is `ready` only
+  when the object exists and is EXACTLY the size the browser says it sent (the file is no longer the reader's, so its size is no longer compared
+  with theirs). `createOriginalTicket` points an older source (whose path is an `original.m4a`) at `listen.webm` in the same folder, so a WebM is
+  never written under another format's name. **Names kept on purpose:** `original_state`, `original_state_at`, `finishOriginalUpload`,
+  `createOriginalTicket` and `OriginalNotice` keep the "original" they were born with: renaming a column and every reader of it is a migration for
+  no behaviour. They now mean "the playback file"; each file says so at its top. `lib/original-upload.ts` became `lib/listening-copy.ts`, because
+  that one's job changed.
+- **No migration and no Edge Function change.** `transcribe-source` never knew what the second file was.
+- **Copy that is mine, flagged:** the two notice titles and bodies are reworded for a file that is no longer an upload of the original: "Playback is
+  still being prepared" / "You can read the transcript and use the summary, quiz and flashcards now. Playback will be ready when it finishes. Keep
+  this tab open until then." / "Its copy for playback didn't finish, so there is nothing to play. The transcript, chapters, summary, quiz and
+  flashcards all still work." ("This audio can't be played yet", "Choose the file again" and the other two lines are unchanged.)
+- **Existing tests changed on purpose, all because the behaviour changed deliberately:** `lib/squeeze.test.mjs` (the profile gained `container` and
+  `overhead`; the upload screen now calls `prepareListeningCopy` and passes `contentType`; the server action signs `listen.` not `original.`; the
+  source-text check read `original-upload.ts`, now `listening-copy.ts`) and `lib/original-state.test.mjs` (the two notice wordings, and the
+  server check that compared the object's size with the reader's file now compares it with what the browser sent). Nothing else was edited.
+- **Not proved:** Safari and Firefox playback of the WebM (none here), a phone (the second decode competes with the page for CPU in the background),
+  and the whole flow in a signed-in session (no credentials). The listening copy needs a second full decode, so a two-hour file costs about another
+  minute of work on a desktop, in the background, after transcription has started.
+
+**3. The Chapters tab updates itself.** Sam's report: after uploading, the tab showed nothing until a reload. **Cause:** the source page is rendered
+once on the server, and a transcript lands first with its chapters written seconds later (the row only says `ready` after the chapters step). A
+reader who opened the source in between was handed a snapshot with the words and no chapters, and the tab told them Grasp "couldn't divide" the audio:
+a claim about a step that had not finished, shown as though it had failed, and never corrected until they reloaded. The summary panel has watched its
+row from the start; the player did not. **Fix:** `MediaReaderLive` watches the TRANSCRIPT row of this source (`useWatchedRow`, only while it is pending)
+and when the row settles asks the server for the page again in ONE request (`router.refresh()`, once: `createRefreshOnce`), which keeps the tab the
+reader is on and the audio that is playing. The pure decisions live in `lib/transcript-live.ts` (`isTranscriptPending`, `isTranscriptSettled`,
+`shouldRefreshForRow`). `MediaReader` takes `pending` and says "not yet" instead of "couldn't" while the work is going.
+- **Copy that is mine, flagged:** "Grasp is dividing this audio into chapters. They will appear here." and "Grasp is still writing this audio down. It
+  will appear here." (with the source's own noun). A transcript that is `paused` is not pending: that is the reader's to resume, not a wait the page
+  can end.
+- **Tests that fail on the old behaviour** (`components/MediaReaderLive.test.mjs`): the empty tab says "not yet" and not "couldn't" while pending
+  (both tabs); the real `createRowWatcher` is driven through processing, then ready, delivered twice (an event and a poll), and the page is fetched
+  again exactly once; a dropped socket is covered by the poll; the page passes `pending` and the reader watches `transcripts` filtered to this source
+  only while waiting. 79 UI-side mutants in all (the ruling-1 gate, the early check, the listening copy and its server checks, and the live Chapters wire), all caught;
+  the one that survived at first was the Transcripts tab's line, which a render could not reach until the reader took an `initialTab`. The
+  mutation script for those lives in the session scratchpad, not the repo.
+- **Not proved:** the live update against a real session (no credentials here): open a source while it is still being made and watch the Chapters tab
+  fill in without a reload.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

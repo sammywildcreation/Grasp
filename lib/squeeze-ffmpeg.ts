@@ -13,10 +13,9 @@
  * wasm memory. ffmpeg decodes, downmixes to mono, resamples to 16 kHz and encodes Opus into Ogg; only the OUTPUT (about 22 MB for two
  * hours) is held in memory. Progress is read from ffmpeg's own log (its Duration line, then each `time=`), so the percentage is real.
  */
-import { MAX_AUDIO_DURATION_MS, SQUEEZE, TooLongError, UnreadableError, type SqueezeOptions, type SqueezeResult } from "./squeeze";
+import { MAX_AUDIO_DURATION_MS, SQUEEZE, TooLongError, UnreadableError, type AudioProfile, type SqueezeOptions, type SqueezeResult } from "./squeeze";
 
-/** Turn the heavy path off in one place (it is a licensing and weight decision for Sam; see CLAUDE.md). Off: stragglers get "can't read". */
-export const FFMPEG_FALLBACK_ENABLED = true;
+/* The switch for this path is `FFMPEG_FALLBACK_ENABLED` in `lib/squeeze.ts`, next to the gate that reads it: OFF (9 Nov 2026). Nothing here checks it, so a test can force this path and the code stays proved while it is off. */
 
 /** Pinned, with the digests of the exact bytes this code was written and tested against. A CDN that serves anything else is refused. */
 export const FFMPEG_CORE = {
@@ -38,17 +37,17 @@ export const FFMPEG_CORE = {
 /** How much of the percentage the one-time download is allowed to be (the rest is the squeezing). The download is the slow, unknown part. */
 export const DOWNLOAD_SHARE = 0.25;
 
-/** ffmpeg's arguments: mono, 16 kHz, Opus at the speech bitrate, in Ogg. The same output as the light path. */
-export function ffmpegArgs(input: string, output: string): string[] {
+/** ffmpeg's arguments for a profile: mono Opus at its sample rate and bitrate, in its container. The same output as the light path. */
+export function ffmpegArgs(input: string, output: string, profile: AudioProfile = SQUEEZE): string[] {
   return [
     "-i", input,
     "-vn",
-    "-ac", String(SQUEEZE.channels),
-    "-ar", String(SQUEEZE.sampleRate),
+    "-ac", String(profile.channels),
+    "-ar", String(profile.sampleRate),
     "-c:a", "libopus",
-    "-b:a", String(SQUEEZE.bitrate),
+    "-b:a", String(profile.bitrate),
     "-application", "voip",
-    "-f", "ogg",
+    "-f", profile.container,
     "-y", output,
   ];
 }
@@ -123,7 +122,7 @@ self.onmessage = async (e) => {
     const ret = core.ret;
     core.reset();
     if (ret !== 0) { self.postMessage({ type: 'failed', ret }); return; }
-    const out = core.FS.readFile('/out.ogg');
+    const out = core.FS.readFile(m.outName);
     self.postMessage({ type: 'done', data: out.buffer }, [out.buffer]);
   } catch (err) {
     self.postMessage({ type: 'error', message: String((err && err.message) || err) });
@@ -131,8 +130,7 @@ self.onmessage = async (e) => {
 };
 `;
 
-export async function squeezeWithFfmpeg(file: Blob, opts: SqueezeOptions): Promise<SqueezeResult> {
-  if (!FFMPEG_FALLBACK_ENABLED) throw new UnreadableError("The fallback is turned off.");
+export async function squeezeWithFfmpeg(file: Blob, opts: SqueezeOptions, profile: AudioProfile = SQUEEZE): Promise<SqueezeResult> {
   const report = (fraction: number) => opts.onProgress?.(Math.min(1, Math.max(0, fraction)));
   report(0);
 
@@ -185,13 +183,14 @@ export async function squeezeWithFfmpeg(file: Blob, opts: SqueezeOptions): Promi
           }
         } else if (m.type === "done" && m.data) {
           report(1);
-          resolve({ blob: new Blob([m.data], { type: SQUEEZE.mimeType }), durationMs, engine: "ffmpeg" });
+          resolve({ blob: new Blob([m.data], { type: profile.mimeType }), durationMs, engine: "ffmpeg" });
         } else if (m.type === "failed" || m.type === "error") {
           reject(new UnreadableError(m.message ?? tail));
         }
       };
       worker.onerror = (ev) => reject(new UnreadableError(ev.message));
-      worker.postMessage({ coreURL, wasmURL, file, args: ffmpegArgs("/in/input", "/out.ogg") });
+      const outName = `/out.${profile.extension}`;
+      worker.postMessage({ coreURL, wasmURL, file, outName, args: ffmpegArgs("/in/input", outName, profile) });
     });
   } finally {
     worker.terminate();

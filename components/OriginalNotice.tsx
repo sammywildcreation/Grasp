@@ -5,18 +5,19 @@ import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { createOriginalTicket } from "@/app/(app)/actions";
-import { isUploadingOriginal, subscribeOriginalUploads, uploadOriginal } from "@/lib/original-upload";
+import { isPreparingListeningCopy, prepareListeningCopy, subscribeListeningCopies } from "@/lib/listening-copy";
 import { ORIGINAL_COPY, isSameFile, noticeFor, playbackState, type OriginalState } from "@/lib/original-state";
 import { AUDIO_ACCEPT } from "@/lib/upload";
 import { useWatchedRow } from "@/lib/use-watched-row";
 
 /**
- * Said above an audio source's player when its ORIGINAL is not there to play (audio slice two). Honest about both halves: what does not
- * work (playback) and what still does (everything that reads the transcript). A source whose original never arrived is not broken.
+ * Said above an audio source's player when its PLAYBACK file is not there to play (audio slice two; the file is the browser's listening
+ * copy since 9 Nov 2026, see `lib/original-state.ts` for why the names say "original"). Honest about both halves: what does not work
+ * (playback) and what still does (everything that reads the transcript). A source whose copy never arrived is not broken.
  *
  * Shown for 'uploading' (still on its way, in this tab or recently), 'left_behind' (the reader closed the tab) and 'failed'. For the
- * last two it offers the file again; choosing it uploads the original and refreshes the page so the player appears.
- * Renders nothing when the original is there or there was never anything to wait for.
+ * last two it offers the file again; choosing it makes the listening copy again from the file and refreshes the page so the player
+ * appears. Renders nothing when the copy is there or there was never anything to wait for.
  */
 export function OriginalNotice({
   sourceId,
@@ -35,12 +36,12 @@ export function OriginalNotice({
   const [now, setNow] = useState(() => Date.now());
   const input = useRef<HTMLInputElement>(null);
   const activeHere = useSyncExternalStore(
-    subscribeOriginalUploads,
-    () => isUploadingOriginal(sourceId),
+    subscribeListeningCopies,
+    () => isPreparingListeningCopy(sourceId),
     () => false,
   );
 
-  // The page can be open while the original finishes, here or in another tab: follow the row, and fetch the player when it is ready.
+  // The page can be open while the copy finishes, here or in another tab: follow the row, and fetch the player when it is ready.
   useWatchedRow<{ original_state: OriginalState; original_state_at: string | null }>({
     table: "sources",
     select: "original_state, original_state_at",
@@ -77,7 +78,7 @@ export function OriginalNotice({
       return;
     }
     setRow({ state: "uploading", at: new Date().toISOString() });
-    const result = await uploadOriginal(sourceId, file, { path: ticket.path, token: ticket.token });
+    const result = await prepareListeningCopy(sourceId, file, { path: ticket.path, token: ticket.token });
     if (result === "ready") router.refresh();
     else {
       setRow({ state: "failed", at: new Date().toISOString() });

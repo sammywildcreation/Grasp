@@ -13,12 +13,35 @@
  *   - ffmpeg compiled to WebAssembly: ~9.3 MB brotli (32 MB raw) on the FIRST upload of whoever needs it, single-threaded, GPL-built.
  *     `lib/squeeze-ffmpeg.ts`. Used only when the light path cannot decode the file or this browser cannot encode Opus.
  *
+ * THE FFMPEG PATH IS OFF (Sam's ruling, 9 Nov 2026): `FFMPEG_FALLBACK_ENABLED` below is false. It would serve browsers WebCodecs misses
+ * (on Nigerian mobile essentially Firefox on Android, 0.6%) at the price of a silent 9 MB download on someone's first upload and a GPL
+ * question in a product that is going to be pitched. The code stays, behind the flag; shipping it is that one constant. A browser that
+ * cannot run WebCodecs is told so BEFORE a file is chosen (`canOpenAudioHere`), and the sentence blames the browser, not the file.
+ *
  * WHAT IS PRODUCED: mono, 16 kHz (what Groq transcribes at), Opus at 24 kbps, in an OGG container. Groq lists ogg and webm among its
  * accepted types and does not list bare Opus, so Opus sits in Ogg. 24 kbps of speech is three kilobytes a second: two hours is about
  * 22 MB, under the 25 MB cap. That is a budget this file checks (`fitsGroq`), never assumes.
  */
 
-/** What the squeezed file is. One place; the Edge Function reads the extension from the stored path. */
+/** A kind of audio file Grasp makes in the browser: what it is and how it is wrapped. */
+export type AudioProfile = {
+  sampleRate: number;
+  channels: number;
+  bitrate: number;
+  codec: "opus";
+  extension: string;
+  mimeType: string;
+  container: "ogg" | "webm";
+  /**
+   * What the container's framing adds on top of the bitrate, as a multiplier, MEASURED in a real Chrome (`npm run check:squeeze`) and
+   * rounded up so the estimate is never below what an encode really weighs. Ogg: two hours came to 20.3 MB against 21.6 MB of audio.
+   * WebM is heavier: a block header on every 20 ms packet, so it costs more the lower the bitrate (measured 1.09 at 24 kbps, 1.08 at
+   * 28 and 32), and 1.10 covers all three.
+   */
+  overhead: number;
+};
+
+/** The copy a machine reads (Groq). One place; the Edge Function reads the extension from the stored path. */
 export const SQUEEZE = {
   sampleRate: 16_000,
   channels: 1,
@@ -26,7 +49,47 @@ export const SQUEEZE = {
   codec: "opus",
   extension: "ogg",
   mimeType: "audio/ogg",
-} as const;
+  container: "ogg",
+  overhead: 1.03,
+} as const satisfies AudioProfile;
+
+/**
+ * The copy a person LISTENS to (9 Nov 2026): what the source page's player plays, instead of the reader's original. The original
+ * was capped by the storage plan (50 MB) and a long file transcribed fine and then never played. This is made in the browser at a
+ * quality that is comfortable for speech and small enough that two hours always fits well under that limit. The reader keeps their
+ * own file; Grasp is a study tool, not a storage locker.
+ *
+ * 28 kbps mono Opus at 48 kHz in WebM. Measured in a real Chrome: two hours is 25.8 MB, 49% of the 50 MB limit (the bar is under 60%).
+ * 32 kbps was the first choice and measured 29.6 MB (59%, and over 60% on real speech): not "well under", for a difference nobody can
+ * hear in speech. Opus is built for exactly this: 24 to 32 kbps mono is its range for clear speech.
+ * WebM and not Ogg because Safari plays Opus in WebM (17.4 and up, consistently) and has not been shown to play it in Ogg; Chrome, Edge
+ * and Firefox play both. A WebM written to memory has a duration and cues, so `<audio>` loads it with a real length and SEEKS (checked).
+ *
+ * COULD ONE FILE HAVE SERVED BOTH? Measured, two real hours in WebM: 24 kbps is 22.5 MB and fits Groq's 25 MB cap; 28 kbps is 25.8 MB
+ * and does not, by 3%. The highest rate that fits is about 27 kbps, and at that margin a long, busy recording could tip it over.
+ * Whether 24 or 27 kbps is comfortable is a matter of ears and is Sam's to judge: `SQUEEZE_SAMPLES_DIR=... npm run check:squeeze`
+ * writes real speech at each rate to listen to. This file picks the comfortable side of that line and keeps the two-file flow, which
+ * was the ruling; the simplification is a decision for him with those samples in hand.
+ */
+export const LISTEN = {
+  sampleRate: 48_000,
+  channels: 1,
+  bitrate: 28_000,
+  codec: "opus",
+  extension: "webm",
+  mimeType: "audio/webm",
+  container: "webm",
+  overhead: 1.10,
+} as const satisfies AudioProfile;
+
+/**
+ * The storage plan's per-file limit (Supabase free plan, global). Grasp does not set it; it is what bounds a file in the bucket, and the
+ * reason the listening copy exists. A test holds the listening copy's two-hour size well under it.
+ */
+export const STORAGE_FILE_LIMIT_BYTES = 50 * 1024 * 1024;
+
+/** How much of the storage limit a two-hour listening copy may use. "Well under": more than 60% would not be. */
+export const LISTEN_BUDGET_SHARE = 0.6;
 
 /** The length a reader may bring: two hours (Sam's ruling, 7 Nov 2026). The only limit they meet. */
 export const MAX_AUDIO_DURATION_MS = 2 * 60 * 60 * 1000;
@@ -37,17 +100,21 @@ export const MAX_AUDIO_DURATION_MS = 2 * 60 * 60 * 1000;
  */
 export const GROQ_MAX_BYTES = 25 * 1024 * 1024;
 
-/**
- * Ogg's framing costs a little on top of the audio: a page header per packet batch. Measured, not guessed: a real two-hour encode
- * through this module (`npm run check:squeeze`) is within this allowance. Used only for the estimate.
- */
-const CONTAINER_OVERHEAD = 1.03;
-
-/** What a squeezed file of this length will weigh, from the bitrate: the budget that has to hold at two hours. */
-export function estimateSqueezedBytes(durationMs: number): number {
+/** What a file of this length will weigh at a profile's bitrate: the budget that has to hold at two hours. */
+export function estimateBytes(profile: Pick<AudioProfile, "bitrate" | "overhead">, durationMs: number): number {
   const seconds = Math.max(0, durationMs) / 1000;
-  return Math.ceil(((SQUEEZE.bitrate / 8) * seconds) * CONTAINER_OVERHEAD);
+  return Math.ceil(((profile.bitrate / 8) * seconds) * profile.overhead);
 }
+
+/** What a squeezed (transcription) file of this length will weigh. */
+export const estimateSqueezedBytes = (durationMs: number): number => estimateBytes(SQUEEZE, durationMs);
+
+/** What a listening copy of this length will weigh. */
+export const estimateListeningBytes = (durationMs: number): number => estimateBytes(LISTEN, durationMs);
+
+/** The highest bitrate at which a file of this length still fits Groq's cap, in a container with this overhead: the answer to "could one file serve both?". */
+export const maxBitrateUnderGroq = (durationMs: number, overhead: number = LISTEN.overhead): number =>
+  Math.floor((GROQ_MAX_BYTES / overhead) * 8 / (Math.max(1, durationMs) / 1000));
 
 /** Does a squeezed file of this many bytes fit what Groq takes? */
 export const fitsGroq = (bytes: number): boolean => bytes <= GROQ_MAX_BYTES;
@@ -57,6 +124,21 @@ export class TooLongError extends Error {
   constructor(readonly durationMs: number) {
     super("This audio is longer than two hours.");
     this.name = "TooLongError";
+  }
+}
+
+/**
+ * Turn the heavy path (ffmpeg compiled to WebAssembly, `lib/squeeze-ffmpeg.ts`) on or off in one place. OFF by Sam's ruling, 9 Nov 2026
+ * (see the header). The code is not deleted: a later decision to ship it is changing this to true, and the licence question for the
+ * GPL-built core being settled first.
+ */
+export const FFMPEG_FALLBACK_ENABLED = false;
+
+/** This BROWSER cannot open audio: it lacks WebCodecs audio encoding and the heavy path is off. The file is fine. */
+export class UnsupportedBrowserError extends Error {
+  constructor() {
+    super("This browser cannot open audio.");
+    this.name = "UnsupportedBrowserError";
   }
 }
 
@@ -81,8 +163,10 @@ export type SqueezeOptions = {
   /** 0 to 1, real: the time converted over the time there is. */
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
-  /** Tests force a path. A reader never does. */
+  /** Tests force a path (forcing "ffmpeg" bypasses the flag, so the code behind it stays testable). A reader never does. */
   engine?: SqueezeEngine;
+  /** What to make. The copy a machine reads by default; `LISTEN` for the copy a person plays. */
+  profile?: AudioProfile;
 };
 
 /**
@@ -91,6 +175,9 @@ export type SqueezeOptions = {
 export const SQUEEZE_COPY = {
   tooLong: "This audio is longer than two hours. Try a shorter one.",
   unreadable: "Grasp can't read this file. Try MP3, M4A or WAV.",
+  // Sam's wording (9 Nov 2026). It blames the browser, because the file is fine. For an old Safari it points at Safari: it cannot tell
+  // a Safari that is too old from one that is new enough, and that is FLAGGED.
+  unsupportedBrowser: "Grasp can't open audio in this browser. Try Chrome, Edge or Safari.",
   progressTitle: "Getting your file ready",
   progressLine: "Squeezing it down so it uploads quickly.",
 } as const;
@@ -99,24 +186,34 @@ export const SQUEEZE_COPY = {
 export function squeezeErrorMessage(e: unknown): string | null {
   if (e instanceof TooLongError) return SQUEEZE_COPY.tooLong;
   if (e instanceof UnreadableError) return SQUEEZE_COPY.unreadable;
+  if (e instanceof UnsupportedBrowserError) return SQUEEZE_COPY.unsupportedBrowser;
   return null;
 }
 
 /** Can this browser encode what we send? Checked before any work is done, because Opus is the one codec a browser may lack. */
-export async function canSqueezeWithWebCodecs(): Promise<boolean> {
+export async function canSqueezeWithWebCodecs(profile: AudioProfile = SQUEEZE): Promise<boolean> {
   if (typeof globalThis === "undefined") return false;
-  const g = globalThis as unknown as { AudioEncoder?: unknown; AudioDecoder?: unknown; isSecureContext?: boolean };
+  const g = globalThis as unknown as { AudioEncoder?: unknown; AudioDecoder?: unknown };
   if (!g.AudioEncoder || !g.AudioDecoder) return false;
   try {
     const { canEncodeAudio } = await import("mediabunny");
-    return await canEncodeAudio(SQUEEZE.codec, {
-      numberOfChannels: SQUEEZE.channels,
-      sampleRate: SQUEEZE.sampleRate,
-      bitrate: SQUEEZE.bitrate,
+    return await canEncodeAudio(profile.codec, {
+      numberOfChannels: profile.channels,
+      sampleRate: profile.sampleRate,
+      bitrate: profile.bitrate,
     });
   } catch {
     return false;
   }
+}
+
+/**
+ * Can this browser open audio at all? Asked as early as possible, when the reader chooses the audio tab and before the file picker,
+ * so nobody chooses a file only to be refused. True when WebCodecs can encode Opus here, or when the heavy path is allowed.
+ */
+export async function canOpenAudioHere(): Promise<boolean> {
+  if (FFMPEG_FALLBACK_ENABLED) return true;
+  return canSqueezeWithWebCodecs(SQUEEZE);
 }
 
 /**
@@ -126,24 +223,33 @@ export async function canSqueezeWithWebCodecs(): Promise<boolean> {
  * Throws `TooLongError` for more than two hours, `UnreadableError` when no path can read the file, and rethrows an abort.
  */
 export async function squeezeAudio(file: Blob, opts: SqueezeOptions = {}): Promise<SqueezeResult> {
+  const profile = opts.profile ?? SQUEEZE;
   const wantFfmpeg = opts.engine === "ffmpeg";
-  if (!wantFfmpeg && (opts.engine === "webcodecs" || (await canSqueezeWithWebCodecs()))) {
+  const light = !wantFfmpeg && (opts.engine === "webcodecs" || (await canSqueezeWithWebCodecs(profile)));
+  if (light) {
     try {
-      return await squeezeWithWebCodecs(file, opts);
+      return await squeezeWithWebCodecs(file, opts, profile);
     } catch (e) {
       if (e instanceof TooLongError || (e instanceof DOMException && e.name === "AbortError")) throw e;
       // The light path could not read THIS file (a codec this browser cannot decode, a container it did not recognise). The heavy
-      // path may; it is never used for anything the light one could do.
-      if (opts.engine === "webcodecs") throw e instanceof UnreadableError ? e : new UnreadableError(String(e));
+      // path may, when it is allowed; it is never used for anything the light one could do.
+      if (opts.engine === "webcodecs" || !FFMPEG_FALLBACK_ENABLED) throw e instanceof UnreadableError ? e : new UnreadableError(String(e));
     }
+  } else if (!wantFfmpeg && !FFMPEG_FALLBACK_ENABLED) {
+    // This browser cannot do the work at all and the heavy path is off: the BROWSER is what is wrong, and the reader is told so.
+    throw new UnsupportedBrowserError();
   }
   const { squeezeWithFfmpeg } = await import("./squeeze-ffmpeg");
-  return squeezeWithFfmpeg(file, opts);
+  return squeezeWithFfmpeg(file, opts, profile);
 }
 
+/** The copy a person listens to (`LISTEN`): the same pipeline, another profile. Light path only unless the flag is on. */
+export const makeListeningCopy = (file: Blob, opts: Omit<SqueezeOptions, "profile"> = {}): Promise<SqueezeResult> =>
+  squeezeAudio(file, { ...opts, profile: LISTEN });
+
 /** The light path, exported so a test can run it alone. */
-export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}): Promise<SqueezeResult> {
-  const { Input, BlobSource, ALL_FORMATS, Output, OggOutputFormat, BufferTarget, Conversion, ConversionCanceledError } = await import(
+export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}, profile: AudioProfile = SQUEEZE): Promise<SqueezeResult> {
+  const { Input, BlobSource, ALL_FORMATS, Output, OggOutputFormat, WebMOutputFormat, BufferTarget, Conversion, ConversionCanceledError } = await import(
     "mediabunny"
   );
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
@@ -162,17 +268,17 @@ export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}
     const durationMs = Math.round(seconds * 1000);
     if (durationMs > MAX_AUDIO_DURATION_MS) throw new TooLongError(durationMs);
 
-    const output = new Output({ format: new OggOutputFormat(), target: new BufferTarget() });
+    const output = new Output({ format: profile.container === "webm" ? new WebMOutputFormat() : new OggOutputFormat(), target: new BufferTarget() });
     const conversion = await Conversion.init({
       input,
       output,
       showWarnings: false,
       tags: {},
       audio: {
-        codec: SQUEEZE.codec,
-        numberOfChannels: SQUEEZE.channels,
-        sampleRate: SQUEEZE.sampleRate,
-        bitrate: SQUEEZE.bitrate,
+        codec: profile.codec,
+        numberOfChannels: profile.channels,
+        sampleRate: profile.sampleRate,
+        bitrate: profile.bitrate,
         forceTranscode: true,
       },
     });
@@ -193,7 +299,7 @@ export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}
     const buffer = output.target.buffer;
     if (!buffer) throw new UnreadableError("Nothing was produced.");
     opts.onProgress?.(1);
-    return { blob: new Blob([buffer], { type: SQUEEZE.mimeType }), durationMs, engine: "webcodecs" };
+    return { blob: new Blob([buffer], { type: profile.mimeType }), durationMs, engine: "webcodecs" };
   } finally {
     input.dispose();
   }

@@ -1,11 +1,15 @@
 /**
- * What becomes of the ORIGINAL file of an audio source (audio slice two, 7 Nov 2026).
+ * What becomes of the PLAYBACK file of an audio source (audio slice two, 7 Nov 2026; the file changed 9 Nov 2026).
  *
- * The browser uploads a squeezed copy first and the original afterwards, in the background. The squeezed copy is for a machine to
- * read; the player must play the original. So the original can be in four situations the page has to tell apart, and tell the
- * truth about: there (or nothing to wait for), still on its way, left behind (the reader closed the tab), or failed. A source in any of
- * the last three is not broken: the transcript, chapters, summary, quiz and flashcards all read the transcript. Only playback needs
- * the original.
+ * NAMING: this column family (`original_state`, `original_state_at`) and these identifiers were born when the second file WAS the
+ * reader's original. Since 9 Nov 2026 it is a LISTENING COPY the browser makes (`LISTEN` in `lib/squeeze.ts`), because the original was
+ * capped by the storage plan and a long file transcribed and then never played. The names were kept on purpose (renaming a column and
+ * every reader of it is a migration for no behaviour); read "original" below as "the playback file".
+ *
+ * The browser uploads a small copy for transcription first and the listening copy afterwards, in the background. So the playback file
+ * can be in four situations the page has to tell apart, and tell the truth about: there (or nothing to wait for), still on its way, left
+ * behind (the reader closed the tab), or failed. A source in any of the last three is not broken: the transcript, chapters, summary,
+ * quiz and flashcards all read the transcript. Only playback needs the file.
  */
 
 /** Mirrors `sources.original_state`. Null: nothing to wait for (a document, or audio made before the two-file upload). */
@@ -37,19 +41,19 @@ export function playbackState(a: {
   return a.now - at <= ORIGINAL_UPLOAD_GRACE_MS ? "uploading" : "left_behind";
 }
 
-/** Can the reader be given something to press to bring the original back? Yes whenever it is not there and not on its way. */
+/** Can the reader be given something to press to bring the playback file back? Yes whenever it is not there and not on its way. */
 export const canAddOriginalAgain = (p: PlaybackState): boolean => p === "left_behind" || p === "failed";
 
 /**
  * The words, which are MINE and flagged (nothing was drawn). Honest about what still works, and about what the reader can do.
  */
 export const ORIGINAL_COPY = {
-  uploadingTitle: "The original is still uploading",
+  uploadingTitle: "Playback is still being prepared",
   uploadingBody:
-    "You can read the transcript and use the summary, quiz and flashcards now. Playback will be ready when the upload finishes. Keep this tab open until then.",
+    "You can read the transcript and use the summary, quiz and flashcards now. Playback will be ready when it finishes. Keep this tab open until then.",
   missingTitle: "This audio can't be played yet",
   missingBody:
-    "Its original didn't finish uploading, so there is nothing to play. The transcript, chapters, summary, quiz and flashcards all still work.",
+    "Its copy for playback didn't finish, so there is nothing to play. The transcript, chapters, summary, quiz and flashcards all still work.",
   chooseAgain: "Choose the file again",
   notTheSameFile: "That doesn't look like the file you uploaded. Choose the same one.",
   retryFailed: "That didn't upload. Try again.",
@@ -62,6 +66,6 @@ export function noticeFor(p: PlaybackState): { title: string; body: string; canA
   return { title: ORIGINAL_COPY.missingTitle, body: ORIGINAL_COPY.missingBody, canAddAgain: true };
 }
 
-/** The file a reader chooses again must be the one they brought: the same size is the cheap check that catches the wrong one. */
+/** The file a reader chooses again must be the one they brought (`sources.size_bytes` is the size of THEIR file): the same size is the cheap check that catches the wrong one. */
 export const isSameFile = (chosen: { size: number }, originalBytes: number | null): boolean =>
   originalBytes === null || chosen.size === originalBytes;

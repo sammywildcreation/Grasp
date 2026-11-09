@@ -3,6 +3,7 @@ import { Card } from "@/components/Card";
 import { Chip } from "@/components/Chip";
 import { DeleteSourceDialogPreview } from "@/components/DeleteSourceDialogPreview";
 import { DocumentText } from "@/components/DocumentText";
+import { DocumentUpload } from "@/components/DocumentUpload";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
@@ -43,6 +44,7 @@ import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { MediaReader } from "@/components/MediaReader";
+import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
 import { ReaderToolbarPreview } from "@/components/ReaderToolbarPreview";
@@ -911,6 +913,42 @@ State the counterfactual and how confident you are in it.`}
         </div>
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
           <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} noun="audio" />
+        </div>
+      </Block>
+
+      <Block title="Audio source — still being made, and playback not ready">
+        {/* 9 Nov 2026. The Chapters tab says "not yet" while the work is going, never "couldn't"; the notices are the playback file's
+            states. The notices are the real words from noticeFor, in the real Notice. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReader
+            audioUrl={null}
+            durationMs={80000}
+            segments={[{ id: 0, text: "Today we look at how a venture shows that the change it claims is real.", start_ms: 0, end_ms: 6200 }]}
+            chapters={null}
+            noun="audio"
+            pending
+          />
+        </div>
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} noun="audio" pending />
+        </div>
+        <div className="flex flex-col gap-4 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          {(["uploading", "failed"] as const).map((state) => {
+            const words = noticeFor(state);
+            return words ? (
+              <div key={state} className="flex flex-col items-start gap-3">
+                <Notice title={words.title}>{words.body}</Notice>
+                {words.canAddAgain ? <Button variant="secondary">Choose the file again</Button> : null}
+              </div>
+            ) : null;
+          })}
+        </div>
+      </Block>
+
+      <Block title="New source — the audio tab">
+        {/* The real screen. Choose the audio tab: in a browser with no WebCodecs the picker is off and the browser is named before any file. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+          <DocumentUpload />
         </div>
       </Block>
 
