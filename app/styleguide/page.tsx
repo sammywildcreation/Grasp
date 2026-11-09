@@ -916,6 +916,34 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="Audio source — pinned player over a long list">
+        {/* 9 Nov 2026. The player and the tabs stay at the top of the pane and the list scrolls under them. The box is the pane in
+            miniature: a fixed height that scrolls, so the gallery shows the pinned ground and a row scrolled to. */}
+        {/* The scroller has no padding of its own and the content is padded by a div inside it: the real pane's shape. A sticky element
+            sticks inside the scroller's padding, so a padded scroller would pin the player 32px down. */}
+        <div data-pane-fixture="" className="h-120 overflow-y-auto rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+          <div className="px-4 py-5 sm:p-8">
+          <MediaReader
+            audioUrl={null}
+            durationMs={1_800_000}
+            segments={Array.from({ length: 40 }, (_, i) => ({
+              id: i,
+              text: `Line ${i + 1}: a stretch of what was said about how a venture shows that the change it claims is real, and what a funder wants to see before they believe it.`,
+              start_ms: i * 45_000,
+              end_ms: i * 45_000 + 44_000,
+            }))}
+            chapters={Array.from({ length: 12 }, (_, i) => ({
+              title: `Chapter ${i + 1}: what proof looks like`,
+              start_ms: i * 150_000,
+              end_ms: i * 150_000 + 149_000,
+              description: "What a funder wants to see before they believe a claim, and what the venture can honestly show.",
+            }))}
+            noun="audio"
+          />
+          </div>
+        </div>
+      </Block>
+
       <Block title="Audio source — still being made, and playback not ready">
         {/* 9 Nov 2026. The Chapters tab says "not yet" while the work is going, never "couldn't"; the notices are the playback file's
             states. The notices are the real words from noticeFor, in the real Notice. */}

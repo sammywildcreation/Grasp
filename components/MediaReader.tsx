@@ -108,74 +108,114 @@ export function MediaReader({
   const active = segmentAt(segments, position);
   const shown = chapters && chapters.length > 0 ? chapters : null;
 
+  // Where the bottom of the pinned area is, measured from the top of the scrolling pane, so a row scrolled TO is never left behind it
+  // (`scrollMarginTop` on every row). Measured and not guessed: the pinned area's height changes with the viewport and with the tab,
+  // and its top is the desktop header's height from `lg`. Zero when nothing is pinned (a short window, below).
+  const root = useRef<HTMLDivElement>(null);
+  const pin = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pin.current;
+    const host = root.current;
+    if (!el || !host) return;
+    const measure = () => {
+      const style = getComputedStyle(el);
+      const pinned = style.position === "sticky";
+      const top = pinned ? parseFloat(style.top) || 0 : 0;
+      host.style.setProperty("--media-pin-bottom", pinned ? `${top + el.offsetHeight}px` : "0px");
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
+  // A row scrolled to clears the pinned area, plus a little air.
+  const rowScroll = { scrollMarginTop: "calc(var(--media-pin-bottom, 0px) + 8px)" } as const;
+
   return (
-    <div className="mx-auto flex w-full max-w-180 flex-col gap-6">
+    <div ref={root} className="mx-auto flex w-full max-w-180 flex-col">
       {audioUrl ? <audio ref={audio} src={audioUrl} preload="metadata" /> : null}
 
-      {notice}
+      {/* Not pinned: it says something about the file, and scrolls away with the content. */}
+      {notice ? <div className="pb-6">{notice}</div> : null}
 
-      <div className="flex flex-col gap-3 rounded-18 bg-bg-weak-50 p-4">
-        <div className="flex items-center justify-center gap-4">
-          <button
-            type="button"
-            onClick={() => nudge(-5000)}
-            disabled={!audioUrl}
-            aria-label="Back 5 seconds"
-            className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
-          >
-            −5s
-          </button>
-          <button
-            type="button"
-            disabled={!audioUrl}
-            onClick={() => {
-              const el = audio.current;
-              if (!el) return;
-              if (el.paused) void el.play().catch(() => {});
-              else el.pause();
-            }}
-            aria-label={playing ? "Pause" : "Play"}
-            className="flex size-12 items-center justify-center rounded-full bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:bg-bg-soft-200 disabled:text-text-soft-400"
-          >
-            <Icon name={playing ? "pause" : "play"} className="size-6" />
-          </button>
-          <button
-            type="button"
-            onClick={() => nudge(5000)}
-            disabled={!audioUrl}
-            aria-label="Forward 5 seconds"
-            className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
-          >
-            +5s
-          </button>
-        </div>
+      {/* PINNED (Sam, 9 Nov 2026): the player and the tab pair stay at the top of the pane and the lists scroll under them. The title is
+          not here: the page header already carries it. Sticky inside the pane's own scroller, so nothing about seeking, the tabs or the
+          live refresh changes: the same elements in the same order, one wrapper around the first two.
+          - The ground is `bg/white-0`, the pane's own, so text scrolling under it cannot show through in either theme.
+          - From `lg` it sits under the pane's sticky header: `--source-header-h` is that header plus 16px of air (`SourceBody`'s
+            `readingTop`), and the air is taken back off. Below `lg` the title is outside the scroller and the top is 0.
+          - Only where there is room: in a window under 560px tall a pinned player would leave a sliver for the list, so it scrolls
+            with the content there. */}
+      <div
+        ref={pin}
+        data-media-pin=""
+        className="relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 [@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-0 lg:[@media(min-height:560px)]:top-[calc(var(--source-header-h,16px)_-_16px)]"
+      >
+        <div className="flex flex-col gap-2 rounded-18 bg-bg-weak-50 p-3 sm:gap-3 sm:p-4">
+          <div className="flex items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => nudge(-5000)}
+              disabled={!audioUrl}
+              aria-label="Back 5 seconds"
+              className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+            >
+              −5s
+            </button>
+            <button
+              type="button"
+              disabled={!audioUrl}
+              onClick={() => {
+                const el = audio.current;
+                if (!el) return;
+                if (el.paused) void el.play().catch(() => {});
+                else el.pause();
+              }}
+              aria-label={playing ? "Pause" : "Play"}
+              className="flex size-12 items-center justify-center rounded-full bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:bg-bg-soft-200 disabled:text-text-soft-400"
+            >
+              <Icon name={playing ? "pause" : "play"} className="size-6" />
+            </button>
+            <button
+              type="button"
+              onClick={() => nudge(5000)}
+              disabled={!audioUrl}
+              aria-label="Forward 5 seconds"
+              className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+            >
+              +5s
+            </button>
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <input
-            type="range"
-            min={0}
-            max={Math.max(length, 1)}
-            step={100}
-            value={Math.min(position, Math.max(length, 1))}
-            disabled={!audioUrl}
-            aria-label={words.positionLabel}
-            aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
-            onChange={(e) => {
-              const el = audio.current;
-              if (!el) return;
-              el.currentTime = Number(e.target.value) / 1000;
-              setPosition(Number(e.target.value));
-            }}
-            className="w-full accent-fill-primary"
-          />
-          <div className="flex justify-between text-caption text-text-sub-600">
-            <span>{formatMediaTime(position)}</span>
-            <span>{formatMediaTime(length)}</span>
+          <div className="flex flex-col gap-1">
+            <input
+              type="range"
+              min={0}
+              max={Math.max(length, 1)}
+              step={100}
+              value={Math.min(position, Math.max(length, 1))}
+              disabled={!audioUrl}
+              aria-label={words.positionLabel}
+              aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
+              onChange={(e) => {
+                const el = audio.current;
+                if (!el) return;
+                el.currentTime = Number(e.target.value) / 1000;
+                setPosition(Number(e.target.value));
+              }}
+              className="w-full accent-fill-primary"
+            />
+            <div className="flex justify-between text-caption text-text-sub-600">
+              <span>{formatMediaTime(position)}</span>
+              <span>{formatMediaTime(length)}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className="flex flex-col gap-4">
         <div role="tablist" aria-label={words.tabsLabel} className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
           {(
             [
@@ -197,37 +237,37 @@ export function MediaReader({
             </button>
           ))}
         </div>
+      </div>
 
-        {tab === "chapters" ? (
-          shown ? (
-            <ol className="flex flex-col gap-6">
-              {shown.map((c) => (
-                <li key={`${c.start_ms}-${c.end_ms}`} className="flex flex-col gap-2">
-                  <TimeChip ms={c.start_ms} onSeek={seek} />
-                  <h2 className="text-card-title text-text-strong-950">{c.title}</h2>
-                  <p className="text-body text-text-sub-600">{c.description}</p>
-                </li>
-              ))}
-            </ol>
-          ) : (
-            // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for. While the work is still going it says "not yet".
-            <p className="text-body text-text-sub-600">
-              {pending ? (segments.length > 0 ? words.chaptersPending : words.transcriptPending) : words.chaptersEmpty}
-            </p>
-          )
-        ) : segments.length > 0 ? (
-          <ol className="flex flex-col gap-4">
-            {segments.map((s) => (
-              <li key={s.id} className="flex flex-col items-start gap-1.5">
-                <TimeChip ms={s.start_ms} onSeek={seek} />
-                <p className={`text-body ${active?.id === s.id ? "text-text-strong-950" : "text-text-sub-600"}`}>{s.text}</p>
+      {tab === "chapters" ? (
+        shown ? (
+          <ol className="flex flex-col gap-6">
+            {shown.map((c) => (
+              <li key={`${c.start_ms}-${c.end_ms}`} className="flex flex-col gap-2" style={rowScroll}>
+                <TimeChip ms={c.start_ms} onSeek={seek} />
+                <h2 className="text-card-title text-text-strong-950">{c.title}</h2>
+                <p className="text-body text-text-sub-600">{c.description}</p>
               </li>
             ))}
           </ol>
         ) : (
-          <p className="text-body text-text-sub-600">{pending ? words.transcriptPending : words.noTranscript}</p>
-        )}
-      </div>
+          // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for. While the work is still going it says "not yet".
+          <p className="text-body text-text-sub-600">
+            {pending ? (segments.length > 0 ? words.chaptersPending : words.transcriptPending) : words.chaptersEmpty}
+          </p>
+        )
+      ) : segments.length > 0 ? (
+        <ol className="flex flex-col gap-4">
+          {segments.map((s) => (
+            <li key={s.id} className="flex flex-col items-start gap-1.5" style={rowScroll}>
+              <TimeChip ms={s.start_ms} onSeek={seek} />
+              <p className={`text-body ${active?.id === s.id ? "text-text-strong-950" : "text-text-sub-600"}`}>{s.text}</p>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-body text-text-sub-600">{pending ? words.transcriptPending : words.noTranscript}</p>
+      )}
     </div>
   );
 }

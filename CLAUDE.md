@@ -4266,6 +4266,40 @@ reader is on and the audio that is playing. The pure decisions live in `lib/tran
 - **Not proved:** the live update against a real session (no credentials here): open a source while it is still being made and watch the Chapters tab
   fill in without a reload.
 
+### Audio: the player and the tabs are pinned (9 Nov 2026)
+
+Sam, after using the transcript view on a 37-minute file: the PLAYER and the Chapters/Transcripts tab pair stay at the top of the content
+area and the lists scroll under them. **`MediaReader` only: the document reader, `SourceBody`, `PdfDocument` and `DocumentText` are untouched**
+(pinned by a hash in `components/MediaReaderPin.test.mjs`, so a change to them fails there and is made on purpose).
+- **Shape.** One wrapper (`data-media-pin`) round the player card and the tab pair; the lists, the notice about the file and everything else
+  are where they were. The title is NOT pinned (Sam named only the player and the tabs, and the page header already carries it); the reader is
+  not given a title. The notice (`OriginalNotice`) scrolls away with the content.
+- **It is `position: sticky` inside the pane's own scroller**, so seeking, the tabs and the live chapter refresh are the same elements with
+  the same wiring: a refresh keeps the scroll position and the audio, as before.
+- **The ground is `bg/white-0`, the pane's own token**, so text scrolling under it cannot show through in either theme (hit-tested in the
+  browser: the pinned box is the element at every point of its height, light and dark). No border, shadow or blur, so a short transcript with
+  nothing to scroll looks as it did. `z-5`, above the rows and below the page header (`z-10`).
+- **The top.** Below `lg` the title is outside the scroller and the top is 0. From `lg` it sits under the sticky page header:
+  `calc(var(--source-header-h,16px) - 16px)`, because `--source-header-h` is the header's height plus the 16px of air `SourceBody` adds
+  (`readingTop = chromeHeight + 16`). **That 16 is one number in two files**, and a test holds both.
+  **A sticky element sticks inside its scroller's padding**, which cost a wrong measurement before it was understood: the real pane's scroller
+  has no padding of its own (its padding is on a div inside), which is what lets the pinned area reach the edge. The test pins that class
+  string, and the style guide's fixture is built the same way.
+- **Only where there is room.** `[@media(min-height:560px)]`: in a window under 560px tall a pinned player would leave a sliver for the list,
+  so it scrolls with the content there. Measured at 360x640 the pinned area is 188px, a third of a 640px-tall phone's content area (22% of an 844px
+  one); `check:overflow` is clean at 360 and 390. The player card is tighter below `sm` (smaller padding and gaps).
+- **A row scrolled to must not end up behind the player.** Every row carries `scroll-margin-top: calc(var(--media-pin-bottom, 0px) + 8px)`, and
+  `--media-pin-bottom` is MEASURED (the pinned area's top plus its height; zero when nothing is pinned) and kept current by a `ResizeObserver` and
+  the window's resize. Checked in the browser: a chapter row and a transcript row scrolled to land exactly 8px below the pinned area, in both
+  themes. **Nothing in the player scrolls a row on seek today**: tapping a timestamp seeks the audio and does not move the list, so this
+  margin is for any scroll-to (the browser's, or a later one) and not something a seek currently exercises. Say so if Sam expects the list to
+  follow the playing line: that is not built.
+- **Not proved:** the real source page (no credentials here): the style guide's fixture is the pane in miniature, not the page, so the header's
+  measured height and the mobile top bar are exercised only by reasoning and by the test that pins the `+ 16`. A phone, and Safari's handling of
+  sticky inside an overflow scroller (long-standing, but not seen here).
+- **Tests:** 11 in `MediaReaderPin.test.mjs`; 25 mutants of the layout and the document files, all caught; the full glue mutation pass is
+  unaffected by this change and was run to completion before the commit.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
