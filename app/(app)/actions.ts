@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { classifyUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
 import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
+import { checkRange } from "@/lib/media-range";
 import {
   FLASHCARDS_START,
   interpretCapacity,
@@ -227,6 +228,41 @@ export async function createOriginalTicket(
     .update({ storage_path: path, original_state: "uploading", original_state_at: new Date().toISOString() })
     .eq("id", sourceId);
   return { ok: true, path, token: signed.token, bytes: (source.size_bytes as number | null) ?? null };
+}
+
+/**
+ * Remember (or forget) the part of an audio source the reader chose: "Select Part" and "Clear" (AUDIO-VIDEO-UI.md 2.6).
+ *
+ * It SCOPES GENERATION and nothing else (read by summary, quiz and flashcards in part two): the file is not cut, nothing is
+ * re-encoded, no source is made, and the transcript and chapters stay whole. Checked here against the length stored on the row, with
+ * the same function the screen uses, and again by the table's own constraint: a range that is not after its start, or runs past the end,
+ * is refused here and could not be stored anyway. `null` clears it.
+ */
+export async function setSourceRange(
+  sourceId: string,
+  range: { startMs: number; endMs: number } | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "Not signed in." };
+
+  const { data: source } = await supabase.from("sources").select("kind, duration_ms").eq("id", sourceId).maybeSingle();
+  if (!source || source.kind !== "audio") return { ok: false, error: "Not found." };
+
+  if (range !== null) {
+    const checked = checkRange(range.startMs, range.endMs, (source.duration_ms as number | null) ?? null);
+    if (!checked.ok) return { ok: false, error: "That part can't be used." };
+  }
+
+  const { data, error } = await supabase
+    .from("sources")
+    .update({ range_start_ms: range?.startMs ?? null, range_end_ms: range?.endMs ?? null })
+    .eq("id", sourceId)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  // A write RLS refused succeeds with zero rows; saying "saved" over it is the one wrong answer.
+  if (!data || data.length === 0) return { ok: false, error: "That source is not yours to change." };
+  return { ok: true };
 }
 
 /**

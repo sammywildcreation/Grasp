@@ -5,6 +5,7 @@ import { OriginalNotice } from "@/components/OriginalNotice";
 import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
 import { MediaReaderLive } from "@/components/MediaReaderLive";
 import { isTranscriptPending } from "@/lib/transcript-live";
+import { rangeFromColumns } from "@/lib/media-range";
 import {
   SummaryPanel,
   type Section,
@@ -69,7 +70,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, created_at",
           )
           .eq("id", id)
           .single(),
@@ -301,6 +302,22 @@ export default async function SourcePage({
             source.kind === "audio" ? (
               <MediaReaderLive
                 sourceId={source.id}
+                appliedRange={rangeFromColumns(source.range_start_ms, source.range_end_ms)}
+                // The same shape the Library hands its confirm, so the dialog names exactly what a Library delete would: the activities that
+                // exist, and the transcript, which is not an activity.
+                deleteSubject={{
+                  id: source.id,
+                  kind: "audio",
+                  title: source.title,
+                  size_bytes: (source.size_bytes as number | null) ?? null,
+                  created_at: source.created_at,
+                  activities: [
+                    ...(activity ? [{ kind: "summary" }] : []),
+                    ...(quizActivity ? [{ kind: "quiz" }] : []),
+                    ...(flashcardsActivity ? [{ kind: "flashcards" }] : []),
+                  ],
+                  has_transcript: Boolean(transcript),
+                }}
                 pending={isTranscriptPending(transcript?.status, source.status)}
                 audioUrl={signed?.signedUrl ?? null}
                 durationMs={source.duration_ms ?? null}

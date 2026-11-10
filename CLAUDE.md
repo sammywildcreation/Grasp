@@ -4323,6 +4323,72 @@ tell which line is active". The highlight was muted text to full-strength ink, w
   themes, and wired into the theme. 11 mutants, all caught. **Not proved:** the live line against real playback (the style guide's first line is
   active at position 0); a person's eye on it.
 
+### Audio: the player's menu, and choosing a range, part one (10 Nov 2026)
+
+Sam's frames `Audio Edit` (5598:17366; the menu is 5598:17582) and `Audio Trim Audio` (5598:17734), AUDIO-VIDEO-UI.md 2.5 and 2.6. **Part one is the menu,
+choosing the range, and remembering it. What a range DOES (it scopes summary, quiz and flashcards) is part two and is NOT built:** today a range is stored and
+shown and nothing reads it. A range scopes generation and nothing else: the file is not cut, nothing is re-encoded, no source is made, and the chapters and
+the transcript stay whole (a test renders both tabs with a range applied and counts the rows).
+- **The menu.** The vertical dots at the player bar's far right (`more-vertical`) open a card over the player with exactly two items, in order: **Select Part**
+  (scissor) and **Delete** (red, trash). `components/MediaMenu.tsx`: Escape and a press outside close it, arrow keys move between items, focus goes to the
+  first item and back to the dots. **Delete is the Library's Delete**: `MediaReaderLive` hosts the SAME `DeleteSourceDialog` (a hash pins it unchanged) and
+  calls the SAME `deleteSource` (one delete in `actions.ts`, a test counts it), with the same confirm and the same cascade; afterwards it goes to `/library`
+  and refreshes the sidebar. The menu only ASKS; the dialog confirms. The dialog names what exists, built from the same rows the Library uses (the activities
+  that exist, and the transcript, which is not an activity).
+- **Two icons exported from Figma, with Sam's say-so** (asked, then downloaded): `scissor.svg` (5598:17599) and `delete-02.svg` (5598:17614). The only edit is the
+  baked stroke swapped for `currentColor`; the scissor was exported as the inner vector of its 20px box, so it is given the full 20x20 canvas (offset 1.4583,
+  from the frame's own inset). `Icon` has both names. The orange/400 ramp step is now in `globals.css` in both themes (dark `#ff9a68`; hover/primary has its own
+  dark value and does not read it).
+- **The range.** Select Part puts two orange handles on the scrubber, draws the chosen stretch solid between them, and shows `From* [ ] To* [ ] Select Part
+  Clear` under the player (`components/MediaRange.tsx`). Both times are required. **One draft, two views** (`lib/media-range.ts`): the fields' TEXT is what was
+  typed, the handles stand at the last times that were valid; typing moves the handles whenever the text is a time, dragging rewrites the text, so they cannot
+  disagree (a randomised test runs 400 sequences of typing, dragging and leaving a field and checks it). Times are `m:ss`, `mm:ss`, `h:mm:ss`; **a bare "90" is NOT
+  parsed** (it could as well be 90 minutes). Handles snap to the second, cannot leave the file and cannot cross; a field left half-typed goes back to its handle's
+  time. Keyboard: arrows move a handle a second (ten with Shift). The layer over the scrubber ignores the pointer and only the two handles take it, so pressing the
+  track still seeks. **Seeking, the pinned header, the live refresh and the active-line highlight are untouched** (the scrubber is still the same native input).
+- **Cannot be applied** (`checkRange`, one function used by the screen, the action AND mirrored by the table): "to" before or equal to "from"; outside the file
+  (past its length, or before 0); not whole numbers; no known length. Select Part is off until there is something to apply, and a line says which way a
+  complete pair is wrong. The same rules are in the database (below), so neither side can store what the other would refuse.
+- **Remembered with the source, never hidden.** Migration `<timestamp>_source_range.sql`: `sources.range_start_ms`, `sources.range_end_ms` (nullable integers) and
+  constraint `sources_range_valid`: both set or both null, `range_end_ms > range_start_ms`, `range_start_ms >= 0`, and inside `duration_ms` (a range needs a known
+  length). One range per source, on the source row, so it goes with the source on delete (no extra cascade, and a test deletes one). `setSourceRange(sourceId,
+  range|null)` validates against the stored length with `checkRange`, audio only, and says "saved" only over a row that changed. **Whenever a range is applied, its
+  handles and its From/To row are on screen from the first render** (a test renders it with no interaction); Clear removes both and puts the media back to full length.
+  **Order to deploy: the migration FIRST.** The source page now selects the two columns, and a column that does not exist is a PostgREST 42703 that 404s every
+  source page (the same trap as `sources.outline`).
+- **Defaults and choices that are MINE, flagged.** Select Part starts from the WHOLE file (From 0:00, To the end) and narrows from there; Select Part is off when the
+  draft equals what is applied, and when nothing is applied and the draft is the whole file (that is no range); Clear exits the mode (no handles, no row) after
+  forgetting an applied range; a Clear or Select Part that fails to save is NOT shown as done. Copy, all mine because none was drawn: "To has to be after From.",
+  "That reaches past the end of the audio." (the source's own noun), "Use a time like 1:30.", "Couldn't save that part. Try again.", the dots' name "More
+  options", and the handles' names "Part starts at" / "Part ends at".
+- **Where it departs from the frames, each with its reason.** "Select Part" is orange/600 ink (5.04:1), not the frame's orange/500 (3.16:1 on white fails for text), the
+  same step the active transcript line took; the Delete label is `state/error/text`, the token the Library's Delete uses (the frame draws red/500, 3.35:1), with the
+  trash taking the same colour; the menu card is radius 14 with a hairline (the frame draws 16 and none; in dark the hairline is what separates it); the fields are on
+  `bg/weak-50` like every other field (the standing ruling) where the frame draws white with a border; the handles are 24px tall where the frame's are 51 (this scrubber
+  is a thin row, not a bar); the first menu row is highlighted on hover and focus (the frame draws it highlighted at rest). The chosen stretch uses `bg/strong-950`,
+  as drawn, which inverts to white in dark.
+- **The pinned area gets taller with the row in it, so it asks for more room.** Measured at 360 wide with the real pane's width: the row is two lines, 88px, and the
+  pinned area is **298px**, about 40% of a 740px phone. Rather than eat the list, **with a range showing it pins only in a window 760px tall** (560px without one); on
+  a short window the area scrolls with the content. A laptop window under 760px tall therefore stops pinning while a range is showing: say so if that is wrong.
+- **THE STACKING BUG A TEST COULD NOT HAVE FOUND.** The first build had the menu's box centred with a CSS transform, which made the box its own stacking context, so
+  the menu's own z-index only ordered it inside that box, and the later, positioned scrubber painted over it and swallowed the clicks on Select Part (a real click did
+  nothing; a script's `.click()` worked). Found by hit-testing the point in a browser; fixed with `z-20` and no transform; a test pins both. The lesson stands with the
+  hash and the hit-test: a control that is drawn and wired can still be unclickable.
+- **Seen in passing, NOT changed (audio is verified):** in the Chapters tab the timestamp chip stretches to the full width of the list (the chapter row is a column
+  without `items-start`; the Transcripts rows have it). A one-class fix if Sam wants it.
+- **Handle alignment caveat.** The handles' track is inset 8px each side, which is where Chrome's native slider thumb (16px) travels; Firefox's and Safari's thumbs are
+  wider, so at the very ends the playhead can sit a few pixels off a handle there. The handles agree with the fields and each other everywhere.
+- **Proved.** `lib/media-range.test.mjs` (15), `components/MediaRange.test.mjs` (24), a pin test for the taller gate, and `_testing/source-range.test.ts` (10 real-schema
+  checks of the constraint in PGlite; 8 mutants of the constraint's clauses all caught). 63 UI and wiring mutants (the rules, the row, the handles, the menu, the
+  reader, the live wrapper, the page, the action) plus 3 for the gate, all caught after four survivors were closed (the minimum range compared against itself, the
+  emptied-field check covering only To, the blur-to-settle wiring, and whether Select Part is offered at all). Driven in a real browser in light and dark at desktop
+  and at 360 and 390: the menu, Select Part, typing, dragging, applying, a time before From, a time past the end, a half-typed field on blur, and Clear.
+  **Not proved:** the real source page (no credentials here; the style guide holds the same components with stub handlers that never reach the server), the delete
+  flow end to end through the real dialog and action, `setSourceRange` against real PostgREST, a finger dragging a handle on a phone, and Safari or Firefox.
+- **Existing tests changed on purpose, both because the behaviour changed deliberately:** `components/MediaReaderPin.test.mjs` pinned `<MediaReaderLive>`'s output as
+  `<MediaReader {...reader} />`; it now also hands the reader its menu's two functions, so the assertion reads `<MediaReader {...reader} range={range} onDelete=...`.
+  And the pin test gained the taller-window case. Nothing else was edited.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

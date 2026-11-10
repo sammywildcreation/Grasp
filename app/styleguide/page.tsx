@@ -44,6 +44,7 @@ import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { MediaReader } from "@/components/MediaReader";
+import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
@@ -913,6 +914,18 @@ State the counterfactual and how confident you are in it.`}
         </div>
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
           <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} noun="audio" />
+        </div>
+      </Block>
+
+      <Block title="Audio source — the menu, and choosing a range">
+        {/* 10 Nov 2026. The dots open Select Part and Delete. Select Part puts two handles on the scrubber and a From/To row under the
+            player. The first card is a fresh source (open the menu); the second already has a range remembered, so its handles and its
+            row are showing: a range is never hidden state. Nothing here reaches the server. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReaderRangePreview applied={null} durationMs={80_000} />
+        </div>
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <MediaReaderRangePreview applied={{ startMs: 20_000, endMs: 50_000 }} durationMs={80_000} />
         </div>
       </Block>
 

@@ -38,7 +38,9 @@ export type IconName =
   | "quiz"
   | "flashcards"
   | "summary"
-  | "arrow-right-02";
+  | "arrow-right-02"
+  | "scissor"
+  | "delete-02";
 
 export function Icon({
   name,

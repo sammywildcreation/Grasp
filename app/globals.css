@@ -50,7 +50,7 @@
 
   /* BRAND */
   --orange-500: #fa5d19; /* Primary action, active nav, focus ring */
-  --orange-400: #fb7237; /* hover/primary in light */
+  --orange-400: #fb7237; /* hover/primary in light; the range handles' edge in both themes (dark's 400 is #ff9a68, below) */
   /* From the Figma ramp (01-Foundations, orange/600), added 9 Nov 2026 for ink: the lightest step that reads as TEXT on white-0,
      5.04:1 (orange/500 is 3.16:1). Used by the active transcript line in light. Dark's 600 is #e97135, declared below for the ramp;
      nothing uses it in dark: the active line stays text/strong-950 there. */
@@ -179,6 +179,7 @@
      TRAP 1: orange/50 does not invert — it stays a light tint. Never put
      text/strong-950 on it. Notices use bg/weak-50 + a 3px orange left border. */
   --orange-500: #ff8447;
+  --orange-400: #ff9a68; /* The ramp's dark 400, for the range handles. hover/primary has its own dark value below and does not read this. */
   --orange-600: #e97135; /* The ramp's dark 600. Unused in dark so far; see the light value. */
   --orange-50: #fff1eb;
 
@@ -245,6 +246,7 @@
   --color-stroke-soft-200: var(--stroke-soft-200);
   --color-stroke-sub-300: var(--stroke-sub-300);
 
+  --color-orange-400: var(--orange-400);
   --color-orange-500: var(--orange-500);
   --color-orange-600: var(--orange-600);
   --color-orange-50: var(--orange-50);

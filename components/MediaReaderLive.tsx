@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { DeleteSourceDialog } from "./DeleteSourceDialog";
 import { MediaReader } from "./MediaReader";
+import { deleteSource, setSourceRange } from "@/app/(app)/actions";
+import type { LibrarySource } from "@/lib/library";
+import type { MediaRange } from "@/lib/media-range";
 import { createRefreshOnce, isTranscriptSettled } from "@/lib/transcript-live";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import type { ComponentProps } from "react";
@@ -16,9 +20,34 @@ import type { ComponentProps } from "react";
  * is on and the audio that is playing carry on undisturbed. Nothing is watched once the page was rendered on a settled row.
  *
  * It is the page's own pending flag that decides whether to watch, and `MediaReader` that decides what to say; this is only the wire.
+ *
+ * It is also where the player's two server-facing menu items are wired (10 Nov 2026), so `MediaReader` itself imports nothing that talks
+ * to the server: Select Part is saved and forgotten with `setSourceRange`, and Delete asks for the Library's own confirm
+ * (`DeleteSourceDialog`, unchanged) and runs the Library's own cascade (`deleteSource`). It is not a second, lighter delete. Afterwards
+ * the reader lands in the Library, because the page they were on no longer has a subject.
  */
-export function MediaReaderLive({ sourceId, ...reader }: { sourceId: string } & ComponentProps<typeof MediaReader>) {
+export function MediaReaderLive({
+  sourceId,
+  appliedRange = null,
+  deleteSubject,
+  ...reader
+}: {
+  sourceId: string;
+  /** The range the source already has (`sources.range_start_ms`/`range_end_ms`), or null for the whole file. */
+  appliedRange?: MediaRange | null;
+  /** What the confirm names and lists, built the way the Library builds it. Without it the menu offers no Delete. */
+  deleteSubject?: LibrarySource;
+} & Omit<ComponentProps<typeof MediaReader>, "range" | "onDelete">) {
   const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const range = useMemo(
+    () => ({
+      applied: appliedRange,
+      onApply: async (r: MediaRange) => ({ ok: (await setSourceRange(sourceId, r)).ok }),
+      onClear: async () => ({ ok: (await setSourceRange(sourceId, null)).ok }),
+    }),
+    [sourceId, appliedRange],
+  );
   const pending = Boolean(reader.pending);
   const refreshOnce = useMemo(() => createRefreshOnce(() => router.refresh()), [router]);
 
@@ -36,5 +65,23 @@ export function MediaReaderLive({ sourceId, ...reader }: { sourceId: string } & 
     onRow: refreshOnce.onRow,
   });
 
-  return <MediaReader {...reader} />;
+  return (
+    <>
+      <MediaReader {...reader} range={range} onDelete={deleteSubject ? () => setConfirming(true) : undefined} />
+      {deleteSubject ? (
+        <DeleteSourceDialog
+          source={confirming ? deleteSubject : null}
+          onCancel={() => setConfirming(false)}
+          onConfirm={async (source) => {
+            const result = await deleteSource(source.id);
+            if (!result.ok) return result;
+            setConfirming(false);
+            router.push("/library");
+            router.refresh();
+            return result;
+          }}
+        />
+      ) : null}
+    </>
+  );
 }

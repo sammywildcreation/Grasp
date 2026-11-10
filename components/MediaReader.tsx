@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { MediaMenu } from "./MediaMenu";
+import { RangeHandles, RangeRow } from "./MediaRange";
 import { formatMediaTime, segmentAt } from "@/lib/media-time";
+import { dragged, draftOf, draftState, fullDraft, sameRange, settled, typed, type MediaRange, type RangeDraft } from "@/lib/media-range";
 import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
 import { mediaReaderCopy } from "@/lib/media-reader-copy";
 import type { MediaNoun } from "@/lib/source-noun";
@@ -15,10 +18,33 @@ import type { MediaNoun } from "@/lib/source-noun";
  */
 export const ACTIVE_LINE = "text-orange-600 dark:text-text-strong-950";
 
+/**
+ * WHEN THE PLAYER AND THE TABS PIN. Only where there is room for the list to scroll under them (10 Nov 2026 for the range). Plain, the
+ * pinned area is the player and the tabs, and a window 560px tall is enough. With a range showing it also holds the From/To row, which
+ * measured 298px pinned at 360 wide (two lines of row; about 40% of a 740px phone), so it asks for a window 760px tall: on a short one the
+ * area scrolls with the content instead of eating the list. Both strings are written out whole, because Tailwind only emits a class it
+ * can read in the source.
+ */
+const PIN_PLAIN =
+  "[@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-0 lg:[@media(min-height:560px)]:top-[calc(var(--source-header-h,16px)_-_16px)]";
+const PIN_WITH_RANGE =
+  "[@media(min-height:760px)]:sticky [@media(min-height:760px)]:top-0 lg:[@media(min-height:760px)]:top-[calc(var(--source-header-h,16px)_-_16px)]";
+
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
 
 type Tab = "chapters" | "transcripts";
+
+/**
+ * What the reader needs to choose and remember a range. `applied` is what the source already has (the range is remembered with it);
+ * the two functions save and forget it, and live in `MediaReaderLive` so this component imports nothing that talks to the server.
+ * A range scopes generation and nothing else: it never changes what this component shows in its lists.
+ */
+export type MediaRangeControl = {
+  applied: MediaRange | null;
+  onApply: (range: MediaRange) => Promise<{ ok: boolean }>;
+  onClear: () => Promise<{ ok: boolean }>;
+};
 
 /**
  * An audio source: the player, and under it Chapters and Transcripts (AUDIO-VIDEO-UI.md §2–4, Sam's frames
@@ -40,6 +66,8 @@ export function MediaReader({
   notice,
   pending = false,
   initialTab = "chapters",
+  range,
+  onDelete,
 }: {
   audioUrl: string | null;
   durationMs: number | null;
@@ -58,6 +86,10 @@ export function MediaReader({
   pending?: boolean;
   /** The tab shown first. Chapters unless a caller (a test) says otherwise: the reader's choice is this component's own state after that. */
   initialTab?: Tab;
+  /** The menu's Select Part and the range it chooses. Without it the item is not offered. */
+  range?: MediaRangeControl;
+  /** The menu's Delete: asks for the same confirm the Library asks for. Without it the item is not offered. */
+  onDelete?: () => void;
 }) {
   const words = mediaReaderCopy(noun);
   const audio = useRef<HTMLAudioElement>(null);
@@ -65,6 +97,53 @@ export function MediaReader({
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
   const [length, setLength] = useState(durationMs ?? 0);
+
+  /* ---- the range: chosen with the menu's Select Part, remembered with the source ---- */
+  // `applied` is the truth about the source; `draft` is what the fields and the handles share while it is being chosen. While a range
+  // is applied the handles and the row stay on screen: it is never hidden state. Seeded once from the source: this component is the
+  // live record after that, and a page refresh does not undo it.
+  const [applied, setApplied] = useState<MediaRange | null>(range?.applied ?? null);
+  const [choosing, setChoosing] = useState(false);
+  const [draft, setDraft] = useState<RangeDraft | null>(() => (range?.applied ? draftOf(range.applied) : null));
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const rangeShown = (choosing || applied !== null) && draft !== null && durationMs !== null && durationMs > 0;
+  const readyDraft = draft && durationMs !== null ? draftState(draft, durationMs) : null;
+  const fullLength = durationMs !== null ? { startMs: 0, endMs: Math.floor(durationMs / 1000) * 1000 } : null;
+  // Something to apply: a real range, that is not what is already applied (and, when none is, not the whole file, which is no range).
+  const canApply = readyDraft?.kind === "ready" && !sameRange(readyDraft.range, applied ?? fullLength);
+
+  const chooseRange = () => {
+    if (durationMs === null || durationMs <= 0) return;
+    setChoosing(true);
+    setDraft((d) => d ?? fullDraft(durationMs));
+  };
+  const applyRange = async () => {
+    if (!range || readyDraft?.kind !== "ready") return;
+    setSaving(true);
+    setSaveFailed(false);
+    const result = await range.onApply(readyDraft.range).catch(() => ({ ok: false }));
+    setSaving(false);
+    if (result.ok) setApplied(readyDraft.range);
+    else setSaveFailed(true);
+  };
+  const clearRange = async () => {
+    if (applied !== null && range) {
+      setSaving(true);
+      setSaveFailed(false);
+      const result = await range.onClear().catch(() => ({ ok: false }));
+      setSaving(false);
+      if (!result.ok) {
+        setSaveFailed(true);
+        return;
+      }
+    }
+    // Full length again: no handles, no row.
+    setApplied(null);
+    setChoosing(false);
+    setDraft(null);
+    setSaveFailed(false);
+  };
 
   const seek = useCallback((ms: number) => {
     const el = audio.current;
@@ -161,10 +240,10 @@ export function MediaReader({
       <div
         ref={pin}
         data-media-pin=""
-        className="relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 [@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-0 lg:[@media(min-height:560px)]:top-[calc(var(--source-header-h,16px)_-_16px)]"
+        className={`relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 ${rangeShown ? PIN_WITH_RANGE : PIN_PLAIN}`}
       >
         <div className="flex flex-col gap-2 rounded-18 bg-bg-weak-50 p-3 sm:gap-3 sm:p-4">
-          <div className="flex items-center justify-center gap-4">
+          <div className="relative flex items-center justify-center gap-4">
             <button
               type="button"
               onClick={() => nudge(-5000)}
@@ -197,32 +276,67 @@ export function MediaReader({
             >
               +5s
             </button>
+            {/* The vertical dots, at the player bar's far right (the frame): Select Part and Delete, nothing else. */}
+            {/* z-20, and no transform: a transform would make this its own stacking context, and the menu's own z-index would then only order
+                it inside this box, so the scrubber (later, and positioned) would paint over it and swallow its clicks. */}
+            <div className="absolute inset-y-0 right-0 z-20 flex items-center">
+              <MediaMenu
+                onSelectPart={range ? chooseRange : undefined}
+                selectPartDisabled={durationMs === null || durationMs <= 0}
+                onDelete={onDelete}
+              />
+            </div>
           </div>
 
           <div className="flex flex-col gap-1">
-            <input
-              type="range"
-              min={0}
-              max={Math.max(length, 1)}
-              step={100}
-              value={Math.min(position, Math.max(length, 1))}
-              disabled={!audioUrl}
-              aria-label={words.positionLabel}
-              aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
-              onChange={(e) => {
-                const el = audio.current;
-                if (!el) return;
-                el.currentTime = Number(e.target.value) / 1000;
-                setPosition(Number(e.target.value));
-              }}
-              className="w-full accent-fill-primary"
-            />
+            <div className="relative">
+              <input
+                type="range"
+                min={0}
+                max={Math.max(length, 1)}
+                step={100}
+                value={Math.min(position, Math.max(length, 1))}
+                disabled={!audioUrl}
+                aria-label={words.positionLabel}
+                aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
+                onChange={(e) => {
+                  const el = audio.current;
+                  if (!el) return;
+                  el.currentTime = Number(e.target.value) / 1000;
+                  setPosition(Number(e.target.value));
+                }}
+                className="w-full accent-fill-primary"
+              />
+              {rangeShown && draft && durationMs !== null ? (
+                <RangeHandles
+                  draft={draft}
+                  trackSpanMs={Math.max(length, durationMs, 1)}
+                  boundMs={durationMs}
+                  onDrag={(handle, ms) => setDraft((d) => (d ? dragged(d, handle, ms, durationMs) : d))}
+                />
+              ) : null}
+            </div>
             <div className="flex justify-between text-caption text-text-sub-600">
               <span>{formatMediaTime(position)}</span>
               <span>{formatMediaTime(length)}</span>
             </div>
           </div>
         </div>
+
+        {rangeShown && draft ? (
+          <RangeRow
+            draft={draft}
+            onChange={(field, text) => setDraft((d) => (d ? typed(d, field, text) : d))}
+            onSettle={(field) => setDraft((d) => (d ? settled(d, field) : d))}
+            durationMs={durationMs}
+            canApply={canApply}
+            saving={saving}
+            failed={saveFailed}
+            onApply={() => void applyRange()}
+            onClear={() => void clearRange()}
+            noun={noun}
+          />
+        ) : null}
 
         <div role="tablist" aria-label={words.tabsLabel} className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
           {(

@@ -77,6 +77,15 @@ test("it is STICKY, from the top of the pane; from lg it sits under the page hea
   assert.ok(/min-height:560px/.test(classes) && !/(^|\s)sticky(\s|$)/.test(classes), "never unconditionally: in a short window a pinned player would leave a sliver for the list");
 });
 
+test("with a range showing, the pinned area (which now holds the From/To row too) asks for a TALLER window, 760px, before it pins", () => {
+  const classes = inside(html({ range: { applied: { startMs: 1000, endMs: 5000 }, onApply: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }, durationMs: 9000 }), "data-media-pin").match(/class="([^"]*)"/)[1];
+  assert.ok(classes.includes("[@media(min-height:760px)]:sticky"), "sticky, in a window 760px tall");
+  assert.ok(classes.includes("[@media(min-height:760px)]:top-0"));
+  assert.ok(classes.includes("lg:[@media(min-height:760px)]:top-[calc(var(--source-header-h,16px)_-_16px)]"), "and from lg still under the page header");
+  assert.ok(!classes.includes("min-height:560px"), "the lower bar is not also applied");
+  assert.ok(/bg-bg-white-0/.test(classes) && /\bz-5\b/.test(classes), "same ground, same layer");
+});
+
 test("the 16px taken off the header offset is the 16px of air SourceBody adds: the two are one number", () => {
   const body = read("./SourceBody.tsx");
   assert.match(body, /const readingTop = chromeHeight \+ 16;/, "SourceBody's air");
@@ -114,7 +123,10 @@ test("seeking, the tabs and the player are the same elements they were: the same
     assert.ok(src.includes(needle), needle);
   }
   const live = read("./MediaReaderLive.tsx");
-  assert.match(live, /<MediaReader \{\.\.\.reader\} \/>/, "the live wrapper still renders the same reader, so a refresh keeps its state");
+  // CHANGED ON PURPOSE (10 Nov 2026): the wrapper now also hands the reader its menu's two server-facing functions (Select Part and
+  // Delete), so the element is `<MediaReader {...reader} range={range} onDelete=... />`. It is still ONE reader, spread from the same props,
+  // so a refresh still keeps its state.
+  assert.match(live, /<MediaReader \{\.\.\.reader\} range=\{range\} onDelete=/, "the live wrapper still renders the same reader, so a refresh keeps its state");
 });
 
 /* ------------------------------------------------------------------------------ the DOCUMENT reader is untouched */
