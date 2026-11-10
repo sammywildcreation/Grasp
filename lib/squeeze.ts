@@ -265,6 +265,28 @@ export async function squeezeAudio(file: Blob, opts: SqueezeOptions = {}): Promi
 export const makeListeningCopy = (file: Blob, opts: Omit<SqueezeOptions, "profile"> = {}): Promise<SqueezeResult> =>
   squeezeAudio(file, { ...opts, profile: LISTEN });
 
+/**
+ * A copy Grasp makes of a reader's file holds SOUND and nothing else: no video track, whatever the input was. Checked on what was PRODUCED, not on
+ * what was asked for, because a test that only proves what we did not send says nothing about what is inside what we did send (the listening copy of
+ * a video held the video, re-encoded, while every test passed). This opens the finished bytes and refuses to hand them on if a picture is in them,
+ * so the invariant is enforced on every upload and not only proved once. A refusal here is OUR defect, never the reader's file, so it is a plain Error.
+ */
+export class PictureInCopyError extends Error {
+  constructor() {
+    super("A copy made for upload still holds a picture.");
+    this.name = "PictureInCopyError";
+  }
+}
+async function assertAudioOnly(buffer: ArrayBuffer, profile: AudioProfile): Promise<void> {
+  const { Input, BlobSource, ALL_FORMATS } = await import("mediabunny");
+  const made = new Input({ source: new BlobSource(new Blob([buffer], { type: profile.mimeType })), formats: ALL_FORMATS });
+  try {
+    if ((await made.getPrimaryVideoTrack()) !== null) throw new PictureInCopyError();
+  } finally {
+    made.dispose();
+  }
+}
+
 /** The light path, exported so a test can run it alone. */
 export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}, profile: AudioProfile = SQUEEZE): Promise<SqueezeResult> {
   const { Input, BlobSource, ALL_FORMATS, Output, OggOutputFormat, WebMOutputFormat, BufferTarget, Conversion, ConversionCanceledError } = await import(
@@ -292,6 +314,10 @@ export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}
       output,
       showWarnings: false,
       tags: {},
+      // THE PICTURE IS NEVER KEPT (10 Nov 2026, Sam's ruling 1). Without this a WebM copy of a video carried the video too, re-encoded to VP9 in
+      // the browser on every upload, and the player then played that picture on a later visit: the video was on the server after all. Ogg
+      // (the transcription copy) cannot hold a picture, so only the listening copy ever showed it. `assertAudioOnly` below checks the result.
+      video: { discard: true },
       audio: {
         codec: profile.codec,
         numberOfChannels: profile.channels,
@@ -316,6 +342,7 @@ export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}
 
     const buffer = output.target.buffer;
     if (!buffer) throw new UnreadableError("Nothing was produced.");
+    await assertAudioOnly(buffer, profile);
     opts.onProgress?.(1);
     return { blob: new Blob([buffer], { type: profile.mimeType }), durationMs, engine: "webcodecs" };
   } finally {

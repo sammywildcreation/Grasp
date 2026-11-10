@@ -174,9 +174,11 @@ const R = await page.evaluate(async ([speechBytes, aacBytes]) => {
     return { blob: new Blob([output.target.buffer]), bytes: output.target.buffer.byteLength };
   }
 
-  const ofMime = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" };
+  const ofMime = { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", m4v: "video/x-m4v" };
   const formats = {
     mp4: { format: new mb.Mp4OutputFormat(), vcodec: "avc", acodec: "aac" },
+    // M4V is the same ISO container under Apple's name; built as its own file so the name and the type are the ones a reader's file has.
+    m4v: { format: new mb.Mp4OutputFormat(), vcodec: "avc", acodec: "aac" },
     mov: { format: new mb.MovOutputFormat(), vcodec: "avc", acodec: "aac" },
     webm: { format: new mb.WebMOutputFormat(), vcodec: "vp9", acodec: "opus" },
   };
@@ -202,14 +204,20 @@ const R = await page.evaluate(async ([speechBytes, aacBytes]) => {
       const ctx = new AudioContext({ sampleRate: 16000 });
       let dec = null;
       try { const a = await ctx.decodeAudioData(await r.blob.arrayBuffer()); dec = { duration: a.duration, rate: a.sampleRate, channels: a.numberOfChannels }; } catch (e) { dec = { error: String(e) }; }
-      c.squeeze = { ok: true, bytes: r.blob.size, durationMs: r.durationMs, engine: r.engine, ogg: text.startsWith("OggS"), opus: text.includes("OpusHead"), dec, progressEnds: prog.at(-1) };
+      const made = new mb.Input({ source: new mb.BlobSource(r.blob), formats: mb.ALL_FORMATS });
+      const kinds = (await made.getTracks()).map((t) => `${t.type}:${t.codec}`);
+      made.dispose();
+      c.squeeze = { tracks: kinds, ok: true, bytes: r.blob.size, durationMs: r.durationMs, engine: r.engine, ogg: text.startsWith("OggS"), opus: text.includes("OpusHead"), dec, progressEnds: prog.at(-1) };
     } catch (e) { c.squeeze = { ok: false, error: e?.name, message: e?.message }; }
 
     // 2. the listening copy, from the same file
     try {
       const r = await sq.makeListeningCopy(file, { engine: "webcodecs" });
       const head = new Uint8Array(await r.blob.slice(0, 4).arrayBuffer());
-      c.listen = { ok: true, bytes: r.blob.size, durationMs: r.durationMs, ebml: head[0] === 0x1a && head[1] === 0x45 };
+      const made = new mb.Input({ source: new mb.BlobSource(r.blob), formats: mb.ALL_FORMATS });
+      const kinds = (await made.getTracks()).map((t) => `${t.type}:${t.codec}`);
+      made.dispose();
+      c.listen = { ok: true, bytes: r.blob.size, durationMs: r.durationMs, ebml: head[0] === 0x1a && head[1] === 0x45, tracks: kinds };
     } catch (e) { c.listen = { ok: false, error: e?.name, message: e?.message }; }
 
     // 3. the thumbnail
@@ -272,10 +280,8 @@ const R = await page.evaluate(async ([speechBytes, aacBytes]) => {
   return out;
 }, [speech, aacBytes]);
 
-const MiB = 1024 * 1024;
 console.log("\nvideo containers, each built here and read by the real modules:");
-const names = Object.keys(R.fixtures).concat(Object.keys(R.cases));
-for (const name of ["mp4", "mov", "webm"]) {
+for (const name of ["mp4", "m4v", "mov", "webm"]) {
   if (R.fixtures[name]?.skipped) { console.log(`  · ${name}: skipped, ${R.fixtures[name].skipped} (a limit of making the test file)`); continue; }
   const c = R.cases[name];
   if (!c) continue;
@@ -288,6 +294,11 @@ for (const name of ["mp4", "mov", "webm"]) {
     check(c.squeeze.progressEnds === 1, `${name}: progress ends at 1`);
     check(c.squeeze.engine === "webcodecs", `${name}: on the light path, no ffmpeg`);
   }
+  // WHAT WE SENT, not only what we did not send (10 Nov 2026): the first version of this check proved the length and the container of the listening copy
+  // and never looked INSIDE it, and the copy held the whole video re-encoded. Both uploaded copies are opened here and must hold sound and only sound.
+  check(c.squeeze.ok && c.squeeze.tracks.length > 0 && c.squeeze.tracks.every((t) => t.startsWith("audio:")), `${name}: the TRANSCRIPTION copy holds no video track (${c.squeeze.tracks?.join(",")})`);
+  check(c.listen.ok && c.listen.tracks.length === 1 && c.listen.tracks[0] === "audio:opus", `${name}: the LISTENING copy holds ONE audio:opus track and no video (${c.listen.tracks?.join(",")})`);
+  check(c.listen.bytes < 120 * 1024, `${name}: and is only sound's size, ${(c.listen.bytes / 1024).toFixed(0)} KB for 20 s (the copy that held the picture was ${name === "webm" ? "519" : "143"} KB)`);
   check(c.listen.ok && c.listen.ebml && Math.abs(c.listen.durationMs - 20000) < 800, `${name}: the listening copy is a WebM of the whole length (${(c.listen.bytes / 1024).toFixed(0)} KB)`);
   check(c.thumb.hasPicture && c.thumb.type === "image/jpeg", `${name}: a JPEG thumbnail`);
   check(c.thumb.bytes > 0 && c.thumb.bytes < 100 * 1024, `${name}: the thumbnail is ${((c.thumb.bytes ?? 0) / 1024).toFixed(1)} KB (a few tens of kilobytes, not megabytes)`);

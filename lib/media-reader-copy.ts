@@ -6,6 +6,10 @@ export const mediaReaderCopy = (noun: MediaNoun) => ({
   tabsLabel: capitalised(noun),
   // Substituted literally from the old "this recording": reads acceptably for all three nouns.
   chaptersEmpty: `Grasp couldn't divide this ${noun} into chapters. The full transcript is under Transcripts.`,
+  // MINE, flagged (10 Nov 2026): said when the model WAS asked and found nothing worth dividing (`chapters` is `[]`, the run's `nothing_to_divide`). That is a
+  // judgement about the material, not a failure, and the failure sentence above made a short or single-topic file sound broken. The wording matches the
+  // summary's own judgement ("had nothing to summarise"): Grasp found nothing, and says where the words are.
+  chaptersNone: `Grasp found nothing in this ${noun} worth dividing into chapters. The full transcript is under Transcripts.`,
   noTranscript: `There is no transcript for this ${noun}.`,
   // Mine, flagged (9 Nov 2026): said while the work is still going, in place of the two "could not" lines above.
   chaptersPending: `Grasp is dividing this ${noun} into chapters. They will appear here.`,

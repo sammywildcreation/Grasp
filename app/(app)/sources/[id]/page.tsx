@@ -428,5 +428,8 @@ function readChapterList(raw: unknown): MediaChapter[] | null {
       out.push({ title: r.title, description: r.description, start_ms: r.start_ms, end_ms: r.end_ms });
     }
   }
+  // `[]` is the run's own "asked, and found nothing to divide" and is kept as `[]`. A non-empty list that yields nothing readable is a stored value we
+  // cannot trust, not a judgement by the model, so it is null (the failure wording) and never "found nothing".
+  if (raw.length > 0 && out.length === 0) return null;
   return out;
 }

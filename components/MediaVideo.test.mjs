@@ -33,16 +33,47 @@ test("the file chosen in this tab plays instead, and the sentence is gone with t
   assert.match(m, /cursor-pointer/, "the picture is a play/pause target when there is a file");
 });
 
-test("THE PICTURE IS NOT PINNED: it comes before the pinned bar and tabs, so scrolling carries it away and leaves only them", () => {
-  const m = render({ audioUrl: "x", video: { poster: null, localSrc: "blob:a", missing: undefined } });
-  const picture = m.indexOf("data-media-picture");
+// CHANGED ON PURPOSE (10 Nov 2026, the video player overlays its controls and pins): this replaces "THE PICTURE IS NOT PINNED". The picture used to sit above the pinned bar and scroll away; Sam ruled the opposite once he had used it:
+// the controls move INSIDE the picture (YouTube style), which makes the player one compact block, and that block pins with the tabs.
+test("THE VIDEO PLAYER PINS: the stage, with its controls inside it, is in the pinned wrapper with the tabs, and there is no separate bar", () => {
+  const m = render({ audioUrl: "x", onDelete: () => {}, video: { poster: null, localSrc: "blob:a", missing: undefined } });
   const pin = m.indexOf("data-media-pin");
-  assert.ok(picture > -1 && pin > -1 && picture < pin, "the picture precedes the pinned wrapper");
-  // And the pinned wrapper does not CONTAIN the picture: the <video> is not between the pin's opening tag and the tabs.
-  const pinned = m.slice(pin, m.indexOf('role="tablist"', pin));
-  assert.ok(!pinned.includes("<video"), "the video element is outside the pinned area");
-  const dom = read("./MediaReader.tsx");
-  assert.ok(!/addEventListener\("scroll"/.test(dom), "no scroll handler: nothing can jump or fight the scroll");
+  const stage = m.indexOf('data-media-stage=""');
+  const tabs = m.indexOf('role="tablist"');
+  assert.ok(pin > -1 && stage > pin && stage < tabs, "the stage is inside the pinned wrapper, before the tabs");
+  // Every control is inside the stage's controls layer: one block, not a picture plus a bar.
+  const controls = m.indexOf("data-media-controls");
+  assert.ok(controls > stage && controls < tabs);
+  for (const label of ['aria-label="Back 5 seconds"', 'aria-label="Play"', 'aria-label="Forward 5 seconds"', 'aria-label="More options"']) {
+    const at = m.indexOf(label);
+    assert.ok(at > controls && at < tabs, `${label} is on the picture`);
+  }
+  assert.equal(m.includes("data-media-picture"), false, "the old separate picture area is gone");
+  assert.ok(!/bg-bg-weak-50 p-3 sm:gap-3/.test(m), "and so is the audio bar's card");
+});
+
+test("the controls are the ratified scrim and white ink on both themes, never an ink that inverts", () => {
+  const m = render({ audioUrl: "x", video: { poster: null, localSrc: "blob:a", missing: undefined } });
+  const layer = m.slice(m.indexOf("data-media-controls"), m.indexOf('role="tablist"'));
+  assert.match(layer, /text-art-ink/, "art/ink is white in both themes");
+  assert.match(layer, /from-bg-overlay/, "the scrim is bg/overlay, ratified: black at 40% in both themes");
+  assert.ok(!/text-text-white-0|text-white-0|text-text-strong-950|bg-black|#[0-9a-f]{3,6}/i.test(layer), "no ink that inverts in dark, no black, no hex");
+  assert.equal([...layer.matchAll(/from-bg-overlay/g)].length >= 4, true, "two scrims stacked top and bottom, so white holds on a bright frame");
+});
+
+test("the controls fade, and the layer never swallows a click on the picture", () => {
+  const m = render({ audioUrl: "x", video: { poster: null, localSrc: "blob:a", missing: undefined } });
+  assert.match(m, /data-media-controls=""[^>]*pointer-events-none[^>]*transition-opacity/, "the layer itself takes no pointer events");
+  assert.match(m, /transition-opacity duration-200/);
+  // Not playing (a server render: nothing has played), so the controls are showing.
+  assert.match(m, /data-media-controls=""[^>]*opacity-100/);
+});
+
+test("the player is one block and stays compact: nothing but the stage, an optional range row and the tabs are pinned", () => {
+  const m = render({ audioUrl: "x", video: { poster: null, localSrc: "blob:a", missing: undefined } });
+  const pinned = m.slice(m.indexOf("data-media-pin"), m.indexOf('role="tablist"'));
+  assert.equal([...pinned.matchAll(/<video/g)].length, 1);
+  assert.ok(/aspect-video/.test(pinned), "the stage is 16:9: its height is its width times 0.5625, the number measured at 360 and 390");
 });
 
 test("with nothing to play (no file, no copy) the controls are off; with a file they are on", () => {
@@ -68,7 +99,8 @@ test("AUDIO IS EXACTLY AS IT WAS: no video element, no picture area, the <audio>
 
 test("the one media element serves both kinds: the controls, seeking and time chips are the audio ones", () => {
   const src = read("./MediaReader.tsx");
-  assert.equal([...src.matchAll(/ref=\{audio\}/g)].length, 2, "the <video> and the <audio> share the one ref the controls drive");
+  // CHANGED ON PURPOSE (10 Nov 2026, the audio freeze): the element is wired by a callback ref, not a mount-only effect.
+  assert.equal([...src.matchAll(/ref=\{attachMedia\}/g)].length, 2, "the <video> and the <audio> share the one wiring the controls drive");
   assert.match(src, /const mediaSrc = video\?\.localSrc \?\? audioUrl;/);
   assert.match(src, /onError=\{\(\) => \{\s+if \(video\.localSrc\) video\.onLocalError\?\.\(\);/, "a file the browser refuses falls back to the sound");
 });

@@ -17,7 +17,8 @@
     "test": "node --import ./scripts/tsx-loader.mjs --test \"lib/*.test.mjs\" \"components/*.test.mjs\" \"supabase/functions/_shared/*.test.mjs\"",
     "prove:flashcards": "node supabase/diagnostics/prove-flashcard-review.mjs",
     "check:squeeze": "node scripts/check-squeeze.mjs",
-    "check:video": "node scripts/check-video.mjs"
+    "check:video": "node scripts/check-video.mjs",
+    "check:player": "node scripts/check-player.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

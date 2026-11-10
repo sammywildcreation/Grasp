@@ -14,7 +14,7 @@ import { prepareListeningCopy } from "@/lib/listening-copy";
 import { rememberLocalFile } from "@/lib/local-media";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
-import { AUDIO_ACCEPT, classifyUpload, isTimedUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
+import { AUDIO_ACCEPT, VIDEO_ACCEPT, classifyForPill, classifyUpload, isTimedUpload, maxBytesFor, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
   TRANSCRIPTION_PAUSED_TITLE,
@@ -55,6 +55,8 @@ export function DocumentUpload() {
   // refuses again at the point of use, so a click in that moment is still told the truth.
   const [audioHere, setAudioHere] = useState<"unknown" | "yes" | "no">("unknown");
   const [kind, setKind] = useState<UploadClass["kind"]>("document");
+  // Which pill is pressed inside the audio-and-video tab (10 Nov 2026): Upload Video, as the frame draws it active, or Upload Audio. Each takes only its own kind.
+  const [pill, setPill] = useState<MediaPill>("video");
   // Set while the transcript row says paused: the real time the provider said to come back after.
   const [pausedUntil, setPausedUntil] = useState<string | null>(null);
   const router = useRouter();
@@ -211,7 +213,18 @@ export function DocumentUpload() {
   const handleFile = useCallback(async (file: File) => {
     setError(null);
 
-    const upload = classifyUpload(file.name, file.type);
+    // In the audio-and-video tab the pressed pill decides what is accepted; the document tab keeps asking the file what it is.
+    let upload: UploadClass | null;
+    if (tab === "audio") {
+      const verdict = classifyForPill(file.name, file.type, pill);
+      if (!verdict.ok && verdict.reason === "wrong_kind") {
+        setError(verdict.actual === "audio" ? PILL_COPY.video.gotAudio : PILL_COPY.audio.gotVideo);
+        return;
+      }
+      upload = verdict.ok ? verdict.upload : null;
+    } else {
+      upload = classifyUpload(file.name, file.type);
+    }
     if (!upload) {
       // Copy ruled 29 Oct 2026.
       // Ruled 29 Oct 2026; names the video formats since video (10 Nov 2026).
@@ -263,7 +276,7 @@ export function DocumentUpload() {
       setStatus("failed");
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [handleAudio]);
+  }, [handleAudio, tab, pill]);
 
   if (status === "squeezing") {
     const copy = workingCopy("squeezing", kind === "video" ? "video" : "audio");
@@ -355,15 +368,43 @@ export function DocumentUpload() {
         </button>
       </div>
 
-      <div className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
-        <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
-          Upload file
-        </span>
-        {/* Paste text is a separate screen (5596:15519) and is not built yet. */}
-        <span className="px-4 py-2 text-ui-label text-text-soft-400">
-          Paste text
-        </span>
-      </div>
+      {tab === "audio" ? (
+        // The frame's "Source Mode Tabs" with their words replaced: Upload Video (active) and Upload Audio. The same control, so the same look.
+        <div role="tablist" aria-label="What are you uploading" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
+          {(
+            [
+              ["video", "Upload Video"],
+              ["audio", "Upload Audio"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={pill === value}
+              onClick={() => {
+                setPill(value);
+                setError(null);
+              }}
+              className={`rounded-10 px-4 py-2 text-ui-label ${
+                pill === value ? "bg-bg-white-0 text-text-strong-950" : "text-text-sub-600 hover:text-text-strong-950"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
+          <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
+            Upload file
+          </span>
+          {/* Paste text is a separate screen (5596:15519) and is not built yet. */}
+          <span className="px-4 py-2 text-ui-label text-text-soft-400">
+            Paste text
+          </span>
+        </div>
+      )}
 
       <div
         onDragOver={(e) => {
@@ -390,8 +431,8 @@ export function DocumentUpload() {
         <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-xl">
           {tab === "audio" ? (
             <>
-              <span className="sm:hidden">Choose an audio or video file</span>
-              <span className="hidden sm:inline">Drag and drop your audio or video file</span>
+              <span className="sm:hidden">Choose {PILL_COPY[pill].heading}</span>
+              <span className="hidden sm:inline">Drag and drop your {pill === "video" ? "video" : "audio"} file</span>
             </>
           ) : (
             <>
@@ -404,13 +445,13 @@ export function DocumentUpload() {
             DOCX and TXT are not implemented and the accept filter is
             application/pdf, so the frame's line is ahead of the build. */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
-          {tab === "audio" ? "MP3, M4A, WAV, FLAC, OGG, MP4, MOV or WEBM, up to two hours." : "PDF, up to 50MB."}
+          {tab === "audio" ? PILL_COPY[pill].formats : "PDF, up to 50MB."}
         </p>
 
         <input
           ref={fileInput}
           type="file"
-          accept={tab === "audio" ? AUDIO_ACCEPT : "application/pdf"}
+          accept={tab === "audio" ? (pill === "video" ? VIDEO_ACCEPT : AUDIO_ACCEPT) : "application/pdf"}
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];

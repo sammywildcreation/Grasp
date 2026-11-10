@@ -47,6 +47,8 @@ import { MediaReader } from "@/components/MediaReader";
 import { LibraryRow } from "@/components/LibraryRow";
 import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
+import { LateAudioPreview } from "@/components/LateAudioPreview";
+import { LocalVideoPreview } from "@/components/LocalVideoPreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
@@ -919,7 +921,15 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
-      <Block title="Video source — the picture above the player, the thumbnail on a later visit">
+      <Block title="Audio source — a listening copy that arrives after the page is open">
+        {/* 10 Nov 2026. The player mounts with no audio, and the URL turns up 600 ms later with the component kept, as it does when a listening copy
+            finishes uploading while the page is open. It used to freeze (no position, no play state); `npm run check:player` plays it in a browser. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
+          <LateAudioPreview />
+        </div>
+      </Block>
+
+      <Block title="Video source — the player pins, its controls on the picture, the thumbnail on a later visit">
         {/* 10 Nov 2026. The video is never uploaded: it plays from the reader's own file, and on a later visit the page shows the thumbnail
             Grasp kept with Sam's sentence and "Choose the file again". The picture is NOT pinned: it scrolls away with the list and leaves
             only the bar and the tabs, so the second frame is a scroll pane with enough lines to try it. The poster is drawn here (an inline
@@ -939,6 +949,7 @@ State the counterfactual and how confident you are in it.`}
               }}
             />
           </div>
+          <LocalVideoPreview />
           <div className="h-[560px] overflow-y-auto rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-6">
             <MediaReader
               audioUrl={null}

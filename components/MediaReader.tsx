@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { MediaMenu } from "./MediaMenu";
 import { RangeHandles, RangeRow } from "./MediaRange";
 import { formatMediaTime, segmentAt } from "@/lib/media-time";
+import { bindMediaEvents, controlsShown, keyboardFocus, TOUCH_CONTROLS_MS } from "@/lib/media-events";
 import { dragged, draftOf, draftState, fullDraft, sameRange, settled, typed, type MediaRange, type RangeDraft } from "@/lib/media-range";
 import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
 import { mediaReaderCopy } from "@/lib/media-reader-copy";
@@ -195,33 +196,31 @@ export function MediaReader({
     setPosition(next);
   };
 
-  useEffect(() => {
-    const el = audio.current;
+  // THE PLAYER'S WIRING BELONGS TO THE ELEMENT, NOT TO THE COMPONENT'S MOUNT (10 Nov 2026, the audio freeze). This was a mount-only effect that read
+  // `audio.current`; the <audio> element only exists once a URL does, so an element that arrived AFTER mount (the listening copy finishing while the
+  // page was open) was never wired: no position, no play state, no length until a reload. A callback ref runs when the element is attached, whenever
+  // that is, and its cleanup when it goes (`lib/media-events.ts`).
+  const attachMedia = useCallback((el: (HTMLMediaElement & HTMLVideoElement) | null) => {
+    audio.current = el;
     if (!el) return;
-    const onTime = () => setPosition(el.currentTime * 1000);
-    const onMeta = () => {
-      if (Number.isFinite(el.duration)) setLength(el.duration * 1000);
-      // The source just changed under a reader who was listening (the file was chosen again): carry on from where they were.
-      const back = carry.current;
-      if (back) {
-        carry.current = null;
-        if (back.ms > 0 && Number.isFinite(el.duration)) el.currentTime = Math.min(back.ms / 1000, el.duration);
-        if (back.play) void el.play().catch(() => {});
-      }
-    };
-    const onPlay = () => setPlaying(true);
-    const onPause = () => setPlaying(false);
-    el.addEventListener("timeupdate", onTime);
-    el.addEventListener("loadedmetadata", onMeta);
-    el.addEventListener("play", onPlay);
-    el.addEventListener("pause", onPause);
-    el.addEventListener("ended", onPause);
+    const unbind = bindMediaEvents(el, {
+      onTime: () => setPosition(el.currentTime * 1000),
+      onMeta: () => {
+        if (Number.isFinite(el.duration)) setLength(el.duration * 1000);
+        // The source just changed under a reader who was listening (the file was chosen again): carry on from where they were.
+        const back = carry.current;
+        if (back) {
+          carry.current = null;
+          if (back.ms > 0 && Number.isFinite(el.duration)) el.currentTime = Math.min(back.ms / 1000, el.duration);
+          if (back.play) void el.play().catch(() => {});
+        }
+      },
+      onPlay: () => setPlaying(true),
+      onPause: () => setPlaying(false),
+    });
     return () => {
-      el.removeEventListener("timeupdate", onTime);
-      el.removeEventListener("loadedmetadata", onMeta);
-      el.removeEventListener("play", onPlay);
-      el.removeEventListener("pause", onPause);
-      el.removeEventListener("ended", onPause);
+      unbind();
+      audio.current = null;
     };
   }, []);
 
@@ -239,6 +238,47 @@ export function MediaReader({
 
   const active = segmentAt(segments, position);
   const shown = chapters && chapters.length > 0 ? chapters : null;
+
+  /* ---- the video stage's controls: shown on hover, focus or a tap, faded after ---- */
+  const [hovered, setHovered] = useState(false);
+  const [focusedIn, setFocusedIn] = useState(false);
+  const [touchShown, setTouchShown] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const lastPointer = useRef<string>("mouse");
+  const touchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const poke = () => {
+    setTouchShown(true);
+    if (touchTimer.current) clearTimeout(touchTimer.current);
+    touchTimer.current = setTimeout(() => setTouchShown(false), TOUCH_CONTROLS_MS);
+  };
+  useEffect(
+    () => () => {
+      if (touchTimer.current) clearTimeout(touchTimer.current);
+    },
+    [],
+  );
+  const controlsVisible = controlsShown({ hovered, focusedIn, touchShown, playing, menuOpen });
+  // Only the controls themselves take pointer events (and only while shown): the strips that carry the scrims do not, so a click anywhere else on the
+  // picture reaches the video.
+  const hit = controlsVisible ? "pointer-events-auto" : "pointer-events-none";
+  const togglePlay = () => {
+    const el = audio.current;
+    if (!el) return;
+    if (el.paused) void el.play().catch(() => {});
+    else el.pause();
+  };
+  const stageDown = (e: React.PointerEvent) => {
+    lastPointer.current = e.pointerType;
+    if (e.pointerType === "mouse") return;
+    // Touch: a tap on a control keeps them up a little longer; a tap on the picture shows them, or hides them if they are already up and the
+    // video is playing (so the picture can be seen clean). There is no hover to do this for us.
+    const onControl = (e.target as HTMLElement).closest("[data-media-controls] button, [data-media-controls] input");
+    if (onControl || !controlsVisible) poke();
+    else if (playing) {
+      if (touchTimer.current) clearTimeout(touchTimer.current);
+      setTouchShown(false);
+    }
+  };
 
   // Where the bottom of the pinned area is, measured from the top of the scrolling pane, so a row scrolled TO is never left behind it
   // (`scrollMarginTop` on every row). Measured and not guessed: the pinned area's height changes with the viewport and with the tab,
@@ -267,39 +307,44 @@ export function MediaReader({
   // A row scrolled to clears the pinned area, plus a little air.
   const rowScroll = { scrollMarginTop: "calc(var(--media-pin-bottom, 0px) + 8px)" } as const;
 
+  // The scrubber and the range handles over it: ONE block, used by the audio bar and by the video's overlay, so the two cannot drift apart.
+  const scrub = (
+  <div className="relative">
+    <input
+      type="range"
+      min={0}
+      max={Math.max(length, 1)}
+      step={100}
+      value={Math.min(position, Math.max(length, 1))}
+      disabled={!hasMedia}
+      aria-label={words.positionLabel}
+      aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
+      onChange={(e) => {
+        const el = audio.current;
+        if (!el) return;
+        el.currentTime = Number(e.target.value) / 1000;
+        setPosition(Number(e.target.value));
+      }}
+      className="w-full accent-fill-primary"
+    />
+    {rangeShown && draft && durationMs !== null ? (
+      <RangeHandles
+        draft={draft}
+        trackSpanMs={Math.max(length, durationMs, 1)}
+        boundMs={durationMs}
+        onDrag={(handle, ms) => setDraft((d) => (d ? dragged(d, handle, ms, durationMs) : d))}
+      />
+    ) : null}
+  </div>
+  );
+
   return (
     <div ref={root} className="mx-auto flex w-full max-w-180 flex-col">
-      {video ? (
-        // THE PICTURE (video, 10 Nov 2026). It sits ABOVE the pinned area and is not pinned: a pinned picture would take most of a phone, so as
-        // the list scrolls it goes up and away with the content and only the slim bar and the tabs stay; at the top it is back, because it
-        // never left. No scroll handler and no height to animate, so nothing can jump or fight the scroll. `poster` is the thumbnail Grasp
-        // kept, shown until the reader's own file is playing (and for good on a later visit, when it is not). The ground is soft-200, not
-        // black: black is no token and a letterbox of it would be a hole in the dark theme.
-        <div data-media-picture="" className="pb-4 sm:pb-6">
-          <div className="relative aspect-video w-full overflow-hidden rounded-18 bg-bg-soft-200">
-            <video
-              ref={audio}
-              src={mediaSrc ?? undefined}
-              poster={video.poster ?? undefined}
-              preload="metadata"
-              playsInline
-              onError={() => {
-                if (video.localSrc) video.onLocalError?.();
-              }}
-              onClick={() => {
-                const el = audio.current;
-                if (!el || !video.localSrc) return;
-                if (el.paused) void el.play().catch(() => {});
-                else el.pause();
-              }}
-              className={`size-full object-contain ${video.localSrc ? "cursor-pointer" : ""}`}
-            />
-          </div>
-          {video.missing}
-        </div>
-      ) : audioUrl ? (
-        <audio ref={audio} src={audioUrl} preload="metadata" />
-      ) : null}
+      {/* Audio's element: no picture, so nothing to show, only something to play. A video's element is the one in its stage below. */}
+      {!video && audioUrl ? <audio ref={attachMedia} src={audioUrl} preload="metadata" /> : null}
+
+      {/* A video's sentence about where its picture is (`VideoChooser`): not pinned, so it scrolls away with the content like the notice. */}
+      {video?.missing ? <div className="pb-4 sm:pb-6">{video.missing}</div> : null}
 
       {/* Not pinned: it says something about the file, and scrolls away with the content. */}
       {notice ? <div className="pb-6">{notice}</div> : null}
@@ -317,86 +362,155 @@ export function MediaReader({
         data-media-pin=""
         className={`relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 ${rangeShown ? PIN_WITH_RANGE : PIN_PLAIN}`}
       >
-        <div className="flex flex-col gap-2 rounded-18 bg-bg-weak-50 p-3 sm:gap-3 sm:p-4">
-          <div className="relative flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => nudge(-5000)}
-              disabled={!hasMedia}
-              aria-label="Back 5 seconds"
-              className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
-            >
-              −5s
-            </button>
-            <button
-              type="button"
-              disabled={!hasMedia}
-              onClick={() => {
-                const el = audio.current;
-                if (!el) return;
-                if (el.paused) void el.play().catch(() => {});
-                else el.pause();
-              }}
-              aria-label={playing ? "Pause" : "Play"}
-              className="flex size-12 items-center justify-center rounded-full bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:bg-bg-soft-200 disabled:text-text-soft-400"
-            >
-              <Icon name={playing ? "pause" : "play"} className="size-6" />
-            </button>
-            <button
-              type="button"
-              onClick={() => nudge(5000)}
-              disabled={!hasMedia}
-              aria-label="Forward 5 seconds"
-              className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
-            >
-              +5s
-            </button>
-            {/* The vertical dots, at the player bar's far right (the frame): Select Part and Delete, nothing else. */}
-            {/* z-20, and no transform: a transform would make this its own stacking context, and the menu's own z-index would then only order
-                it inside this box, so the scrubber (later, and positioned) would paint over it and swallow its clicks. */}
-            <div className="absolute inset-y-0 right-0 z-20 flex items-center">
-              <MediaMenu
-                onSelectPart={range ? chooseRange : undefined}
-                selectPartDisabled={durationMs === null || durationMs <= 0}
-                onDelete={onDelete}
+        {video ? (
+          // THE VIDEO PLAYER IS ONE BLOCK, AND IT PINS (Sam, 10 Nov 2026, reversing the earlier call). The controls are INSIDE the picture, YouTube
+          // style: they appear when the pointer is over it, when it has keyboard focus, or after a tap on touch (where they fade after a few seconds
+          // because there is no hover), and fade when it leaves. While the video is NOT playing they stay (a poster with nothing to press is a still
+          // image, and on touch there is no pointer to reveal them): FLAGGED, it is the one place this departs from "fade when it leaves".
+          // The picture is a stage, so the pinned block is stage + tabs and nothing else: compact enough to pin, with the lists scrolling under it.
+          // Scrims are the ratified `bg/overlay` token (the same black at 40% in both themes) stacked twice behind the controls so white ink holds
+          // on a bright frame; the ink is `art/ink`, white in both themes (`text/white-0` would invert to dark ink in dark).
+          <div
+            data-media-stage=""
+            className="group/stage relative aspect-video w-full rounded-18 bg-bg-soft-200"
+            onPointerEnter={(e) => e.pointerType === "mouse" && setHovered(true)}
+            onPointerLeave={(e) => e.pointerType === "mouse" && setHovered(false)}
+            onPointerDown={stageDown}
+            onFocus={(e) => setFocusedIn(keyboardFocus(e.target as HTMLElement))}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusedIn(false);
+            }}
+          >
+            <div className="absolute inset-0 overflow-hidden rounded-18">
+              <video
+                ref={attachMedia}
+                src={mediaSrc ?? undefined}
+                poster={video.poster ?? undefined}
+                preload="metadata"
+                playsInline
+                onError={() => {
+                  if (video.localSrc) video.onLocalError?.();
+                }}
+                onClick={() => {
+                  // A mouse click on the picture plays and pauses. A touch tap only shows the controls (see `stageDown`): the browser also sends
+                  // a click after a tap, and it must not toggle play as well.
+                  if (lastPointer.current === "mouse") togglePlay();
+                }}
+                className={`size-full object-contain ${hasMedia ? "cursor-pointer" : ""}`}
               />
             </div>
+            <div
+              data-media-controls=""
+              className={`pointer-events-none absolute inset-0 z-10 flex flex-col justify-between text-art-ink transition-opacity duration-200 ${controlsVisible ? "opacity-100" : "opacity-0"}`}
+            >
+              <div className="relative flex justify-end rounded-t-18 p-1">
+                <span aria-hidden className="absolute inset-0 rounded-t-18 bg-linear-to-b from-bg-overlay to-transparent" />
+                <span aria-hidden className="absolute inset-0 rounded-t-18 bg-linear-to-b from-bg-overlay to-transparent" />
+                <div className={`relative z-20 ${hit}`}>
+                  <MediaMenu
+                    onPicture
+                    onOpenChange={setMenuOpen}
+                    onSelectPart={range ? chooseRange : undefined}
+                    selectPartDisabled={durationMs === null || durationMs <= 0}
+                    onDelete={onDelete}
+                  />
+                </div>
+              </div>
+              <div className="relative flex flex-col gap-1 rounded-b-18 px-3 pb-1 pt-8">
+                <span aria-hidden className="absolute inset-0 rounded-b-18 bg-linear-to-t from-bg-overlay to-transparent" />
+                <span aria-hidden className="absolute inset-0 rounded-b-18 bg-linear-to-t from-bg-overlay to-transparent" />
+                <div className={`relative ${hit}`}>{scrub}</div>
+                <div className={`relative flex items-center gap-1 ${hit}`}>
+                  <button
+                    type="button"
+                    onClick={() => nudge(-5000)}
+                    disabled={!hasMedia}
+                    aria-label="Back 5 seconds"
+                    className="h-11 min-w-11 rounded-12 px-2 text-onest-medium-xs hover:bg-bg-overlay disabled:opacity-50"
+                  >
+                    −5s
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasMedia}
+                    onClick={togglePlay}
+                    aria-label={playing ? "Pause" : "Play"}
+                    className="flex size-11 items-center justify-center rounded-full hover:bg-bg-overlay disabled:opacity-50"
+                  >
+                    <Icon name={playing ? "pause" : "play"} className="size-6" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => nudge(5000)}
+                    disabled={!hasMedia}
+                    aria-label="Forward 5 seconds"
+                    className="h-11 min-w-11 rounded-12 px-2 text-onest-medium-xs hover:bg-bg-overlay disabled:opacity-50"
+                  >
+                    +5s
+                  </button>
+                  <span className="ml-1 text-caption tabular-nums">
+                    {formatMediaTime(position)} / {formatMediaTime(length)}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
-
-          <div className="flex flex-col gap-1">
-            <div className="relative">
-              <input
-                type="range"
-                min={0}
-                max={Math.max(length, 1)}
-                step={100}
-                value={Math.min(position, Math.max(length, 1))}
+        ) : (
+          <div className="flex flex-col gap-2 rounded-18 bg-bg-weak-50 p-3 sm:gap-3 sm:p-4">
+            <div className="relative flex items-center justify-center gap-4">
+              <button
+                type="button"
+                onClick={() => nudge(-5000)}
                 disabled={!hasMedia}
-                aria-label={words.positionLabel}
-                aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
-                onChange={(e) => {
+                aria-label="Back 5 seconds"
+                className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+              >
+                −5s
+              </button>
+              <button
+                type="button"
+                disabled={!hasMedia}
+                onClick={() => {
                   const el = audio.current;
                   if (!el) return;
-                  el.currentTime = Number(e.target.value) / 1000;
-                  setPosition(Number(e.target.value));
+                  if (el.paused) void el.play().catch(() => {});
+                  else el.pause();
                 }}
-                className="w-full accent-fill-primary"
-              />
-              {rangeShown && draft && durationMs !== null ? (
-                <RangeHandles
-                  draft={draft}
-                  trackSpanMs={Math.max(length, durationMs, 1)}
-                  boundMs={durationMs}
-                  onDrag={(handle, ms) => setDraft((d) => (d ? dragged(d, handle, ms, durationMs) : d))}
+                aria-label={playing ? "Pause" : "Play"}
+                className="flex size-12 items-center justify-center rounded-full bg-fill-primary text-text-on-primary hover:bg-hover-primary disabled:bg-bg-soft-200 disabled:text-text-soft-400"
+              >
+                <Icon name={playing ? "pause" : "play"} className="size-6" />
+              </button>
+              <button
+                type="button"
+                onClick={() => nudge(5000)}
+                disabled={!hasMedia}
+                aria-label="Forward 5 seconds"
+                className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
+              >
+                +5s
+              </button>
+              {/* The vertical dots, at the player bar's far right (the frame): Select Part and Delete, nothing else. */}
+              {/* z-20, and no transform: a transform would make this its own stacking context, and the menu's own z-index would then only order
+                  it inside this box, so the scrubber (later, and positioned) would paint over it and swallow its clicks. */}
+              <div className="absolute inset-y-0 right-0 z-20 flex items-center">
+                <MediaMenu
+                  onSelectPart={range ? chooseRange : undefined}
+                  selectPartDisabled={durationMs === null || durationMs <= 0}
+                  onDelete={onDelete}
                 />
-              ) : null}
+              </div>
             </div>
-            <div className="flex justify-between text-caption text-text-sub-600">
-              <span>{formatMediaTime(position)}</span>
-              <span>{formatMediaTime(length)}</span>
+
+            <div className="flex flex-col gap-1">
+              {scrub}
+              <div className="flex justify-between text-caption text-text-sub-600">
+                <span>{formatMediaTime(position)}</span>
+                <span>{formatMediaTime(length)}</span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {rangeShown && draft ? (
           <RangeRow
@@ -450,7 +564,13 @@ export function MediaReader({
         ) : (
           // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for. While the work is still going it says "not yet".
           <p className="text-body text-text-sub-600">
-            {pending ? (segments.length > 0 ? words.chaptersPending : words.transcriptPending) : words.chaptersEmpty}
+            {pending
+              ? segments.length > 0
+                ? words.chaptersPending
+                : words.transcriptPending
+              : chapters !== null
+                ? words.chaptersNone
+                : words.chaptersEmpty}
           </p>
         )
       ) : segments.length > 0 ? (

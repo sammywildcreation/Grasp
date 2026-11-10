@@ -7,7 +7,7 @@ import { createOriginalTicket } from "@/app/(app)/actions";
 import { prepareListeningCopy } from "@/lib/listening-copy";
 import { rememberLocalFile, readVideoDurationMs, sameVideo } from "@/lib/local-media";
 import type { OriginalState } from "@/lib/original-state";
-import { AUDIO_ACCEPT } from "@/lib/upload";
+import { VIDEO_ACCEPT } from "@/lib/upload";
 import { VIDEO_COPY } from "@/lib/video-copy";
 
 /**
@@ -69,7 +69,7 @@ export function VideoChooser({
   return (
     <div data-video-chooser="" className="flex flex-col items-start gap-3 pt-4">
       <p className="text-body text-text-sub-600">{cannotPlay ? VIDEO_COPY.cannotPlay : VIDEO_COPY.stays}</p>
-      <input ref={input} type="file" accept={AUDIO_ACCEPT} className="sr-only" onChange={(e) => void chosen(e.target.files?.[0])} />
+      <input ref={input} type="file" accept={VIDEO_ACCEPT} className="sr-only" onChange={(e) => void chosen(e.target.files?.[0])} />
       <Button variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
         {VIDEO_COPY.chooseAgain}
       </Button>

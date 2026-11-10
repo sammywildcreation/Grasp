@@ -43,6 +43,9 @@ const AUDIO_MIME_EXTENSIONS: Record<string, string> = {
   "audio/x-flac": "flac",
   "audio/ogg": "ogg",
   "application/ogg": "ogg",
+  // A WebM that says it is audio is audio: the pills need to tell a webm that holds a picture from one that does not, and the type is the only
+  // honest signal before the file is opened. (A bare ".webm" with no type is still taken for video.)
+  "audio/webm": "webm",
 };
 const AUDIO_EXTENSIONS = new Set(["mp3", "mpga", "m4a", "wav", "flac", "ogg"]);
 
@@ -61,13 +64,11 @@ const VIDEO_MIME_EXTENSIONS: Record<string, string> = {
 };
 const VIDEO_EXTENSIONS = new Set(["mp4", "m4v", "mov", "webm"]);
 
-/** The `accept` list for the audio-and-video file picker: types and extensions, because some browsers report neither. */
-export const AUDIO_ACCEPT = [
-  ...Object.keys(AUDIO_MIME_EXTENSIONS),
-  ...[...AUDIO_EXTENSIONS].map((e) => `.${e}`),
-  ...Object.keys(VIDEO_MIME_EXTENSIONS),
-  ...[...VIDEO_EXTENSIONS].map((e) => `.${e}`),
-].join(",");
+/** The `accept` list for the AUDIO picker: types and extensions, because some browsers report neither. Audio only (the pill says which). */
+export const AUDIO_ACCEPT = [...Object.keys(AUDIO_MIME_EXTENSIONS), ...[...AUDIO_EXTENSIONS].map((e) => `.${e}`)].join(",");
+
+/** The `accept` list for the VIDEO picker (and for choosing a video's file again). Video only. */
+export const VIDEO_ACCEPT = [...Object.keys(VIDEO_MIME_EXTENSIONS), ...[...VIDEO_EXTENSIONS].map((e) => `.${e}`)].join(",");
 
 export type UploadClass = { kind: "document"; ext: "pdf" } | { kind: "audio"; ext: string } | { kind: "video"; ext: string };
 
@@ -99,3 +100,38 @@ export const maxBytesFor = (kind: UploadClass["kind"]) =>
 
 /** The same question about a stored `sources.kind` (a string from the database). "recording" is the Record tab's kind and is not built. */
 export const isTimedKind = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video";
+
+/**
+ * The two pills of the "Audio & video" tab (10 Nov 2026, Sam's frames `Video - upload`: `Upload Video` / `Upload Audio`). Each takes only its own kind and
+ * says so if given the other, because the pill is what the reader chose to do and a quiet reinterpretation of it would be a surprise either way.
+ *
+ * Whether a file IS audio or video is what `classifyUpload` says (the type first, then the extension; nothing guessed). A video-named file that turns
+ * out to have no picture is still stored as audio by the upload, as before: the pill is about what the reader brought, the file about what it holds.
+ */
+export type MediaPill = "video" | "audio";
+
+export type PillVerdict =
+  | { ok: true; upload: Extract<UploadClass, { kind: "audio" | "video" }> }
+  | { ok: false; reason: "wrong_kind"; actual: MediaPill }
+  | { ok: false; reason: "unsupported" };
+
+export function classifyForPill(name: string, mimeType: string, pill: MediaPill): PillVerdict {
+  const upload = classifyUpload(name, mimeType);
+  if (!upload || upload.kind === "document") return { ok: false, reason: "unsupported" };
+  if (upload.kind !== pill) return { ok: false, reason: "wrong_kind", actual: upload.kind };
+  return { ok: true, upload };
+}
+
+/** The words (MINE, flagged): plain, and they say what to press. */
+export const PILL_COPY = {
+  video: {
+    heading: "a video file",
+    formats: "MP4, MOV or WEBM, up to two hours.",
+    gotAudio: "That's an audio file. Use Upload Audio for it.",
+  },
+  audio: {
+    heading: "an audio file",
+    formats: "MP3, M4A, WAV, FLAC or OGG, up to two hours.",
+    gotVideo: "That's a video file. Use Upload Video for it.",
+  },
+} as const;

@@ -20,12 +20,21 @@ export function MediaMenu({
   onSelectPart,
   onDelete,
   selectPartDisabled = false,
+  onPicture = false,
+  onOpenChange,
 }: {
   onSelectPart?: () => void;
   onDelete?: () => void;
   selectPartDisabled?: boolean;
+  /** The dots sit ON a video's picture (10 Nov 2026): white ink in both themes (`art/ink`) on the scrim, where the bar's own ink would be dark on a dark scrim in light. */
+  onPicture?: boolean;
+  /** Told when the menu opens and closes, so a video's controls stay up under an open menu instead of fading out from under it. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -72,7 +81,9 @@ export function MediaMenu({
         aria-expanded={open}
         aria-label="More options"
         onClick={() => setOpen((o) => !o)}
-        className="flex size-11 items-center justify-center rounded-12 text-text-strong-950 hover:bg-hover-weak sm:size-10"
+        className={`flex size-11 items-center justify-center rounded-12 sm:size-10 ${
+          onPicture ? "text-art-ink hover:bg-bg-overlay" : "text-text-strong-950 hover:bg-hover-weak"
+        }`}
       >
         <Icon name="more-vertical" className="size-5" />
       </button>

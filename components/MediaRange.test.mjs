@@ -68,10 +68,16 @@ test("THE MENU STAYS ABOVE THE SCRUBBER: the box round the dots has its own z-in
   // Found in a browser, not by a test: a transform made the box its own stacking context, so the menu's own z-index only ordered it
   // INSIDE that box and the later, positioned scrubber painted over it and swallowed the clicks on Select Part.
   const src = read("./MediaReader.tsx");
-  const at = src.indexOf("<MediaMenu");
+  // CHANGED ON PURPOSE (10 Nov 2026, the video player overlays its controls and pins): there are two menus now, the audio bar's (exactly as it was) and the video stage's, on the picture. Both need the same property.
+  const at = src.lastIndexOf("<MediaMenu");
   const wrapper = src.slice(src.lastIndexOf("<div", at), at);
-  assert.match(wrapper, /className="absolute inset-y-0 right-0 z-20 flex items-center"/);
+  assert.match(wrapper, /className="absolute inset-y-0 right-0 z-20 flex items-center"/, "the audio bar's box");
   assert.ok(!/translate|transform/.test(wrapper), "no transform here");
+  const onPicture = src.indexOf("<MediaMenu\n                    onPicture");
+  const pictureBox = src.slice(src.lastIndexOf("<div", onPicture), onPicture);
+  // CHANGED ON PURPOSE (10 Nov 2026): the box also carries the pointer-events class (`hit`), so it is a template literal.
+  assert.match(pictureBox, /className=\{`relative z-20 \$\{hit\}`\}/, "the video stage's box has its own z-index too");
+  assert.ok(!/translate|transform/.test(pictureBox), "and no transform");
   assert.match(read("./MediaMenu.tsx"), /absolute top-full right-0 z-30/, "and the menu is above its own box");
 });
 

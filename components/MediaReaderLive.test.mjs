@@ -45,7 +45,10 @@ test("the Transcripts tab says not yet while the words are on their way, and 'no
 
 test("once the work is over the honest 'could not' lines are exactly what they were, and chapters that exist are shown whatever pending says", () => {
   assert.ok(render({ segments: SEGMENTS, chapters: null }).includes(words.chaptersEmpty), "a finished source with no chapters says so");
-  assert.ok(render({ segments: SEGMENTS, chapters: [], pending: false }).includes(words.chaptersEmpty));
+  // CHANGED ON PURPOSE (10 Nov 2026): `[]` is the run's "asked, and found nothing worth dividing" (a judgement), and no longer reads as a failure; only
+  // null (none written) keeps the 'could not' words. `components/ChaptersEmpty.test.mjs` pins both.
+  assert.ok(render({ segments: SEGMENTS, chapters: [], pending: false }).includes(words.chaptersNone));
+  assert.ok(!render({ segments: SEGMENTS, chapters: [], pending: false }).includes(words.chaptersEmpty));
   const shown = render({ segments: SEGMENTS, chapters: [{ title: "Why proof matters", start_ms: 0, end_ms: 4000, description: "What it covers." }], pending: true });
   assert.ok(shown.includes("Why proof matters") && !shown.includes(words.chaptersPending), "a chapter that arrived is shown, not hidden behind a waiting line");
 });
