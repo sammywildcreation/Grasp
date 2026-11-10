@@ -917,6 +917,29 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="Audio source — the scope picker follows the range">
+        {/* 10 Nov 2026. With no part picked the picker reads "The whole audio"; with one it NAMES THE STRETCH, and nothing else on the form
+            claims the whole file. The player and the picker read one value. Nothing here reaches the server. */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <p className="text-small text-text-sub-600">Quiz, no part picked</p>
+            <QuizSetupPreview scenario="roomy" audio={{ part: null }} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-small text-text-sub-600">Quiz, a part picked</p>
+            <QuizSetupPreview scenario="short" audio={{ part: { startMs: 20_000, endMs: 50_000 } }} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-small text-text-sub-600">Flashcards, no part picked</p>
+            <FlashcardSetupPreview scenario="roomy" audio={{ part: null }} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-small text-text-sub-600">Flashcards, a part picked, carries only a few</p>
+            <FlashcardSetupPreview scenario="short" audio={{ part: { startMs: 20_000, endMs: 50_000 } }} />
+          </div>
+        </div>
+      </Block>
+
       <Block title="Audio source — the menu, and choosing a range">
         {/* 10 Nov 2026. The dots open Select Part and Delete. Select Part puts two handles on the scrubber and a From/To row under the
             player. The first card is a fresh source (open the menu); the second already has a range remembered, so its handles and its

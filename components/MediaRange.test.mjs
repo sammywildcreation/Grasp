@@ -13,7 +13,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MediaReader } from "./MediaReader.tsx";
 import { RangeHandles, RangeRow } from "./MediaRange.tsx";
-import { draftOf, fullDraft, typed } from "../lib/media-range.ts";
+import { draftOf, typed } from "../lib/media-range.ts";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -220,8 +220,9 @@ test("Select Part starts from the whole file, applies a real range, and does not
 test("the live wrapper saves and forgets the range with the server action, and the player imports nothing that talks to the server", () => {
   const live = read("./MediaReaderLive.tsx");
   assert.match(live, /import \{ deleteSource, setSourceRange \} from "@\/app\/\(app\)\/actions";/);
-  assert.match(live, /onApply: async \(r: MediaRange\) => \(\{ ok: \(await setSourceRange\(sourceId, r\)\)\.ok \}\)/);
-  assert.match(live, /onClear: async \(\) => \(\{ ok: \(await setSourceRange\(sourceId, null\)\)\.ok \}\)/);
+  // CHANGED ON PURPOSE (10 Nov 2026, part two): after a save the page is fetched again so the panels (the scope picker) follow the range.
+  assert.match(live, /const saved = await setSourceRange\(sourceId, r\);\s+if \(saved\.ok\) router\.refresh\(\);\s+return \{ ok: saved\.ok \};/);
+  assert.match(live, /const saved = await setSourceRange\(sourceId, null\);\s+if \(saved\.ok\) router\.refresh\(\);\s+return \{ ok: saved\.ok \};/);
   assert.ok(!/actions/.test(read("./MediaReader.tsx") + read("./MediaMenu.tsx") + read("./MediaRange.tsx")), "no server import in the three view files");
 });
 
@@ -241,7 +242,8 @@ test("Delete is the Library's delete: the SAME dialog, the SAME action, the same
 test("the page hands the live wrapper the range the source remembers and the subject the dialog names", () => {
   const page = read("../app/(app)/sources/[id]/page.tsx");
   assert.match(page, /range_start_ms, range_end_ms, created_at/, "read with the source, in the same round trip");
-  assert.match(page, /appliedRange=\{rangeFromColumns\(source\.range_start_ms, source\.range_end_ms\)\}/);
+  assert.match(page, /const pickedPart = noun \? rangeFromColumns\(source\.range_start_ms, source\.range_end_ms\) : null;/);
+  assert.match(page, /appliedRange=\{pickedPart\}/, "the player and the picker read the one value");
   assert.match(page, /\.\.\.\(activity \? \[\{ kind: "summary" \}\] : \[\]\)/);
   assert.match(page, /\.\.\.\(quizActivity \? \[\{ kind: "quiz" \}\] : \[\]\)/);
   assert.match(page, /\.\.\.\(flashcardsActivity \? \[\{ kind: "flashcards" \}\] : \[\]\)/);

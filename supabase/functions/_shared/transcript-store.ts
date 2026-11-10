@@ -23,6 +23,7 @@
 import {
   buildTranscriptUnits,
   describeUnitTimes,
+  type TimeScope,
   unitOfTimeRange,
   unitsAsPages,
   unitTimeRange,
@@ -240,18 +241,24 @@ export function recordingDb<T extends { from: (table: string) => any }>(raw: T, 
 /**
  * The recording's units, read once per run from the transcript. Never throws: a recording whose transcript cannot be
  * read has no units, which the run reports as "no text" like a document with none.
+ *
+ * `range` is the part the reader picked, or null for the whole recording (10 Nov 2026): only segments inside it become units
+ * (`inScope`, one rule, in transcript-units.ts), so everything downstream is scoped without knowing. The CALLER decides which range:
+ * a run reads it once at its start and carries it on the job, so a handover cuts the transcript exactly as the run it continues,
+ * even if the reader changes the range meanwhile.
  */
 export async function loadRecordingUnits(
   // deno-lint-ignore no-explicit-any
   raw: { from: (table: string) => any },
   sourceId: string,
+  range: TimeScope | null = null,
 ): Promise<TranscriptUnit[]> {
   try {
     const [{ data: transcript }, { data: source }] = await Promise.all([
       raw.from("transcripts").select("segments").eq("source_id", sourceId).maybeSingle(),
       raw.from("sources").select("duration_ms").eq("id", sourceId).maybeSingle(),
     ]);
-    return buildTranscriptUnits(transcript?.segments, { durationMs: source?.duration_ms });
+    return buildTranscriptUnits(transcript?.segments, { durationMs: source?.duration_ms, range });
   } catch (e) {
     console.error(`generate-summary: could not read the recording's transcript — ${String(e)}`);
     return [];

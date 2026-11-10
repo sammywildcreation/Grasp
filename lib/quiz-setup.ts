@@ -48,8 +48,18 @@ export const QUIZ_SETUP_COPY = {
  *
  * Reworded (7 Nov): "supports N questions" and "Couldn't check how many questions this X supports" read like machinery.
  */
-export function setupCopy(media: MediaNoun | null) {
+export function setupCopy(media: MediaNoun | null, part = false) {
   if (!media) return QUIZ_SETUP_COPY;
+  // A part picked ("Select Part"): the words say "that part", never "this audio", so nothing on the form claims the whole file while the
+  // picker names a stretch. COPY IS MINE, flagged (10 Nov 2026).
+  if (part) {
+    return {
+      tooShort: "That part is too short to make a quiz from. Pick a longer one.",
+      supports: (n: number) => (n === 1 ? "You can make 1 question from that part." : `You can make up to ${n} questions from that part.`),
+      capacityFailed: "We couldn't work out how many questions that part can make.",
+      replaces: QUIZ_SETUP_COPY.replaces,
+    };
+  }
   return {
     tooShort: `This ${media} is too short to make a quiz from. Try one a few minutes long.`,
     supports: (n: number) => (n === 1 ? `You can make 1 question from this ${media}.` : `You can make up to ${n} questions from this ${media}.`),
@@ -58,8 +68,10 @@ export function setupCopy(media: MediaNoun | null) {
   };
 }
 
-export const quizSubtitle = (media: MediaNoun | null): string =>
-  media
+export const quizSubtitle = (media: MediaNoun | null, part = false): string =>
+  media && part
+    ? "Questions written from the part you picked, each one showing the moment it came from."
+    : media
     ? `Questions written from this ${media}, each one showing the moment it came from.`
     : `Questions written from this ${thingOf(null)}, each one showing the page it came from.`;
 
@@ -73,8 +85,8 @@ export const QUIZ_START_COPY = {
 } as const;
 
 /** The line under the count field, in the quiz's words. */
-export function capacityLine(capacity: number, media: MediaNoun | null = null): string | null {
-  const copy = setupCopy(media);
+export function capacityLine(capacity: number, media: MediaNoun | null = null, part = false): string | null {
+  const copy = setupCopy(media, part);
   // Media that can carry a few questions says how many, not that it is too short; only "none" is too short.
   if (media && capacity >= 1 && capacity < MIN_COUNT) return copy.supports(capacity);
   return capacityLineFor(capacity, copy);
@@ -96,11 +108,13 @@ export type QuizForm = {
  */
 export function quizName(
   topicId: string,
-  topics: { id: string; label: string }[],
+  topics: { id: string; label: string; rangeKey?: string }[],
   sourceTitle: string | undefined,
   date: Date,
 ): string {
-  const whole = topicId === THIS_DOCUMENT.id;
+  const picked = topics.find((t) => t.id === topicId);
+  // A quiz of a PART is named for the part ("The part from 0:20 to 0:50"), never for the whole source it came from.
+  const whole = topicId === THIS_DOCUMENT.id && picked?.rangeKey === undefined;
   const label = whole ? sourceTitle?.trim() || THIS_DOCUMENT.label : (topics.find((t) => t.id === topicId)?.label ?? THIS_DOCUMENT.label);
   return `${label} \u00b7 ${shortDate(date)}`;
 }

@@ -20,6 +20,7 @@ import {
 import {
   canGenerate,
   countOptions,
+  hasPart,
   reconcileCount,
   type CapacityResult,
   type CapacityState,
@@ -82,13 +83,17 @@ export function QuizSetup({
   const [message, setMessage] = useState<string | null>(null);
 
   const topic = topics.find((t) => t.id === topicId) ?? topics[0];
+  /** The source has a part picked: the form says "that part", and the picker names the stretch. */
+  const part = hasPart(topics);
 
   // The answer is stored WITH the question it answered. "Loading" is then not a
   // flag that something sets and something else must remember to clear: it is
   // simply that the stored answer belongs to a different question than the one
   // being asked now. Only the newest question may answer — two can be in flight
   // when the reader changes topic quickly, and they do not finish in order.
-  const asked = `${topic.id}:${attempt}`;
+  // A different PART of the source carries a different number of questions, so the capacity is asked again when the part changes,
+  // exactly as when the topic does (10 Nov 2026).
+  const asked = `${topic.id}:${topic.rangeKey ?? ""}:${attempt}`;
   const [answer, setAnswer] = useState<{ asked: string; result: CapacityResult } | null>(null);
   const loadRef = useRef(loadCapacity);
   useEffect(() => {
@@ -122,7 +127,7 @@ export function QuizSetup({
   const form: QuizForm = { topicId, count, questionType, level };
   const ready = capacity.status === "ready";
   const options = ready ? countOptions(capacity.capacity, media !== null) : [];
-  const line = ready ? capacityLine(capacity.capacity, media) : null;
+  const line = ready ? capacityLine(capacity.capacity, media, part) : null;
   const live = canGenerate(form, capacity, busy, media !== null);
 
   async function submit(e: React.FormEvent) {
@@ -140,7 +145,7 @@ export function QuizSetup({
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz</h3>
         <p className="text-body text-text-sub-600">
-          {quizSubtitle(media)}
+          {quizSubtitle(media, part)}
         </p>
       </div>
 
@@ -177,7 +182,7 @@ export function QuizSetup({
           {capacity.status === "failed" ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p role="alert" className="text-small text-state-error-text">
-                {setupCopy(media).capacityFailed}
+                {setupCopy(media, part).capacityFailed}
               </p>
               <button
                 type="button"
@@ -235,7 +240,7 @@ export function QuizSetup({
       </div>
 
       <div className="flex flex-col gap-3 pt-5">
-        {replaces ? <Notice title={setupCopy(media).replaces} /> : null}
+        {replaces ? <Notice title={setupCopy(media, part).replaces} /> : null}
         {message ? (
           <p role="alert" className="text-small text-state-error-text">
             {message}

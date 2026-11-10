@@ -43,10 +43,20 @@ export function MediaReaderLive({
   const range = useMemo(
     () => ({
       applied: appliedRange,
-      onApply: async (r: MediaRange) => ({ ok: (await setSourceRange(sourceId, r)).ok }),
-      onClear: async () => ({ ok: (await setSourceRange(sourceId, null)).ok }),
+      // After a range is saved or forgotten the page is fetched again, so the panels beside the player (the scope picker above all) are
+      // told in one request what is now being generated from. The range is the database's, and the page is where it is read.
+      onApply: async (r: MediaRange) => {
+        const saved = await setSourceRange(sourceId, r);
+        if (saved.ok) router.refresh();
+        return { ok: saved.ok };
+      },
+      onClear: async () => {
+        const saved = await setSourceRange(sourceId, null);
+        if (saved.ok) router.refresh();
+        return { ok: saved.ok };
+      },
     }),
-    [sourceId, appliedRange],
+    [sourceId, appliedRange, router],
   );
   const pending = Boolean(reader.pending);
   const refreshOnce = useMemo(() => createRefreshOnce(() => router.refresh()), [router]);

@@ -1,7 +1,8 @@
 "use client";
 
 import { FlashcardSetup } from "./FlashcardSetup";
-import { topicOptions, type CapacityResult } from "@/lib/generation-setup";
+import { mediaTopics, topicOptions, type CapacityResult } from "@/lib/generation-setup";
+import type { MediaRange } from "@/lib/media-range";
 
 /**
  * The style guide's copy of the flashcard setup form. The guide is a Server
@@ -24,7 +25,8 @@ export type FlashcardSetupScenario =
   | "replaces"
   | "starting";
 
-export function FlashcardSetupPreview({ scenario }: { scenario: FlashcardSetupScenario }) {
+/** `audio`: the form for an audio source, with the part picked on its player (null: the whole file). Without it, a document's form. */
+export function FlashcardSetupPreview({ scenario, audio }: { scenario: FlashcardSetupScenario; audio?: { part: MediaRange | null } }) {
   const load = async (): Promise<CapacityResult> => {
     if (scenario === "failed") return { ok: false, error: "preview" };
     if (scenario === "short") return { ok: true, capacity: 3 };
@@ -36,7 +38,8 @@ export function FlashcardSetupPreview({ scenario }: { scenario: FlashcardSetupSc
 
   return (
     <FlashcardSetup
-      topics={topicOptions(ENTRIES, 12)}
+      topics={audio ? mediaTopics("audio", audio.part) : topicOptions(ENTRIES, 12)}
+      media={audio ? "audio" : null}
       replaces={scenario === "replaces"}
       loadCapacity={load}
       // "starting" never answers, so the in-flight label can be seen and driven.

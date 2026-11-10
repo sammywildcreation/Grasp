@@ -170,13 +170,15 @@ test("the states a static render cannot reach are wired to the source's noun (re
   assert.match(setup, /countOptions\(capacity\.capacity, media !== null\)/, "a short file's one honest count");
   assert.match(setup, /canGenerateCount\(\{ count \}, capacity, busy, media !== null\)/, "and Generate is live for it");
   assert.match(setup, /reconcileCount\(c, result\.capacity, media !== null\)/, "and a chosen count falls to it");
-  assert.match(setup, /flashcardCapacityLine\(capacity\.capacity, media\)/, "the line under the field");
+// CHANGED ON PURPOSE (10 Nov 2026): with a range picked the copy says "that part", so these functions take a `part` flag (false by default: every
+  // existing string is unchanged) and the picker takes the range.
+  assert.match(setup, /flashcardCapacityLine\(capacity\.capacity, media, part\)/, "the line under the field");
   assert.match(setup, /scopeLabel\(topic, media\)/, "the deck's name");
   assert.ok(!/FLASHCARD_SETUP_COPY\b/.test(setup), "the form never reads the document's copy directly");
   const panel = read("./FlashcardPanel.tsx");
   assert.match(panel, /today=\{today\}\s+media=\{media\}/, "the deck home is told");
-  assert.match(panel, /flashcardSetupCopy\(media\)\.replaces/);
-  assert.match(panel, /flashcardSetupCopy\(media\)\.supports\(result\.capacity\)/);
+  assert.match(panel, /flashcardSetupCopy\(media, hasPart\(topics\)\)\.replaces/);
+  assert.match(panel, /flashcardSetupCopy\(media, hasPart\(topics\)\)\.supports\(result\.capacity\)/);
   assert.match(panel, /copy=\{flashcardsGeneratingCopy\(media\)\}/);
   assert.match(panel, /copy=\{flashcardsFailedCopy\(media\)\}/);
   assert.ok(!/FLASHCARD_SETUP_COPY\b|FLASHCARDS_GENERATING_COPY\b|FLASHCARDS_FAILED_COPY\b/.test(panel));

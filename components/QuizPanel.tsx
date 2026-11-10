@@ -25,7 +25,7 @@ import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { QUIZ_OPENING_COPY, QUIZ_START_COPY, quizName, quizSubtitle, setupCopy, type QuizForm } from "@/lib/quiz-setup";
 import type { MediaNoun } from "@/lib/source-noun";
-import type { GenerationScope, StartResult, TopicOption } from "@/lib/generation-setup";
+import { hasPart, type GenerationScope, type StartResult, type TopicOption } from "@/lib/generation-setup";
 import {
   quizFailedCopy,
   quizGeneratingCopy,
@@ -319,10 +319,10 @@ export function QuizPanel({
     if (result.code === "would_replace") {
       // The page did not know a quiz exists. Say so, and the next press replaces.
       setForceReplace(true);
-      return { ok: false, message: setupCopy(media).replaces };
+      return { ok: false, message: setupCopy(media, hasPart(topics)).replaces };
     }
     if (result.code === "exceeds_capacity") {
-      return { ok: false, message: setupCopy(media).supports(result.capacity) };
+      return { ok: false, message: setupCopy(media, hasPart(topics)).supports(result.capacity) };
     }
     if (result.code === "attempt_in_progress") {
       // An attempt this panel did not know was open (another tab). The screen is
@@ -550,7 +550,7 @@ export function QuizPanel({
         <GetStarted
           art={QUIZ_ART}
           heading={QUIZ_START_COPY.heading}
-          subtitle={quizSubtitle(media)}
+          subtitle={quizSubtitle(media, hasPart(topics))}
           cta={QUIZ_START_COPY.getStarted}
           onStart={() => setMode("new")}
           history={

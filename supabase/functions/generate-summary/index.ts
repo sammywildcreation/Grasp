@@ -43,6 +43,7 @@ import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
+import { sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "summary-batched-2026-10-03";
@@ -235,13 +236,18 @@ type Job = {
    * function knows. Rides on the job, so a handover stays a recording's run.
    */
   recording?: boolean;
+  /**
+   * The part of a recording the reader picked, read ONCE when the run started (null: the whole recording). It rides on the job, like
+   * `recording`, so a handover cuts the transcript exactly as the run it continues did, even if the reader changes the range meanwhile.
+   */
+  range?: TimeScope | null;
 };
 
 async function run(job: Job) {
   const rawDb = serviceClient();
   // A document's run is handed the service client itself, exactly as before. A recording's is handed the same client
   // behind the unit/time translation; the rest of this function cannot tell the difference.
-  const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId)) : rawDb;
+  const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : rawDb;
   const started = Date.now();
 
   const fail = async (code: string, message: string) => {
@@ -903,7 +909,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, kind")
+    .select("id, user_id, status, kind, range_start_ms, range_end_ms")
     .eq("id", sourceId)
     .single();
 
@@ -920,10 +926,13 @@ Deno.serve(async (req) => {
      charging twice for work that succeeded. Anything else is a regenerate. */
   const { data: prior } = await db
     .from("activities")
-    .select("id, status, resume_cursor, progress_total, updated_at")
+    .select("id, status, resume_cursor, progress_total, updated_at, scope_start_ms, scope_end_ms")
     .eq("source_id", sourceId)
     .eq("kind", "summary")
     .maybeSingle();
+
+  /* The part of a recording this run will be built from, read once, here. A document has none. */
+  const range: TimeScope | null = source.kind === "audio" ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
 
   /* One generation per source at a time.
      A run that is alive touches its row constantly (see setPhase), so a row
@@ -941,10 +950,14 @@ Deno.serve(async (req) => {
     return alreadyRunning(prior.id);
   }
 
+  /* A resume continues a run that was cut a certain way, so it is a resume only if the source is still cut that way: a range picked or
+     changed since would mix two cuts (sections cited from the old part beside sections from the new, and a cursor into a list that is no
+     longer the same list). Then it starts again, from scratch, over the part that is picked now. */
   const resuming =
     prior?.status === "partial" &&
     typeof prior.resume_cursor === "number" &&
-    prior.resume_cursor >= 0;
+    prior.resume_cursor >= 0 &&
+    sameScope(scopeFromColumns(prior.scope_start_ms, prior.scope_end_ms), range);
 
   const claim = {
     status: "processing",
@@ -957,6 +970,9 @@ Deno.serve(async (req) => {
     resume_cursor: resuming ? (prior!.resume_cursor as number) : 0,
     phase: "summarising",
     phase_pages: null,
+    // What this run is built from, recorded at the moment it claims the row: the next resume compares against it.
+    scope_start_ms: range?.startMs ?? null,
+    scope_end_ms: range?.endMs ?? null,
   };
 
   /* The claim is one statement, not a read followed by a write. The check above
@@ -1039,7 +1055,7 @@ Deno.serve(async (req) => {
       runId: runRow.id,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
-      ...(source.kind === "audio" ? { recording: true } : {}),
+      ...(source.kind === "audio" ? { recording: true, range } : {}),
     }),
   );
 

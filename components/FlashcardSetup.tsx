@@ -7,6 +7,7 @@ import { Select } from "./Select";
 import {
   canGenerateCount,
   countOptions,
+  hasPart,
   reconcileCount,
   type CapacityResult,
   type CapacityState,
@@ -58,7 +59,9 @@ export function FlashcardSetup({
   onGenerate: (choice: FlashcardChoice) => Promise<{ ok: true } | { ok: false; message: string }>;
 }) {
   const ids = { topic: useId(), count: useId() };
-  const COPY = flashcardSetupCopy(media);
+  /** The source has a part picked: the form says "that part", and the picker names the stretch. */
+  const part = hasPart(topics);
+  const COPY = flashcardSetupCopy(media, part);
 
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
   const [count, setCount] = useState<number | null>(null);
@@ -73,7 +76,8 @@ export function FlashcardSetup({
   // The answer is stored WITH the question it answered, as in the quiz form, so
   // "loading" is derived and cannot stick, and a slow answer for an old scope cannot
   // decide the count for the new one.
-  const asked = `${JSON.stringify(scope)}:${attempt}`;
+  // A different PART of the source carries a different number of cards, so the capacity is asked again when the part changes (10 Nov 2026).
+  const asked = `${JSON.stringify(scope)}:${topic.rangeKey ?? ""}:${attempt}`;
   const [answer, setAnswer] = useState<{ asked: string; result: CapacityResult } | null>(null);
   const loadRef = useRef(loadCapacity);
   useEffect(() => {
@@ -108,7 +112,7 @@ export function FlashcardSetup({
 
   const ready = capacity.status === "ready";
   const options = ready ? countOptions(capacity.capacity, media !== null) : [];
-  const line = ready ? flashcardCapacityLine(capacity.capacity, media) : null;
+  const line = ready ? flashcardCapacityLine(capacity.capacity, media, part) : null;
   const live = canGenerateCount({ count }, capacity, busy, media !== null);
 
   async function submit(e: React.FormEvent) {

@@ -29,7 +29,7 @@ import * as session from "@/lib/flashcard-session";
 import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import type { StartResult, TopicOption } from "@/lib/generation-setup";
+import { hasPart, type StartResult, type TopicOption } from "@/lib/generation-setup";
 import type { MediaNoun } from "@/lib/source-noun";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
 import {
@@ -269,10 +269,10 @@ export function FlashcardPanel({
     if (result.code === "would_replace") {
       // The page did not know a deck exists. Say so, and the next press replaces.
       setForceReplace(true);
-      return { ok: false, message: flashcardSetupCopy(media).replaces };
+      return { ok: false, message: flashcardSetupCopy(media, hasPart(topics)).replaces };
     }
     if (result.code === "exceeds_capacity") {
-      return { ok: false, message: flashcardSetupCopy(media).supports(result.capacity) };
+      return { ok: false, message: flashcardSetupCopy(media, hasPart(topics)).supports(result.capacity) };
     }
     // Anything else did not start. The failure screen is the honest place for it.
     setRow((prev) => ({ ...prev, status: "failed", errorCode: result.code }));

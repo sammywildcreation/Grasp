@@ -51,6 +51,7 @@ import {
 } from "../_shared/quiz-request.ts";
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
+import { sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "quiz-slotted-2026-10-05";
@@ -98,6 +99,8 @@ type Job = {
   thinking?: ThinkingMode;
   /** The source is a recording: see `run()` and `_shared/transcript-store.ts`. Rides the handover on the job. */
   recording?: boolean;
+  /** The part of the recording the reader picked, read ONCE when the run started (null: the whole). Rides the handover, so a continuation cuts the transcript as the run it continues did. */
+  range?: TimeScope | null;
 };
 
 /** The chunks of the source that fall inside the scope, in order. */
@@ -372,7 +375,7 @@ async function run(job: Job) {
   // A document's run is handed the service client itself, exactly as before. A recording's is handed the same client
   // behind the unit/time translation shared with the summary (`_shared/transcript-store.ts`).
   const db = job.recording
-    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })
+    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })
     : rawDb;
   const store = supabaseQuizStore(db, job);
   const started = Date.now();
@@ -514,7 +517,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, page_count, kind")
+    .select("id, user_id, status, page_count, kind, range_start_ms, range_end_ms")
     .eq("id", sourceId)
     .single();
 
@@ -596,6 +599,8 @@ Deno.serve(async (req) => {
   const resume = body.resume === true;
 
   const recording = source.kind === "audio";
+  // The part of a recording this run will be built from, read once, here. A document has none.
+  const range: TimeScope | null = recording ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
   let scope: Scope | undefined;
   let capacity = 0;
   if (!resume) {
@@ -606,7 +611,7 @@ Deno.serve(async (req) => {
     if (recording && scope.kind !== "document") return json({ error: "scope must be document for a recording" }, 400);
 
     const { hasPages, chunks } = await loadChunks(
-      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,
+      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,
       sourceId,
       scope,
     );
@@ -620,7 +625,7 @@ Deno.serve(async (req) => {
 
   const { data: prior } = await db
     .from("activities")
-    .select("id, status, updated_at, live_run_id")
+    .select("id, status, updated_at, live_run_id, scope_start_ms, scope_end_ms")
     .eq("source_id", sourceId)
     .eq("kind", "quiz")
     .maybeSingle();
@@ -673,6 +678,9 @@ Deno.serve(async (req) => {
   let quizRunId: string | null = null;
 
   if (decision.kind === "resume") {
+    // A resume fills the missing slots of a quiz that was cut a certain way, so it is a resume only if the source is still cut that way:
+    // a range picked or changed since would put questions from two cuts in one quiz. The reader makes a new quiz instead.
+    if (!sameScope(scopeFromColumns(prior?.scope_start_ms, prior?.scope_end_ms), range)) return json({ error: "range_changed" }, 409);
     const { data: live } = await db
       .from("quizzes")
       .select("title, question_type, difficulty, requested_count, scope, slot_count")
@@ -708,6 +716,9 @@ Deno.serve(async (req) => {
       resume_cursor: null,
       phase: "writing",
       phase_pages: null,
+      // What this run is built from, recorded when it claims the row.
+      scope_start_ms: range?.startMs ?? null,
+      scope_end_ms: range?.endMs ?? null,
     },
     windowMs: RUNNING_WINDOW_MS,
   });
@@ -795,7 +806,7 @@ Deno.serve(async (req) => {
       activityId,
       runId: runRow.id,
       quizRunId: quizRunId!,
-      ...(recording ? { recording: true } : {}),
+      ...(recording ? { recording: true, range } : {}),
       thinking,
     }),
   );

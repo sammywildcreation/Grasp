@@ -1,7 +1,8 @@
 "use client";
 
 import { QuizSetup } from "./QuizSetup";
-import { topicOptions, type CapacityResult } from "@/lib/generation-setup";
+import { mediaTopics, topicOptions, type CapacityResult } from "@/lib/generation-setup";
+import type { MediaRange } from "@/lib/media-range";
 
 /**
  * The style guide's copy of the quiz setup form. The guide is a Server
@@ -20,7 +21,8 @@ const TOPICS = topicOptions(
 
 export type QuizSetupScenario = "roomy" | "limited" | "short" | "failed" | "replaces";
 
-export function QuizSetupPreview({ scenario }: { scenario: QuizSetupScenario }) {
+/** `audio`: the form for an audio source, with the part picked on its player (null: the whole file). Without it, a document's form. */
+export function QuizSetupPreview({ scenario, audio }: { scenario: QuizSetupScenario; audio?: { part: MediaRange | null } }) {
   const load = async (): Promise<CapacityResult> => {
     if (scenario === "failed") return { ok: false, error: "preview" };
     if (scenario === "short") return { ok: true, capacity: 3 };
@@ -30,7 +32,8 @@ export function QuizSetupPreview({ scenario }: { scenario: QuizSetupScenario }) 
 
   return (
     <QuizSetup
-      topics={TOPICS}
+      topics={audio ? mediaTopics("audio", audio.part) : TOPICS}
+      media={audio ? "audio" : null}
       replaces={scenario === "replaces"}
       loadCapacity={load}
       onGenerate={async () => ({ ok: true })}

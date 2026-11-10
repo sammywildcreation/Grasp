@@ -400,7 +400,7 @@ function TimeChip({ ms, onSeek }: { ms: number; onSeek: (ms: number) => void }) 
       type="button"
       onClick={() => onSeek(ms)}
       aria-label={`Play from ${formatMediaTime(ms)}`}
-      className="rounded-6 bg-bg-weak-50 px-2 py-1 text-micro-label text-text-sub-600 hover:bg-hover-weak hover:text-text-strong-950"
+      className="self-start rounded-6 bg-bg-weak-50 px-2 py-1 text-micro-label text-text-sub-600 hover:bg-hover-weak hover:text-text-strong-950"
     >
       {formatMediaTime(ms)}
     </button>

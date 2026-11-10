@@ -176,7 +176,9 @@ test("the Edge Function hands a recording the translated client and a document t
   const src = fs.readFileSync(new URL("../generate-summary/index.ts", import.meta.url), "utf8");
   assert.match(src, /job\.recording \? recordingDb\(rawDb,/, "a recording's run is wrapped");
   assert.match(src, /: rawDb;/, "and a document's is not");
-  assert.match(src, /source\.kind === "audio" \? \{ recording: true \} : \{\}/, "only an audio source starts a recording's run");
+  // CHANGED ON PURPOSE (10 Nov 2026): the job also carries the part of the recording the reader picked, read once at the start, so a
+  // handover cuts the transcript as the run it continues. Still audio only, and a document's job has neither flag nor range.
+  assert.match(src, /source\.kind === "audio" \? \{ recording: true, range \} : \{\}/, "only an audio source starts a recording's run, and carries its range");
 });
 
 test("the window is written once: no other file in the Edge Functions carries its own copy of the number", () => {

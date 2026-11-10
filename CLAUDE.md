@@ -4389,6 +4389,58 @@ the transcript stay whole (a test renders both tabs with a range applied and cou
   `<MediaReader {...reader} />`; it now also hands the reader its menu's two functions, so the assertion reads `<MediaReader {...reader} range={range} onDelete=...`.
   And the pin test gained the taller-window case. Nothing else was edited.
 
+### Audio: a range scopes generation, trim part two (10 Nov 2026)
+
+A range on a source ("Select Part", `sources.range_start_ms`/`range_end_ms`) now means **generate from THAT STRETCH ONLY**, for summary, quiz and flashcards.
+It scopes generation and nothing else: the transcript and chapters stay whole, the file is not cut, no source is made. `citations.ts`, `slots.ts`, the chunker
+and the coverage logic are UNTOUCHED.
+- **The seam, and why there.** Where the transcript becomes units: `buildTranscriptUnits` filters the segments to the range BEFORE cutting units, so units, chunks,
+  slots, coverage and citations run unchanged over what remains. `loadRecordingUnits(raw, sourceId, range)` is the one door every generator and every capacity
+  answer already went through. **I looked for a cleaner seam and did not find one**: filtering after the units would cut a unit in half, and filtering chunks
+  would change what `slots.ts` slices.
+- **THE RULE FOR A SEGMENT ON THE BOUNDARY (chosen, and why).** A segment is IN only if it lies WHOLLY inside the range, **give or take 1.5 s at each edge**
+  (`RANGE_SLACK_MS`, `inScope`); it is never cut. A segment that reaches more than the slack past an edge is OUT, whole. Because the reader picks to the second and a
+  segment ends between seconds, the common straddler (a fraction of a second over) is IN. **Why not "any overlap" or "more than half in":** both can put a citation
+  (and words the reader did not select) several seconds outside the part, up to a whole segment, which breaks "never somewhere they did not select". **The cost, said
+  plainly:** a segment straddling an edge by MORE than 1.5 s is left out even if most of it was inside, so a pick can lose up to one segment at each end. A unit
+  built from what is in starts at its first segment's own start and ends at its last one's own end, so a citation is outside the part by at most the slack.
+- **What each `index.ts` changed (all three, the same shape).** (1) The `sources` select also reads `range_start_ms, range_end_ms`. (2) The range is read ONCE at the
+  start of a run (audio only; a document has none) and carried on the job as `range`, next to `recording: true`, so **a handover cuts the transcript exactly as the run it
+  continues, even if the reader changes the range meanwhile** (tested by changing it inside the handover). (3) `loadRecordingUnits` is given that range, in the run and
+  in the capacity answer. (4) The claim records `scope_start_ms`/`scope_end_ms` on the activity: what it was BUILT FROM. (5) A resume refuses to continue a run cut another way.
+- **A resume never mixes cuts.** The summary's "Try again" on a partial is a resume; it continues from a cursor into the unit list of the run it continues. If the part
+  was picked, changed or cleared since, `sameScope(prior, range)` is false and it **starts again, from scratch, over the part picked now** (otherwise: sections cited from
+  the old part beside sections from the new, and a cursor into a list that is no longer the same list). Quiz and flashcards resume only when a request sends `resume: true`
+  and **nothing in the product sends it** (grep), so for them it is unreachable from a screen; the server still answers `409 range_changed` and touches nothing.
+- **Migration, and the ORDER.** `20261110134044_activity_scope.sql`: `activities.scope_start_ms`, `scope_end_ms` (nullable, both-or-neither, `end > start`). Null is the whole
+  file (every activity there has been, and every document's). **Apply it BEFORE deploying the three functions**: they now select those columns from `activities`, and a missing
+  column is a PostgREST 42703 that fails the start. Then deploy `generate-summary`, `generate-quiz`, `generate-flashcards`, then the app.
+- **Too short, honestly.** The rule already in place, unchanged: a part that holds no segment is `no_text` (409) for a quiz and a deck and a failed `no_text` summary, with no
+  model call; a part that holds a little reports its real capacity (a few: offered, and a bigger ask is `exceeds_capacity` 422 naming how many it can); only none is refused.
+  Said in the part's own words now (below).
+- **The picker and the range cannot disagree.** `mediaTopics(noun, range)`: with no range it reads "The whole audio", as it always did; with one it NAMES THE STRETCH ("The part
+  from 0:20 to 0:50") and is still the only option. Every sentence on the forms that said "this audio" says "the part you picked" / "that part" while one is set
+  (`part` flag, default false: every existing string is byte-identical, pinned). The capacity is asked AGAIN when the part changes (`rangeKey` is in the question's key), a
+  quiz or deck of a part is NAMED for the part, and after Select Part or Clear the player fetches the page again (`router.refresh()`), so the panels learn the new range in
+  one request. The generator reads the range from the source itself; what the client sends is unchanged.
+- **Copy that is MINE, flagged:** "The part from 0:20 to 0:50"; "Questions written from the part you picked, each one showing the moment it came from." / "Cards written from..." /
+  "A summary of the part you picked, with every point linked to the moment it came from."; "That part is too short to make a quiz from. Pick a longer one." (and "...flashcards...");
+  "You can make up to N questions/cards from that part." / "1 question"; "We couldn't work out how many questions/cards that part can make."; and the summary's "The part you picked has no
+  words in it. Pick a longer one, or clear it to use the whole <noun>." (not "no transcript yet": there is one).
+- **The small fix.** The Chapters tab's timestamp chip stretched the width of the row because the chapter row is a column; `self-start` on the chip (one class) makes it hug its text. Measured:
+  43px in a 720px row.
+- **NOT done, and a gap to rule on.** An activity made BEFORE a range was picked or changed is NOT re-scoped and the screen does not say what it was built from: the scope is recorded on the
+  activity now, but nothing reads it back (the History lines still say "made from this audio"). Changing the range does not touch an existing summary, quiz or deck; it is the NEXT generation
+  that uses it. A range changed WHILE a run is going does not affect that run (it is pinned).
+- **Proved.** `_testing/recording-range.test.ts` (18 scenarios, through the real functions): no range is cut as always; a summary, a quiz and a deck cite only inside the range and the model is never shown a segment
+  outside it; the boundary rule at every edge with real fractional times; transcript and chapters untouched; too short refused or offered; resume allowed when unchanged and not when changed (summary: starts again over the
+  new part and nothing from the old cut is left; quiz and deck: 409); handover pinned; a document records no part. `transcript-range.test.mjs` (8, with 300-run property tests: every unit inside the range within the
+  slack, nothing inside left out, nothing outside let in; and the function and the browser agree what a range is). `MediaRangeScope.test.mjs` (11). **28 server mutants (`npm run mutate:glue "range:"`) and 24 screen
+  mutants, all caught.** Driven in a real browser in light and dark: the picker with and without a part, and the chip. **Not proved:** the real model's output over a part; `scope_*` against real PostgREST; the
+  whole flow in a signed-in session (pick a part, then generate: do the citations land inside it?); the refresh round trip after Select Part.
+- **Existing tests changed on purpose, each a pin on text this change moved:** `transcript-units.test.mjs` (the job is `{ recording: true, range }`); `RecordingQuiz`, `RecordingFlashcards` and `RecordingSummary` tests
+  (the copy functions take `part`; the picker takes the range); `MediaRange.test.mjs`, mine from part one (the live wrapper refreshes after a save; the page reads one `pickedPart`). Nothing else was edited.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

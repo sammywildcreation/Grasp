@@ -104,7 +104,9 @@ test("every line the quiz says for timed media is free of pages and documents", 
 
 test("the quiz path reaches no page for a recording by any other road", () => {
   const page = read("../app/(app)/sources/[id]/page.tsx");
-  assert.match(page, /noun \? mediaTopics\(noun\)/, "timed media is offered no sections");
+// CHANGED ON PURPOSE (10 Nov 2026): with a range picked the copy says "that part", so these functions take a `part` flag (false by default: every
+  // existing string is unchanged) and the picker takes the range.
+  assert.match(page, /noun \? mediaTopics\(noun, pickedPart\)/, "timed media is offered no sections");
   assert.match(page, /parseQuestion\(r as Record<string, unknown>, mediaNoun\(source\.kind\) !== null\)/);
   assert.match(read("./QuizPanel.tsx"), /media=\{media\}\s+replaces/, "the setup form is told");
   assert.match(read("./SummaryPanel.tsx"), /media=\{media\}\s+initial=\{quizInitial\}/, "the panel tells the quiz");
@@ -115,12 +117,12 @@ test("the quiz path reaches no page for a recording by any other road", () => {
 
 test("the states a static render cannot reach are wired to the recording's words too (read from the source, as the effect loads them)", () => {
   const setup = read("./QuizSetup.tsx");
-  assert.match(setup, /capacityLine\(capacity\.capacity, media\)/, "the 'supports N questions' / 'too short' line");
-  assert.match(setup, /setupCopy\(media\)\.capacityFailed/, "the failed-check line");
-  assert.match(setup, /setupCopy\(media\)\.replaces/);
+  assert.match(setup, /capacityLine\(capacity\.capacity, media, part\)/, "the 'supports N questions' / 'too short' line");
+  assert.match(setup, /setupCopy\(media, part\)\.capacityFailed/, "the failed-check line");
+  assert.match(setup, /setupCopy\(media, part\)\.replaces/);
   assert.ok(!/QUIZ_SETUP_COPY\b/.test(setup), "the setup form never reads the document's copy directly");
   const panel = read("./QuizPanel.tsx");
-  assert.match(panel, /subtitle=\{quizSubtitle\(media\)\}/, "the quiz's start screen");
-  assert.match(panel, /setupCopy\(media\)\.supports\(result\.capacity\)/, "the refusal that names a capacity");
+  assert.match(panel, /subtitle=\{quizSubtitle\(media, hasPart\(topics\)\)\}/, "the quiz's start screen");
+  assert.match(panel, /setupCopy\(media, hasPart\(topics\)\)\.supports\(result\.capacity\)/, "the refusal that names a capacity");
   assert.ok(!/QUIZ_SETUP_COPY\b/.test(panel));
 });

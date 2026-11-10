@@ -73,7 +73,9 @@ test("the panel reaches no page for a recording by any other road: one page chip
   assert.match(panel, /if \(media\) return <RecordingPartialNotice/, "timed media's partial notice is the page-free one");
   assert.ok(!/\.cite\.page/.test(panel), "no code reads a section's page directly");
   assert.ok(!/\.cite\.page/.test(read("./SourceHistory.tsx")));
-  assert.match(panel, /subtitle=\{summarySubtitle\(media\)\}/);
+// CHANGED ON PURPOSE (10 Nov 2026): with a range picked the copy says "that part", so these functions take a `part` flag (false by default: every
+  // existing string is unchanged) and the picker takes the range.
+  assert.match(panel, /subtitle=\{summarySubtitle\(media, hasPart\(topics\)\)\}/);
   assert.ok(!/page/i.test(summarySubtitle("audio") + summaryStillWriting("audio") + mediaPartialTitle("audio")));
 });
 

@@ -11,6 +11,7 @@
  */
 import type { IndexEntry } from "./outline";
 import type { MediaNoun } from "./source-noun";
+import { formatRangeTime, type MediaRange } from "./media-range";
 
 /** Sam's ruling, 3 Oct 2026: counts are 5, 10, 15 or 20 (a quiz and a deck alike). */
 export const GENERATION_COUNTS = [5, 10, 15, 20] as const;
@@ -24,7 +25,17 @@ export type GenerationScope =
   | { kind: "document" }
   | { kind: "section"; title: string; from_page: number; to_page: number };
 
-export type TopicOption = { id: string; label: string; scope: GenerationScope };
+export type TopicOption = {
+  id: string;
+  label: string;
+  scope: GenerationScope;
+  /**
+   * Set when the source has a PART picked ("Select Part"): the stretch as a stable key. The generator reads the part from the source
+   * itself, so this does not change what is sent; it changes what the picker SAYS and when the capacity is asked again (a different
+   * part carries a different number of questions).
+   */
+  rangeKey?: string;
+};
 
 /**
  * Timed media's only scope, in its own noun: "The whole audio", "The whole video", "The whole recording" (one shape, not a
@@ -32,9 +43,24 @@ export type TopicOption = { id: string; label: string; scope: GenerationScope };
  * scope). Chapters as scope options are not ruled, and media has no pages or headings to list, so there is nothing else
  * here and nothing builds more. COPY IS MINE, flagged.
  */
-export function mediaTopics(noun: MediaNoun): TopicOption[] {
+export function mediaTopics(noun: MediaNoun, range: MediaRange | null = null): TopicOption[] {
+  // With a part picked, the picker names the STRETCH instead, so the picker and the range can never disagree about what is being
+  // generated from (10 Nov 2026). Same id and scope: the server reads the part from the source. COPY IS MINE, flagged.
+  if (range) {
+    return [
+      {
+        id: "document",
+        label: `The part from ${formatRangeTime(range.startMs)} to ${formatRangeTime(range.endMs)}`,
+        scope: { kind: "document" },
+        rangeKey: `${range.startMs}-${range.endMs}`,
+      },
+    ];
+  }
   return [{ id: "document", label: `The whole ${noun}`, scope: { kind: "document" } }];
 }
+
+/** Is this topic list the one for a source with a part picked? */
+export const hasPart = (topics: TopicOption[]): boolean => topics.some((t) => t.rangeKey !== undefined);
 
 export const THIS_DOCUMENT: TopicOption = {
   id: "document",

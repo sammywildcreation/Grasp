@@ -49,6 +49,7 @@ import {
 } from "../_shared/flashcard-request.ts";
 import { runFlashcards, type FlashcardsFinish, type FlashcardStore } from "../_shared/flashcard-run.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
+import { sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "flashcards-slotted-2026-10-06b";
@@ -94,6 +95,8 @@ type Job = {
   batchSize?: number | null;
   /** The source is timed media: see `run()` and `_shared/transcript-store.ts`. Rides the handover on the job. */
   recording?: boolean;
+  /** The part of the recording the reader picked, read ONCE when the run started (null: the whole). Rides the handover, so a continuation cuts the transcript as the run it continues did. */
+  range?: TimeScope | null;
 };
 
 /** The chunks of the source that fall inside the scope, in order. */
@@ -379,7 +382,7 @@ async function run(job: Job) {
   // A document's run is handed the service client itself, exactly as before. Timed media's is handed the same client behind
   // the unit/time translation shared with the summary and the quiz (`_shared/transcript-store.ts`).
   const db = job.recording
-    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })
+    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })
     : rawDb;
   const store = supabaseFlashcardStore(db, job);
   const started = Date.now();
@@ -500,7 +503,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, page_count, kind")
+    .select("id, user_id, status, page_count, kind, range_start_ms, range_end_ms")
     .eq("id", sourceId)
     .single();
 
@@ -582,6 +585,8 @@ Deno.serve(async (req) => {
   const resume = body.resume === true;
 
   const recording = source.kind === "audio";
+  // The part of the recording this run will be built from, read once, here. A document has none.
+  const range: TimeScope | null = recording ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
   let scope: Scope | undefined;
   let capacity = 0;
   if (!resume) {
@@ -592,7 +597,7 @@ Deno.serve(async (req) => {
     if (recording && scope.kind !== "document") return json({ error: "scope must be document for timed media" }, 400);
 
     const { hasPages, chunks } = await loadChunks(
-      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,
+      recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,
       sourceId,
       scope,
     );
@@ -606,7 +611,7 @@ Deno.serve(async (req) => {
 
   const { data: prior } = await db
     .from("activities")
-    .select("id, status, updated_at, live_set_run_id")
+    .select("id, status, updated_at, live_set_run_id, scope_start_ms, scope_end_ms")
     .eq("source_id", sourceId)
     .eq("kind", "flashcards")
     .maybeSingle();
@@ -644,6 +649,9 @@ Deno.serve(async (req) => {
   let setRunId: string | null = null;
 
   if (decision.kind === "resume") {
+    // A resume fills the missing slots of a deck that was cut a certain way, so it is a resume only if the source is still cut that way:
+    // a range picked or changed since would put cards from two cuts in one deck (and a deck persists, with its due dates). The reader makes a new deck instead.
+    if (!sameScope(scopeFromColumns(prior?.scope_start_ms, prior?.scope_end_ms), range)) return json({ error: "range_changed" }, 409);
     const { data: live } = await db
       .from("flashcard_sets")
       .select("title, requested_count, scope, slot_count")
@@ -679,6 +687,9 @@ Deno.serve(async (req) => {
       resume_cursor: null,
       phase: "writing",
       phase_pages: null,
+      // What this run is built from, recorded when it claims the row.
+      scope_start_ms: range?.startMs ?? null,
+      scope_end_ms: range?.endMs ?? null,
     },
     windowMs: RUNNING_WINDOW_MS,
   });
@@ -756,7 +767,7 @@ Deno.serve(async (req) => {
       activityId,
       runId: runRow.id,
       setRunId: setRunId!,
-      ...(recording ? { recording: true } : {}),
+      ...(recording ? { recording: true, range } : {}),
     }),
   );
 

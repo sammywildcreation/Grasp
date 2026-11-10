@@ -39,8 +39,19 @@ export const FLASHCARD_SETUP_COPY = {
  * so "this document" and "the page it came from" would be untrue of it. The short-file lines are the quiz's with "cards".
  * The replace warning, the heading and every other line are the document's, unchanged.
  */
-export function flashcardSetupCopy(media: MediaNoun | null) {
+export function flashcardSetupCopy(media: MediaNoun | null, part = false) {
   if (!media) return FLASHCARD_SETUP_COPY;
+  // A part picked ("Select Part"): "that part", never "this audio", so nothing on the form claims the whole file while the picker names a
+  // stretch. COPY IS MINE, flagged (10 Nov 2026).
+  if (part) {
+    return {
+      ...FLASHCARD_SETUP_COPY,
+      subtitle: "Cards written from the part you picked, each one showing the moment it came from.",
+      tooShort: "That part is too short to make flashcards from. Pick a longer one.",
+      supports: (n: number) => (n === 1 ? "You can make 1 card from that part." : `You can make up to ${n} cards from that part.`),
+      capacityFailed: "We couldn't work out how many cards that part can make.",
+    };
+  }
   return {
     ...FLASHCARD_SETUP_COPY,
     subtitle: `Cards written from this ${media}, each one showing the moment it came from.`,
@@ -51,8 +62,8 @@ export function flashcardSetupCopy(media: MediaNoun | null) {
 }
 
 /** The line under the count field. Media that can carry a few cards says how many; only "none" is too short. */
-export function flashcardCapacityLine(capacity: number, media: MediaNoun | null): string | null {
-  const copy = flashcardSetupCopy(media);
+export function flashcardCapacityLine(capacity: number, media: MediaNoun | null, part = false): string | null {
+  const copy = flashcardSetupCopy(media, part);
   if (media && capacity >= 1 && capacity < MIN_COUNT) return copy.supports(capacity);
   return capacityLineFor(capacity, copy);
 }
@@ -83,6 +94,8 @@ export type FlashcardForm = {
  * document" for the whole; a deck is named in its own words.
  */
 export function scopeLabel(topic: TopicOption, media: MediaNoun | null = null): string {
+  // A deck of a PART is named for the part, never "Whole audio".
+  if (topic.rangeKey !== undefined) return topic.label;
   return topic.scope.kind === "document" ? (media ? `Whole ${media}` : "Whole document") : topic.label;
 }
 

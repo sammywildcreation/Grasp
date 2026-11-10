@@ -35,7 +35,7 @@ import { QuizPanel, type QuizIntent } from "./QuizPanel";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { quizResult } from "@/lib/quiz-take";
-import type { TopicOption } from "@/lib/generation-setup";
+import { hasPart, type TopicOption } from "@/lib/generation-setup";
 import type { QuizTakeData } from "@/lib/quiz-take";
 import { SOURCE_ACTIVITY_EVENT, SOURCE_MADE_EVENT } from "@/lib/source-view";
 import { formatPageRange, formatPageSentence } from "@/lib/page-range";
@@ -593,7 +593,7 @@ export function SummaryPanel({
     }
 
     if (state.status === "failed") {
-      const failure = (state.errorCode && summaryFailures(media)[state.errorCode]) || summaryGenericFailure(media);
+      const failure = (state.errorCode && summaryFailures(media, hasPart(topics))[state.errorCode]) || summaryGenericFailure(media);
       return (
         <div className="flex flex-col gap-4">
           <Notice title={failure.title}>{failure.body}</Notice>
@@ -707,7 +707,7 @@ export function SummaryPanel({
           <GetStarted
             art={SUMMARY_ART}
             heading="Generate Summary"
-            subtitle={summarySubtitle(media)}
+            subtitle={summarySubtitle(media, hasPart(topics))}
             cta="Get Started"
             onStart={generate}
             history={

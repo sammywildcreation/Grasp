@@ -8,7 +8,7 @@ import { capitalised, thingOf, type MediaNoun } from "./source-noun";
 
 export type Failure = { title: string; body: string; retry: boolean };
 
-export function summaryFailures(media: MediaNoun | null): Record<string, Failure> {
+export function summaryFailures(media: MediaNoun | null, part = false): Record<string, Failure> {
   const thing = thingOf(media);
   return {
     no_credit: {
@@ -40,7 +40,8 @@ export function summaryFailures(media: MediaNoun | null): Record<string, Failure
     },
     no_text: {
       title: "There is no text to summarise",
-      body: media ? "This source has no transcript yet." : "This source has no extracted text yet.",
+      // A part with no words in it is not "no transcript yet": say what is true. COPY IS MINE, flagged (10 Nov 2026).
+      body: media && part ? `The part you picked has no words in it. Pick a longer one, or clear it to use the whole ${media}.` : media ? "This source has no transcript yet." : "This source has no extracted text yet.",
       retry: false,
     },
   };
@@ -68,8 +69,10 @@ export const summaryStillWriting = (media: MediaNoun | null): string =>
 
 export const summaryOverviewHeading = (media: MediaNoun | null): string => `${capitalised(thingOf(media))} Overview`;
 
-export const summarySubtitle = (media: MediaNoun | null): string =>
-  media
+export const summarySubtitle = (media: MediaNoun | null, part = false): string =>
+  media && part
+    ? "A summary of the part you picked, with every point linked to the moment it came from."
+    : media
     ? `A summary of this ${media}, with every point linked to the moment it came from.`
     : "A summary of this document, with every point linked back to the page it came from.";
 

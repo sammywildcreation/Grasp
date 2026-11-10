@@ -280,7 +280,10 @@ export default async function SourcePage({
   ).entries;
   // Timed media is quizzed as a whole, named in its own noun: no pages, no headings, no chapters as scope (not ruled).
   const noun = mediaNoun(source.kind);
-  const topics = noun ? mediaTopics(noun) : topicOptions(indexEntries, source.page_count);
+  // The part the reader picked ("Select Part"), or null for the whole file. The picker names the stretch when there is one, so the picker
+  // and the range on the player can never disagree about what is being generated from. A document has no range.
+  const pickedPart = noun ? rangeFromColumns(source.range_start_ms, source.range_end_ms) : null;
+  const topics = noun ? mediaTopics(noun, pickedPart) : topicOptions(indexEntries, source.page_count);
 
   const flashcardsInitial: FlashcardRowState = flashcardsActivity
     ? {
@@ -302,7 +305,7 @@ export default async function SourcePage({
             source.kind === "audio" ? (
               <MediaReaderLive
                 sourceId={source.id}
-                appliedRange={rangeFromColumns(source.range_start_ms, source.range_end_ms)}
+                appliedRange={pickedPart}
                 // The same shape the Library hands its confirm, so the dialog names exactly what a Library delete would: the activities that
                 // exist, and the transcript, which is not an activity.
                 deleteSubject={{

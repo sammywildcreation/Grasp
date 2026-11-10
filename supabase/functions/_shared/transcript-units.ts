@@ -34,6 +34,43 @@ export const TRANSCRIPT_UNIT_MIN_TAIL_MS = TRANSCRIPT_UNIT_WINDOW_MS / 4;
 
 export type TranscriptSegment = { text: string; start_ms: number; end_ms: number };
 
+/**
+ * A RANGE THE READER PICKED ("Select Part", `sources.range_start_ms` / `range_end_ms`): generate from THAT STRETCH ONLY (10 Nov 2026).
+ * It scopes generation and nothing else: the file is not cut and the chapters and transcript stay whole. This is the whole mechanism:
+ * the segments are filtered to the range BEFORE units are built from them, so units, chunks, slots, coverage and citations downstream
+ * run on what remains and cannot tell the difference.
+ */
+export type TimeScope = { startMs: number; endMs: number };
+
+/**
+ * How far past a range's edge a segment may reach and still be IN, in ms.
+ *
+ * THE RULE FOR A SEGMENT ON THE BOUNDARY, stated once: **a segment is in only if it lies WHOLLY inside the range, give or take
+ * RANGE_SLACK_MS at each edge. It is never cut in half.** Why this and not "any overlap" or "more than half in": the reader picks to the
+ * second and a speech-to-text segment ends between seconds, so the common straddler is a segment that ends a fraction of a second past
+ * "To" or starts a fraction before "From", and that one is IN, whole. A segment that reaches more than the slack past an edge is OUT, whole,
+ * so a citation is never somewhere the reader did not select: every unit built from what is in lies inside the range by at most this much.
+ * The cost, said plainly: a segment straddling an edge by more than the slack is left out even if most of it was inside, so a pick can lose
+ * up to one segment at each end. Untuned: a second and a half is the brief's "a second or two".
+ */
+export const RANGE_SLACK_MS = 1500;
+
+/** Is this segment in the range? No range: everything is. */
+export function inScope(seg: { start_ms: number; end_ms: number }, scope: TimeScope | null): boolean {
+  if (scope === null) return true;
+  return seg.start_ms >= scope.startMs - RANGE_SLACK_MS && seg.end_ms <= scope.endMs + RANGE_SLACK_MS;
+}
+
+/** The range as `sources` holds it: two nullable integers, both set and sane, or none. Mirrors `rangeFromColumns` in `lib/media-range.ts` (a function bundles only its own directory). */
+export function scopeFromColumns(start: unknown, end: unknown): TimeScope | null {
+  return typeof start === "number" && typeof end === "number" && Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start
+    ? { startMs: start, endMs: end }
+    : null;
+}
+
+export const sameScope = (a: TimeScope | null, b: TimeScope | null): boolean =>
+  a === null || b === null ? a === b : a.startMs === b.startMs && a.endMs === b.endMs;
+
 /** One unit. `n` is the number the summary machinery calls a page. Starts at 1. */
 export type TranscriptUnit = { n: number; start_ms: number; end_ms: number; text: string };
 
@@ -65,7 +102,7 @@ function usable(s: unknown): s is TranscriptSegment {
  */
 export function buildTranscriptUnits(
   segments: unknown,
-  opts: { durationMs?: number | null; windowMs?: number } = {},
+  opts: { durationMs?: number | null; windowMs?: number; range?: TimeScope | null } = {},
 ): TranscriptUnit[] {
   const windowMs = opts.windowMs ?? TRANSCRIPT_UNIT_WINDOW_MS;
   const duration =
@@ -76,6 +113,8 @@ export function buildTranscriptUnits(
   const list = (Array.isArray(segments) ? segments : [])
     .filter(usable)
     .filter((s) => duration === null || s.start_ms < duration)
+    // A range keeps whole segments only (`inScope`); no range keeps all of them, exactly as before.
+    .filter((s) => inScope(s, opts.range ?? null))
     .map((s, i) => ({ s, i }))
     // Ordered by time, ties kept in the order given, so a transcript saved out of order still cuts the same way.
     .sort((a, b) => a.s.start_ms - b.s.start_ms || a.i - b.i)
