@@ -208,8 +208,8 @@ const M = [
   ["transcribe: a cancelled run is swallowed by the title step", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: title step", "console.error(`transcribe-source: title step", TRANSCRIBE],
 
   // ---- a recording's summary: the seam in index.ts, the adapter, and the units (28 Oct slice four, part one) ----
-  ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId)) : rawDb;", "const db = rawDb;", SUMMARY, { test: "recording" }],
-  ["recording: an audio source does not start a recording's run", '...(source.kind === "audio" ? { recording: true } : {}),', "", SUMMARY, { test: "recording" }],
+  ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : rawDb;", "const db = rawDb;", SUMMARY, { test: "recording" }],
+  ["recording: an audio source does not start a recording's run", '...(source.kind === "audio" ? { recording: true, range } : {}),', "", SUMMARY, { test: "recording" }],
   ["recording: a document is wrapped as a recording", "const db = job.recording ?", "const db = true ?", SUMMARY, { test: "summary" }],
   ["recording: source_pages is read from the table", 'if (table === "source_pages") return unitPagesQuery(units);', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: sections are stored with their unit number", "out.sections = sectionsToTimes(units, kept);", "out.sections = kept;", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
@@ -227,9 +227,9 @@ const M = [
   ["recording: a stored range is mapped back by nothing", "const holding = units.find((u) => start >= u.start_ms && start < u.end_ms);", "const holding = undefined;", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
 
   // ---- a recording's quiz: the seam in generate-quiz/index.ts and the adapter's quiz tables (6 Nov, slice four part two) ----
-  ["recording quiz: a recording's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })\n    : rawDb;", "const db = rawDb;", ["generate-quiz"], { test: "recording-quiz" }],
-  ["recording quiz: an audio source does not start a recording's run", "...(recording ? { recording: true } : {}),", "", ["generate-quiz"], { test: "recording-quiz" }],
-  ["recording quiz: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,", "db,", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: a recording's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : rawDb;", "const db = rawDb;", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: an audio source does not start a recording's run", "...(recording ? { recording: true, range } : {}),", "", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,", "db,", ["generate-quiz"], { test: "recording-quiz" }],
   ["recording quiz: a section scope is accepted for a recording", 'if (recording && scope.kind !== "document") return json({ error: "scope must be document for a recording" }, 400);', "", ["generate-quiz"], { test: "recording-quiz" }],
   ["recording quiz: a document's run is wrapped as a recording", "const db = job.recording\n", "const db = true\n", ["generate-quiz"], { test: "glue" }],
   ["recording quiz: question cites are stored as units", 'if (table === "quiz_questions" && "cite" in v) {', "if (false) {", ["generate-quiz"], { file: "_shared/transcript-store.ts", test: "recording-quiz" }],
@@ -300,9 +300,9 @@ const M = [
   ["retry: a failed retry call overwrites the first rejection", "record(retried === \"call_failed\" ? first!.outcome : result.outcome,", "record(retried === \"call_failed\" ? \"failed_call\" : result.outcome,", TRANSCRIBE],
   ["retry: the retry writes no heartbeat", "await setPhase(\"titling\");\n        try {\n          const second", "try {\n          const second", TRANSCRIBE],
   ["retry: the retry has its own ceiling", "callClaudeDetailed(anthropicKey, chaptersSystemPrompt(\"audio\", range), user, ceiling)", "callClaudeDetailed(anthropicKey, chaptersSystemPrompt(\"audio\", range), user, 4000)", TRANSCRIBE],
-  ["flashcards recording: a timed deck's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId), { keepPhasePages: true })\n    : rawDb;\n  const store = supabaseFlashcardStore(db, job);", "const db = rawDb;\n  const store = supabaseFlashcardStore(db, job);", ["generate-flashcards"], { test: "recording-flashcards" }],
-  ["flashcards recording: an audio source does not start a timed deck's run", "...(recording ? { recording: true } : {}),", "", ["generate-flashcards"], { test: "recording-flashcards" }],
-  ["flashcards recording: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId), { keepPhasePages: true }) : db,", "db,", ["generate-flashcards"], { test: "recording-flashcards" }],
+  ["flashcards recording: a timed deck's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : rawDb;\n  const store = supabaseFlashcardStore(db, job);", "const db = rawDb;\n  const store = supabaseFlashcardStore(db, job);", ["generate-flashcards"], { test: "recording-flashcards" }],
+  ["flashcards recording: an audio source does not start a timed deck's run", "...(recording ? { recording: true, range } : {}),", "", ["generate-flashcards"], { test: "recording-flashcards" }],
+  ["flashcards recording: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,", "db,", ["generate-flashcards"], { test: "recording-flashcards" }],
   ["flashcards recording: a section scope is accepted for timed media", "if (recording && scope.kind !== \"document\") return json({ error: \"scope must be document for timed media\" }, 400);", "", ["generate-flashcards"], { test: "recording-flashcards" }],
   ["flashcards recording: a document's deck is wrapped as timed media", "const db = job.recording\n    ? recordingDb(rawDb,", "const db = true\n    ? recordingDb(rawDb,", ["generate-flashcards"], { test: "glue" }],
   ["flashcards recording: card citations are stored as units", "if (table === \"flashcards\" && \"page\" in v) {", "if (false) {", ["generate-flashcards"], { file: "_shared/transcript-store.ts", test: "recording-flashcards" }],
