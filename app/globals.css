@@ -51,6 +51,10 @@
   /* BRAND */
   --orange-500: #fa5d19; /* Primary action, active nav, focus ring */
   --orange-400: #fb7237; /* hover/primary in light */
+  /* From the Figma ramp (01-Foundations, orange/600), added 9 Nov 2026 for ink: the lightest step that reads as TEXT on white-0,
+     5.04:1 (orange/500 is 3.16:1). Used by the active transcript line in light. Dark's 600 is #e97135, declared below for the ramp;
+     nothing uses it in dark: the active line stays text/strong-950 there. */
+  --orange-600: #c83f04;
   --orange-50: #feede6; /* Tints behind brand elements */
 
   /* STATE */
@@ -175,6 +179,7 @@
      TRAP 1: orange/50 does not invert — it stays a light tint. Never put
      text/strong-950 on it. Notices use bg/weak-50 + a 3px orange left border. */
   --orange-500: #ff8447;
+  --orange-600: #e97135; /* The ramp's dark 600. Unused in dark so far; see the light value. */
   --orange-50: #fff1eb;
 
   /* STATE
@@ -241,6 +246,7 @@
   --color-stroke-sub-300: var(--stroke-sub-300);
 
   --color-orange-500: var(--orange-500);
+  --color-orange-600: var(--orange-600);
   --color-orange-50: var(--orange-50);
 
   --color-state-error-base: var(--state-error-base);

@@ -4300,6 +4300,29 @@ area and the lists scroll under them. **`MediaReader` only: the document reader,
 - **Tests:** 11 in `MediaReaderPin.test.mjs`; 25 mutants of the layout and the document files, all caught; the full glue mutation pass is
   unaffected by this change and was run to completion before the commit.
 
+### Audio: the active transcript line is orange in light (9 Nov 2026)
+
+Sam: in dark the line being spoken goes white, clearly visible, and stays as it is; in light it goes black, "against the normal text nobody can
+tell which line is active". The highlight was muted text to full-strength ink, which is grey to white in dark and grey to black in light.
+- **Light only: the active line takes `orange/600`** (`#c83f04`, Figma 01-Foundations, Light). It is the LIGHTEST step of the ramp that reads as text
+  on `bg/white-0`: **5.04:1** (and 4.62:1 even on `bg/weak-50`). 500 is 3.16:1 and 400 is 2.78:1, the same reason the in-panel buttons went dark in October;
+  700 passes with room but is heavier than it needs to be. The ramp was read from Figma with a read-only script; **nothing in Figma was touched.**
+- **Dark is unchanged**: the class is `text-orange-600 dark:text-text-strong-950` (`ACTIVE_LINE` in `MediaReader.tsx`), so dark keeps exactly the
+  token it had, white on `#18181b`. Verified in the browser: light `rgb(200, 63, 4)` against muted `rgb(82, 88, 102)`; dark `rgb(255, 255, 255)`
+  against muted `rgb(153, 160, 174)`.
+- **A token the code did not have.** `--orange-600` is added to `globals.css` with the ramp's own values, `#c83f04` light and `#e97135` dark, and
+  mapped into the theme (`text-orange-600`). The dark value is declared for the ramp's sake and nothing uses it.
+- **The precedent, as it really is.** Read aloud on a document marks the current sentence with an orange tint BAND (`::highlight(grasp-read)`,
+  `orange/500` at 22% light and 30% dark, ink `text/strong-950`), and the word inside it at 55%; it is not purple. (`purple/200` is the avatar accent
+  and nothing else.) So "orange" already means "this is the line right now", and the transcript now says it in the same colour family. It is
+  ink and not a band because the brief was a deeper orange ink for the line; a band behind the line would be the closer match to read aloud, and
+  it would change dark too unless it were kept to light. Not built.
+- **Nothing else about the transcript view moved**: the list, the chips, the row spacing, the scroll margin, and which line is active are as they were.
+- **Tests** (`components/MediaReaderActive.test.mjs`, 6): the exact classes for the active and the muted line; dark's token unchanged; 600 is the
+  lightest ramp step at 4.5:1 on white and 500 is not (computed from the Figma values, recorded in the test); the token is the ramp's exactly, in both
+  themes, and wired into the theme. 11 mutants, all caught. **Not proved:** the live line against real playback (the style guide's first line is
+  active at position 0); a person's eye on it.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

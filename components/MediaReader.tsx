@@ -7,6 +7,14 @@ import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
 import { mediaReaderCopy } from "@/lib/media-reader-copy";
 import type { MediaNoun } from "@/lib/source-noun";
 
+/**
+ * The line being spoken, in the Transcripts tab (9 Nov 2026). In dark it goes from muted grey to full white, a jump anyone can see, and
+ * that stays exactly as it was. In light the same move is grey to black, which is barely a change, so there it takes orange/600: the
+ * lightest step of the ramp that reads as text on white-0 (5.04:1; orange/500 is 3.16:1). Read aloud marks the current sentence in the
+ * same colour family, an orange band (`::highlight(grasp-read)`), so "orange" already means "this is the line right now".
+ */
+export const ACTIVE_LINE = "text-orange-600 dark:text-text-strong-950";
+
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
 
@@ -261,7 +269,7 @@ export function MediaReader({
           {segments.map((s) => (
             <li key={s.id} className="flex flex-col items-start gap-1.5" style={rowScroll}>
               <TimeChip ms={s.start_ms} onSeek={seek} />
-              <p className={`text-body ${active?.id === s.id ? "text-text-strong-950" : "text-text-sub-600"}`}>{s.text}</p>
+              <p className={`text-body ${active?.id === s.id ? ACTIVE_LINE : "text-text-sub-600"}`}>{s.text}</p>
             </li>
           ))}
         </ol>
