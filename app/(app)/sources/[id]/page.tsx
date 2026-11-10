@@ -6,6 +6,8 @@ import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
 import { MediaReaderLive } from "@/components/MediaReaderLive";
 import { isTranscriptPending } from "@/lib/transcript-live";
 import { rangeFromColumns } from "@/lib/media-range";
+import { isTimedKind } from "@/lib/upload";
+import type { OriginalState } from "@/lib/original-state";
 import {
   SummaryPanel,
   type Section,
@@ -70,7 +72,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, created_at",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, thumbnail_path, created_at",
           )
           .eq("id", id)
           .single(),
@@ -133,12 +135,12 @@ export default async function SourcePage({
   // of a Lagos-to-London round trip to learn something the server already knew.
   const liveRunId = quizActivity?.live_run_id ?? null;
   const flashcardsLiveRunId = flashcardsActivity?.live_set_run_id ?? null;
-  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }, { data: transcript }] = await Promise.all(
+  const [{ data: signed }, { data: summary }, { data: quizRows }, { data: quizHead }, { data: openAttempt }, { data: finishedAttempt }, { data: flashcardsHead }, { data: transcript }, { data: thumb }] = await Promise.all(
   [
     // A document's URL goes to pdf.js; an audio file's goes to the player. The page decides which below, by kind.
     // An audio source whose original is not (yet) there has nothing to sign: the player says so (OriginalNotice) and the rest still works.
     source.storage_path &&
-    (source.kind === "document" || (source.kind === "audio" && (source.original_state === null || source.original_state === "ready")))
+    (source.kind === "document" || (isTimedKind(source.kind) && (source.original_state === null || source.original_state === "ready")))
       ? time(
           "sign",
           supabase.storage
@@ -216,11 +218,16 @@ export default async function SourcePage({
         )
       : Promise.resolve({ data: null }),
     // An audio source's words and chapters, in the same round trip as the rest.
-    source.kind === "audio"
+    isTimedKind(source.kind)
       ? time(
           "transcript",
           supabase.from("transcripts").select("segments, chapters, status").eq("source_id", id).maybeSingle(),
         )
+      : Promise.resolve({ data: null }),
+    // A video's thumbnail, signed in the same round trip. It is a string, not the picture: a few kilobytes cross the slow link when the
+    // browser draws it, and the video itself is not on the server at all.
+    source.kind === "video" && source.thumbnail_path
+      ? time("thumbnail", supabase.storage.from("sources").createSignedUrl(source.thumbnail_path, 60 * 60))
       : Promise.resolve({ data: null }),
   ]);
 
@@ -302,7 +309,7 @@ export default async function SourcePage({
           pageCount={source.page_count}
           pdfUrl={source.kind === "document" ? (signed?.signedUrl ?? null) : null}
           media={
-            source.kind === "audio" ? (
+            isTimedKind(source.kind) ? (
               <MediaReaderLive
                 sourceId={source.id}
                 appliedRange={pickedPart}
@@ -310,7 +317,7 @@ export default async function SourcePage({
                 // exist, and the transcript, which is not an activity.
                 deleteSubject={{
                   id: source.id,
-                  kind: "audio",
+                  kind: source.kind,
                   title: source.title,
                   size_bytes: (source.size_bytes as number | null) ?? null,
                   created_at: source.created_at,
@@ -327,8 +334,19 @@ export default async function SourcePage({
                 segments={readSegments(transcript?.segments)}
                 chapters={readChapterList(transcript?.chapters)}
                 noun={noun ?? "audio"}
+                video={
+                  source.kind === "video"
+                    ? {
+                        poster: thumb?.signedUrl ?? null,
+                        sizeBytes: (source.size_bytes as number | null) ?? null,
+                        copyState: (source.original_state as OriginalState) ?? null,
+                      }
+                    : undefined
+                }
+                // A video's sound file is not what is wrong when the picture is not here; the picture's own control says what is true, and
+                // repairs the sound when the file is chosen again (`VideoChooser`). Audio is unchanged.
                 notice={
-                  source.original_state ? (
+                  source.original_state && source.kind !== "video" ? (
                     <OriginalNotice
                       sourceId={source.id}
                       state={source.original_state}

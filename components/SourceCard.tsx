@@ -42,6 +42,7 @@ export function SourceCard({
   date,
   activities = [],
   href,
+  thumbnail = null,
 }: {
   kind: SourceKind;
   name: string;
@@ -50,13 +51,20 @@ export function SourceCard({
   activities?: Activity[];
   /** Omit only in the gallery, where there is nothing to open. */
   href?: string;
+  /** A video's thumbnail: the one frame Grasp kept. Shown where the icon is; a source with none keeps its icon. */
+  thumbnail?: string | null;
 }) {
   const { icon, label } = kinds[kind];
 
   return (
     <Card className="flex w-full flex-col gap-3 p-4">
-      <div className="flex h-30 items-center justify-center rounded-12 bg-bg-weak-50 text-text-soft-400 sm:h-[135px]">
-        <Icon name={icon} className="size-10" />
+      <div className="flex h-30 items-center justify-center overflow-hidden rounded-12 bg-bg-weak-50 text-text-soft-400 sm:h-[135px]">
+        {thumbnail ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a signed, private storage URL: next/image would need its optimiser to reach it
+          <img src={thumbnail} alt="" className="size-full object-cover" />
+        ) : (
+          <Icon name={icon} className="size-10" />
+        )}
       </div>
 
       <div className="flex min-w-0 items-center gap-2 text-text-strong-950">

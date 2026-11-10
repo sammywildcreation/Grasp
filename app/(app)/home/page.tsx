@@ -6,6 +6,7 @@ import { SourceBox } from "@/components/SourceBox";
 import { SourceCard, type Activity } from "@/components/SourceCard";
 import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
 import { createClient } from "@/lib/supabase/server";
+import { signThumbnails } from "@/lib/thumbnails";
 
 export const metadata = { title: "Home — Grasp" };
 
@@ -52,11 +53,12 @@ export default async function HomePage() {
   // foreign key, so the chips arrive with the cards. RLS scopes both.
   const { data: recent } = await supabase
     .from("sources")
-    .select("id, kind, title, size_bytes, created_at, activities(kind)")
+    .select("id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind)")
     .order("created_at", { ascending: false })
     .limit(SNIPPET_SIZE);
 
   const sources = recent ?? [];
+  const thumbnails = await signThumbnails(supabase, sources);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
@@ -135,6 +137,7 @@ export default async function HomePage() {
                   href={`/sources/${source.id}`}
                   kind={cardKind(source.kind)}
                   name={source.title}
+                  thumbnail={thumbnails.get(source.id) ?? null}
                   size={formatBytes(source.size_bytes)}
                   date={formatSourceDate(source.created_at)}
                   activities={(source.activities ?? [])

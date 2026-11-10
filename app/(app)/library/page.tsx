@@ -1,6 +1,7 @@
 import { Icon } from "@/components/Icon";
 import { LibraryList } from "@/components/LibraryList";
 import { createClient } from "@/lib/supabase/server";
+import { signThumbnails } from "@/lib/thumbnails";
 import type { LibrarySource } from "@/lib/library";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export default async function LibraryPage() {
   const { data } = await supabase
     .from("sources")
     .select(
-      "id, kind, title, size_bytes, created_at, activities(kind), transcripts(source_id)",
+      "id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind), transcripts(source_id)",
     )
     .order("created_at", { ascending: false })
     .limit(MAX_ROWS);
@@ -39,8 +40,10 @@ export default async function LibraryPage() {
   // PostgREST returns an object for a to-one embed and an array for to-many,
   // and which one a 1:1 gives back has moved between versions. Both are
   // handled rather than guessed at.
-  const sources: LibrarySource[] = (data ?? []).map(({ transcripts, ...row }) => ({
+  const thumbnails = await signThumbnails(supabase, data ?? []);
+  const sources: LibrarySource[] = (data ?? []).map(({ transcripts, thumbnail_path, ...row }) => ({
     ...row,
+    thumbnail_url: thumbnail_path ? (thumbnails.get(row.id) ?? null) : null,
     has_transcript: Array.isArray(transcripts)
       ? transcripts.length > 0
       : Boolean(transcripts),

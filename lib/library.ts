@@ -15,6 +15,8 @@ export type LibrarySource = {
   size_bytes: number | null;
   created_at: string;
   activities?: { kind: string }[] | null;
+  /** A video's thumbnail, signed on the server (`lib/thumbnails.ts`); absent for everything else, and for a video whose frame could not be read. */
+  thumbnail_url?: string | null;
   /**
    * Derived, not a column. A transcript hangs off the source directly rather
    * than being an activity — `activities.kind` only allows summary, quiz and

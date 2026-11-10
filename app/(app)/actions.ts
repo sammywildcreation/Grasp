@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { classifyUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
-import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE } from "@/lib/squeeze";
+import { classifyUpload, isTimedKind, isTimedUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
+import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
 import { checkRange } from "@/lib/media-range";
 import {
@@ -38,7 +38,8 @@ export async function createUpload(
 ): Promise<UploadTicket> {
   // The server decides what an upload is, from what it was told; the client's own check is a courtesy.
   const upload = classifyUpload(name, mimeType);
-  if (!upload) {
+  // A video never comes this way: it is never uploaded (only its sound and a thumbnail are), and `createAudioUpload` is the one door.
+  if (!upload || upload.kind === "video") {
     return { ok: false, error: "That file type isn't supported yet." };
   }
   // The audio path through the browser's squeezer is `createAudioUpload`, which has no byte limit. This one is a document's, and the
@@ -105,6 +106,10 @@ export type AudioUploadTicket =
       squeezed: { path: string; token: string };
       /** The LISTENING copy the browser makes for the player (`LISTEN`): made and uploaded after, in the background. Not the reader's original. */
       original: { path: string; token: string };
+      /** A video's thumbnail, when the browser took one: a few kilobytes, uploaded before transcription starts. Never the video itself. */
+      thumbnail: { path: string; token: string } | null;
+      /** What the source was stored as. A file that said "video" and has no picture is stored as audio, because that is what it is. */
+      kind: "audio" | "video";
     }
   | { ok: false; error: string };
 
@@ -114,17 +119,23 @@ export type AudioUploadTicket =
  * send the reader's original, which the storage plan caps at 50 MB). There is no size limit here: the limit a reader meets is length,
  * which the browser measured (`durationMs`) and which is checked again here. `size_bytes` stays the size of the reader's own file: it is
  * how "choose the file again" recognises the file they brought.
+ *
+ * VIDEO (10 Nov 2026) comes through the same door and is the same two files: the video itself is NEVER uploaded (Sam's ruling; it plays from
+ * the reader's own file, `lib/local-media.ts`). What is added is a THUMBNAIL ticket when the browser took a frame. `video` says what the
+ * browser found: a file classified as video that has no picture at all is stored as audio.
  */
 export async function createAudioUpload(
   name: string,
   originalBytes: number,
   mimeType: string,
   durationMs: number,
+  video: { hasPicture: boolean; withThumbnail: boolean } = { hasPicture: true, withThumbnail: false },
 ): Promise<AudioUploadTicket> {
   const upload = classifyUpload(name, mimeType);
-  if (!upload || upload.kind !== "audio") return { ok: false, error: "That file type isn't supported yet." };
-  if (!Number.isFinite(durationMs) || durationMs <= 0) return { ok: false, error: "Grasp can't read this file. Try MP3, M4A or WAV." };
-  if (durationMs > MAX_AUDIO_DURATION_MS) return { ok: false, error: "This audio is longer than two hours. Try a shorter one." };
+  if (!upload || !isTimedUpload(upload.kind)) return { ok: false, error: "That file type isn't supported yet." };
+  const kind: "audio" | "video" = upload.kind === "video" && video.hasPicture ? "video" : "audio";
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return { ok: false, error: SQUEEZE_COPY.unreadable };
+  if (durationMs > MAX_AUDIO_DURATION_MS) return { ok: false, error: kind === "video" ? SQUEEZE_COPY.tooLongVideo : SQUEEZE_COPY.tooLong };
 
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
@@ -135,7 +146,7 @@ export async function createAudioUpload(
     .from("sources")
     .insert({
       user_id: String(user.sub),
-      kind: "audio",
+      kind,
       title: name.replace(/\.[^.]+$/, ""),
       original_name: name,
       mime_type: mimeType,
@@ -151,9 +162,12 @@ export async function createAudioUpload(
   const base = `${String(user.sub)}/${source.id}`;
   const squeezedPath = `${base}/squeezed.${SQUEEZE.extension}`;
   const originalPath = `${base}/listen.${LISTEN.extension}`;
-  const [squeezed, original] = await Promise.all([
+  const thumbnailPath = `${base}/thumbnail.jpg`;
+  const wantsThumbnail = kind === "video" && video.withThumbnail;
+  const [squeezed, original, thumb] = await Promise.all([
     supabase.storage.from("sources").createSignedUploadUrl(squeezedPath, { upsert: true }),
     supabase.storage.from("sources").createSignedUploadUrl(originalPath, { upsert: true }),
+    wantsThumbnail ? supabase.storage.from("sources").createSignedUploadUrl(thumbnailPath, { upsert: true }) : Promise.resolve(null),
   ]);
   if (squeezed.error || !squeezed.data || original.error || !original.data) {
     await supabase.from("sources").delete().eq("id", source.id);
@@ -166,7 +180,33 @@ export async function createAudioUpload(
     sourceId: source.id,
     squeezed: { path: squeezedPath, token: squeezed.data.token },
     original: { path: originalPath, token: original.data.token },
+    // A thumbnail that could not be signed is a source without a picture, never a failed upload.
+    thumbnail: thumb && !thumb.error && thumb.data ? { path: thumbnailPath, token: thumb.data.token } : null,
+    kind,
   };
+}
+
+/**
+ * The thumbnail has been sent. `thumbnail_path` is set only when the object is really there and exactly the size the browser says it sent,
+ * so a row never points at nothing; anything else leaves the source without a picture, which is a complete, working source.
+ */
+export async function finishThumbnailUpload(sourceId: string, bytes: number): Promise<{ ok: boolean }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false };
+  const { data: source } = await supabase.from("sources").select("storage_path, kind").eq("id", sourceId).maybeSingle();
+  if (!source?.storage_path || source.kind !== "video" || !Number.isFinite(bytes) || bytes <= 0) return { ok: false };
+  const folder = source.storage_path.slice(0, source.storage_path.lastIndexOf("/"));
+  const { data: listed } = await supabase.storage.from("sources").list(folder, { search: "thumbnail.jpg" });
+  const object = listed?.find((o) => o.name === "thumbnail.jpg");
+  const size = (object?.metadata as { size?: number } | null | undefined)?.size;
+  if (!object || size !== bytes) return { ok: false };
+  const { data, error } = await supabase
+    .from("sources")
+    .update({ thumbnail_path: `${folder}/thumbnail.jpg` })
+    .eq("id", sourceId)
+    .select("id");
+  return { ok: !error && Boolean(data && data.length > 0) };
 }
 
 /**
@@ -218,7 +258,7 @@ export async function createOriginalTicket(
   const { data: claims } = await supabase.auth.getClaims();
   if (!claims?.claims) return { ok: false, error: "Not signed in." };
   const { data: source } = await supabase.from("sources").select("storage_path, size_bytes, kind").eq("id", sourceId).maybeSingle();
-  if (!source?.storage_path || source.kind !== "audio") return { ok: false, error: "Not found." };
+  if (!source?.storage_path || !isTimedKind(source.kind)) return { ok: false, error: "Not found." };
   const folder = source.storage_path.slice(0, source.storage_path.lastIndexOf("/"));
   const path = `${folder}/listen.${LISTEN.extension}`;
   const { data: signed, error } = await supabase.storage.from("sources").createSignedUploadUrl(path, { upsert: true });
@@ -247,7 +287,7 @@ export async function setSourceRange(
   if (!claims?.claims) return { ok: false, error: "Not signed in." };
 
   const { data: source } = await supabase.from("sources").select("kind, duration_ms").eq("id", sourceId).maybeSingle();
-  if (!source || source.kind !== "audio") return { ok: false, error: "Not found." };
+  if (!source || !isTimedKind(source.kind)) return { ok: false, error: "Not found." };
 
   if (range !== null) {
     const checked = checkRange(range.startMs, range.endMs, (source.duration_ms as number | null) ?? null);
@@ -674,7 +714,7 @@ export async function deleteSource(
   // and after the delete there is no way to find it again.
   const { data: source } = await supabase
     .from("sources")
-    .select("storage_path, transcribe_path")
+    .select("storage_path, transcribe_path, thumbnail_path")
     .eq("id", sourceId)
     .maybeSingle();
 
@@ -687,7 +727,8 @@ export async function deleteSource(
   if (!count) return { ok: false, error: "That source is not yours to delete." };
 
   // An audio source can hold TWO objects (the original and the squeezed copy); a document holds one.
-  const paths = [source?.storage_path, source?.transcribe_path].filter((p): p is string => typeof p === "string" && p.length > 0);
+  // A video adds a third, its thumbnail (the video itself was never stored).
+  const paths = [source?.storage_path, source?.transcribe_path, source?.thumbnail_path].filter((p): p is string => typeof p === "string" && p.length > 0);
   if (paths.length > 0) {
     const { error: storageError } = await supabase.storage.from("sources").remove(paths);
 

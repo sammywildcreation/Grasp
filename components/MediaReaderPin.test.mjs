@@ -126,7 +126,8 @@ test("seeking, the tabs and the player are the same elements they were: the same
   // CHANGED ON PURPOSE (10 Nov 2026): the wrapper now also hands the reader its menu's two server-facing functions (Select Part and
   // Delete), so the element is `<MediaReader {...reader} range={range} onDelete=... />`. It is still ONE reader, spread from the same props,
   // so a refresh still keeps its state.
-  assert.match(live, /<MediaReader \{\.\.\.reader\} range=\{range\} onDelete=/, "the live wrapper still renders the same reader, so a refresh keeps its state");
+  // CHANGED ON PURPOSE (10 Nov 2026, video): a video also hands the reader its picture (`video={...}`); still ONE reader spread from the same props, so a refresh keeps its state.
+  assert.match(live, /<MediaReader\s+\{\.\.\.reader\}\s+video=\{[\s\S]*?\}\s+range=\{range\}\s+onDelete=/, "the live wrapper still renders the same reader, so a refresh keeps its state");
 });
 
 /* ------------------------------------------------------------------------------ the DOCUMENT reader is untouched */

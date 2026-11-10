@@ -30,6 +30,21 @@ const PIN_PLAIN =
 const PIN_WITH_RANGE =
   "[@media(min-height:760px)]:sticky [@media(min-height:760px)]:top-0 lg:[@media(min-height:760px)]:top-[calc(var(--source-header-h,16px)_-_16px)]";
 
+/**
+ * A VIDEO source's picture (10 Nov 2026). The video file is never uploaded: `localSrc` is the reader's own file, playing from their disk,
+ * and is null on any later visit, when the page shows `poster` (the thumbnail Grasp kept) and plays the SOUND from the listening copy
+ * until the file is chosen again. `missing` is what says so: a slot, so this component imports nothing that talks to the server.
+ * One media element serves both: it is a `<video>` whose source is the local file or the sound, so the controls, the seeking, the time
+ * chips and the range are exactly the audio ones.
+ */
+export type MediaVideo = {
+  poster: string | null;
+  localSrc: string | null;
+  missing?: ReactNode;
+  /** The browser's own player refused the local file (a codec it lacks). The wrapper forgets the file, so the sound plays instead. */
+  onLocalError?: () => void;
+};
+
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
 
@@ -59,6 +74,7 @@ export type MediaRangeControl = {
  */
 export function MediaReader({
   audioUrl,
+  video,
   durationMs,
   segments,
   chapters,
@@ -70,6 +86,8 @@ export function MediaReader({
   onDelete,
 }: {
   audioUrl: string | null;
+  /** Set for a video source: the picture above the player. Absent for audio, which renders exactly as it did. */
+  video?: MediaVideo;
   durationMs: number | null;
   segments: MediaSegment[];
   /** Null: no chapters were written for this recording. [] and null read the same to a reader and are told apart only in the data. */
@@ -92,7 +110,13 @@ export function MediaReader({
   onDelete?: () => void;
 }) {
   const words = mediaReaderCopy(noun);
-  const audio = useRef<HTMLAudioElement>(null);
+  const audio = useRef<HTMLMediaElement & HTMLVideoElement>(null);
+  // What the one media element plays: for a video the reader's own file when this tab has it, else the sound Grasp kept.
+  const mediaSrc = video?.localSrc ?? audioUrl;
+  const hasMedia = Boolean(mediaSrc);
+  // Where the reader was when the source changed under them, so choosing the file again does not send them back to 0:00.
+  const carry = useRef<{ ms: number; play: boolean } | null>(null);
+  const live = useRef({ ms: 0, play: false });
   const [tab, setTab] = useState<Tab>(initialTab);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -175,7 +199,16 @@ export function MediaReader({
     const el = audio.current;
     if (!el) return;
     const onTime = () => setPosition(el.currentTime * 1000);
-    const onMeta = () => Number.isFinite(el.duration) && setLength(el.duration * 1000);
+    const onMeta = () => {
+      if (Number.isFinite(el.duration)) setLength(el.duration * 1000);
+      // The source just changed under a reader who was listening (the file was chosen again): carry on from where they were.
+      const back = carry.current;
+      if (back) {
+        carry.current = null;
+        if (back.ms > 0 && Number.isFinite(el.duration)) el.currentTime = Math.min(back.ms / 1000, el.duration);
+        if (back.play) void el.play().catch(() => {});
+      }
+    };
     const onPlay = () => setPlaying(true);
     const onPause = () => setPlaying(false);
     el.addEventListener("timeupdate", onTime);
@@ -191,6 +224,18 @@ export function MediaReader({
       el.removeEventListener("ended", onPause);
     };
   }, []);
+
+  // Declared in this order on purpose: in the commit where the source changes, the first effect reads what the reader was doing as of the
+  // PREVIOUS commit (the second, which records it, has not run yet).
+  const lastSrc = useRef(mediaSrc);
+  useEffect(() => {
+    if (lastSrc.current === mediaSrc) return;
+    lastSrc.current = mediaSrc;
+    if (video) carry.current = { ...live.current };
+  }, [mediaSrc, video]);
+  useEffect(() => {
+    live.current = { ms: position, play: playing };
+  }, [position, playing]);
 
   const active = segmentAt(segments, position);
   const shown = chapters && chapters.length > 0 ? chapters : null;
@@ -224,7 +269,37 @@ export function MediaReader({
 
   return (
     <div ref={root} className="mx-auto flex w-full max-w-180 flex-col">
-      {audioUrl ? <audio ref={audio} src={audioUrl} preload="metadata" /> : null}
+      {video ? (
+        // THE PICTURE (video, 10 Nov 2026). It sits ABOVE the pinned area and is not pinned: a pinned picture would take most of a phone, so as
+        // the list scrolls it goes up and away with the content and only the slim bar and the tabs stay; at the top it is back, because it
+        // never left. No scroll handler and no height to animate, so nothing can jump or fight the scroll. `poster` is the thumbnail Grasp
+        // kept, shown until the reader's own file is playing (and for good on a later visit, when it is not). The ground is soft-200, not
+        // black: black is no token and a letterbox of it would be a hole in the dark theme.
+        <div data-media-picture="" className="pb-4 sm:pb-6">
+          <div className="relative aspect-video w-full overflow-hidden rounded-18 bg-bg-soft-200">
+            <video
+              ref={audio}
+              src={mediaSrc ?? undefined}
+              poster={video.poster ?? undefined}
+              preload="metadata"
+              playsInline
+              onError={() => {
+                if (video.localSrc) video.onLocalError?.();
+              }}
+              onClick={() => {
+                const el = audio.current;
+                if (!el || !video.localSrc) return;
+                if (el.paused) void el.play().catch(() => {});
+                else el.pause();
+              }}
+              className={`size-full object-contain ${video.localSrc ? "cursor-pointer" : ""}`}
+            />
+          </div>
+          {video.missing}
+        </div>
+      ) : audioUrl ? (
+        <audio ref={audio} src={audioUrl} preload="metadata" />
+      ) : null}
 
       {/* Not pinned: it says something about the file, and scrolls away with the content. */}
       {notice ? <div className="pb-6">{notice}</div> : null}
@@ -247,7 +322,7 @@ export function MediaReader({
             <button
               type="button"
               onClick={() => nudge(-5000)}
-              disabled={!audioUrl}
+              disabled={!hasMedia}
               aria-label="Back 5 seconds"
               className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
             >
@@ -255,7 +330,7 @@ export function MediaReader({
             </button>
             <button
               type="button"
-              disabled={!audioUrl}
+              disabled={!hasMedia}
               onClick={() => {
                 const el = audio.current;
                 if (!el) return;
@@ -270,7 +345,7 @@ export function MediaReader({
             <button
               type="button"
               onClick={() => nudge(5000)}
-              disabled={!audioUrl}
+              disabled={!hasMedia}
               aria-label="Forward 5 seconds"
               className="h-10 min-w-12 rounded-12 px-3 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak disabled:text-text-soft-400"
             >
@@ -296,7 +371,7 @@ export function MediaReader({
                 max={Math.max(length, 1)}
                 step={100}
                 value={Math.min(position, Math.max(length, 1))}
-                disabled={!audioUrl}
+                disabled={!hasMedia}
                 aria-label={words.positionLabel}
                 aria-valuetext={`${formatMediaTime(position)} of ${formatMediaTime(length)}`}
                 onChange={(e) => {

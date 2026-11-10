@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { DeleteSourceDialog } from "./DeleteSourceDialog";
 import { MediaReader } from "./MediaReader";
+import { VideoChooser } from "./VideoChooser";
 import { deleteSource, setSourceRange } from "@/app/(app)/actions";
 import type { LibrarySource } from "@/lib/library";
 import type { MediaRange } from "@/lib/media-range";
+import { forgetLocalFile, localMediaUnplayable, localMediaUrl, markLocalUnplayable, subscribeLocalMedia } from "@/lib/local-media";
 import { createRefreshOnce, isTranscriptSettled } from "@/lib/transcript-live";
+import type { OriginalState } from "@/lib/original-state";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import type { ComponentProps } from "react";
 
@@ -30,15 +33,33 @@ export function MediaReaderLive({
   sourceId,
   appliedRange = null,
   deleteSubject,
+  video,
   ...reader
 }: {
+  /**
+   * A video source's facts (10 Nov 2026): the thumbnail Grasp kept (signed), the size and length of the file the reader brought, and whether the
+   * sound's listening copy is there. The video itself is never here: it is in `lib/local-media.ts`, in this tab, or nowhere.
+   */
+  video?: { poster: string | null; sizeBytes: number | null; copyState: OriginalState };
   sourceId: string;
   /** The range the source already has (`sources.range_start_ms`/`range_end_ms`), or null for the whole file. */
   appliedRange?: MediaRange | null;
   /** What the confirm names and lists, built the way the Library builds it. Without it the menu offers no Delete. */
   deleteSubject?: LibrarySource;
-} & Omit<ComponentProps<typeof MediaReader>, "range" | "onDelete">) {
+} & Omit<ComponentProps<typeof MediaReader>, "range" | "onDelete" | "video">) {
   const router = useRouter();
+  // The reader's own file, if THIS tab has it. Server render and hydration both see none, so the thumbnail and its sentence are what
+  // the first paint holds, and the picture arrives the moment the store says so.
+  const localSrc = useSyncExternalStore(
+    subscribeLocalMedia,
+    () => (video ? localMediaUrl(sourceId) : null),
+    () => null,
+  );
+  const cannotPlay = useSyncExternalStore(
+    subscribeLocalMedia,
+    () => (video ? localMediaUnplayable(sourceId) : false),
+    () => false,
+  );
   const [confirming, setConfirming] = useState(false);
   const range = useMemo(
     () => ({
@@ -77,7 +98,29 @@ export function MediaReaderLive({
 
   return (
     <>
-      <MediaReader {...reader} range={range} onDelete={deleteSubject ? () => setConfirming(true) : undefined} />
+      <MediaReader
+        {...reader}
+        video={
+          video
+            ? {
+                poster: video.poster,
+                localSrc,
+                onLocalError: () => markLocalUnplayable(sourceId),
+                missing: localSrc ? undefined : (
+                  <VideoChooser
+                    sourceId={sourceId}
+                    sizeBytes={video.sizeBytes}
+                    durationMs={reader.durationMs}
+                    copyState={video.copyState}
+                    cannotPlay={cannotPlay}
+                  />
+                ),
+              }
+            : undefined
+        }
+        range={range}
+        onDelete={deleteSubject ? () => setConfirming(true) : undefined}
+      />
       {deleteSubject ? (
         <DeleteSourceDialog
           source={confirming ? deleteSubject : null}
@@ -85,6 +128,7 @@ export function MediaReaderLive({
           onConfirm={async (source) => {
             const result = await deleteSource(source.id);
             if (!result.ok) return result;
+            forgetLocalFile(sourceId);
             setConfirming(false);
             router.push("/library");
             router.refresh();

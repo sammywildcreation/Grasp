@@ -44,6 +44,8 @@ import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
 import { MediaReader } from "@/components/MediaReader";
+import { LibraryRow } from "@/components/LibraryRow";
+import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
@@ -917,6 +919,65 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="Video source — the picture above the player, the thumbnail on a later visit">
+        {/* 10 Nov 2026. The video is never uploaded: it plays from the reader's own file, and on a later visit the page shows the thumbnail
+            Grasp kept with Sam's sentence and "Choose the file again". The picture is NOT pinned: it scrolls away with the list and leaves
+            only the bar and the tabs, so the second frame is a scroll pane with enough lines to try it. The poster is drawn here (an inline
+            SVG), because a real thumbnail is a signed URL for a real source. Nothing here reaches the server. */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-6">
+            <MediaReader
+              audioUrl={null}
+              durationMs={80000}
+              segments={[{ id: 0, text: "Today we look at how a venture shows that the change it claims is real.", start_ms: 0, end_ms: 6200 }]}
+              chapters={[{ title: "Why proof matters", start_ms: 0, end_ms: 9800, description: "What a funder wants to see before they believe a claim." }]}
+              noun="video"
+              video={{
+                poster: VIDEO_POSTER,
+                localSrc: null,
+                missing: <VideoChooser sourceId="demo" sizeBytes={400_000_000} durationMs={80000} copyState="ready" cannotPlay={false} />,
+              }}
+            />
+          </div>
+          <div className="h-[560px] overflow-y-auto rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-6">
+            <MediaReader
+              audioUrl={null}
+              durationMs={600000}
+              initialTab="transcripts"
+              segments={Array.from({ length: 40 }, (_, i) => ({
+                id: i,
+                text: `Line ${i + 1}: the speaker explains how an output is what a programme produces and an outcome is what changes for the people it reaches.`,
+                start_ms: i * 15000,
+                end_ms: (i + 1) * 15000,
+              }))}
+              chapters={null}
+              noun="video"
+              video={{ poster: VIDEO_POSTER, localSrc: null, missing: <VideoChooser sourceId="demo2" sizeBytes={400_000_000} durationMs={600000} copyState="ready" cannotPlay={false} /> }}
+            />
+          </div>
+          <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4 sm:p-6">
+            <p className="mb-3 text-small text-text-sub-600">A file the browser refused: the sound plays, and it says so</p>
+            <MediaReader
+              audioUrl={null}
+              durationMs={80000}
+              segments={[]}
+              chapters={null}
+              noun="video"
+              video={{ poster: VIDEO_POSTER, localSrc: null, missing: <VideoChooser sourceId="demo3" sizeBytes={400_000_000} durationMs={80000} copyState="ready" cannotPlay /> }}
+            />
+          </div>
+          <div className="flex flex-col gap-4">
+            <LibraryRow
+              source={{ id: "v1", kind: "video", title: "Impact measurement — session 2", size_bytes: 48_200_000, created_at: "2026-11-09T10:00:00Z", activities: [{ kind: "summary" }], thumbnail_url: VIDEO_POSTER }}
+            />
+            <LibraryRow source={{ id: "v2", kind: "video", title: "A video whose frame could not be read", size_bytes: 12_400_000, created_at: "2026-11-09T09:00:00Z", activities: [] }} />
+            <div className="max-w-xs">
+              <SourceCard kind="audio-video" name="Impact measurement — session 2" size="48.2 MB" date="Monday" activities={["Transcript", "Summary"]} thumbnail={VIDEO_POSTER} />
+            </div>
+          </div>
+        </div>
+      </Block>
+
       <Block title="Audio source — the scope picker follows the range">
         {/* 10 Nov 2026. With no part picked the picker reads "The whole audio"; with one it NAMES THE STRETCH, and nothing else on the form
             claims the whole file. The player and the picker read one value. Nothing here reaches the server. */}
@@ -1435,6 +1496,13 @@ const REVIEW_FRAMES: { name: string; node: React.ReactNode }[] = [
     ),
   },
 ];
+
+/** A stand-in for a thumbnail: a 16:10 frame drawn as an inline SVG, because the real one is a signed URL for a real source. */
+const VIDEO_POSTER =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fa5d19"/><stop offset="1" stop-color="#2a5bd7"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/><text x="40" y="200" font-family="sans-serif" font-size="44" fill="#fff">Impact measurement</text></svg>',
+  );
 
 export default function StyleGuidePage() {
   return (

@@ -20,7 +20,7 @@ import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { transcriptClaimStore } from "../_shared/transcript-claim-store.ts";
 import { callClaude, callClaudeDetailed, GenerationError, MODEL, parseJsonObject } from "../_shared/generation.ts";
-import { buildTranscriptUnits } from "../_shared/transcript-units.ts";
+import { buildTranscriptUnits, isTimedMedia } from "../_shared/transcript-units.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import {
   audioFilename,
@@ -397,7 +397,7 @@ Deno.serve(async (req) => {
     .single();
 
   if (!source) return json({ error: "Not found" }, 404);
-  if (source.kind !== "audio") return json({ error: `transcribe-source does not handle ${source.kind}` }, 400);
+  if (!isTimedMedia(source.kind)) return json({ error: `transcribe-source does not handle ${source.kind}` }, 400);
   if (!source.storage_path && !source.transcribe_path) return json({ error: "Source has no file" }, 400);
   if (source.status === "ready") return json({ error: "Source is already transcribed" }, 409);
   // size_bytes is the ORIGINAL's size. When a squeezed copy exists the original may be any size (the length is the limit, and the

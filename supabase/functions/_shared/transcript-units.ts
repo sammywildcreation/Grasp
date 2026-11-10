@@ -26,6 +26,14 @@
 export const TRANSCRIPT_UNIT_WINDOW_MS = 120_000;
 
 /**
+ * Does a source of this kind have a transcript and times, so that it is generated from as units rather than pages? Audio and video both
+ * do, and are the same to every generator: a video is audio with a picture, and the picture never reaches this code. The one place the
+ * question is asked, so the gates in the four functions that ask it cannot disagree (video, 10 Nov 2026: they used to say `=== "audio"`).
+ * "recording" is the Record tab's kind and is not built; when it is, it joins here and nowhere else.
+ */
+export const isTimedMedia = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video"; // one place
+
+/**
  * A trailing unit shorter than this is folded into the one before it, so a recording that ends a few seconds past a
  * boundary does not get a unit of one sentence that the coverage sweep would then have to ask about on its own.
  * A quarter of the window; untuned.

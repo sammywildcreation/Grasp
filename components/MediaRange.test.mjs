@@ -234,27 +234,31 @@ test("Delete is the Library's delete: the SAME dialog, the SAME action, the same
   assert.match(read("./LibraryList.tsx"), /await deleteSource\(source\.id\)/, "the same action");
   const actions = read("../app/(app)/actions.ts");
   assert.equal([...actions.matchAll(/export async function deleteSource\b/g)].length, 1, "there is one delete, not a second, lighter one");
-  assert.match(live, /if \(!result\.ok\) return result;\s+setConfirming\(false\);\s+router\.push\("\/library"\);\s+router\.refresh\(\);/, "afterwards the reader lands in the Library, and the sidebar is refreshed");
+  // CHANGED ON PURPOSE (10 Nov 2026, video): a video's file is remembered in this tab (`lib/local-media.ts`); deleting its source forgets it before leaving.
+  assert.match(live, /if \(!result\.ok\) return result;\s+forgetLocalFile\(sourceId\);\s+setConfirming\(false\);\s+router\.push\("\/library"\);\s+router\.refresh\(\);/, "afterwards the reader lands in the Library, and the sidebar is refreshed");
   assert.match(live, /onDelete=\{deleteSubject \? \(\) => setConfirming\(true\) : undefined\}/, "the menu only ASKS: the dialog confirms");
   assert.equal(sha(read("./DeleteSourceDialog.tsx")), "28e3be564158fcd267ee1e171ef915ad4f647998912aa4b1df8302bbdc8ed8be", "the dialog is exactly the Library's, untouched");
 });
 
 test("the page hands the live wrapper the range the source remembers and the subject the dialog names", () => {
   const page = read("../app/(app)/sources/[id]/page.tsx");
-  assert.match(page, /range_start_ms, range_end_ms, created_at/, "read with the source, in the same round trip");
+  // CHANGED ON PURPOSE (10 Nov 2026, video): the select also reads `thumbnail_path` (a video's picture), between the range and created_at.
+  assert.match(page, /range_start_ms, range_end_ms, thumbnail_path, created_at/, "read with the source, in the same round trip");
   assert.match(page, /const pickedPart = noun \? rangeFromColumns\(source\.range_start_ms, source\.range_end_ms\) : null;/);
   assert.match(page, /appliedRange=\{pickedPart\}/, "the player and the picker read the one value");
   assert.match(page, /\.\.\.\(activity \? \[\{ kind: "summary" \}\] : \[\]\)/);
   assert.match(page, /\.\.\.\(quizActivity \? \[\{ kind: "quiz" \}\] : \[\]\)/);
   assert.match(page, /\.\.\.\(flashcardsActivity \? \[\{ kind: "flashcards" \}\] : \[\]\)/);
   assert.match(page, /has_transcript: Boolean\(transcript\)/, "a transcript is not an activity, and the dialog must still name it");
-  assert.match(page, /kind: "audio",\s+title: source\.title/);
+  // CHANGED ON PURPOSE (10 Nov 2026, video): the dialog's subject carries the source's own kind (audio or video), not a literal.
+  assert.match(page, /kind: source\.kind,\s+title: source\.title/);
 });
 
 test("the action refuses a range the table would refuse, with the same function the screen uses, and says 'saved' only over a row that changed", () => {
   const a = read("../app/(app)/actions.ts");
   const fn = a.slice(a.indexOf("export async function setSourceRange"), a.indexOf("export async function startExtraction"));
-  assert.match(fn, /source\.kind !== "audio"/, "audio only");
+  // CHANGED ON PURPOSE (10 Nov 2026, video): timed media, which is audio and video: both have a transcript and a length.
+  assert.match(fn, /!isTimedKind\(source\.kind\)/, "audio and video only");
   assert.match(fn, /checkRange\(range\.startMs, range\.endMs, \(source\.duration_ms as number \| null\) \?\? null\)/, "checked against the length on the row");
   assert.match(fn, /range_start_ms: range\?\.startMs \?\? null, range_end_ms: range\?\.endMs \?\? null/, "null clears both");
   assert.match(fn, /if \(!data \|\| data\.length === 0\) return \{ ok: false/, "a write RLS refused is not 'saved'");

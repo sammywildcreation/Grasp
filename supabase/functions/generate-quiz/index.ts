@@ -51,7 +51,7 @@ import {
 } from "../_shared/quiz-request.ts";
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
-import { sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
+import { isTimedMedia, sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "quiz-slotted-2026-10-05";
@@ -598,7 +598,7 @@ Deno.serve(async (req) => {
      quiz, which replaces the old one only when the caller says so. */
   const resume = body.resume === true;
 
-  const recording = source.kind === "audio";
+  const recording = isTimedMedia(source.kind);
   // The part of a recording this run will be built from, read once, here. A document has none.
   const range: TimeScope | null = recording ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
   let scope: Scope | undefined;

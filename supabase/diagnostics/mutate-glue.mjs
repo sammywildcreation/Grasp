@@ -21,6 +21,10 @@ const SUMMARY = ["generate-summary"];
 const EXTRACT = ["extract-document"];
 const TRANSCRIBE = ["transcribe-source"];
 const ONLY = process.argv[2];
+// SHARD=i/n runs every n-th (mutant, function) pair starting at i, so n processes together run each pair exactly once (the pass is sequential and
+// slow: each pair is a full glue run). Each process copies to its own temp directory, so shards do not touch one another or the tree.
+const [SHARD_I, SHARD_N] = (process.env.SHARD ?? "0/1").split("/").map(Number);
+let pair = 0;
 
 const IN = String.raw`\.in\("status", \["processing", "pending"\]\)`;
 /** [name, find (string or RegExp), replace, which functions it applies to] */
@@ -126,7 +130,7 @@ const M = [
   ["summary: the heartbeat drops the pages it names", "update({ phase, phase_pages: phasePages })", "update({ phase })", SUMMARY],
   ["a lost claim to the attempt lock is a 500", "if (refusal) return json(refusal.body, refusal.status);", "", ["generate-quiz"]],
   /* --------------------------------------------------------------------------- transcribe-source only */
-  ["transcribe: kind is not checked", "if (source.kind !== \"audio\") return json(", "if (false) return json(", TRANSCRIBE],
+  ["transcribe: kind is not checked", "if (!isTimedMedia(source.kind)) return json(", "if (false) return json(", TRANSCRIBE],
   ["transcribe: a source with no file is accepted", "if (!source.storage_path && !source.transcribe_path) return json({ error: \"Source has no file\" }, 400);", "", TRANSCRIBE],
   ["transcribe: a ready source is transcribed again", "if (source.status === \"ready\") return json({ error: \"Source is already transcribed\" }, 409);", "", TRANSCRIBE],
   ["transcribe: the claimed size is not checked", "if (!source.transcribe_path && typeof source.size_bytes === \"number\" && source.size_bytes > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
@@ -209,7 +213,7 @@ const M = [
 
   // ---- a recording's summary: the seam in index.ts, the adapter, and the units (28 Oct slice four, part one) ----
   ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : rawDb;", "const db = rawDb;", SUMMARY, { test: "recording" }],
-  ["recording: an audio source does not start a recording's run", '...(source.kind === "audio" ? { recording: true, range } : {}),', "", SUMMARY, { test: "recording" }],
+  ["recording: an audio source does not start a recording's run", '...(isTimedMedia(source.kind) ? { recording: true, range } : {}),', "", SUMMARY, { test: "recording" }],
   ["recording: a document is wrapped as a recording", "const db = job.recording ?", "const db = true ?", SUMMARY, { test: "summary" }],
   ["recording: source_pages is read from the table", 'if (table === "source_pages") return unitPagesQuery(units);', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
   ["recording: sections are stored with their unit number", "out.sections = sectionsToTimes(units, kept);", "out.sections = kept;", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
@@ -351,6 +355,15 @@ const M = [
   ["two files: the original's size still blocks a squeezed source", "if (!source.transcribe_path && typeof source.size_bytes === \"number\"", "if (typeof source.size_bytes === \"number\"", TRANSCRIBE],
   ["two files: a source with neither file is accepted", "if (!source.storage_path && !source.transcribe_path) return", "if (false) return", TRANSCRIBE],
   ["two files: the cap on the downloaded file is gone", "if (file.size > MAX_AUDIO_BYTES) {", "if (false) {", TRANSCRIBE],
+  // Video (10 Nov 2026): the one gate that asks "does this source have a transcript and times?" used to say `=== "audio"` in five places.
+  // Each is broken back to that, and the video scenarios must go red; and the predicate is broken both ways (too narrow, too wide).
+  ["video: quiz refuses a video (the old audio-only gate)", "const recording = isTimedMedia(source.kind);", 'const recording = source.kind === "audio";', ["generate-quiz"], { test: "video" }],
+  ["video: flashcards refuse a video (the old audio-only gate)", "const recording = isTimedMedia(source.kind);", 'const recording = source.kind === "audio";', ["generate-flashcards"], { test: "video" }],
+  ["video: summary does not start a video's run as timed media", "...(isTimedMedia(source.kind) ? { recording: true, range } : {}),", '...(source.kind === "audio" ? { recording: true, range } : {}),', SUMMARY, { test: "video" }],
+  ["video: summary does not read a video's range", "isTimedMedia(source.kind) ? scopeFromColumns", 'source.kind === "audio" ? scopeFromColumns', SUMMARY, { test: "video" }],
+  ["video: transcription refuses a video (the old audio-only gate)", "if (!isTimedMedia(source.kind)) return json(", 'if (source.kind !== "audio") return json(', TRANSCRIBE, { test: "video" }],
+  ["video: the predicate forgets video", 'kind === "audio" || kind === "video"; // one place', 'kind === "audio"; // one place', ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
+  ["video: the predicate accepts a document", 'kind === "audio" || kind === "video"; // one place', "true; // one place", ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
 ];
 
 function run(dir, file = "glue") {
@@ -391,6 +404,7 @@ let survived = 0, caught = 0, skipped = 0;
 for (const [name, find, replace, only, extra] of M) {
   if (ONLY && !name.includes(ONLY)) continue;
   for (const fn of only ?? PAIR) {
+    if (pair++ % SHARD_N !== SHARD_I) continue;
     const dir = fresh();
     // `extra` points a mutant at a shared file and names the test file that must go red for it.
     const file = join(dir, `supabase/functions/${extra?.file ?? `${fn}/index.ts`}`);

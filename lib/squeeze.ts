@@ -150,6 +150,18 @@ export class UnreadableError extends Error {
   }
 }
 
+/**
+ * The file opened, and it has no audio track at all: a screen recording made without a microphone, a silent clip. A subclass of
+ * `UnreadableError` (nothing downstream changes), told apart because "Grasp can't read this file" would be untrue of a perfectly good
+ * video that simply has nothing to listen to, and would send the reader to convert something that needs no converting.
+ */
+export class NoSoundError extends UnreadableError {
+  constructor() {
+    super("There is no audio in the file.");
+    this.name = "NoSoundError";
+  }
+}
+
 export type SqueezeEngine = "webcodecs" | "ffmpeg";
 
 export type SqueezeResult = {
@@ -174,17 +186,23 @@ export type SqueezeOptions = {
  */
 export const SQUEEZE_COPY = {
   tooLong: "This audio is longer than two hours. Try a shorter one.",
-  unreadable: "Grasp can't read this file. Try MP3, M4A or WAV.",
+  /** The same sentence for a video: its own noun (`source-noun.ts`). */
+  tooLongVideo: "This video is longer than two hours. Try a shorter one.",
+  // Ruled by Sam (28 Oct, ruling 9), and now it names the video formats too: a file whose sound this browser cannot decode.
+  unreadable: "Grasp can't read this file. Try MP4, MOV, M4A, MP3 or WAV.",
   // Sam's wording (9 Nov 2026). It blames the browser, because the file is fine. For an old Safari it points at Safari: it cannot tell
   // a Safari that is too old from one that is new enough, and that is FLAGGED.
   unsupportedBrowser: "Grasp can't open audio in this browser. Try Chrome, Edge or Safari.",
+  // MINE, flagged: a video with no audio track (a screen recording with no microphone). The ruled sentence would blame the file's format.
+  noSound: "This file has no sound for Grasp to listen to.",
   progressTitle: "Getting your file ready",
   progressLine: "Squeezing it down so it uploads quickly.",
 } as const;
 
 /** The sentence for an error from `squeezeAudio`, or null when it is not one of ours (the caller then says what it knows). */
-export function squeezeErrorMessage(e: unknown): string | null {
-  if (e instanceof TooLongError) return SQUEEZE_COPY.tooLong;
+export function squeezeErrorMessage(e: unknown, noun: "audio" | "video" = "audio"): string | null {
+  if (e instanceof TooLongError) return noun === "video" ? SQUEEZE_COPY.tooLongVideo : SQUEEZE_COPY.tooLong;
+  if (e instanceof NoSoundError) return SQUEEZE_COPY.noSound;
   if (e instanceof UnreadableError) return SQUEEZE_COPY.unreadable;
   if (e instanceof UnsupportedBrowserError) return SQUEEZE_COPY.unsupportedBrowser;
   return null;
@@ -260,7 +278,7 @@ export async function squeezeWithWebCodecs(file: Blob, opts: SqueezeOptions = {}
     } catch (e) {
       throw new UnreadableError(String(e));
     }
-    if (!track) throw new UnreadableError("There is no audio in the file.");
+    if (!track) throw new NoSoundError();
     if (!(await track.canDecode())) throw new UnreadableError("This browser cannot decode the file's audio.");
 
     // The length is checked BEFORE any work: a two-hour-and-one-minute file is refused in a moment, not after twenty minutes of squeezing.

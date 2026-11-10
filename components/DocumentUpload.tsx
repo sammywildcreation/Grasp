@@ -8,11 +8,13 @@ import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { createAudioUpload, createUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { createAudioUpload, createUpload, finishThumbnailUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
 import { canOpenAudioHere, squeezeAudio, squeezeErrorMessage, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import { prepareListeningCopy } from "@/lib/listening-copy";
+import { rememberLocalFile } from "@/lib/local-media";
+import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
-import { AUDIO_ACCEPT, classifyUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
+import { AUDIO_ACCEPT, classifyUpload, isTimedUpload, maxBytesFor, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
   TRANSCRIPTION_PAUSED_TITLE,
@@ -91,7 +93,7 @@ export function DocumentUpload() {
     },
     start: async () => {
       if (!sourceId) return;
-      const started = kind === "audio" ? await startTranscription(sourceId) : await startExtraction(sourceId);
+      const started = isTimedUpload(kind) ? await startTranscription(sourceId) : await startExtraction(sourceId);
       if (!started.ok) {
         setStatus("failed");
         setError(started.error ?? "Could not start processing.");
@@ -105,7 +107,7 @@ export function DocumentUpload() {
     table: "transcripts",
     select: "status, paused_until",
     filter: `source_id=eq.${sourceId ?? ""}`,
-    enabled: Boolean(sourceId) && kind === "audio",
+    enabled: Boolean(sourceId) && isTimedUpload(kind),
     isTerminal: (row) => row.status === "ready" || row.status === "failed" || row.status === "paused",
     onRow: (row) => {
       setPausedUntil(row.status === "paused" ? row.paused_until : null);
@@ -133,7 +135,7 @@ export function DocumentUpload() {
    * start on it. A LISTENING copy follows in the background, made by the browser, for the player (it was the reader's original until
    * 9 Nov 2026); if it never arrives the source still works without playback.
    */
-  const handleAudio = useCallback(async (file: File) => {
+  const handleAudio = useCallback(async (file: File, classified: "audio" | "video") => {
     setStatus("squeezing");
     setSqueezePercent(0);
     let squeezed;
@@ -151,13 +153,23 @@ export function DocumentUpload() {
       });
     } catch (e) {
       setStatus("idle");
-      setError(squeezeErrorMessage(e) ?? SQUEEZE_COPY.unreadable);
+      setError(squeezeErrorMessage(e, classified) ?? SQUEEZE_COPY.unreadable);
       return;
     }
 
+    // A video's one picture, taken from the file here: quick (a frame, not a decode of the film), and never a reason to stop. It is looked for
+    // before the source exists so the server can say what the file turned out to be: a "video" with no picture at all is stored as audio.
+    const picture = classified === "video" ? await extractThumbnail(file) : null;
+
     setStatus("uploading");
     try {
-      const ticket = await createAudioUpload(file.name, file.size, file.type, squeezed.durationMs);
+      const ticket = await createAudioUpload(
+        file.name,
+        file.size,
+        file.type,
+        squeezed.durationMs,
+        classified === "video" ? { hasPicture: picture?.hasPicture ?? true, withThumbnail: Boolean(picture?.blob) } : undefined,
+      );
       if (!ticket.ok) {
         setStatus("idle");
         setError(ticket.error);
@@ -172,6 +184,19 @@ export function DocumentUpload() {
         setError(uploadError.message);
         return;
       }
+      // THE VIDEO ITSELF IS NEVER UPLOADED. It stays in this tab as the file the reader chose and plays from there; what goes up is the
+      // sound (the two copies, as for audio) and, here, the thumbnail: a few kilobytes, best-effort, and a failure only costs the picture.
+      if (ticket.kind === "video") {
+        rememberLocalFile(ticket.sourceId, file);
+        if (ticket.thumbnail && picture?.blob) {
+          const sent = await supabase.storage
+            .from("sources")
+            .uploadToSignedUrl(ticket.thumbnail.path, ticket.thumbnail.token, picture.blob, { upsert: true, contentType: "image/jpeg" })
+            .catch(() => ({ error: new Error("thumbnail") }));
+          if (!sent.error) await finishThumbnailUpload(ticket.sourceId, picture.blob.size).catch(() => ({ ok: false }));
+        }
+      }
+      setKind(ticket.kind);
       // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the listening copy is made
       // and uploaded behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
       void prepareListeningCopy(ticket.sourceId, file, ticket.original);
@@ -189,7 +214,8 @@ export function DocumentUpload() {
     const upload = classifyUpload(file.name, file.type);
     if (!upload) {
       // Copy ruled 29 Oct 2026.
-      setError("Grasp can't read this file. Try MP3, M4A or WAV.");
+      // Ruled 29 Oct 2026; names the video formats since video (10 Nov 2026).
+      setError(SQUEEZE_COPY.unreadable);
       return;
     }
     // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one.
@@ -199,8 +225,8 @@ export function DocumentUpload() {
     }
     setKind(upload.kind);
 
-    if (upload.kind === "audio") {
-      await handleAudio(file);
+    if (isTimedUpload(upload.kind)) {
+      await handleAudio(file, upload.kind);
       return;
     }
 
@@ -240,7 +266,7 @@ export function DocumentUpload() {
   }, [handleAudio]);
 
   if (status === "squeezing") {
-    const copy = workingCopy("squeezing", "audio");
+    const copy = workingCopy("squeezing", kind === "video" ? "video" : "audio");
     return <ProcessingState title={copy.title} status={copy.line} value={squeezePercent} />;
   }
 
@@ -364,8 +390,8 @@ export function DocumentUpload() {
         <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-xl">
           {tab === "audio" ? (
             <>
-              <span className="sm:hidden">Choose an audio file</span>
-              <span className="hidden sm:inline">Drag and drop your audio file</span>
+              <span className="sm:hidden">Choose an audio or video file</span>
+              <span className="hidden sm:inline">Drag and drop your audio or video file</span>
             </>
           ) : (
             <>
@@ -378,7 +404,7 @@ export function DocumentUpload() {
             DOCX and TXT are not implemented and the accept filter is
             application/pdf, so the frame's line is ahead of the build. */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
-          {tab === "audio" ? "MP3, M4A, WAV, FLAC or OGG, up to two hours." : "PDF, up to 50MB."}
+          {tab === "audio" ? "MP3, M4A, WAV, FLAC, OGG, MP4, MOV or WEBM, up to two hours." : "PDF, up to 50MB."}
         </p>
 
         <input

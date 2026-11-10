@@ -103,7 +103,12 @@ export function LibraryRow({
         className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-10 bg-bg-soft-200 px-3 py-2.5 transition-colors hover:bg-hover-weak md:h-[42px] md:flex-row md:items-center md:gap-0 md:py-0"
       >
         <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <Icon name={icon} className="size-5 shrink-0 text-text-soft-400" />
+          {source.thumbnail_url ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a signed, private storage URL
+            <img src={source.thumbnail_url} alt="" className="h-6 w-9 shrink-0 rounded-6 object-cover" />
+          ) : (
+            <Icon name={icon} className="size-5 shrink-0 text-text-soft-400" />
+          )}
           <span className="truncate text-ui-label text-text-strong-950">
             {source.title}
           </span>
@@ -117,7 +122,7 @@ export function LibraryRow({
 
         {/* Second line on a phone, indented to sit under the name rather than
             under its icon. Size is absent here by design. */}
-        <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-7.5 md:hidden">
+        <span className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 ${source.thumbnail_url ? "pl-11.5" : "pl-7.5"} md:hidden`}>
           {chips}
           {when}
         </span>

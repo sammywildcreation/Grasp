@@ -43,7 +43,7 @@ import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
-import { sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
+import { isTimedMedia, sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
 const PROMPT_VERSION = "summary-batched-2026-10-03";
@@ -932,7 +932,7 @@ Deno.serve(async (req) => {
     .maybeSingle();
 
   /* The part of a recording this run will be built from, read once, here. A document has none. */
-  const range: TimeScope | null = source.kind === "audio" ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
+  const range: TimeScope | null = isTimedMedia(source.kind) ? scopeFromColumns(source.range_start_ms, source.range_end_ms) : null;
 
   /* One generation per source at a time.
      A run that is alive touches its row constantly (see setPhase), so a row
@@ -1055,7 +1055,7 @@ Deno.serve(async (req) => {
       runId: runRow.id,
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
-      ...(source.kind === "audio" ? { recording: true, range } : {}),
+      ...(isTimedMedia(source.kind) ? { recording: true, range } : {}),
     }),
   );
 

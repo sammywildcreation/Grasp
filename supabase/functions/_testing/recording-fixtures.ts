@@ -24,12 +24,12 @@ export function transcriptOf(
   }));
 }
 
-export async function seedRecording(db: PGlite, segments: unknown[], durationMs: number | null, status = "ready"): Promise<string> {
+export async function seedRecording(db: PGlite, segments: unknown[], durationMs: number | null, status = "ready", kind = "audio"): Promise<string> {
   await seedUser(db, USER_A);
   const id = (await db.query<{ id: string }>(
     `insert into public.sources (user_id, kind, title, status, storage_path, duration_ms)
-     values ($1, 'audio', 'Interview', $2, $4, $3) returning id`,
-    [USER_A, status, durationMs, `${USER_A}/audio/original.m4a`],
+     values ($1, $5, 'Interview', $2, $4, $3) returning id`,
+    [USER_A, status, durationMs, `${USER_A}/audio/original.m4a`, kind],
   )).rows[0].id;
   await db.query(
     `insert into public.transcripts (source_id, provider, status, full_text, segments) values ($1, 'groq', 'ready', 'x', $2::jsonb)`,

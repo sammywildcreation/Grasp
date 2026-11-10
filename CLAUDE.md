@@ -4441,6 +4441,92 @@ and the coverage logic are UNTOUCHED.
 - **Existing tests changed on purpose, each a pin on text this change moved:** `transcript-units.test.mjs` (the job is `{ recording: true, range }`); `RecordingQuiz`, `RecordingFlashcards` and `RecordingSummary` tests
   (the copy functions take `part`; the picker takes the range); `MediaRange.test.mjs`, mine from part one (the live wrapper refreshes after a save; the page reads one `pickedPart`). Nothing else was edited.
 
+### Video: audio with a picture, and the picture never leaves the machine (10 Nov 2026)
+
+Sam's four rulings, built; **unverified by a person**. Frames `Video - upload` (`393:5550`), `Video - Uploading` (`393:14472`), `Video - Uploaded chapter`
+(`393:14918`), `Video - transcripts` (`393:15194`), light and dark (`5600:31180`, `5600:32965`, `5600:33415`, `5600:33693`).
+
+1. **THE VIDEO IS NEVER UPLOADED.** Not to Supabase, not anywhere. It plays from the file on the reader's own disk through a `blob:` URL that points at the File itself
+   (nothing is read into memory or sent), so playback is instant. A test fails if `uploadToSignedUrl` is ever given the file on the video path, if the server grows a path for
+   the video, or if the local-file store touches storage, a cookie or the network.
+2. **What IS uploaded is what audio uploads, plus a thumbnail:** the squeezed sound (transcription), the listening copy (a WebM the browser makes), and ONE frame
+   (`thumbnail.jpg`, `sources.thumbnail_path`, migration `20261110160709_source_thumbnail.sql`). The frame is taken `THUMBNAIL_AT_SECONDS` (3) in, never 0:00; a frame
+   whose mean brightness is under `DARK_MEAN` (14) is passed over for a later candidate (8, 15, 30 s, clamped inside a short clip), and if all are dark the brightest is kept.
+   `thumbnail_path` is set only after the object is verified present and exactly the size sent (`finishThumbnailUpload`), so a row never points at nothing; a failed
+   thumbnail costs the picture and nothing else.
+3. **A later visit:** the thumbnail is the poster and Sam's sentence sits under it, verbatim: "Your video stays on your device. Grasp keeps the sound and what it learned.
+   Choose the file again to watch it." plus the existing "Choose the file again" button. **The sound still plays** (from the listening copy, under the thumbnail), which is
+   what "Grasp keeps the sound" means on screen. Choosing the file again is NOT an upload: it is checked against the one brought (`sameVideo`: the same size AND, when the
+   browser can say, the same length within 1.5 s; the size is checked first so a different file is called different and not unplayable) and handed to the player;
+   playback is instant and the reader keeps their place (position and play state are carried across the change of source). If the sound's listening copy never arrived
+   (`original_state` not ready), the file in hand also remakes it in the background, so one choosing repairs both. The audio notice (`OriginalNotice`) is not shown for a video.
+   The file lives in `lib/local-media.ts`, module state, for as long as the tab is open: **a reload, a new tab or a later visit finds nothing**, which is the design.
+4. **THE PICTURE COLLAPSES WHEN SCROLLING, by scrolling.** It sits ABOVE the pinned wrapper (the bar and the tabs) and is not pinned, so the list scrolling carries it up and away and
+   leaves only the slim bar and tabs; at the top it is simply there, because it never left. No scroll handler, no height animation, nothing that can jump or fight the
+   scroll (measured: the pinned wrapper stays 214 px tall and sticks while the picture's bottom goes to -170 by scrollTop 600, and returns at 0). **Sam will judge it on
+   screen; if he wants an animated collapse (the picture shrinking to nothing as he scrolls) that is a different build with a scroll listener and a layout-jump risk to
+   manage, and it is his to ask for.**
+
+**WHAT ALREADY WORKED, ESTABLISHED BEFORE BUILDING (the brief's first ask), and proved in a real Chrome (`npm run check:video`).** The squeeze opens every container
+(`ALL_FORMATS`) and takes the PRIMARY AUDIO TRACK, so there is **no second path**. Real MP4 (H.264 + AAC), MOV (H.264 + AAC) and WebM (VP9 + Opus) files built in the browser
+(a coloured picture with a black intro, real speech from macOS `say`; the AAC is the OS's own, muxed in, because this Chrome cannot encode AAC) each: squeeze to mono 16 kHz
+Opus in Ogg at the right length (20.1 s for a 20 s file) and decode back; make the WebM listening copy; make a JPEG thumbnail (640 wide) that is NOT the black intro; play in
+Chrome's own `<video>` from a blob URL and SEEK in it; and report the same length through `readVideoDurationMs`. **What it does NOT handle:** a file whose sound this browser
+cannot decode (unreadable); a video with no audio track at all (see below); HEVC and other codecs a browser lacks (no encoder here to build one, so unproved either way); and
+every browser but Chrome, and any phone. A thumbnail check was proved by breaking the dark-frame rule (three containers red). The check is not in `verify`: it needs Chrome.
+
+**EVERYTHING DOWNSTREAM IS UNCHANGED, and the one thing that had to change is a gate, not a special case.** Transcription, chapters, summary, quiz, flashcards, trim and
+citations are audio's, untouched. What said `kind === "audio"` (five places, four functions: `generate-quiz`, `generate-flashcards`, `generate-summary` twice, `transcribe-source`)
+asked "does this source have a transcript and times?" and now asks `isTimedMedia(kind)` (`_shared/transcript-units.ts`, one place, `audio || video`). No behaviour differs between
+the two kinds in any function; `recording` (the Record tab's kind) joins that predicate when it is built, and nowhere else. On the client the same question is `isTimedKind` /
+`isTimedUpload` (`lib/upload.ts`). **Stop-and-tell was the brief's rule if a special case were needed; none was.** Pinned by `_testing/video.test.ts` (a `video` source through all four
+functions: transcribed from its sound, summarised, quizzed and carded with TIME RANGES and a null page, only the whole source or a picked part, a document still refused), and 7 mutants that
+restore each old gate or break the predicate (all caught; one survived until a video with a picked part was added, because a video with no range cannot tell whether the gate reads it).
+
+**A file the browser cannot decode:** the ruling-9 sentence, now naming the video formats: "Grasp can't read this file. Try MP4, MOV, M4A, MP3 or WAV."
+(`SQUEEZE_COPY.unreadable`). **A video with no sound** (a screen recording with no microphone) is its own case, `NoSoundError` (a subclass of `UnreadableError`, so nothing that
+catches the parent changes): "This file has no sound for Grasp to listen to." **MINE, flagged**: the ruled sentence would blame the format of a perfectly good file. A file that says
+video and has NO picture (an audio-only `.mp4`) is stored as audio, because that is what it is: only an AFFIRMATIVE "there is no video track" demotes it, and a failure to look at
+the picture is not evidence there is none. "audio/mp4" stays audio and "video/mp4" is video (the type is trusted first, then the extension).
+
+**Picker.** One picker for the "Audio & video" tab accepting both (`AUDIO_ACCEPT` now carries `video/mp4`, `video/quicktime`, `video/webm`, `video/x-m4v`, `.mp4`, `.mov`, `.m4v`, `.webm`).
+**The frame draws two pills, `Upload Video` / `Upload Audio`, and they are NOT built**: the file says which it is, a pill would only be a second click, and audio shipped without them. Sam to
+say if he wants them. Heading "Choose an audio or video file" / "Drag and drop your audio or video file", line "MP3, M4A, WAV, FLAC, OGG, MP4, MOV or WEBM, up to two hours." (**MINE, flagged**).
+`/upload` is behind a session and was not driven here; the copy is pinned by tests and the components by the style guide.
+
+**Library and Home.** The row shows the thumbnail where a document shows its icon (36x24, radius 6; the phone's second line is indented to match) and the Home card shows it as its
+cover art; a video whose frame could not be read keeps its icon. Signed server-side in ONE `createSignedUrls` call for the list (`lib/thumbnails.ts`), never per row from the browser.
+Deleting a source removes the thumbnail object with the other two.
+
+**Existing tests changed on purpose, each a pin on text this change moved (a behaviour change carries its tests):** `lib/upload.test.mjs` (video left the "not accepted" list; the picker
+now offers it), `lib/squeeze.test.mjs` (the unreadable sentence; the tooLong sentence takes its noun; the upload call gained the video argument; the delete removes three objects),
+`lib/upload-status.test.mjs` (the unreadable line is read from `SQUEEZE_COPY`), `lib/original-state.test.mjs` (the audio notice is for audio only; controls are off with nothing to play, not
+with no URL), `components/MediaRange.test.mjs` (Delete also forgets a video's local file; the select reads `thumbnail_path`; the dialog's subject carries the source's own kind; the range
+action admits both timed kinds), `components/MediaReaderPin.test.mjs` (the live wrapper also hands the reader `video`), `supabase/functions/_shared/transcript-units.test.mjs` (the summary's
+gate is the predicate). No test of the document path was edited.
+
+**Proved.** `npm test` 832 (new: `lib/video.test.mjs`, `components/MediaVideo.test.mjs`); `_testing/video.test.ts` 7 scenarios; `npm run check:video` (above); style guide block in light and dark and at 390
+(no horizontal scroll), `check:overflow` clean at 360 and 390; scroll-away measured. **UI mutation: 39 mutants of the new client code, all caught** (the first pass left four: two were my
+runner not including `upload.test.mjs`, one only changed the first of three `disabled` matches, and one pinned nothing about the squeezer throwing `NoSoundError`). **The full `npm run mutate:glue` pass is
+recorded in the report that announced this commit.**
+
+**NOT proved:** the whole flow in a signed-in session (upload a real video, land on the source, scroll, reload, choose the file again); a real phone, Safari or Firefox; a real photographic frame's
+thumbnail size (the synthetic gradient is 6.1 KB; a real frame is unmeasured and expected in the tens of KB, JPEG at quality 0.72, 640 wide); HEVC; a video larger than the browser's own limits for a
+blob; `thumbnail_path` against real PostgREST and the signed-URL batch against real Storage; Groq's acceptance of the squeezed copy from a video. **Not built:** the animated collapse; the two pills;
+the picture inside the quiz, flashcard and summary citation cards ("a miniature of the source", `AUDIO-VIDEO-UI.md` §6: audio and video citations are still a time chip that seeks the player).
+
+**Observed, NOT changed (audio is verified):** (1) `MediaReader`'s listener effect is `[]` and the `<audio>` element is conditional on the URL, so an audio source whose URL arrives AFTER mount (the
+listening copy finishing while the page is open, then `router.refresh()`) never gets `timeupdate` listeners: the position and play state would not update until a remount. A video is not affected (its
+element is always there). Worth a look the next time audio is touched. (2) A dev-only React warning ("Each child in a list should have a unique key", from `MediaReader` via the style guide's Gallery)
+appears on `/styleguide` and **predates this work** (it is there with HEAD's `MediaReader` and the video block removed). (3) The chapters and title prompts still say "audio" to the model for a video
+(`chaptersSystemPrompt("audio", range)`): the model sees a transcript either way, and a video's noun is not threaded into the transcription run. (4) The `Video - transcripts` frame still draws chapter
+headings inside its transcript list; the build follows the audio rule (none), as `AUDIO-VIDEO-UI.md` already records.
+
+**Deploy order:** (1) apply `20261110160709_source_thumbnail.sql` in the SQL Editor and insert its `schema_migrations` row (version `20261110160709`, name `source_thumbnail`): **the source page, the
+Library and Home now select `thumbnail_path`, and a column that does not exist is a PostgREST 42703 that 404s every one of them**; (2) redeploy `generate-summary`, `generate-quiz`, `generate-flashcards`
+and `transcribe-source` (`npx supabase functions deploy <name> --project-ref <ref>`; the gate changed in all four; the earlier migrations `20261110090302` and `20261110134044` must already be applied);
+(3) the app. Until (2), a video would upload and then be refused by transcription (400 "does not handle video"), visibly and harmlessly.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
