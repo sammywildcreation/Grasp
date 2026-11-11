@@ -921,6 +921,25 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="Chapters tab, empty — three reasons, three sentences">
+        {/* 11 Nov 2026. Asked and found nothing worth dividing (a judgement); never asked because the recording is too short (a fact); asked and failed
+            (the existing wording). The page tells them apart with the run's recorded chapters outcome. */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          {(
+            [
+              ["Asked, found nothing", [], "nothing_to_divide"],
+              ["Never asked: too short", null, "skipped_too_short"],
+              ["Asked and failed", null, "rejected_unparseable"],
+            ] as const
+          ).map(([label, chapters, outcome]) => (
+            <div key={label} className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-4">
+              <p className="mb-3 text-small text-text-sub-600">{label}</p>
+              <MediaReader audioUrl={null} durationMs={30000} segments={[{ id: 0, text: "A short note.", start_ms: 0, end_ms: 4000 }]} chapters={chapters as never} chaptersOutcome={outcome} noun="video" />
+            </div>
+          ))}
+        </div>
+      </Block>
+
       <Block title="Audio source — a listening copy that arrives after the page is open">
         {/* 10 Nov 2026. The player mounts with no audio, and the URL turns up 600 ms later with the component kept, as it does when a listening copy
             finishes uploading while the page is open. It used to freeze (no position, no play state); `npm run check:player` plays it in a browser. */}

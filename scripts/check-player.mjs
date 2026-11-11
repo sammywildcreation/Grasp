@@ -49,7 +49,8 @@ try {
   flipped = false;
 }
 check(flipped, 'the play button flips to "Pause": the element\'s events reach the player (it stayed on "Play" before the fix)');
-await page.waitForTimeout(1500);
+// The clock must MOVE; poll for it rather than guess how long the browser takes to start a file (a busy dev server made a fixed wait flaky).
+await page.waitForFunction(() => { const b = document.querySelector("[data-late-audio]"); const s = b && [...b.querySelectorAll(".text-caption span")].map((x) => x.textContent); return s && s.length === 2 && s[0] !== "0:00"; }, null, { timeout: 6000 }).catch(() => {});
 const clock = await block.locator(".text-caption span").allTextContents();
 check(clock.length === 2 && clock[0] !== "0:00", `the clock moves: ${JSON.stringify(clock)} (it stayed at 0:00 before the fix)`);
 check(clock[1] === "0:03", `and the length appears: ${clock[1]}`);
@@ -163,9 +164,41 @@ for (const [vw, vh] of [[360, 740], [390, 844]]) {
   await settle(pg, 400);
   const withRange = await read();
   const pct = (n) => `${Math.round((n / vh) * 100)}%`;
-  console.log(`  · ${vw}x${vh}: stage ${plain.w}x${plain.stage}, PINNED ${plain.pin}px = ${pct(plain.pin)} of the screen; with the From/To row ${withRange.pin}px = ${pct(withRange.pin)} (position: ${plain.sticky} / ${withRange.sticky})`);
+  console.log(`  · ${vw}x${vh}: stage ${plain.w}x${plain.stage}, PINNED ${plain.pin}px = ${pct(plain.pin)} of the screen; with a range applied ${withRange.pin}px = ${pct(withRange.pin)} (position: ${plain.sticky} / ${withRange.sticky})`);
   check(plain.sticky === "sticky", `${vw}: it pins`);
   check(plain.pin / vh < 0.4, `${vw}: the pinned player and tabs take under 40% of the screen (${pct(plain.pin)})`);
+  // THE FROM/TO ROW DOES NOT PIN (11 Nov 2026): a range changes nothing about the pinned block, on any window, so the short-window special case is gone.
+  check(withRange.sticky === "sticky", `${vw}x${vh}: WITH a range applied the block STILL pins (it used to stop pinning under 760px tall)`);
+  check(Math.abs(withRange.pin - plain.pin) <= 1, `${vw}: and is the same size with a range, ${withRange.pin}px against ${plain.pin}px (it was +100px)`);
+  await pg.close();
+  await ctx.close();
+}
+
+/* ---- the From/To row scrolls away; the handles, on the pinned scrubber, stay ---- */
+console.log("\nthe range row (not pinned) and its handles (pinned):");
+for (const [vw, vh] of [[390, 844], [360, 740]]) {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: vw, height: vh } });
+  const { pg, pane } = await openVideo(ctx, vw, vh);
+  await pane.evaluate((el, w) => { el.style.width = `${w}px`; el.style.maxWidth = "none"; el.style.padding = "0"; el.style.border = "0"; }, vw - 32);
+  const rel = (sel) => pane.evaluate((el, s) => { const n = el.querySelector(s); if (!n) return null; const r = n.getBoundingClientRect(); const p = el.getBoundingClientRect(); return { top: Math.round(r.top - p.top), bottom: Math.round(r.bottom - p.top), h: Math.round(r.height) }; }, sel);
+  // Scroll the list well down, THEN press Select Part from the pinned menu: the row must come into view.
+  await pane.evaluate((el) => { el.scrollTop = 600; });
+  await settle(pg, 250);
+  await pane.getByRole("button", { name: "More options", exact: true }).tap();
+  await pane.getByRole("menuitem", { name: "Select Part" }).tap();
+  await settle(pg, 500);
+  const pinBottom = (await rel("[data-media-pin]")).bottom;
+  const rowAt = await pane.evaluate((el) => { const f = [...el.querySelectorAll("label")].find((x) => /^From/i.test(x.textContent ?? "")); if (!f) return null; const r = f.getBoundingClientRect(); const p = el.getBoundingClientRect(); return { top: Math.round(r.top - p.top), bottom: Math.round(r.bottom - p.top), paneH: el.clientHeight }; });
+  check(rowAt !== null && rowAt.top >= pinBottom - 1 && rowAt.bottom <= rowAt.paneH, `${vw}: pressing Select Part with the list scrolled brings the From/To fields into view, below the pinned block (fields at ${rowAt?.top}-${rowAt?.bottom}px, pinned block ends at ${pinBottom}px)`);
+  // Now scroll further: the fields scroll away, the handles do not.
+  await pane.evaluate((el) => { el.scrollTop = 2000; });
+  await settle(pg, 250);
+  const gone = await pane.evaluate((el) => { const f = [...el.querySelectorAll("label")].find((x) => /^From/i.test(x.textContent ?? "")); if (!f) return "absent"; const r = f.getBoundingClientRect(); const p = el.getBoundingClientRect(); return r.bottom <= p.top + 1 ? "scrolled away" : "still showing"; });
+  check(gone === "scrolled away", `${vw}: scrolled down, the From/To fields scroll away with the list (${gone})`);
+  const handle = await pane.evaluate((el) => { const h = el.querySelector('[aria-label="Part starts at"]'); const pin = el.querySelector("[data-media-pin]"); if (!h) return null; const r = h.getBoundingClientRect(); const p = pin.getBoundingClientRect(); return { inside: pin.contains(h), visible: r.top >= p.top - 1 && r.bottom <= p.bottom + 1 }; });
+  check(handle?.inside && handle?.visible, `${vw}: and the handles are still there on the pinned scrubber (so a range is always obvious): ${JSON.stringify(handle)}`);
+  const afterScroll = await rel("[data-media-pin]");
+  check(Math.abs(afterScroll.h - (await rel("[data-media-pin]")).h) <= 1 && afterScroll.top <= 30, `${vw}: the player is still at the top of the pane`);
   await pg.close();
   await ctx.close();
 }

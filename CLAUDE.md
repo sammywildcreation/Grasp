@@ -4559,6 +4559,29 @@ Sam used the first build. One of his reloads showed a MOVING picture where the d
 **Not proved:** the whole flow in a signed-in session; a real phone, Safari or Firefox (`:focus-visible`, pointer events and `<video playsinline>` behave differently there); HEVC; touch on a REAL device (the check emulates touch in Chrome); the pinned player on the real source page (measured on the style guide's pane at the real width, not on the page itself).
 **Deploy:** no migration, no function change this round. The app only.
 
+### The From/To row does not pin; "too short" is not a failure (11 Nov 2026)
+
+Two small rulings of Sam's, after he had used the video player. Audio and video are otherwise as verified.
+
+**1. THE RANGE ROW DOES NOT PIN.** With a range applied the pinned block had reached 44% of a 390x844 phone (48% at 360x740, where it did not pin at all). Now the player and the tabs pin and **the From/To row scrolls away with the list**; it is the first thing in the list, directly under the pinned block. The range stays obvious because its **handles are on the scrubber, and the scrubber is pinned**. Measured on the real source-page width (`npm run check:player`): 360x740 stage 328x185, **pinned 257 px = 35% with or without a range**; 390x844 stage 358x201, **273 px = 32% with or without**. Before: +100 px.
+- **The special case is gone, as Sam expected.** `PIN_WITH_RANGE` (the 760 px window a range asked for) is deleted: ONE pin rule everywhere, a window 560 px tall, range or not. Proved both ways: a unit test that the pinned block's classes are identical with and without a range and that no `760` remains in the code; and in a real browser the block pins WITH a range at 360x740 (it used to stop pinning there).
+- **One consequence worth knowing, and handled:** pressing Select Part from the pinned menu with the list scrolled would have opened the fields out of sight above the list. Choosing a part now scrolls the row into view, below the pinned block (`scrollIntoView({block:"nearest"})`, with the same scroll margin every row has). Only choosing does this: a range already applied when the page loads does not move the page. Checked at 390 and 360 after scrolling the list 600 px: the fields land directly under the pinned block and fully inside the pane; scrolled further they go away and the handles stay.
+- Existing pin replaced on purpose: "with a range showing ... asks for a TALLER window, 760px" became "a range does not change when the player pins" plus "THE FROM/TO ROW IS NOT PINNED" (`MediaReaderPin.test.mjs`).
+
+**2. "TOO SHORT FOR CHAPTERS" IS NOT A FAILURE.** The Chapters tab's empty state now has three reasons and three sentences (`lib/chapters-empty.ts`):
+
+| what happened | stored as | the tab says |
+|---|---|---|
+| asked, the model found nothing worth dividing | `chapters = []`, run outcome `nothing_to_divide` | "Grasp found nothing in this {noun} worth dividing into chapters. The full transcript is under Transcripts." (built 10 Nov) |
+| never asked: under the word floor | `chapters = null`, run outcome `skipped_too_short` | **"This {noun} is too short to divide into chapters. The full transcript is under Transcripts."** (**MINE, flagged**) |
+| asked and failed, or no recorded outcome | `chapters = null` | "Grasp couldn't divide this {noun} into chapters. The full transcript is under Transcripts." (unchanged, byte for byte) |
+`chapters` alone cannot tell the last two apart, so **the page now reads the run's recorded `chapters_outcome`**: the transcript row embeds its run through the existing foreign key (`transcripts.run_id` to `generation_runs`), so it is the same query and **no extra round trip**; the owner can already read their runs (RLS). The too-short sentence names no number (the floor is a word count the reader cannot see and may change), the source's noun is substituted, and it is a plain fact, in the shape of its two neighbours.
+- **A transcript with no recorded outcome** (made before outcomes were recorded) is "failed", which is what it always said: nothing is claimed that the record does not support. **`skipped_too_long` and `skipped_no_key` are also "never asked" but are not the material being short, so they keep the failure wording rather than getting a sentence they did not earn.**
+- A test pins that the outcome code the page waits for is the code `transcribe-source` records (`record("skipped_too_short")`), so a renamed code cannot silently turn every too-short recording back into a failure.
+
+**Proved.** `npm test` 871 (new in `ChaptersEmpty.test.mjs`, `MediaReaderPin.test.mjs`); `check:player` (pins with a range, same height with and without, the row comes into view and scrolls away, the handles stay); style guide in light and dark at 360 and 390 with and without a range, and the three empty states side by side in both themes; `check:overflow` clean. **UI mutation: 18 mutants of this change, all caught.** The full `npm run mutate:glue` pass is in the report that announced the commit; no Edge Function changed. **Not proved:** the real source page (this is the style guide's pane at the real width), and `generation_runs(chapters_outcome)` against real PostgREST (the embed is a to-one through a foreign key; the reader handles an object or a one-element array).
+**Deploy:** the app only. No migration, no function change.
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

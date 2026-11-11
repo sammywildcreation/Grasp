@@ -9,6 +9,7 @@ import { bindMediaEvents, controlsShown, keyboardFocus, TOUCH_CONTROLS_MS } from
 import { dragged, draftOf, draftState, fullDraft, sameRange, settled, typed, type MediaRange, type RangeDraft } from "@/lib/media-range";
 import { SOURCE_SEEK_EVENT } from "@/lib/source-view";
 import { mediaReaderCopy } from "@/lib/media-reader-copy";
+import { chaptersEmptyKind } from "@/lib/chapters-empty";
 import type { MediaNoun } from "@/lib/source-noun";
 
 /**
@@ -20,16 +21,14 @@ import type { MediaNoun } from "@/lib/source-noun";
 export const ACTIVE_LINE = "text-orange-600 dark:text-text-strong-950";
 
 /**
- * WHEN THE PLAYER AND THE TABS PIN. Only where there is room for the list to scroll under them (10 Nov 2026 for the range). Plain, the
- * pinned area is the player and the tabs, and a window 560px tall is enough. With a range showing it also holds the From/To row, which
- * measured 298px pinned at 360 wide (two lines of row; about 40% of a 740px phone), so it asks for a window 760px tall: on a short one the
- * area scrolls with the content instead of eating the list. Both strings are written out whole, because Tailwind only emits a class it
- * can read in the source.
+ * WHEN THE PLAYER AND THE TABS PIN: only where there is room for the list to scroll under them, which is a window 560px tall. ONE rule for everything
+ * (11 Nov 2026). It used to be two: a range's From/To row was pinned with the player and made the block 44% of a phone, so with a range showing the block
+ * asked for a 760px window and stopped pinning on a short one. The row no longer pins (Sam's ruling): the player and the tabs pin, the row scrolls away with
+ * the list, and the range stays obvious because its handles are ON the scrubber, which is pinned. The string is written out whole, because Tailwind only
+ * emits a class it can read in the source.
  */
 const PIN_PLAIN =
   "[@media(min-height:560px)]:sticky [@media(min-height:560px)]:top-0 lg:[@media(min-height:560px)]:top-[calc(var(--source-header-h,16px)_-_16px)]";
-const PIN_WITH_RANGE =
-  "[@media(min-height:760px)]:sticky [@media(min-height:760px)]:top-0 lg:[@media(min-height:760px)]:top-[calc(var(--source-header-h,16px)_-_16px)]";
 
 /**
  * A VIDEO source's picture (10 Nov 2026). The video file is never uploaded: `localSrc` is the reader's own file, playing from their disk,
@@ -45,6 +44,8 @@ export type MediaVideo = {
   /** The browser's own player refused the local file (a codec it lacks). The wrapper forgets the file, so the sound plays instead. */
   onLocalError?: () => void;
 };
+
+const EMPTY_SENTENCE = (w: ReturnType<typeof mediaReaderCopy>) => ({ none: w.chaptersNone, too_short: w.chaptersTooShort, failed: w.chaptersEmpty }) as const;
 
 export type MediaSegment = { id: number; text: string; start_ms: number; end_ms: number };
 export type MediaChapter = { title: string; start_ms: number; end_ms: number; description: string };
@@ -79,6 +80,7 @@ export function MediaReader({
   durationMs,
   segments,
   chapters,
+  chaptersOutcome = null,
   noun,
   notice,
   pending = false,
@@ -93,6 +95,11 @@ export function MediaReader({
   segments: MediaSegment[];
   /** Null: no chapters were written for this recording. [] and null read the same to a reader and are told apart only in the data. */
   chapters: MediaChapter[] | null;
+  /**
+   * The run's recorded outcome for the chapters step (`generation_runs.chapters_outcome`), or null. It is what tells an EMPTY tab's three reasons apart
+   * (`lib/chapters-empty.ts`): asked and found nothing, never asked because it is too short, asked and failed.
+   */
+  chaptersOutcome?: string | null;
   /** What this source is called (`source-noun.ts`), for the sentences that name it. */
   noun: MediaNoun;
   /** Said above the player when the original file is not there to play (`OriginalNotice`). A slot, so this component imports nothing that talks to the server. */
@@ -138,6 +145,12 @@ export function MediaReader({
   // Something to apply: a real range, that is not what is already applied (and, when none is, not the whole file, which is no range).
   const canApply = readyDraft?.kind === "ready" && !sameRange(readyDraft.range, applied ?? fullLength);
 
+  // The From/To row is not pinned, so pressing Select Part (from the pinned menu, with the list scrolled) must bring it into view or the fields would open
+  // out of sight above the list. Nothing else scrolls it: a range that is already applied when the page loads does not move the page.
+  const rangeRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (choosing) rangeRowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [choosing]);
   const chooseRange = () => {
     if (durationMs === null || durationMs <= 0) return;
     setChoosing(true);
@@ -360,7 +373,7 @@ export function MediaReader({
       <div
         ref={pin}
         data-media-pin=""
-        className={`relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 ${rangeShown ? PIN_WITH_RANGE : PIN_PLAIN}`}
+        className={`relative z-5 flex flex-col gap-3 bg-bg-white-0 pb-4 sm:gap-4 ${PIN_PLAIN}`}
       >
         {video ? (
           // THE VIDEO PLAYER IS ONE BLOCK, AND IT PINS (Sam, 10 Nov 2026, reversing the earlier call). The controls are INSIDE the picture, YouTube
@@ -512,20 +525,6 @@ export function MediaReader({
           </div>
         )}
 
-        {rangeShown && draft ? (
-          <RangeRow
-            draft={draft}
-            onChange={(field, text) => setDraft((d) => (d ? typed(d, field, text) : d))}
-            onSettle={(field) => setDraft((d) => (d ? settled(d, field) : d))}
-            durationMs={durationMs}
-            canApply={canApply}
-            saving={saving}
-            failed={saveFailed}
-            onApply={() => void applyRange()}
-            onClear={() => void clearRange()}
-            noun={noun}
-          />
-        ) : null}
 
         <div role="tablist" aria-label={words.tabsLabel} className="flex items-center gap-1 self-start rounded-12 bg-bg-weak-50 p-1">
           {(
@@ -550,6 +549,27 @@ export function MediaReader({
         </div>
       </div>
 
+      {/* THE FROM/TO ROW DOES NOT PIN (Sam, 11 Nov 2026): it scrolls away with the list. The range stays obvious without it, because the handles are on the
+          scrubber and the scrubber is pinned. It sits first in the list, and choosing a part brings it into view (below). */}
+      {rangeShown && draft ? (
+        <div ref={rangeRowRef} style={rowScroll} className="pb-4 sm:pb-6">
+          {rangeShown && draft ? (
+            <RangeRow
+              draft={draft}
+              onChange={(field, text) => setDraft((d) => (d ? typed(d, field, text) : d))}
+              onSettle={(field) => setDraft((d) => (d ? settled(d, field) : d))}
+              durationMs={durationMs}
+              canApply={canApply}
+              saving={saving}
+              failed={saveFailed}
+              onApply={() => void applyRange()}
+              onClear={() => void clearRange()}
+              noun={noun}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
       {tab === "chapters" ? (
         shown ? (
           <ol className="flex flex-col gap-6">
@@ -568,9 +588,7 @@ export function MediaReader({
               ? segments.length > 0
                 ? words.chaptersPending
                 : words.transcriptPending
-              : chapters !== null
-                ? words.chaptersNone
-                : words.chaptersEmpty}
+              : EMPTY_SENTENCE(words)[chaptersEmptyKind(chapters, chaptersOutcome)]}
           </p>
         )
       ) : segments.length > 0 ? (

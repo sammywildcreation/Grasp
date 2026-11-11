@@ -7,6 +7,7 @@ import { MediaReaderLive } from "@/components/MediaReaderLive";
 import { isTranscriptPending } from "@/lib/transcript-live";
 import { rangeFromColumns } from "@/lib/media-range";
 import { isTimedKind } from "@/lib/upload";
+import { readChaptersOutcome } from "@/lib/chapters-empty";
 import type { OriginalState } from "@/lib/original-state";
 import {
   SummaryPanel,
@@ -221,7 +222,7 @@ export default async function SourcePage({
     isTimedKind(source.kind)
       ? time(
           "transcript",
-          supabase.from("transcripts").select("segments, chapters, status").eq("source_id", id).maybeSingle(),
+          supabase.from("transcripts").select("segments, chapters, status, generation_runs(chapters_outcome)").eq("source_id", id).maybeSingle(),
         )
       : Promise.resolve({ data: null }),
     // A video's thumbnail, signed in the same round trip. It is a string, not the picture: a few kilobytes cross the slow link when the
@@ -333,6 +334,7 @@ export default async function SourcePage({
                 durationMs={source.duration_ms ?? null}
                 segments={readSegments(transcript?.segments)}
                 chapters={readChapterList(transcript?.chapters)}
+                chaptersOutcome={readChaptersOutcome(transcript?.generation_runs)}
                 noun={noun ?? "audio"}
                 video={
                   source.kind === "video"

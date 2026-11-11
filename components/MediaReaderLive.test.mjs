@@ -149,7 +149,9 @@ test("a second wait on the same component gets its own refresh", () => {
 
 test("the page hands the reader its pending state and its row, and the reader watches the TRANSCRIPT row of THIS source, and only while it is waiting", () => {
   const page = read("../app/(app)/sources/[id]/page.tsx");
-  assert.match(page, /select\("segments, chapters, status"\)/, "the row's status is read in the same round trip");
+  // this is not this one: CHANGED ON PURPOSE (11 Nov 2026, "too short" is not a failure): the transcript is read WITH its run's chapters outcome, embedded
+  // through the foreign key, so the page can tell the three empty-Chapters reasons apart without another round trip.
+  assert.match(page, /select\("segments, chapters, status, generation_runs\(chapters_outcome\)"\)/, "the row's status and its run's chapters outcome are read in the same round trip");
   assert.match(page, /<MediaReaderLive[\s\S]*?sourceId=\{source\.id\}[\s\S]*?pending=\{isTranscriptPending\(transcript\?\.status, source\.status\)\}/);
   const live = read("./MediaReaderLive.tsx");
   assert.match(live, /table: "transcripts"/);

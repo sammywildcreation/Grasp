@@ -77,13 +77,35 @@ test("it is STICKY, from the top of the pane; from lg it sits under the page hea
   assert.ok(/min-height:560px/.test(classes) && !/(^|\s)sticky(\s|$)/.test(classes), "never unconditionally: in a short window a pinned player would leave a sliver for the list");
 });
 
-test("with a range showing, the pinned area (which now holds the From/To row too) asks for a TALLER window, 760px, before it pins", () => {
-  const classes = inside(html({ range: { applied: { startMs: 1000, endMs: 5000 }, onApply: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }, durationMs: 9000 }), "data-media-pin").match(/class="([^"]*)"/)[1];
-  assert.ok(classes.includes("[@media(min-height:760px)]:sticky"), "sticky, in a window 760px tall");
-  assert.ok(classes.includes("[@media(min-height:760px)]:top-0"));
-  assert.ok(classes.includes("lg:[@media(min-height:760px)]:top-[calc(var(--source-header-h,16px)_-_16px)]"), "and from lg still under the page header");
-  assert.ok(!classes.includes("min-height:560px"), "the lower bar is not also applied");
-  assert.ok(/bg-bg-white-0/.test(classes) && /\bz-5\b/.test(classes), "same ground, same layer");
+// CHANGED ON PURPOSE (11 Nov 2026, the From/To row no longer pins): this replaces "with a range showing, the pinned area ... asks for a TALLER window, 760px". The From/To row no longer pins, so a range changes
+// nothing about WHETHER the block pins: one rule, a window 560px tall, with or without a range.
+test("a range does not change when the player pins: the same 560px rule, and the special case is gone", () => {
+  const withRange = { range: { applied: { startMs: 1000, endMs: 5000 }, onApply: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }, durationMs: 9000 };
+  const plain = inside(html(), "data-media-pin").match(/class="([^"]*)"/)[1];
+  const ranged = inside(html(withRange), "data-media-pin").match(/class="([^"]*)"/)[1];
+  assert.equal(ranged, plain, "the pinned block's classes are the same with and without a range");
+  assert.ok(ranged.includes("[@media(min-height:560px)]:sticky"), "it pins in a 560px window, range or not");
+  assert.ok(!/760/.test(ranged), "no taller window is asked for");
+  assert.ok(!/760|PIN_WITH_RANGE/.test(read("./MediaReader.tsx").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "")), "the constant and the number are gone from the code");
+});
+
+test("THE FROM/TO ROW IS NOT PINNED: it follows the pinned block and scrolls away with the list, while the handles stay on the pinned scrubber", () => {
+  const withRange = { range: { applied: { startMs: 1000, endMs: 5000 }, onApply: async () => ({ ok: true }), onClear: async () => ({ ok: true }) }, durationMs: 9000 };
+  const m = html(withRange);
+  const pinned = inside(m, "data-media-pin");
+  assert.ok(!/aria-label="From"|>From</.test(pinned) && !/Select Part|>Clear</.test(pinned.replace(/aria-label="More options"/, "")), "no From/To field, no Apply and no Clear inside the pinned block");
+  // The handles (the two orange stops on the scrubber) ARE inside it: the range is obvious without the fields.
+  assert.match(pinned, /Part starts at/, "the start handle is on the pinned scrubber");
+  assert.match(pinned, /Part ends at/, "and the end handle");
+  // The row exists, after the pinned block, before the tabs' list.
+  const after = m.slice(m.indexOf("data-media-pin") + pinned.length);
+  assert.match(after, /From/, "the From/To row is rendered, outside the pinned block");
+});
+
+test("pressing Select Part brings the unpinned row into view, and an applied range on load does not move the page", () => {
+  const src = read("./MediaReader.tsx");
+  assert.match(src, /useEffect\(\(\) => \{\s+if \(choosing\) rangeRowRef\.current\?\.scrollIntoView\(\{ block: "nearest" \}\);\s+\}, \[choosing\]\);/);
+  assert.match(src, /<div ref=\{rangeRowRef\} style=\{rowScroll\}/, "and it clears the pinned block when it lands (the same margin every row has)");
 });
 
 test("the 16px taken off the header offset is the 16px of air SourceBody adds: the two are one number", () => {
