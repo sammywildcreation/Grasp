@@ -1,16 +1,17 @@
 import { DocumentUpload } from "@/components/DocumentUpload";
 
-export const metadata = { title: "Add a document — Grasp" };
+export const metadata = { title: "Add a source — Grasp" };
 
 /**
- * Documents only for now. The frame draws Document / Audio & video / Record
- * tabs across the top; the other two are later phases, so they are not built
- * rather than rendered as tabs that go nowhere.
+ * New source: Document / Audio & video / Record. Home's three boxes arrive with `?tab=audio` or `?tab=record` so the
+ * right tab is already active; anything else (or nothing) is the Document tab.
  */
-export default function UploadPage() {
+export default async function UploadPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  const initialTab = tab === "audio" || tab === "record" ? tab : "document";
   return (
     <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
-      <DocumentUpload />
+      <DocumentUpload initialTab={initialTab} />
     </div>
   );
 }

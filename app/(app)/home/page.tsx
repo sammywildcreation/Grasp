@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Chip } from "@/components/Chip";
 import { Icon } from "@/components/Icon";
-import { Notice } from "@/components/Notice";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard, type Activity } from "@/components/SourceCard";
 import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
@@ -27,9 +26,11 @@ const ACTIVITY_LABELS: Record<string, Activity> = {
  * Every string here is the design's, apart from the unavailable labels, which
  * are mine.
  *
- * Documents goes to the upload screen. Audio & video, Record and the link
- * field have nothing behind them until later phases, so they are dimmed and
- * labelled rather than left looking identical to the one that works.
+ * All three boxes open the New source screen with their own tab already active
+ * (Documents, Audio & video, Record). Only the link field has nothing behind it
+ * (links are a later phase), so it alone is dimmed and labelled. A "Not
+ * available yet" must be TRUE: it was on Audio & video and Record for weeks
+ * after both worked, and that is removed (the dead-promises rule, 11 Nov 2026).
  *
  * The Library snippet below them is what stops a document disappearing. Until
  * it existed the only route to an existing source was the sidebar's five most
@@ -80,18 +81,20 @@ export default async function HomePage() {
         <SourceBox
           icon="cloud-upload"
           title="Documents"
-          formats="PDF, DOCX, TXT"
+          formats="PDF"
           href="/upload"
         />
         <SourceBox
           icon="play-list"
           title="Audio &amp; video"
           formats="MP3, MP4, MOV, WAV"
+          href="/upload?tab=audio"
         />
         <SourceBox
           icon="mic-02"
           title="Record"
           formats="A class, a meeting, a call"
+          href="/upload?tab=record"
         />
       </div>
 
@@ -147,13 +150,7 @@ export default async function HomePage() {
               ))}
             </div>
           </section>
-        ) : (
-          <div className="mt-10 w-full max-w-[516px] sm:mt-16">
-            <Notice title="First time here?">
-              Open a sample document and watch Grasp turn it into a quiz.
-            </Notice>
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

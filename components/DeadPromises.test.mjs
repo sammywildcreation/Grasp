@@ -1,0 +1,52 @@
+/**
+ * The dead-promises rule (11 Nov 2026): nothing in the product offers what it cannot deliver. A "Not available yet" must be TRUE.
+ * These pin Home and New source against the three lies that were there: two working features labelled unavailable, a formats line naming
+ * types that are refused, and a sample document that does not exist.
+ */
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import React from "react";
+import { SourceBox } from "./SourceBox.tsx";
+
+const home = readFileSync(new URL("../app/(app)/home/page.tsx", import.meta.url), "utf8");
+const upload = readFileSync(new URL("../app/(app)/upload/page.tsx", import.meta.url), "utf8");
+const du = readFileSync(new URL("./DocumentUpload.tsx", import.meta.url), "utf8");
+const body = home.slice(home.indexOf("export default async function HomePage"));
+
+test("all three Home boxes lead somewhere, each to its own tab", () => {
+  assert.match(body, /title="Documents"[\s\S]*?href="\/upload"/);
+  assert.match(body, /title="Audio &amp; video"[\s\S]*?href="\/upload\?tab=audio"/);
+  assert.match(body, /title="Record"[\s\S]*?href="\/upload\?tab=record"/);
+  const live = renderToStaticMarkup(React.createElement(SourceBox, { icon: "mic-02", title: "Record", formats: "x", href: "/upload?tab=record" }));
+  assert.match(live, /href="\/upload\?tab=record"/);
+  assert.doesNotMatch(live, /Not available yet|aria-disabled/);
+});
+
+test("a box with nothing behind it still says so, in words", () => {
+  const dead = renderToStaticMarkup(React.createElement(SourceBox, { icon: "link-05", title: "Link", formats: "x" }));
+  assert.match(dead, /Not available yet/);
+  assert.match(dead, /aria-disabled="true"/);
+});
+
+test("the only 'Not available yet' left on Home is the link row, which is genuinely not built", () => {
+  assert.equal((body.match(/Not available yet/g) ?? []).length, 1);
+  assert.match(body, /Paste a link[\s\S]*Not available yet/);
+});
+
+test("the Documents box names only what is accepted", () => {
+  assert.match(body, /title="Documents"\s+formats="PDF"/);
+  assert.doesNotMatch(body, /DOCX|TXT/);
+});
+
+test("there is no sample document to offer, so none is offered", () => {
+  assert.doesNotMatch(body, /sample document|First time here/i);
+});
+
+test("New source opens on the tab Home asked for, and says Paste text is not available", () => {
+  assert.match(upload, /tab === "audio" \|\| tab === "record"/);
+  assert.match(upload, /<DocumentUpload initialTab=\{initialTab\} \/>/);
+  assert.match(du, /useState<"document" \| "audio" \| "record">\(initialTab\)/);
+  assert.match(du, /Paste text\s+<span[^>]*>Not available yet<\/span>/);
+});

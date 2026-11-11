@@ -36,9 +36,9 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 
 | Section | Screen | State | Note |
 |---|---|---|---|
-| Interactions | Home dashboard | partial | `/home`. **Sam is right that it is not active for most of what it shows.** The **Documents** box works (goes to `/upload`). The **Audio & video** and **Record** boxes are **dimmed and labelled "Not available yet"** even though both work end to end on `/upload` (tabs). The link/composer row ("Paste a link") is dimmed and inert. Formats on the Documents box read "PDF, DOCX, TXT"; only PDF is accepted. The Library snippet (three newest, "Show More...") works. |
+| Interactions | Home dashboard | partial | `/home`. As of 11 Nov all three boxes work: **Documents** opens New source, **Audio & video** opens it on the Audio & video tab, **Record** on the Record tab; the Documents box says "PDF" and only that. **Still partial:** the "Paste a link" row is dimmed and honestly labelled "Not available yet" (links are not built). The Library snippet (three newest, "Show More...") works. |
 | Interactions | Home dashboard link detected | not built | The link field is inert; links are Phase 7. |
-| 🚧 New screens | First run — dashboard | partial | The notice reads "First time here? Open a sample document and watch Grasp turn it into a quiz." **There is no sample document**, so the sentence promises something that does not exist. |
+| 🚧 New screens | First run — dashboard | partial | The "First time here? Open a sample document…" notice is **removed** (there is no sample; 11 Nov). A first-run user now sees the three boxes and the link row only; the frame still draws the notice, so the design wants updating or a real sample later. |
 | 🚧 New screens | First run — sample document | not built | See above. |
 | 🚧 New screens | Dashboard — library reworked | built, unverified | The Library snippet on Home (one Library block, no Recent beside it; the ruling of 27 Sep). |
 | 🚧 New screens | Account menu — open | not built | The sidebar account row is the only way out (sign-out, theme switch). No menu. |
@@ -54,7 +54,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 |---|---|---|---|
 | Document & Text | Document upload — file | built, verified by Sam | `/upload`, Document tab. PDF, up to 50MB. |
 | Document & Text | Document upload — processing | built, verified by Sam | The processing state; recorded as verified through use. |
-| Document & Text | Document upload — paste text | not built | **Sam is right.** The "Paste text" toggle on the Document tab is a dead label. No screen, no route, no way to turn typed text into a source. |
+| Document & Text | Document upload — paste text | not built | The "Paste text" toggle on the Document tab now reads "Not available yet" (11 Nov) instead of looking like a tab. No screen, no route. Next build after password reset. |
 | Video & Audio | Video - upload | built, unverified | Audio & video tab, **Upload Video** pill. Sam used the first build; the second pass (pills) was not re-confirmed. |
 | Video & Audio | Audio - upload | built, verified by Sam | Audio & video tab, **Upload Audio** pill. Any size, up to two hours, squeezed in the browser. |
 | Video & Audio | Video - Uploading | built, unverified | |
@@ -63,7 +63,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | Upload failed — retry | partial | A failed source shows "Grasp couldn't read this document." with Try again; the design's separate retry screen and its wording per cause were not built beyond that. |
 | 🚧 New screens | Upload rejected — too large | partial | A document over 50MB is refused; whether the drawn screen's wording is what shows was not checked. Audio and video have no size limit (length instead, "longer than two hours"). |
 | 🚧 New screens | Link failed — cannot fetch | not built | Links are Phase 7. **No copy exists for paywalls, login walls, blocked sites or PDFs that will not fetch. Do not invent it (CLAUDE.md, open design item).** |
-| — | **New source screen and its three tabs** | partial | **Sam is right, in a specific way.** The three tabs exist and work (Document, Audio & video, Record) but: Document has no Paste text; Audio & video and Record are **disabled on Home** while live here; the paste-a-link field from the frame is **not on this screen at all**; DOCX and TXT are drawn and not accepted. |
+| — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Still missing: Paste text (labelled "Not available yet"); the paste-a-link field from the frame is **not on this screen at all**; DOCX and TXT are drawn and not accepted. |
 
 ## Document and Text (the source page)
 
@@ -218,7 +218,7 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Where | State |
 |---|---|
 | Library empty / no results | Built, unverified. |
-| Home first run | Partial (promises a sample document that does not exist). |
+| Home first run | Built: the sample-document notice is removed; the three boxes and the link row remain. |
 | Sidebar Recent with no sources | Section is absent; no designed empty state. |
 | File history nothing yet (all three tools) | Built, unverified. |
 | Quiz / flashcards with nothing yet | Not built **by ruling** (the pill opens the tool's start screen instead). |
@@ -250,12 +250,9 @@ Things a person can reach that Sam's Figma does not draw. Several are rulings; s
 
 ## Half-wired from earlier blocks
 
-- **Home tiles**: Audio & video and Record dimmed on Home while live on `/upload`. The most visible gap.
-- **Paste text** toggle: a dead label.
+- ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass).
 - **"Forgot Password?"**: text, not a link. Google and Apple sign-in buttons: inert.
 - **Expired-OTP screen**: built and unreachable.
-- **First-run notice** promises a sample document that is not there.
-- **Home formats line** says "PDF, DOCX, TXT".
 - **Record part two**: segment confidence is stored and unused.
 - **Low-input warning**: rebuilt 11 Nov, unproven with a real hand on a real mic.
 - **Chapters outcome** for a too-short recording and "nothing to divide" are now told apart; the model's real chapter quality on long files is still unmeasured.
@@ -276,7 +273,7 @@ Home, Source (document, summary sheet, page check), New source and the Auth trio
 
 Ordered by what stops a person using Grasp end to end, not by effort. This is my read; Sam and you rule.
 
-1. **Light up Audio & video and Record on Home, and make the paste-a-link row honest.** Two of the three boxes a new user sees are dimmed while both features work. It is the first screen after signup and it tells every new user the product is smaller than it is. Small change, largest first-impression gain. (The link field stays dimmed until links exist; fix the DOCX/TXT format line at the same time.)
+1. ~~Light up Audio & video and Record on Home~~ (done 11 Nov; the link row is honestly labelled). Two of the three boxes a new user sees are dimmed while both features work. It is the first screen after signup and it tells every new user the product is smaller than it is. Small change, largest first-impression gain. (The link field stays dimmed until links exist; fix the DOCX/TXT format line at the same time.)
 2. **Forgot password, create new password, and reset link expired.** Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
 3. **Settings and the account menu (profile, change password, sign-out).** No account page exists, sign-out lives in the sidebar row, and on a phone the drawer is the only route. A person cannot change their name or password. Needed before anyone but Sam uses it.
 4. **The transcription fairness cap.** Not a screen, but it blocks letting a second person in: one long recording can spend everyone's day of speech-to-text. Ruled a launch blocker already.
@@ -285,4 +282,4 @@ Ordered by what stops a person using Grasp end to end, not by effort. This is my
 7. **Record part two and verifying the low-input warning.** Part two is designed and unbuilt; the warning needs a person's hand over a real mic before it can be called working.
 8. **A real-session verification pass on the "built, unverified" rows**, starting with Library, History, the audio/video quiz and flashcards, All cards, and the Read-aloud selection menu. Many rows are green in tests and have never been used; Sam has found real defects every time he did.
 9. **Offline banner, session expired, share sheet, Library grid** — real but not blocking.
-10. **Remove or fix the "sample document" promise** on first run, either by building a sample or changing the sentence. It is a false statement on the first screen after signup.
+10. ~~Remove the sample-document promise~~ done 11 Nov.

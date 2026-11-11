@@ -304,20 +304,22 @@ function Gallery() {
           <SourceBox
             icon="cloud-upload"
             title="Documents"
-            formats="PDF, DOCX, TXT"
+            formats="PDF"
             href="/upload"
           />
           <SourceBox
             icon="play-list"
             title="Audio &amp; video"
             formats="MP3, MP4, MOV, WAV"
+            href="/upload?tab=audio"
           />
+          <SourceBox icon="link-05" title="Link" formats="Any link" />
         </div>
         <p className="text-small text-text-sub-600">
-          A box either goes somewhere or says it does not. Documents links to
-          the upload screen; the rest are dimmed and labelled rather than left
-          looking identical to the one that works and doing nothing when
-          pressed.
+          A box either goes somewhere or says it does not. Documents and Audio
+          &amp; video (and Record, on Home) open New source with their own tab
+          active; the last box here has nothing behind it, so it is dimmed and
+          labelled &ldquo;Not available yet&rdquo;, and that must stay true.
         </p>
       </Block>
 

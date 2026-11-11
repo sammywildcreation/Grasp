@@ -45,7 +45,7 @@ type Status = UploadStatus;
  * no drag and drop on a phone, so promising it would be a lie — and the drop
  * handlers stay because they cost nothing and never fire on touch.
  */
-export function DocumentUpload() {
+export function DocumentUpload({ initialTab = "document" }: { initialTab?: "document" | "audio" | "record" } = {}) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export function DocumentUpload() {
   const [squeezePercent, setSqueezePercent] = useState(0);
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
   // the tab only decides what the picker offers.
-  const [tab, setTab] = useState<"document" | "audio" | "record">("document");
+  const [tab, setTab] = useState<"document" | "audio" | "record">(initialTab);
   // Whether this browser can open audio at all, asked the moment the audio tab is chosen and BEFORE any file is: nobody should choose
   // a file and only then be refused. "unknown" until the answer (a few milliseconds) and the picker is live meanwhile; the squeezer
   // refuses again at the point of use, so a click in that moment is still told the truth.
@@ -543,9 +543,11 @@ export function DocumentUpload() {
           <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
             Upload file
           </span>
-          {/* Paste text is a separate screen (5596:15519) and is not built yet. */}
-          <span className="px-4 py-2 text-ui-label text-text-soft-400">
+          {/* Paste text is a separate screen (5596:15519) and is not built yet. It says so: a label that looks like a tab and does nothing is a
+              promise Grasp cannot keep. (11 Nov 2026; "Not available yet" is the same words Home's link row uses.) */}
+          <span aria-disabled="true" className="flex cursor-not-allowed items-center gap-2 px-4 py-2 text-ui-label text-text-soft-400">
             Paste text
+            <span className="text-caption">Not available yet</span>
           </span>
         </div>
       )}
