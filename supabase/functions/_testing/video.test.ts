@@ -26,10 +26,12 @@ const seed = () => seedRecording(db, transcriptOf(COUNT), DURATION, "ready", "vi
 const UNITS = buildTranscriptUnits(transcriptOf(COUNT), { durationMs: DURATION });
 const BOUNDS = new Set(UNITS.map((u) => `${u.start_ms}-${u.end_ms}`));
 
-scenario("video: the one predicate says audio and video are timed media, and nothing else is", async () => {
+scenario("video: the one predicate says audio, video and a recording are timed media, and nothing else is", async () => {
   assert.equal(isTimedMedia("audio"), true);
   assert.equal(isTimedMedia("video"), true);
-  for (const k of ["document", "link", "recording", "", null, undefined]) assert.equal(isTimedMedia(k as string), false, String(k));
+  // CHANGED ON PURPOSE (11 Nov 2026, Record): "recording" joined the predicate when the Record tab was built, as its own comment promised, and nowhere else.
+  assert.equal(isTimedMedia("recording"), true);
+  for (const k of ["document", "link", "", null, undefined]) assert.equal(isTimedMedia(k as string), false, String(k));
 });
 
 /* ------------------------------------------------------------------------------------------ transcription */

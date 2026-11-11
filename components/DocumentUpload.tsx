@@ -8,10 +8,15 @@ import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { createAudioUpload, createUpload, finishThumbnailUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createUpload, deleteSource, finishThumbnailUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
 import { canOpenAudioHere, squeezeAudio, squeezeErrorMessage, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import { prepareListeningCopy } from "@/lib/listening-copy";
 import { rememberLocalFile } from "@/lib/local-media";
+import { Recorder, type FinishedRecording } from "./Recorder";
+import { RecordingScreens } from "./RecordingScreens";
+import { planTranscription, formatClock } from "@/lib/recording";
+import { RECORD_COPY } from "@/lib/recording-copy";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT, classifyForPill, classifyUpload, isTimedUpload, maxBytesFor, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
@@ -49,12 +54,18 @@ export function DocumentUpload() {
   const [squeezePercent, setSqueezePercent] = useState(0);
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
   // the tab only decides what the picker offers.
-  const [tab, setTab] = useState<"document" | "audio">("document");
+  const [tab, setTab] = useState<"document" | "audio" | "record">("document");
   // Whether this browser can open audio at all, asked the moment the audio tab is chosen and BEFORE any file is: nobody should choose
   // a file and only then be refused. "unknown" until the answer (a few milliseconds) and the picker is live meanwhile; the squeezer
   // refuses again at the point of use, so a click in that moment is still told the truth.
   const [audioHere, setAudioHere] = useState<"unknown" | "yes" | "no">("unknown");
-  const [kind, setKind] = useState<UploadClass["kind"]>("document");
+  const [kind, setKind] = useState<UploadClass["kind"] | "recording">("document");
+  // A recording made in the Record tab (11 Nov 2026), from Stop until it is on the server. `unsaved` is true while the only copy is in THIS tab, which is
+  // when leaving would lose it (`useLeaveGuard` below); `saved` is true only once the server confirms the object is there at the size sent.
+  const [recorded, setRecorded] = useState<{ title: string; durationMs: number; reason: FinishedRecording["reason"] } | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const pendingRecording = useRef<FinishedRecording | null>(null);
   // Which pill is pressed inside the audio-and-video tab (10 Nov 2026): Upload Video, as the frame draws it active, or Upload Audio. Each takes only its own kind.
   const [pill, setPill] = useState<MediaPill>("video");
   // Set while the transcript row says paused: the real time the provider said to come back after.
@@ -63,7 +74,7 @@ export function DocumentUpload() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (tab !== "audio") return;
+    if (tab === "document") return;
     let current = true;
     void canOpenAudioHere().then((yes) => {
       if (current) setAudioHere(yes ? "yes" : "no");
@@ -95,7 +106,7 @@ export function DocumentUpload() {
     },
     start: async () => {
       if (!sourceId) return;
-      const started = isTimedUpload(kind) ? await startTranscription(sourceId) : await startExtraction(sourceId);
+      const started = kind !== "document" ? await startTranscription(sourceId) : await startExtraction(sourceId);
       if (!started.ok) {
         setStatus("failed");
         setError(started.error ?? "Could not start processing.");
@@ -109,7 +120,7 @@ export function DocumentUpload() {
     table: "transcripts",
     select: "status, paused_until",
     filter: `source_id=eq.${sourceId ?? ""}`,
-    enabled: Boolean(sourceId) && isTimedUpload(kind),
+    enabled: Boolean(sourceId) && kind !== "document",
     isTerminal: (row) => row.status === "ready" || row.status === "failed" || row.status === "paused",
     onRow: (row) => {
       setPausedUntil(row.status === "paused" ? row.paused_until : null);
@@ -210,6 +221,121 @@ export function DocumentUpload() {
     }
   }, []);
 
+  /**
+   * A finished recording becomes a source of kind "recording" and then takes the path an uploaded audio file takes (Record, 11 Nov 2026). The order is the
+   * point, because a recording cannot be made again:
+   *   1. the recording is UPLOADED FIRST, exactly as it was made (the locked rule: raw audio is saved before transcription starts), and the server is asked
+   *      to CONFIRM the object is there at the size sent. Only then does anything say "saved". Until then the only copy is in this tab and leaving is warned about.
+   *   2. the transcription copy is made (the squeeze: the path uploaded audio takes, which the function accepts and Groq is known to read; the recording as made
+   *      is a bare .webm and the function refuses those, see `RECORDING_TRANSCRIBES_RAW`) and uploaded.
+   *   3. transcription starts (the watcher starts it once its channel is live), exactly as for audio, and the listening copy for the player is made and uploaded
+   *      behind it, exactly as for audio (module-level, so it outlives this screen).
+   * A failure before 1 completes leaves the recording HERE and says so, and removes the empty source it made; it never says "safe". A failure after it says
+   * "safe", because it is.
+   */
+  const handleRecording = useCallback(async (rec: FinishedRecording) => {
+    pendingRecording.current = rec;
+    setError(null);
+    setSaved(false);
+    setUnsaved(true);
+    setKind("recording");
+    setRecorded({ title: rec.title, durationMs: rec.durationMs, reason: rec.reason });
+    const plan = planTranscription({ size: rec.blob.size, type: rec.blob.type });
+    let orphan: string | null = null;
+    let confirmed = false;
+    const abandon = () => {
+      // The source row exists but its recording never arrived: take it out again so a retry does not leave a ghost in the Library. Only before it is saved.
+      if (orphan && !confirmed) void deleteSource(orphan).catch(() => {});
+    };
+    const send = (target: { path: string; token: string }, blob: Blob, contentType: string) =>
+      createClient().storage.from("sources").uploadToSignedUrl(target.path, target.token, blob, { upsert: true, contentType });
+    try {
+      setStatus("uploading");
+      const ticket = await createRecordingUpload({
+        title: rec.title,
+        subject: rec.subject,
+        durationMs: rec.durationMs,
+        bytes: rec.blob.size,
+        mimeType: rec.blob.type,
+        from: plan.from,
+      });
+      if (!ticket.ok) {
+        setStatus("failed");
+        setError(ticket.error);
+        return;
+      }
+      orphan = ticket.sourceId;
+
+      // 1. THE RECORDING, AS MADE, FIRST.
+      if (ticket.raw) {
+        const { error: rawError } = await send(ticket.raw, rec.blob, rec.blob.type);
+        if (rawError) {
+          abandon();
+          setStatus("failed");
+          setError(rawError.message);
+          return;
+        }
+        if (!(await confirmRecordingSaved(ticket.sourceId, rec.blob.size)).ok) {
+          abandon();
+          setStatus("failed");
+          setError(null);
+          return;
+        }
+        confirmed = true;
+        setSaved(true);
+        setUnsaved(false);
+      }
+
+      // 2. THE TRANSCRIPTION COPY (unless the recording as made is it).
+      if (plan.from === "squeezed" && ticket.transcribe) {
+        setStatus("squeezing");
+        setSqueezePercent(0);
+        let last = -1;
+        const copy = await squeezeAudio(rec.blob, {
+          onProgress: (f) => {
+            const pct = Math.floor(f * 100);
+            if (pct !== last) {
+              last = pct;
+              setSqueezePercent(pct);
+            }
+          },
+        });
+        setStatus("uploading");
+        const { error: copyError } = await send(ticket.transcribe, copy.blob, SQUEEZE.mimeType);
+        if (copyError) {
+          abandon();
+          setStatus("failed");
+          setError(copyError.message);
+          return;
+        }
+        if (!confirmed) {
+          // A type with no raw object (the browser named none): the squeezed copy IS the saved recording, and is confirmed as such.
+          if (!(await confirmRecordingSaved(ticket.sourceId, copy.blob.size)).ok) {
+            abandon();
+            setStatus("failed");
+            setError(null);
+            return;
+          }
+          confirmed = true;
+          setSaved(true);
+          setUnsaved(false);
+        }
+      }
+
+      // 3. TRANSCRIBE, and the listening copy behind it.
+      void prepareListeningCopy(ticket.sourceId, rec.blob, ticket.original);
+      setStatus("processing");
+      setSourceId(ticket.sourceId);
+    } catch (e) {
+      abandon();
+      setStatus("failed");
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  // Leaving while the only copy of a recording is in this tab loses it: asked about first, from Stop until the server has confirmed it.
+  useLeaveGuard(unsaved, RECORD_COPY.leaveSaving);
+
   const handleFile = useCallback(async (file: File) => {
     setError(null);
 
@@ -283,6 +409,22 @@ export function DocumentUpload() {
     return <ProcessingState title={copy.title} status={copy.line} value={squeezePercent} />;
   }
 
+  if (kind === "recording" && recorded && (status === "processing" || status === "failed") && !(pausedUntil && status === "processing")) {
+    return (
+      <RecordingScreens
+        state={status === "failed" ? (saved ? "failed" : "not_saved") : "transcribing"}
+        title={recorded.title}
+        clock={formatClock(recorded.durationMs)}
+        reason={recorded.reason}
+        error={error}
+        onTryTranscribing={() => void resume()}
+        onTrySaving={() => pendingRecording.current && void handleRecording(pendingRecording.current)}
+        playHref={sourceId ? `/sources/${sourceId}` : null}
+        onLeave={() => router.push("/library")}
+      />
+    );
+  }
+
   if (pausedUntil && status === "processing") {
     const time = formatResumeTime(pausedUntil);
     return (
@@ -329,14 +471,13 @@ export function DocumentUpload() {
 
   const browserCannotOpenAudio = tab === "audio" && audioHere === "no";
 
-  return (
-    <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
-      {/* The frame's three tabs. Record is not built: rendered disabled, as the Home tiles are, not hidden. */}
-      <div role="tablist" aria-label="Source type" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
+  const tabBar = (
+    <div role="tablist" aria-label="Source type" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
         {(
           [
             ["document", "Document"],
             ["audio", "Audio & video"],
+            ["record", "Record"],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -354,19 +495,22 @@ export function DocumentUpload() {
             {label}
           </button>
         ))}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={false}
-          aria-disabled="true"
-          aria-label="Record, not available yet"
-          title="Not available yet"
-          disabled
-          className="rounded-10 px-4 py-2 text-ui-label text-text-soft-400"
-        >
-          Record
-        </button>
       </div>
+  );
+
+  if (tab === "record") {
+    return (
+      <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:pt-24">
+        {tabBar}
+        <Recorder onFinish={(rec) => void handleRecording(rec)} browserCanRecord={audioHere !== "no"} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
+      {/* The frame's three tabs. Record is live since 11 Nov 2026. */}
+      {tabBar}
 
       {tab === "audio" ? (
         // The frame's "Source Mode Tabs" with their words replaced: Upload Video (active) and Upload Audio. The same control, so the same look.

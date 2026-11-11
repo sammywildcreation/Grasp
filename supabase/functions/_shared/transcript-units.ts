@@ -26,12 +26,12 @@
 export const TRANSCRIPT_UNIT_WINDOW_MS = 120_000;
 
 /**
- * Does a source of this kind have a transcript and times, so that it is generated from as units rather than pages? Audio and video both
- * do, and are the same to every generator: a video is audio with a picture, and the picture never reaches this code. The one place the
- * question is asked, so the gates in the four functions that ask it cannot disagree (video, 10 Nov 2026: they used to say `=== "audio"`).
- * "recording" is the Record tab's kind and is not built; when it is, it joins here and nowhere else.
+ * Does a source of this kind have a transcript and times, so that it is generated from as units rather than pages? Audio, video and a RECORDING all
+ * do, and are the same to every generator: a video is audio with a picture (the picture never reaches this code), and a recording is audio the reader
+ * made here. The one place the question is asked, so the gates in the four functions that ask it cannot disagree (video, 10 Nov 2026: they used to say
+ * `=== "audio"`). "recording" joined here on 11 Nov 2026, when the Record tab was built, and here and nowhere else, as this comment promised.
  */
-export const isTimedMedia = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video"; // one place
+export const isTimedMedia = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video" || kind === "recording"; // one place
 
 /**
  * A trailing unit shorter than this is folded into the one before it, so a recording that ends a few seconds past a

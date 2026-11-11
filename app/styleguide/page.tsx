@@ -49,6 +49,7 @@ import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { LateAudioPreview } from "@/components/LateAudioPreview";
 import { LocalVideoPreview } from "@/components/LocalVideoPreview";
+import { RecorderPreview, RecordingScreensPreview } from "@/components/RecorderPreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
@@ -918,6 +919,23 @@ State the counterfactual and how confident you are in it.`}
         </div>
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-6">
           <MediaReader audioUrl={null} durationMs={12000} segments={[]} chapters={null} noun="audio" />
+        </div>
+      </Block>
+
+      <Block title="Record — the real recorder (asks for your microphone; nothing is uploaded here)">
+        {/* 11 Nov 2026. The real mic check and the real MediaRecorder; Stop shows what it made instead of sending it. Driven by `npm run check:recording-ui`. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+          <RecorderPreview />
+        </div>
+      </Block>
+
+      <Block title="Record — after Stop: transcribing, transcription didn't finish, couldn't save">
+        <div className="grid gap-6 lg:grid-cols-3">
+          {(["transcribing", "failed", "not_saved"] as const).map((state) => (
+            <div key={state} className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+              <RecordingScreensPreview state={state} />
+            </div>
+          ))}
         </div>
       </Block>
 

@@ -362,8 +362,14 @@ const M = [
   ["video: summary does not start a video's run as timed media", "...(isTimedMedia(source.kind) ? { recording: true, range } : {}),", '...(source.kind === "audio" ? { recording: true, range } : {}),', SUMMARY, { test: "video" }],
   ["video: summary does not read a video's range", "isTimedMedia(source.kind) ? scopeFromColumns", 'source.kind === "audio" ? scopeFromColumns', SUMMARY, { test: "video" }],
   ["video: transcription refuses a video (the old audio-only gate)", "if (!isTimedMedia(source.kind)) return json(", 'if (source.kind !== "audio") return json(', TRANSCRIBE, { test: "video" }],
-  ["video: the predicate forgets video", 'kind === "audio" || kind === "video"; // one place', 'kind === "audio"; // one place', ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
-  ["video: the predicate accepts a document", 'kind === "audio" || kind === "video"; // one place', "true; // one place", ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
+  ["video: the predicate forgets video", 'kind === "audio" || kind === "video" || kind === "recording"; // one place', 'kind === "audio" || kind === "recording"; // one place', ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
+  ["video: the predicate accepts a document", 'kind === "audio" || kind === "video" || kind === "recording"; // one place', "true; // one place", ["generate-summary"], { file: "_shared/transcript-units.ts", test: "video" }],
+  // Record (11 Nov 2026): "recording" joined the one predicate that asks "does this source have a transcript and times?", and nothing else; the subject field
+  // reaches Groq as its prompt, for the first time. Each is broken and the record scenarios must go red.
+  ["record: the predicate forgets a recording", 'kind === "audio" || kind === "video" || kind === "recording"; // one place', 'kind === "audio" || kind === "video"; // one place', ["generate-summary"], { file: "_shared/transcript-units.ts", test: "record" }],
+  ["record: transcription refuses a recording", "if (!isTimedMedia(source.kind)) return json(", 'if (source.kind !== "audio" && source.kind !== "video") return json(', TRANSCRIBE, { test: "record" }],
+  ["record: the subject does not reach Groq", "subjectHint: source.subject_hint ?? null,", "subjectHint: null,", TRANSCRIBE, { test: "record" }],
+  ["record: transcription reads the listening copy instead of the transcription copy", "(source.transcribe_path ?? source.storage_path) as string", "(source.storage_path ?? source.transcribe_path) as string", TRANSCRIBE, { test: "record" }],
 ];
 
 function run(dir, file = "glue") {

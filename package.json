@@ -18,7 +18,9 @@
     "prove:flashcards": "node supabase/diagnostics/prove-flashcard-review.mjs",
     "check:squeeze": "node scripts/check-squeeze.mjs",
     "check:video": "node scripts/check-video.mjs",
-    "check:player": "node scripts/check-player.mjs"
+    "check:player": "node scripts/check-player.mjs",
+    "check:recording": "node scripts/check-recording.mjs",
+    "check:recording-ui": "node scripts/check-recording-ui.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

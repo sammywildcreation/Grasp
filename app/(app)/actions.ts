@@ -6,6 +6,7 @@ import { classifyUpload, isTimedKind, isTimedUpload, maxBytesFor, MAX_AUDIO_BYTE
 import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
 import { checkRange } from "@/lib/media-range";
+import { cleanSubject, extensionForMime, RECORDING_MAX_MS } from "@/lib/recording";
 import {
   FLASHCARDS_START,
   interpretCapacity,
@@ -184,6 +185,122 @@ export async function createAudioUpload(
     thumbnail: thumb && !thumb.error && thumb.data ? { path: thumbnailPath, token: thumb.data.token } : null,
     kind,
   };
+}
+
+export type RecordingUploadTicket =
+  | {
+      ok: true;
+      sourceId: string;
+      /** The recording EXACTLY AS IT WAS MADE: uploaded FIRST, before anything is done to it, so a failure later never loses it. Null only for a type Grasp cannot name an extension for. */
+      raw: { path: string; token: string } | null;
+      /** What transcription reads: the squeezed copy. Null when the recording as made IS the transcription copy (`from: "raw"`, the switch that is off), where `raw` is that object. */
+      transcribe: { path: string; token: string } | null;
+      /** The LISTENING copy the browser makes for the player, exactly as an uploaded audio file has one. */
+      original: { path: string; token: string };
+    }
+  | { ok: false; error: string };
+
+/**
+ * A RECORDING (Record, 11 Nov 2026) becomes a source of kind "recording" and then takes the path uploaded audio takes: transcribe-source, the title, the chapters, the
+ * player, trim, summary, quiz, flashcards. This is the whole of what is new on the server for it: one source row and its signed uploads.
+ *
+ * - `subject` is the "what is this about?" field, the first thing that has ever filled `sources.subject_hint` (it reaches Groq as its prompt, where
+ *   transcription goes wrong: proper nouns and technical words). It is optional; empty is stored as null.
+ * - THREE objects, in the order they are uploaded: `raw` (the recording as made: the locked rule that raw audio is saved before transcription starts), `transcribe`
+ *   (the squeezed copy transcription reads) and `original` (the listening copy). `from` says whether transcription reads a squeezed copy (the default) or the raw
+ *   recording itself, decided in the browser on the REAL blob (`planTranscription`).
+ * - The length was measured by the browser's own clock (a recorder pauses without a gap, so it is the recorded time) and is held to the same two hours.
+ * - `size_bytes` is the recording's size; `title` is the reader's own words or the moment (`defaultRecordingTitle`), until Grasp writes a better one.
+ */
+export async function createRecordingUpload(input: {
+  title: string;
+  subject: string;
+  durationMs: number;
+  bytes: number;
+  mimeType: string;
+  from: "raw" | "squeezed";
+}): Promise<RecordingUploadTicket> {
+  const { durationMs, bytes, mimeType, from } = input;
+  if (!Number.isFinite(durationMs) || durationMs <= 0) return { ok: false, error: "That recording has no length." };
+  if (durationMs > RECORDING_MAX_MS + 2000) return { ok: false, error: SQUEEZE_COPY.tooLong.replace("This audio", "This recording") };
+  if (!Number.isFinite(bytes) || bytes <= 0) return { ok: false, error: "That recording is empty." };
+  const ext = extensionForMime(mimeType);
+  if (from === "raw" && !ext) return { ok: false, error: "That recording is in a format Grasp cannot read." };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
+  if (!user) return { ok: false, error: "Not signed in." };
+
+  const title = input.title.replace(/\s+/g, " ").trim().slice(0, 120) || "Recording";
+  const subject = cleanSubject(input.subject);
+  const { data: source, error: insertError } = await supabase
+    .from("sources")
+    .insert({
+      user_id: String(user.sub),
+      kind: "recording",
+      title,
+      original_name: `${title}.${ext ?? "webm"}`,
+      mime_type: mimeType || null,
+      size_bytes: bytes,
+      subject_hint: subject || null,
+      status: "pending",
+      original_state: "uploading",
+      original_state_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
+  if (insertError || !source) return { ok: false, error: insertError?.message ?? "Could not create source." };
+
+  const base = `${String(user.sub)}/${source.id}`;
+  const rawPath = ext ? `${base}/recording.${ext}` : null;
+  const squeezedPath = `${base}/squeezed.${SQUEEZE.extension}`;
+  const listenPath = `${base}/listen.${LISTEN.extension}`;
+  const transcribePath = from === "raw" ? (rawPath as string) : squeezedPath;
+  const sign = (path: string) => supabase.storage.from("sources").createSignedUploadUrl(path, { upsert: true });
+  const [raw, squeezed, original] = await Promise.all([
+    rawPath ? sign(rawPath) : Promise.resolve(null),
+    from === "squeezed" ? sign(squeezedPath) : Promise.resolve(null),
+    sign(listenPath),
+  ]);
+  const failed = (r: Awaited<ReturnType<typeof sign>> | null) => r !== null && (r.error || !r.data);
+  if (failed(raw) || failed(squeezed) || original.error || !original.data) {
+    await supabase.from("sources").delete().eq("id", source.id);
+    return { ok: false, error: raw?.error?.message ?? squeezed?.error?.message ?? original.error?.message ?? "Could not sign upload." };
+  }
+  await supabase
+    .from("sources")
+    .update({ storage_path: listenPath, transcribe_path: transcribePath, raw_path: from === "squeezed" ? rawPath : null })
+    .eq("id", source.id);
+  return {
+    ok: true,
+    sourceId: source.id,
+    raw: raw?.data ? { path: rawPath as string, token: raw.data.token } : null,
+    transcribe: squeezed?.data ? { path: squeezedPath, token: squeezed.data.token } : null,
+    original: { path: listenPath, token: original.data.token },
+  };
+}
+
+/**
+ * Is the recording REALLY on the server? The screen says "Recording saved ... it cannot be lost from here" (Sam's words), and that sentence is only
+ * true if the object is there and is exactly the size the browser sent, so this looks before the screen says it. A size that cannot be read is not
+ * verified, for the reason `finishOriginalUpload` gives: a false "not saved" costs the reader one more try with the recording still in their tab, and a
+ * false "saved" is a recording they believe is safe and is not.
+ */
+export async function confirmRecordingSaved(sourceId: string, bytes: number): Promise<{ ok: boolean }> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims || !Number.isFinite(bytes) || bytes <= 0) return { ok: false };
+  const { data: source } = await supabase.from("sources").select("raw_path, transcribe_path, kind").eq("id", sourceId).maybeSingle();
+  // The object that is the recording: the raw one, or (when the recording as made IS the transcription copy) the transcription copy.
+  const path = source?.raw_path ?? source?.transcribe_path ?? null;
+  if (!path || source?.kind !== "recording") return { ok: false };
+  const slash = path.lastIndexOf("/");
+  const name = path.slice(slash + 1);
+  const { data: listed } = await supabase.storage.from("sources").list(path.slice(0, slash), { search: name });
+  const object = listed?.find((o) => o.name === name);
+  const size = (object?.metadata as { size?: number } | null | undefined)?.size;
+  return { ok: Boolean(object) && typeof size === "number" && size === bytes };
 }
 
 /**
@@ -714,7 +831,7 @@ export async function deleteSource(
   // and after the delete there is no way to find it again.
   const { data: source } = await supabase
     .from("sources")
-    .select("storage_path, transcribe_path, thumbnail_path")
+    .select("storage_path, transcribe_path, thumbnail_path, raw_path")
     .eq("id", sourceId)
     .maybeSingle();
 
@@ -728,7 +845,8 @@ export async function deleteSource(
 
   // An audio source can hold TWO objects (the original and the squeezed copy); a document holds one.
   // A video adds a third, its thumbnail (the video itself was never stored).
-  const paths = [source?.storage_path, source?.transcribe_path, source?.thumbnail_path].filter((p): p is string => typeof p === "string" && p.length > 0);
+  // A recording adds a fourth, the recording exactly as it was made (`raw_path`).
+  const paths = [source?.storage_path, source?.transcribe_path, source?.thumbnail_path, source?.raw_path].filter((p): p is string => typeof p === "string" && p.length > 0);
   if (paths.length > 0) {
     const { error: storageError } = await supabase.storage.from("sources").remove(paths);
 

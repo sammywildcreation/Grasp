@@ -98,8 +98,8 @@ export function classifyUpload(name: string, mimeType: string): UploadClass | nu
 export const maxBytesFor = (kind: UploadClass["kind"]) =>
   kind === "audio" || kind === "video" ? Number.POSITIVE_INFINITY : MAX_UPLOAD_BYTES;
 
-/** The same question about a stored `sources.kind` (a string from the database). "recording" is the Record tab's kind and is not built. */
-export const isTimedKind = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video";
+/** The same question about a stored `sources.kind` (a string from the database): audio, video, and a recording made with the Record tab (11 Nov 2026). */
+export const isTimedKind = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video" || kind === "recording";
 
 /**
  * The two pills of the "Audio & video" tab (10 Nov 2026, Sam's frames `Video - upload`: `Upload Video` / `Upload Audio`). Each takes only its own kind and
