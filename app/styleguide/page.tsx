@@ -49,7 +49,7 @@ import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { LateAudioPreview } from "@/components/LateAudioPreview";
 import { LocalVideoPreview } from "@/components/LocalVideoPreview";
-import { RecorderPreview, RecordingScreensPreview } from "@/components/RecorderPreview";
+import { RecorderPreview, RecordingHandoffPreview, RecordingScreensPreview } from "@/components/RecorderPreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard } from "@/components/SourceCard";
@@ -926,6 +926,13 @@ State the counterfactual and how confident you are in it.`}
         {/* 11 Nov 2026. The real mic check and the real MediaRecorder; Stop shows what it made instead of sending it. Driven by `npm run check:recording-ui`. */}
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
           <RecorderPreview />
+        </div>
+      </Block>
+
+      <Block title="Record — Stop hands the recording to a saving screen (the leave guard must stay silent)">
+        {/* 11 Nov 2026. The structure the upload screen has at Stop; driven by `npm run check:recording-ui`. */}
+        <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+          <RecordingHandoffPreview />
         </div>
       </Block>
 

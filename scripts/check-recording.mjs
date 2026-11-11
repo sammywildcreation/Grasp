@@ -81,6 +81,28 @@ function speechWav(gain) {
   return { path: out, seconds: n / 48000, peakDb: 20 * Math.log10(Math.max(1, peak) / 32768), rmsDb: 20 * Math.log10(Math.max(1, Math.sqrt(sum / n)) / 32768) };
 }
 
+/** A covered microphone: nobody speaking, a muffled steady hiss (pink-ish noise, low-passed). Chrome's gain lifts it to an ordinary level; only its flatness gives it away. */
+function hissWav() {
+  const n = 48000 * 40;
+  const pcm = Buffer.alloc(n * 2);
+  let seed = 99, y1 = 0, y2 = 0;
+  const k = 1 - Math.exp((-2 * Math.PI * 800) / 48000);
+  for (let i = 0; i < n; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const w = (seed / 4294967296) * 2 - 1;
+    y1 += k * (w - y1); y2 += k * (y1 - y2);
+    pcm.writeInt16LE(Math.round(y2 * 32768 * 0.4), i * 2);
+  }
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + pcm.length, 4); head.write("WAVEfmt ", 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(48000, 24);
+  head.writeUInt32LE(96000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write("data", 36); head.writeUInt32LE(pcm.length, 40);
+  const dir = mkdtempSync(join(tmpdir(), "grasp-hiss-"));
+  const out = join(dir, "hiss.wav");
+  writeFileSync(out, Buffer.concat([head, pcm]));
+  return { path: out, seconds: 40, peakDb: -30, rmsDb: -30 };
+}
+
 const failures = [];
 const check = (ok, what) => {
   console.log(`  ${ok ? "✓" : "✗"} ${what}`);
@@ -94,11 +116,13 @@ const GAINS = [
   { name: "-40 dB", gain: 0.01, agc: true },
   { name: "-60 dB", gain: 0.001, agc: true },
   { name: "-50 dB, no AGC", gain: 0.00316, agc: false },
+  // Sam's real test (11 Nov 2026): a hand over the microphone, all the browser's processing on. Gain lifts the hiss; the rule must still warn.
+  { name: "covered mic", hiss: true, agc: true },
 ];
 const RECORD_MS = 24000;
 const results = {};
 for (const g of GAINS) {
-  const sig = speechWav(g.gain);
+  const sig = g.hiss ? hissWav() : speechWav(g.gain);
   let browser;
   try {
     browser = await chromium.launch({
@@ -250,6 +274,13 @@ const sixty = results["-60 dB"].events;
 check(sixty.firstLow !== null && sixty.firstLow <= 10000, `a signal 60 dB down warns within ten seconds (after ${((sixty.firstLow ?? 0) / 1000).toFixed(1)} s) while the browser's gain is still catching up`);
 check(sixty.firstHeard === null || sixty.firstHeard > 6000, `and is not heard in the first six seconds (first heard after ${sixty.firstHeard === null ? "never" : (sixty.firstHeard / 1000).toFixed(1) + " s"}): the gain takes a while`);
 check(sixty.lows >= 30, `and the warning LATCHES: it stayed up ${(sixty.lows / 10).toFixed(1)} s and did not flash for a moment (measured without the latch: 2.7 s)`);
+const covered = results["covered mic"].events;
+check(covered.firstLow !== null && covered.firstLow <= 10000, `a COVERED microphone warns within ten seconds even with the browser's gain lifting it (after ${((covered.firstLow ?? 0) / 1000).toFixed(1)} s; it measured ${covered.peakSeen.toFixed(0)} dBFS at the loudest)`);
+check(covered.peakSeen > -48, `and that is a case the loudness-only rule MISSED: the hiss measured ${covered.peakSeen.toFixed(0)} dBFS at the loudest, above the -48 line, so only flatness caught it`);
+check(covered.lowNow === true, "and is still warning at the end");
+check(results.full.events.firstLow === null && results["-20 dB"].events.firstLow === null, "while ordinary speech, at full level and 20 dB down, never warns");
+const settingsOn = results.full.settings;
+check(settingsOn.ns === true && settingsOn.ec === true && settingsOn.agc === true, `the recorder opens the microphone with noise suppression, echo cancellation and gain control on (the browser applied ${JSON.stringify({ ns: settingsOn.ns, ec: settingsOn.ec, agc: settingsOn.agc })})`);
 const noAgc = results["-50 dB, no AGC"].events;
 check(noAgc.firstHeard === null, "a signal that stays quiet (50 dB down, no gain to rescue it) is never HEARD");
 check(noAgc.firstLow !== null && noAgc.firstLow <= 9000, `and warns within ${((noAgc.firstLow ?? 0) / 1000).toFixed(1)} s`);

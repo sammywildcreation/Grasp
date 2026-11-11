@@ -104,13 +104,15 @@ test("TWO HOURS: it stops by itself, KEEPS what it has, and says it is coming", 
   assert.match(recorder, /if \(\(phase === "recording" \|\| phase === "paused"\) && elapsed >= RECORDING_MAX_MS\) finish\("limit"\);/);
   assert.match(recorder, /elapsed >= RECORDING_MAX_MS - RECORDING_WARN_BEFORE_MS/);
   assert.match(upload, /reason: FinishedRecording\["reason"\]/, "the reason travels to the screen after Stop");
-  assert.match(read("./RecordingScreens.tsx"), /reason === "limit" \? RECORD_COPY\.limitReached/);
+  // CHANGED ON PURPOSE (11 Nov 2026, a blocked microphone must not just stop): the notes moved into `RECORD_COPY.endNote` / `endTail`, chosen per screen so that "saved" is only said when it is true.
+  assert.match(read("./RecordingScreens.tsx"), /RECORD_COPY\.endNote\[reason\]/);
+  assert.equal(RECORD_COPY.endNote.limit, "This recording reached two hours, so it stopped there.");
 });
 
 test("losing the microphone ends the recording but KEEPS what was recorded", () => {
   assert.match(recorder, /t\.onended = \(\) => \{\s+if \(phaseRef\.current === "recording" \|\| phaseRef\.current === "paused"\) finish\("mic_lost"\);/);
   assert.match(recorder, /mr\.onerror = \(\) => finish\("mic_lost"\);/);
-  assert.match(read("./RecordingScreens.tsx"), /reason === "mic_lost" \? RECORD_COPY\.micLost/);
+  assert.match(read("./RecordingScreens.tsx"), /reason === "stopped" \? null/, "the reader pressing Stop gets no note: only an end they did not ask for is explained");
 });
 
 test("an empty or sub-second recording is never handed to the upload", () => {
@@ -125,14 +127,15 @@ test("the screen is kept awake while recording where the browser allows, and ask
 
 test("LEAVING IS ASKED ABOUT while recording, paused, and while it is being finished", () => {
   assert.match(recorder, /useLeaveGuard\(live \|\| phase === "finishing", RECORD_COPY\.leave\);/);
-  const guard = read("../lib/use-leave-guard.ts");
+  // CHANGED ON PURPOSE (11 Nov 2026, Stop must not ask): the rules moved from the hook into one shared controller (`lib/leave-guard.ts`), so a hand-off between holders never lets go.
+  const guard = read("../lib/leave-guard.ts");
   assert.match(guard, /addEventListener\("beforeunload"/);
   assert.match(guard, /addEventListener\("click", onClick, true\)/, "in-app links, in the capture phase so the router never sees the click");
   assert.match(guard, /addEventListener\("popstate"/, "and the Back button");
-  assert.equal([...guard.matchAll(/history\.pushState\(sentinel/g)].length, 2, "once when it turns on, once when the reader stays");
-  assert.ok(guard.indexOf("history.pushState(sentinel") < guard.indexOf('document.addEventListener("click"'), "the sentinel is in place before the guard listens");
-  assert.match(guard, /if \(!window\.confirm\(message\)\) \{\s+e\.preventDefault\(\);\s+e\.stopPropagation\(\);/, "refusing cancels the navigation");
-  assert.match(guard, /\} else \{\s+history\.pushState\(sentinel, "", location\.href\);/, "and staying from Back puts the sentinel back");
+  assert.equal([...guard.matchAll(/history\.pushState\(SENTINEL/g)].length, 2, "once when it turns on, once when the reader stays");
+  assert.ok(guard.indexOf("history.pushState(SENTINEL") < guard.indexOf('doc.addEventListener("click"'), "the sentinel is in place before the guard listens");
+  assert.match(guard, /if \(!env\.confirm\(message\(\)\)\) \{\s+e\.preventDefault\(\);\s+e\.stopPropagation\(\);/, "refusing cancels the navigation");
+  assert.match(guard, /\} else \{\s+env\.history\.pushState\(SENTINEL, "", env\.location\.href\);/, "and staying from Back puts the sentinel back");
 });
 
 test("the mic check asks on arrival and the same stream is the one recorded: the microphone is not asked twice", () => {
@@ -248,4 +251,29 @@ test("the Record tab is live and the Audio & video tab is not changed by it", ()
   assert.ok(!/Record, not available yet/.test(upload), "the disabled stand-in is gone");
   assert.match(upload, /if \(tab === "record"\) \{\s+return \(/);
   assert.match(upload, /<Recorder onFinish=\{\(rec\) => void handleRecording\(rec\)\} browserCanRecord=\{audioHere !== "no"\} \/>/);
+});
+
+/* ------------------------------------------------------------------------------------------ a microphone that goes away mid-recording (11 Nov 2026) */
+
+test("A STOP NOBODY ASKED FOR is the microphone going away: it keeps what was recorded, takes the time from the clock, and names the reason", () => {
+  assert.match(recorder, /const stopRequested = useRef\(false\);/);
+  assert.match(recorder, /stopRequested\.current = true;\s+accumulated\.current = recordedMs\(\);/, "set by OUR stop (Stop, the cap) and nothing else");
+  assert.match(recorder, /stopRequested\.current = false;\s+accumulated\.current = 0;/, "and cleared by a new recording");
+  assert.match(recorder, /const unrequested = !stopRequested\.current;\s+if \(unrequested\) \{\s+accumulated\.current = recordedMs\(\);\s+segStart\.current = null;/, "a recorder that stopped itself never had its clock stopped: it is stopped here");
+  assert.match(recorder, /if \(!unrequested\) return handOn\(finishReason\.current\);\s+void micEndedReason\(\)\.then\(handOn\);/, "and it is HANDED ON, not dropped");
+  assert.match(recorder, /status\.state === "denied" \? "mic_blocked" : "mic_lost"/, "blocked is told apart from unplugged by the permission itself");
+  assert.match(recorder, /\} catch \{\s+return "mic_lost";/, "a browser that cannot say is 'disconnected'");
+});
+
+test("each ending the reader did not ask for is explained, with a tail that is TRUE on that screen: 'saved' only once the server confirmed it", () => {
+  const w = RECORD_COPY.endNote;
+  assert.equal(w.mic_blocked, "Microphone access was blocked, so the recording ends there.");
+  assert.equal(w.mic_lost, "The microphone disconnected, so the recording ends there.");
+  assert.ok(/saved/.test(RECORD_COPY.endTail.transcribing) && /being transcribed/.test(RECORD_COPY.endTail.transcribing));
+  assert.ok(/saved/.test(RECORD_COPY.endTail.saved) && !/transcribed/.test(RECORD_COPY.endTail.saved), "a failed transcription is not 'being transcribed'");
+  assert.ok(!/saved|transcribed/.test(RECORD_COPY.endTail.here), "before the save is confirmed it says only that it is still in the tab");
+  const s = read("./RecordingScreens.tsx");
+  assert.match(s, /noteFor\("here"\)/, "not saved yet");
+  assert.match(s, /noteFor\("saved"\)/, "saved, transcription failed");
+  assert.match(s, /noteFor\("transcribing"\)/, "saved and being transcribed");
 });

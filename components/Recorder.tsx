@@ -30,7 +30,7 @@ import { useLeaveGuard } from "@/lib/use-leave-guard";
  * - Leaving mid-recording is asked about first (`useLeaveGuard`), and the screen is kept awake where the browser allows (a locked phone ends a recording).
  */
 
-export type FinishReason = "stopped" | "limit" | "mic_lost";
+export type FinishReason = "stopped" | "limit" | "mic_lost" | "mic_blocked";
 export type FinishedRecording = { blob: Blob; durationMs: number; mimeType: string; subject: string; title: string; startedAt: Date; reason: FinishReason };
 
 type Phase = "asking" | "ready" | "denied" | "no_mic" | "busy" | "unsupported" | "recording" | "paused" | "finishing";
@@ -44,6 +44,16 @@ function micFailure(e: unknown): Phase {
   if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError") return "denied";
   if (name === "NotReadableError" || name === "TrackStartError" || name === "AbortError") return "busy";
   return "no_mic";
+}
+
+/** Why a recorder stopped by itself: the microphone's permission was taken away (blocked), or the device went away (unplugged, switched off). Best effort: a browser that cannot say is "disconnected". */
+async function micEndedReason(): Promise<FinishReason> {
+  try {
+    const status = await navigator.permissions.query({ name: "microphone" as PermissionName });
+    return status.state === "denied" ? "mic_blocked" : "mic_lost";
+  } catch {
+    return "mic_lost";
+  }
 }
 
 export function Recorder({
@@ -79,6 +89,8 @@ export function Recorder({
   const segStart = useRef<number | null>(null);
   const accumulated = useRef(0);
   const finishReason = useRef<FinishReason>("stopped");
+  // True once WE asked the recorder to stop (Stop, the two-hour cap). A stop nobody asked for is the microphone going away under it.
+  const stopRequested = useRef(false);
   const wakeLock = useRef<{ release: () => Promise<void> } | null>(null);
   const phaseRef = useRef<Phase>("asking");
   // Every change of phase goes through here: the ref (read by the timers and the recorder's callbacks, which outlive a render) and the state (what is drawn).
@@ -184,6 +196,7 @@ export function Recorder({
       const mr = recorder.current;
       if (!mr) return;
       finishReason.current = reason;
+      stopRequested.current = true;
       accumulated.current = recordedMs();
       segStart.current = null;
       setPhase("finishing");
@@ -196,6 +209,7 @@ export function Recorder({
     const s = stream.current;
     if (!s || phaseRef.current !== "ready") return;
     chunks.current = [];
+    stopRequested.current = false;
     accumulated.current = 0;
     segStart.current = performance.now();
     startedAt.current = new Date();
@@ -212,6 +226,15 @@ export function Recorder({
     };
     mr.onerror = () => finish("mic_lost");
     mr.onstop = () => {
+      // A STOP NOBODY ASKED FOR is the microphone going away under the recorder (unplugged, or its permission taken away: the browser ends the track and
+      // the recorder stops itself within a moment, found by ending a track in Chrome). It used to be reported as an ordinary Stop, so the recording "just
+      // stopped" and the reader was told nothing. Now it keeps everything recorded and is named.
+      const unrequested = !stopRequested.current;
+      if (unrequested) {
+        accumulated.current = recordedMs();
+        segStart.current = null;
+        setPhase("finishing");
+      }
       const type = mr.mimeType || mime || "audio/webm";
       const blob = new Blob(chunks.current, { type });
       const durationMs = Math.round(accumulated.current);
@@ -225,7 +248,10 @@ export function Recorder({
         void acquire();
         return;
       }
-      onFinish({ blob, durationMs, mimeType: type, subject, title: defaultRecordingTitle(subject, startedAt.current ?? new Date()), startedAt: startedAt.current ?? new Date(), reason: finishReason.current });
+      const handOn = (reason: FinishReason) =>
+        onFinish({ blob, durationMs, mimeType: type, subject, title: defaultRecordingTitle(subject, startedAt.current ?? new Date()), startedAt: startedAt.current ?? new Date(), reason });
+      if (!unrequested) return handOn(finishReason.current);
+      void micEndedReason().then(handOn);
     };
     // The microphone going away (unplugged, revoked) ends the recording but KEEPS what was recorded: the recorder's own stop gives us the blob.
     s.getAudioTracks().forEach((t) => {
@@ -236,7 +262,7 @@ export function Recorder({
     mr.start(1000);
     setPhase("recording");
     void keepAwake();
-  }, [acquire, finish, keepAwake, onFinish, release, setPhase, subject]);
+  }, [acquire, finish, keepAwake, onFinish, recordedMs, release, setPhase, subject]);
 
   const togglePause = useCallback(() => {
     const mr = recorder.current;

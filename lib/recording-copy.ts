@@ -52,8 +52,20 @@ export const RECORD_COPY = {
 
   // ---- the limit, a lost microphone, a recording with nothing in it (mine) ----
   limitSoon: "This recording stops by itself at two hours.",
-  limitReached: "This recording reached two hours, so it stopped there. Everything up to then is saved and is being transcribed.",
-  micLost: "The microphone disconnected, so the recording ends there. Everything before that is saved and is being transcribed.",
+  /**
+   * WHY A RECORDING ENDED WITHOUT BEING STOPPED (11 Nov 2026; Sam blocked the microphone mid-recording and it "just stopped"), said on the screen that follows. The first
+   * sentence is the reason; the tail is what is TRUE of the recording at that point, and is chosen by the screen, because "saved" is only said once the server confirmed it.
+   */
+  endNote: {
+    limit: "This recording reached two hours, so it stopped there.",
+    mic_lost: "The microphone disconnected, so the recording ends there.",
+    mic_blocked: "Microphone access was blocked, so the recording ends there.",
+  },
+  endTail: {
+    transcribing: "Everything recorded up to then is saved and is being transcribed.",
+    saved: "Everything recorded up to then is saved.",
+    here: "What was recorded is still here, in this tab.",
+  },
   tooShort: "That was too short to keep. Nothing was recorded.",
 
   // ---- leaving mid-recording (mine; the browser's own prompt says its own words) ----

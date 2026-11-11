@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Recorder, type FinishedRecording } from "./Recorder";
 import { RecordingScreens } from "./RecordingScreens";
 import { formatClock } from "@/lib/recording";
+import { RECORD_COPY } from "@/lib/recording-copy";
+import { useLeaveGuard } from "@/lib/use-leave-guard";
 
 /**
  * The real recorder for the style guide only (Record, 11 Nov 2026): the real microphone check and the real `MediaRecorder`, with what Stop produces SHOWN
@@ -31,6 +33,46 @@ export function RecorderPreview() {
   return (
     <div data-record-preview="">
       <Recorder onFinish={setDone} />
+    </div>
+  );
+}
+
+/**
+ * THE HAND-OFF AT STOP, as the upload screen does it (Record, 11 Nov 2026). The recorder is a child that is REPLACED by a saving screen the moment it finishes, and the
+ * parent holds its own leave guard from Stop until the save is confirmed (here, 2.5 s of pretend saving). That structure is what once made Grasp's own history move at
+ * Stop fire the guard and ask "Your recording is not saved yet" of a reader who only pressed Stop. `npm run check:recording-ui` drives it: Stop must ask NOTHING, and
+ * the reader's own Back during the save must still be asked. No upload happens.
+ */
+export function RecordingHandoffPreview() {
+  const [done, setDone] = useState<FinishedRecording | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "saving" | "saved">("idle");
+  useLeaveGuard(unsaved, RECORD_COPY.leaveSaving);
+  useEffect(() => {
+    if (phase !== "saving") return;
+    const t = setTimeout(() => {
+      setUnsaved(false);
+      setPhase("saved");
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [phase]);
+  if (done) {
+    return (
+      <div data-handoff-phase={phase} className="flex flex-col items-center gap-2 py-10 text-center">
+        <p className="text-ui-label text-text-strong-950">{phase === "saving" ? "Saving your recording…" : "Saved."}</p>
+        <p className="text-small text-text-sub-600">{formatClock(done.durationMs)}</p>
+      </div>
+    );
+  }
+  return (
+    <div data-handoff-preview="">
+      <Recorder
+        onFinish={(rec) => {
+          setDone(rec);
+          setUnsaved(true);
+          setPhase("saving");
+        }}
+      />
     </div>
   );
 }

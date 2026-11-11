@@ -5,7 +5,7 @@
  * anything up" is tested with sequences of levels and not only seen. Levels are dBFS (0 is the loudest a digital signal can be; speech into a laptop mic
  * lands around -35 to -20 on its loudest syllables, a quiet room around -60 and below).
  *
- * WHAT "BARELY HEARING YOU" MEANS, AND ITS LIMIT. The input is low when the LOUDEST thing heard in the last `LOW_WINDOW_MS` is still under `LOW_PEAK_DB`.
+ * WHAT "BARELY HEARING YOU" MEANS, AND ITS LIMIT. The input is low (see also FLAT below) when the LOUDEST thing heard in the last `LOW_WINDOW_MS` is still under `LOW_PEAK_DB`.
  * It looks at the peak and not the average because speech is mostly pauses: an average over a lecturer who is talking would sit low, and the warning
  * would fire at a good level. The limit is the other way: a speaker who is silent for the whole window (a long pause, an empty room before the talk
  * starts) is indistinguishable from a mic that is too quiet, and gets the warning too. It never stops or blocks the recording, and it clears the
@@ -45,6 +45,18 @@ export const LOW_PEAK_DB = -48;
 export const LOW_WINDOW_MS = 6000;
 export const LOW_GRACE_MS = 3000;
 
+/**
+ * THE SECOND WAY TO BE LOW: FLAT (11 Nov 2026, after Sam covered his microphone with his hand and nothing warned).
+ * The browser's automatic gain winds a quiet signal back up, so a covered mic's noise is lifted to an ordinary-looking level and "how loud" says nothing is
+ * wrong. What the gain cannot lift into existence is VARIATION: speech rises and falls by tens of dB from syllable to pause, a covered or empty mic is a
+ * steady hiss. MEASURED through Chrome with noise suppression, echo cancellation and gain all on (`scripts/measure-low-input.mjs`, 100 ms levels over 43 s,
+ * spread = 90th minus 10th percentile): covered mic nobody talking 3.7 dB, empty room 3.2; speech across a room 11.7, speech through a hand 26.7, a very quiet
+ * close speaker 44.0, speech in a loud room 40.9, normal 68.6. So the line sits at 8: more than twice the flat cases and 3.7 under the lowest speech.
+ * KNOWN LIMITS, not hidden: speech through a hand with gain on is NOT flat (26.7) and is left to the peak rule; a speaker silent for the whole window looks
+ * flat and is warned (a line of text that clears when they speak); a steady loud noise with nobody speaking is warned too, which is true: nothing is being said.
+ */
+export const FLAT_SPREAD_DB = 8;
+
 export type LevelReading = { db: number; at: number };
 
 /**
@@ -72,6 +84,11 @@ export function createLevelTracker(): LevelTracker {
     for (const r of readings) if (r.at >= from && r.at <= to && r.db > p) p = r.db;
     return p;
   };
+  const spread = (from: number, to: number): number => {
+    const v = readings.filter((r) => r.at >= from && r.at <= to).map((r) => r.db).sort((a, b) => a - b);
+    if (v.length < 10) return Infinity; // too few readings to call anything flat
+    return v[Math.floor(v.length * 0.9)] - v[Math.floor(v.length * 0.1)];
+  };
   return {
     push(at, db) {
       if (first === null) first = at;
@@ -87,7 +104,7 @@ export function createLevelTracker(): LevelTracker {
       if (first === null) return false;
       // Not before a whole window of recording has passed AND the grace at the start is over: a recording that has just begun has not had time to be loud.
       if (at - first < Math.max(LOW_WINDOW_MS, LOW_GRACE_MS)) return false;
-      if (peak(at - LOW_WINDOW_MS, at) < LOW_PEAK_DB) latched = true;
+      if (peak(at - LOW_WINDOW_MS, at) < LOW_PEAK_DB || spread(at - LOW_WINDOW_MS, at) < FLAT_SPREAD_DB) latched = true;
       else if (latched && peak(at - HEAR_WINDOW_MS, at) >= HEAR_DB) latched = false;
       return latched;
     },

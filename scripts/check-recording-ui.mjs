@@ -230,6 +230,100 @@ console.log("\n3. leaving mid-recording is asked about:");
   await browser.close();
 }
 
+/* ------------------------------------------------------------------------------------------------ 3b. STOP MEANS TRANSCRIBE */
+console.log("\n3b. Stop hands the recording on, and nobody is asked anything (Sam's real test fired the guard at Stop):");
+{
+  const phaseNow = (page) => page.evaluate(() => document.querySelector("[data-handoff-phase]")?.getAttribute("data-handoff-phase") ?? "idle");
+  const open = async (browser) => {
+    const ctx = await browser.newContext({ permissions: ["microphone"] });
+    const page = await ctx.newPage();
+    const dialogs = [];
+    let decide = "stay";
+    page.on("dialog", async (d) => { dialogs.push({ type: d.type(), message: d.message() }); if (decide === "stay") await d.dismiss(); else await d.accept(); });
+    await page.goto(BASE + "/styleguide", { waitUntil: "domcontentloaded", timeout: 30000 });
+    const rec = page.locator("[data-handoff-preview]").first();
+    await rec.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector("[data-handoff-preview] [data-recorder-phase]")?.getAttribute("data-recorder-phase") === "ready", null, { timeout: 15000 }).catch(() => {});
+    return { page, rec, dialogs, setDecide: (v) => (decide = v) };
+  };
+  // (a) press Stop: no dialog, the saving screen appears, then "saved"
+  {
+    const { browser } = await launch(1);
+    const { page, rec, dialogs } = await open(browser);
+    const url0 = page.url();
+    await rec.getByRole("button", { name: "Start recording" }).click();
+    await sleep(2500);
+    await rec.getByRole("button", { name: "Stop and transcribe" }).click();
+    await page.waitForFunction(() => !!document.querySelector("[data-handoff-phase]"), null, { timeout: 8000 });
+    await sleep(500); // the browser delivers any history move a moment later: this is when the old guard asked
+    check((await phaseNow(page)) === "saving", "Stop hands the recording to the saving screen");
+    await page.waitForFunction(() => document.querySelector("[data-handoff-phase]")?.getAttribute("data-handoff-phase") === "saved", null, { timeout: 8000 }).catch(() => {});
+    await sleep(500);
+    check((await phaseNow(page)) === "saved", "and the save completes");
+    check(dialogs.length === 0, `STOP MEANS TRANSCRIBE: no dialog at Stop, none while saving, none when it is saved (${dialogs.length} asked${dialogs.length ? ": " + dialogs.map((d) => d.type + " " + JSON.stringify(d.message.split("\n")[0])).join("; ") : ""})`);
+    check(page.url() === url0, "and the reader was not moved anywhere");
+    // once saved, the guard is gone: the reader's own Back leaves without a question
+    await page.evaluate(() => history.back()).catch(() => {}); // the page really does navigate away: the context is destroyed, which is the point
+    await sleep(900);
+    check(dialogs.length === 0 && page.url() !== url0, `once saved, the reader's own Back is not asked about and simply goes (now ${page.url().slice(0, 40)})`);
+    await browser.close();
+  }
+  // (b) the reader's OWN Back during the save IS asked about: the guard stayed on across the hand-off
+  {
+    const { browser } = await launch(1);
+    const { page, rec, dialogs } = await open(browser);
+    const url0 = page.url();
+    await rec.getByRole("button", { name: "Start recording" }).click();
+    await sleep(2000);
+    await rec.getByRole("button", { name: "Stop and transcribe" }).click();
+    await page.waitForFunction(() => document.querySelector("[data-handoff-phase]")?.getAttribute("data-handoff-phase") === "saving", null, { timeout: 8000 });
+    await sleep(400);
+    check(dialogs.length === 0, "nothing asked yet: only the reader trying to leave asks");
+    await page.evaluate(() => history.back());
+    await sleep(500);
+    check(dialogs.length === 1 && /not saved yet/i.test(dialogs[0].message), `the reader pressing Back while it is saving IS asked: "${(dialogs[0]?.message ?? "").split("\n")[0]}"`);
+    check(page.url() === url0, "and staying keeps them on the page");
+    await page.waitForFunction(() => document.querySelector("[data-handoff-phase]")?.getAttribute("data-handoff-phase") === "saved", null, { timeout: 8000 }).catch(() => {});
+    await sleep(500);
+    check((await phaseNow(page)) === "saved" && dialogs.length === 1, "the save carries on behind the question and finishes");
+    await browser.close();
+  }
+}
+
+/* ------------------------------------------------------------------------------------------------ 3c. the microphone goes away mid-recording */
+console.log("\n3c. the microphone is taken away MID-RECORDING (Sam blocked it and it 'just stopped'):");
+for (const [name, permission, expected] of [["unplugged or lost", "granted", "mic_lost"], ["blocked", "denied", "mic_blocked"]]) {
+  // The streams are kept so the test can end their tracks the way the browser does when a device goes or a permission is taken away; and the permission
+  // the page reads afterwards is set to what a real block would leave it at (headless Chrome with a fake microphone does not honour a live revocation).
+  const init = `
+    const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async (c) => { const s = await g(c); (window.__mics ??= []).push(s); return s; };
+    const q = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = async (d) => (d && d.name === "microphone" ? { state: "${permission}" } : q(d));`;
+  const { browser, page } = await launch(1, { init });
+  const p = preview(page);
+  await p.scrollIntoViewIfNeeded();
+  await waitPhase(page, "ready");
+  await p.getByRole("button", { name: "Start recording" }).click();
+  await waitPhase(page, "recording");
+  const t0 = Date.now();
+  await sleep(3500);
+  const wall = Date.now() - t0;
+  await page.evaluate(() => window.__mics.forEach((s) => s.getTracks().forEach((t) => t.stop())));
+  let got = true;
+  await page.waitForSelector("[data-record-result]", { timeout: 6000 }).catch(() => (got = false));
+  check(got, `${name}: the recording does not just stop: it is handed on as a finished recording`);
+  if (got) {
+    const r = page.locator("[data-record-result]").first();
+    const text = (await r.textContent()) ?? "";
+    check(text.includes(`Stopped (${expected})`), `${name}: and the reason is named: ${expected} (the screen says ${/Stopped \((\w+)\)/.exec(text)?.[1]})`);
+    const ms = Number(await r.locator("[data-result-ms]").textContent());
+    const bytes = Number(await r.locator("[data-result-bytes]").textContent());
+    check(bytes > 5000 && Math.abs(ms - wall) < 1800, `${name}: and EVERYTHING recorded is kept (${bytes} bytes, ${ms} ms for about ${wall} ms)`);
+  }
+  await browser.close();
+}
+
 /* ------------------------------------------------------------------------------------------------ 4. the microphone cannot be used */
 console.log("\n4. the microphone refused, missing or busy:");
 for (const [name, errName, phase, title] of [

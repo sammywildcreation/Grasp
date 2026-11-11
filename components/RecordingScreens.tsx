@@ -38,13 +38,15 @@ export function RecordingScreens({
   onTrySaving: () => void;
   onLeave: () => void;
 }) {
-  const note = reason === "limit" ? RECORD_COPY.limitReached : reason === "mic_lost" ? RECORD_COPY.micLost : null;
+  // Why it ended, when it was not the reader pressing Stop, with the tail that is true on THIS screen (never "saved" before the server confirmed it).
+  const noteFor = (tail: keyof typeof RECORD_COPY.endTail) => (reason === "stopped" ? null : `${RECORD_COPY.endNote[reason]} ${RECORD_COPY.endTail[tail]}`);
 
   if (state === "not_saved") {
     return (
       <div className="mx-auto flex w-full max-w-158 flex-col items-center gap-5 px-4 py-16 text-center" data-recording-screen="not_saved">
         <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">{RECORD_AFTER.notSavedTitle}</h1>
         <p className="text-body-large text-text-sub-600">{RECORD_AFTER.notSavedLine}</p>
+        {noteFor("here") ? <Notice title={noteFor("here") as string} /> : null}
         {error ? <p className="text-small text-state-error-text">{error}</p> : null}
         <div className="mt-2">
           <Button onClick={onTrySaving}>{RECORD_AFTER.retrySave}</Button>
@@ -58,6 +60,7 @@ export function RecordingScreens({
       <div className="mx-auto flex w-full max-w-158 flex-col items-center gap-5 px-4 py-16 text-center" data-recording-screen="failed">
         <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">{RECORD_AFTER.failedTitle}</h1>
         <p className="text-body-large text-text-sub-600">{RECORD_AFTER.failedLine}</p>
+        {noteFor("saved") ? <Notice title={noteFor("saved") as string} /> : null}
         <p className="rounded-14 bg-bg-weak-50 px-5 py-3.5 text-ui-label text-text-strong-950">{RECORD_AFTER.failedMeta(title, clock)}</p>
         <div className="mt-2 flex flex-wrap items-center justify-center gap-3">
           <Button onClick={onTryTranscribing}>{RECORD_AFTER.tryTranscribing}</Button>
@@ -76,7 +79,7 @@ export function RecordingScreens({
     <div className="mx-auto flex w-full max-w-158 flex-col items-center gap-5 px-4 py-16 text-center" data-recording-screen="transcribing">
       <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">{RECORD_AFTER.transcribingTitle}</h1>
       <p className="max-w-130 text-body-large text-text-sub-600">{RECORD_AFTER.transcribingLine}</p>
-      {note ? <Notice title={note} /> : null}
+      {noteFor("transcribing") ? <Notice title={noteFor("transcribing") as string} /> : null}
       <p className="rounded-14 bg-bg-weak-50 px-5 py-3.5 text-ui-label text-text-strong-950">{RECORD_AFTER.savedLine(clock)}</p>
       <div className="mt-2">
         <Button variant="secondary" onClick={onLeave}>

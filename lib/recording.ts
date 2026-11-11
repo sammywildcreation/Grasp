@@ -98,5 +98,10 @@ export function defaultRecordingTitle(subject: string, when: Date): string {
 export const SUBJECT_MAX_CHARS = 200;
 export const cleanSubject = (s: string): string => s.replace(/\s+/g, " ").trim().slice(0, SUBJECT_MAX_CHARS);
 
-/** What is asked of the microphone: one channel (speech needs no more, and it halves the bytes). The browser's own echo, noise and gain handling stays on: it is what a person's microphone gives every other web app. */
-export const RECORDER_AUDIO_CONSTRAINTS = { channelCount: 1 } as const;
+/**
+ * What is asked of the microphone: one channel (speech needs no more, and it halves the bytes), and the browser's own noise suppression and echo cancellation
+ * ON (Sam, 11 Nov 2026: free, standard, and it improves both the recording and the transcript). Gain control stays on too: it is what every other web app gets,
+ * and the low-input warning no longer depends on loudness alone (`lib/recording-level.ts`, FLAT), so the three can work together. Nothing is ever cleaned
+ * out of a file that is already recorded.
+ */
+export const RECORDER_AUDIO_CONSTRAINTS = { channelCount: 1, noiseSuppression: true, echoCancellation: true, autoGainControl: true } as const;
