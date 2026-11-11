@@ -462,17 +462,8 @@ export function SourceBody({
                 <Icon name="add-circle" className="size-5" />
                 New source
               </Link>
-              {/* Share is Phase 4's share sheet. Drawn, disabled, and saying
-                  so rather than doing nothing. */}
-              <button
-                type="button"
-                disabled
-                title="Sharing is not available yet"
-                className="flex h-10 cursor-not-allowed items-center gap-2 rounded-12 border border-stroke-soft-200 bg-bg-soft-200 px-3 py-2.5 text-onest-regular-xs text-text-soft-400 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
-              >
-                <Icon name="share-08" className="size-5" />
-                Share
-              </button>
+              {/* Share was drawn here and is REMOVED (11 Nov 2026, Sam): he does not yet know what would be shared, and a disabled button
+                  explained only by a hover tooltip is a promise Grasp cannot keep. It returns when sharing is designed. */}
             </div>
           </header>
 

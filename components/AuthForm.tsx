@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AuthField } from "./AuthField";
@@ -92,7 +93,9 @@ export function AuthForm({
 
           {isLogin && (
             <p className="text-right text-ui-label font-normal text-text-sub-600">
-              {authCopy.login.forgot}
+              <Link href="/forgot-password" className="hover:text-text-strong-950">
+                {authCopy.login.forgot}
+              </Link>
             </p>
           )}
         </div>
@@ -114,7 +117,7 @@ export function AuthForm({
           <span className="h-px flex-1 bg-stroke-soft-200" />
         </div>
 
-        <SocialButtons google={copy.google} apple={copy.apple} />
+        <SocialButtons google={copy.google} />
       </form>
 
       {footer}

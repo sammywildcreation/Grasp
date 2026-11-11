@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { requestPasswordReset } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string } | undefined;
 
@@ -121,4 +122,61 @@ export async function signOut() {
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
   redirect("/login");
+}
+
+export type ResetRequestState = { sent?: true; error?: "unreachable" } | undefined;
+
+/**
+ * Asking for a reset link. The answer is the same for an address with an account and one without (`lib/auth/reset.ts`). The mail goes out
+ * through Supabase Auth, the same path the signup code uses; the link itself is the recovery template in the dashboard.
+ */
+export async function requestReset(
+  _prev: ResetRequestState,
+  formData: FormData,
+): Promise<ResetRequestState> {
+  const email = String(formData.get("email") ?? "");
+  const supabase = await createClient();
+  const outcome = await requestPasswordReset(supabase, email, (line) => console.warn(`[reset] ${line}`));
+  return outcome === "sent" ? { sent: true } : { error: "unreachable" };
+}
+
+export type NewPasswordState = { error?: "expired" | "mismatch" | string; recovered?: true } | undefined;
+
+/**
+ * Setting the new password. The emailed link carries a token the server turns into a session (`verifyOtp`, type recovery) when this is
+ * submitted, NOT when the page loads: an email scanner that opens the link would otherwise spend it before the person does.
+ *
+ * If the token verifies and the password is then refused (too weak, the same as the old one), the person already holds a recovery
+ * session and the token is spent, so the answer carries `recovered` and the next try goes without the token.
+ * Once the password is set every OTHER session is ended: whoever had the old password in another place loses it.
+ * The person lands signed in, on Home (no frame draws a success screen).
+ */
+export async function setNewPassword(
+  _prev: NewPasswordState,
+  formData: FormData,
+): Promise<NewPasswordState> {
+  const tokenHash = String(formData.get("token_hash") ?? "");
+  const password = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirmPassword") ?? "");
+
+  if (password !== confirm) return { error: "mismatch", recovered: tokenHash ? undefined : true };
+
+  const supabase = await createClient();
+  let recovered = !tokenHash;
+  if (tokenHash) {
+    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+    // GoTrue cannot tell an expired link from one already used; both are "expired" here, and neither is the reader's doing.
+    if (error) return { error: "expired" };
+    recovered = true;
+  } else {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return { error: "expired" };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: message(error), recovered: recovered ? true : undefined };
+
+  await supabase.auth.signOut({ scope: "others" });
+  revalidatePath("/", "layout");
+  redirect("/home");
 }

@@ -19,16 +19,16 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 
 | Section | Screen | State | Note |
 |---|---|---|---|
-| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). The "Forgot Password?" text is **not a link**. Google and Apple buttons are inert. |
+| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). "Forgot Password?" is a real link (11 Nov). The Google button is dimmed and inert; the Apple button is **removed** (Sam, 11 Nov). |
 | Authentication | Register | built, unverified | `/register`, with the OTP step. Same 22 Sep record. Social buttons inert. |
-| Authentication | Forgot password | not built | The "Forgot Password?" text on Login goes nowhere; no route. |
-| Authentication | Create new password | not built | No route. Needs Forgot password first. |
+| Authentication | Forgot password | built, unverified | `/forgot-password` (11 Nov). Needs the Reset Password email template set in the Supabase dashboard (see supabase/README.md item 7) before a real email can be sent. The confirmation shown after a request has no frame: its words are mine. |
+| Authentication | Create new password | built, unverified | `/reset-password?token_hash=…` (11 Nov). Sets the password, ends every other session, lands signed in on Home (no frame draws a success screen). |
 | 🚧 New screens | OTP — enter code | built, unverified | `/verify`. |
 | 🚧 New screens | OTP — resend countdown | partial | "Resend code" exists; whether the countdown drawn is built was not checked in the code. |
 | 🚧 New screens | OTP — wrong code | built, unverified | "That code isn't right." |
 | 🚧 New screens | OTP — code expired | partial | Copy and screen exist but are **unreachable**: GoTrue cannot tell an expired code from a wrong one, so every failure shows "wrong" (CLAUDE.md, Phase 1). |
 | 🚧 New screens | OTP — verified | built, unverified | Verifying lands on the dashboard; whether a separate "verified" moment is drawn in the app was not checked. |
-| 🚧 New screens | Reset link expired | not built | Needs the reset flow. |
+| 🚧 New screens | Reset link expired | built, unverified | Shown for an expired or already-used link, or a visit with no token (GoTrue cannot tell them apart). Body is mine: the frame says links last 30 minutes, which is not true here. |
 | 🚧 New screens | Google sign-in failed | not built | There is no Google sign-in to fail; the button is inert. |
 | 🚧 New screens | Session expired | not built | No screen; an expired session redirects to login through the proxy. |
 
@@ -43,7 +43,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | Dashboard — library reworked | built, unverified | The Library snippet on Home (one Library block, no Recent beside it; the ruling of 27 Sep). |
 | 🚧 New screens | Account menu — open | not built | The sidebar account row is the only way out (sign-out, theme switch). No menu. |
 | 🚧 New screens | Offline — dashboard banner | not built | No offline detection anywhere. |
-| 🚧 New screens | Share sheet | not built | The Share control is drawn and disabled. |
+| 🚧 New screens | Share sheet | superseded | Sam, 11 Nov: he does not yet know what would be shared. The Share button is **removed** from the source header; it returns when sharing is designed. |
 | 🚧 New screens | Toasts — specimen | partial | The `Toast` component exists and is used ("Copied"); the specimen's other toasts have nothing that raises them. |
 | 🚧 New screens | Focus states and keyboard order | not built | A design reference, not a screen; focus is handled per component and not audited as a whole. |
 | 🚧 New screens | Where every entry point goes | not built | A routing reference, not a screen. This audit is the nearest thing. |
@@ -251,7 +251,7 @@ Things a person can reach that Sam's Figma does not draw. Several are rulings; s
 ## Half-wired from earlier blocks
 
 - ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass).
-- **"Forgot Password?"**: text, not a link. Google and Apple sign-in buttons: inert.
+- ~~"Forgot Password?"~~ fixed 11 Nov. The Google button is still inert (next block); Apple removed.
 - **Expired-OTP screen**: built and unreachable.
 - **Record part two**: segment confidence is stored and unused.
 - **Low-input warning**: rebuilt 11 Nov, unproven with a real hand on a real mic.
@@ -274,7 +274,7 @@ Home, Source (document, summary sheet, page check), New source and the Auth trio
 Ordered by what stops a person using Grasp end to end, not by effort. This is my read; Sam and you rule.
 
 1. ~~Light up Audio & video and Record on Home~~ (done 11 Nov; the link row is honestly labelled). Two of the three boxes a new user sees are dimmed while both features work. It is the first screen after signup and it tells every new user the product is smaller than it is. Small change, largest first-impression gain. (The link field stays dimmed until links exist; fix the DOCX/TXT format line at the same time.)
-2. **Forgot password, create new password, and reset link expired.** Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
+2. ~~Forgot password, create new password, and reset link expired~~ (built 11 Nov, unverified; the dashboard template must be set first). Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
 3. **Settings and the account menu (profile, change password, sign-out).** No account page exists, sign-out lives in the sidebar row, and on a phone the drawer is the only route. A person cannot change their name or password. Needed before anyone but Sam uses it.
 4. **The transcription fairness cap.** Not a screen, but it blocks letting a second person in: one long recording can spend everyone's day of speech-to-text. Ruled a launch blocker already.
 5. **Paste text.** The only way to bring in material that is not a file; also the cheapest new source type (no extraction, no transcription). Closes the Documents tab.

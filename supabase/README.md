@@ -39,15 +39,30 @@ CLI or psql to run them against.
    `OtpForm.tsx`, so if this setting ever drifts back the code becomes
    physically unenterable rather than merely ugly.
 
+7. **Point the password-reset email at the app (11 Nov 2026).** Authentication → Email Templates → **Reset Password**. The default link goes
+   through Supabase's own verify page. The app needs the token itself, because it is spent when the new password is submitted and not when the
+   page loads (an email scanner that opens the link would otherwise use it up). Replace the link in the template body with:
+
+   ```
+   <a href="{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
+   ```
+
+   **Site URL** (Authentication → URL Configuration) must be the app's real address (`http://localhost:3000` in development), because the
+   template builds the link from it. The mail leaves through the same SMTP settings as the signup code (Resend); there is no second mail path.
+   **The link lives as long as OTP expiry (item 5), 10 minutes**: the Figma frame's "30 minutes" is not true of this project, and the app does
+   not say a number.
+
 ## Settings the code depends on
 
-If any of these three drift, something breaks quietly:
+If any of these drift, something breaks quietly:
 
 | Setting | Must be | Breaks how |
 |---|---|---|
 | Confirm signup template | uses `{{ .Token }}` | user gets a link, never a code |
 | OTP expiry | `600` | the screen's copy becomes untrue |
 | Email OTP Length | `6` | code cannot be typed into six boxes |
+| Reset Password template | link is `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery` | the link lands on Supabase's page or a 404 and nobody can reset |
+| Site URL | the app's real address | the reset link points nowhere |
 
 ## Secrets the Edge Functions read
 
