@@ -19,8 +19,8 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 
 | Section | Screen | State | Note |
 |---|---|---|---|
-| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). "Forgot Password?" is a real link. Every password field has a visible Show / Hide control (12 Nov). The Google button is dimmed and inert; the Apple button is **removed** (Sam, 11 Nov). |
-| Authentication | Register | built, unverified | `/register`, with the OTP step. Same 22 Sep record. Social buttons inert. |
+| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). "Forgot Password?" is a real link. Every password field has a visible Show / Hide control whose icon changes with it (a plain eye, then an eye struck through; 12 Nov). **The Google button is live (12 Nov, built; reaches Google's own sign-in page, a real sign-in not yet done by anyone).** The Apple button is **removed** (Sam, 11 Nov). |
+| Authentication | Register | built, unverified | `/register`, with the OTP step. Same 22 Sep record. **The Google button is live (12 Nov); a person who signs up with Google skips the code step, because Google has verified the address.** |
 | Authentication | Forgot password | built, verified by Sam | `/forgot-password`. The 11 Nov link version was tested by Sam (identical answers for a real and an unknown address, email arrived, password changed). **It is a code now (12 Nov): the new flow is built, unverified.** Needs the Reset Password email template to carry `{{ .Token }}` (supabase/README.md item 7). |
 | Authentication | Create new password | built, unverified | The third step of `/forgot-password`, after the six-digit code (12 Nov; it was a page reached from an emailed link). Sets the password, ends every other session, lands signed in on Home. Show / Hide on both fields. |
 | 🚧 New screens | OTP — enter code | built, unverified | `/verify` for signup, and the same component is the reset code screen. **"Resend code" on signup never worked** (it sent no address) and is fixed 12 Nov; not yet seen working. |
@@ -29,7 +29,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | OTP — code expired | partial | Copy and screen exist but are **unreachable**: GoTrue cannot tell an expired code from a wrong one, so every failure shows "wrong" (CLAUDE.md, Phase 1). |
 | 🚧 New screens | OTP — verified | built, unverified | Verifying lands on the dashboard; whether a separate "verified" moment is drawn in the app was not checked. |
 | 🚧 New screens | Reset link expired | superseded | Sam, 12 Nov: reset is by code, not link. The frame became the **wrong-or-expired CODE** state on the code screen ("That code isn't right, or it has expired.", with Resend code); the design should be updated to match. |
-| 🚧 New screens | Google sign-in failed | not built | There is no Google sign-in to fail; the button is inert. |
+| 🚧 New screens | Google sign-in failed | built, unverified (copy is mine) | No frame. If the round trip breaks, the person is back on the screen they started from with one line under the Google button: "Google sign-in didn't finish. Try again, or use your email." **Cancelling at Google's screen is not a failure and shows nothing.** |
 | 🚧 New screens | Session expired | not built | No screen; an expired session redirects to login through the proxy. |
 
 ## Home and navigation
@@ -210,7 +210,7 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Transcription | Failed, paused for the daily limit ("Transcription is paused"), no speech found (built, unverified; real Groq 429 never seen). |
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
-| Account | Session expired, Google sign-in failed: **not built**. A wrong, expired or used reset code is built (one state). |
+| Account | Session expired: **not built**. Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
 | Network | Offline banner: **not built**. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections
@@ -251,7 +251,7 @@ Things a person can reach that Sam's Figma does not draw. Several are rulings; s
 ## Half-wired from earlier blocks
 
 - ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass).
-- ~~"Forgot Password?"~~ fixed 11 Nov, and by code since 12 Nov. The Google button is still inert (next block); Apple removed.
+- ~~"Forgot Password?"~~ fixed 11 Nov, and by code since 12 Nov. The Google button went live 12 Nov; Apple removed.
 - **Expired-OTP screen**: built and unreachable.
 - **Record part two**: segment confidence is stored and unused.
 - **Low-input warning**: rebuilt 11 Nov, unproven with a real hand on a real mic.

@@ -3,6 +3,11 @@
 import { useId, useState } from "react";
 import { Icon, type IconName } from "./Icon";
 
+/** The glyph for each state of the show/hide control: a plain eye while the password is hidden, an eye struck through once it is shown. They MUST differ (the control once drew one eye for both). */
+export function passwordToggleIcon(revealed: boolean): IconName {
+  return revealed ? "eye-off" : "eye";
+}
+
 /**
  * The auth form field, measured off 380:10315.
  *
@@ -74,7 +79,7 @@ export function AuthField({
             aria-label={revealed ? "Hide password" : "Show password"}
             className="-my-1.5 flex min-h-11 shrink-0 items-center gap-1 rounded-8 px-1.5 text-caption font-medium text-text-sub-600 outline-none transition-colors hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-orange-500 sm:my-0 sm:min-h-9"
           >
-            <Icon name="eye" className="size-5" />
+            <Icon name={passwordToggleIcon(revealed)} className="size-5" />
             {revealed ? "Hide" : "Show"}
           </button>
         ) : null}

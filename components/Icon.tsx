@@ -21,6 +21,7 @@ export type IconName =
   | "mail-02"
   | "square-lock-02"
   | "eye"
+  | "eye-off"
   | "arrow-left"
   | "copy-link"
   | "search-01"

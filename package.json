@@ -20,7 +20,8 @@
     "check:video": "node scripts/check-video.mjs",
     "check:player": "node scripts/check-player.mjs",
     "check:recording": "node scripts/check-recording.mjs",
-    "check:recording-ui": "node scripts/check-recording-ui.mjs"
+    "check:recording-ui": "node scripts/check-recording-ui.mjs",
+    "check:google-auth": "node scripts/check-google-auth.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

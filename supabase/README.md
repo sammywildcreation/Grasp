@@ -102,9 +102,17 @@ across all branches returns nothing — so a rotation needs no history rewrite.
 
 ## What is still open
 
-- **Google and Apple sign-in** are drawn on the auth frames and rendered
-  disabled, because no OAuth provider is configured. Each needs credentials
-  from Google and Apple and a redirect URL, which is your account work again.
+- **Apple sign-in** is removed (it needs a paid Apple developer account).
+- **Google sign-in (12 Nov 2026) is live.** Authentication → Providers → Google
+  is enabled with a web OAuth client; Google's own redirect is Supabase's
+  `…/auth/v1/callback`. Grasp's return address is **`/auth/callback`**, and it
+  must be in Authentication → URL Configuration → Redirect URLs for every
+  origin the app runs on: `http://localhost:3000/**` covers development;
+  production needs `https://<its domain>/auth/callback` (or `https://<its
+  domain>/**`). A redirect outside the list is not followed: Supabase falls back
+  to the Site URL and the sign-in looks like it did nothing. The Google Cloud
+  OAuth client's *authorised redirect URI* stays the Supabase callback only;
+  it never needs Grasp's own address.
 
 ## Region
 

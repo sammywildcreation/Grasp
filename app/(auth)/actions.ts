@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { callbackUrl, cleanFrom, originFromHeaders, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
 import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
@@ -195,4 +197,30 @@ export async function setNewPassword(
   await supabase.auth.signOut({ scope: "others" });
   revalidatePath("/", "layout");
   redirect("/home");
+}
+
+/**
+ * The Google button. Starts the OAuth round trip: Supabase returns Google's address (and sets the PKCE verifier cookie through the
+ * server client), and the browser is sent there. It comes back to `/auth/callback` (`lib/auth/oauth.ts`). A start that cannot even
+ * begin (the provider is switched off, Supabase is unreachable) returns to the screen the person was on with the one failure line.
+ */
+export async function signInWithGoogle(formData: FormData): Promise<void> {
+  const from = cleanFrom(formData.get("from"));
+  const next = String(formData.get("next") ?? "") || undefined;
+
+  const h = await headers();
+  const redirectTo = callbackUrl(originFromHeaders((n) => h.get(n)), from, next);
+
+  let url: string | null = null;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
+    if (!error) url = data.url;
+    else console.warn(`[oauth] could not start (${error.code ?? error.status ?? "error"})`);
+  } catch {
+    console.warn("[oauth] could not start (unreachable)");
+  }
+
+  if (!url) redirect(`/${from}?${FAILED_PARAM}=${FAILED_VALUE}`);
+  redirect(url);
 }
