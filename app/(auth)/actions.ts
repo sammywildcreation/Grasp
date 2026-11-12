@@ -3,9 +3,9 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { requestPasswordReset } from "@/lib/auth/reset";
+import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
-export type AuthState = { error?: string } | undefined;
+export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
 
 /**
  * Supabase's error strings are not design copy, and the frames only supply
@@ -124,57 +124,73 @@ export async function signOut() {
   redirect("/login");
 }
 
-export type ResetRequestState = { sent?: true; error?: "unreachable" } | undefined;
+export type ResetRequestState = { sent?: true; email?: string; error?: "unreachable" } | undefined;
 
 /**
- * Asking for a reset link. The answer is the same for an address with an account and one without (`lib/auth/reset.ts`). The mail goes out
- * through Supabase Auth, the same path the signup code uses; the link itself is the recovery template in the dashboard.
+ * Asking for a reset code. The answer is the same for an address with an account and one without (`lib/auth/reset.ts`), and the mail goes
+ * through Supabase Auth, the same path as the signup code. The echoed address is only what the person typed, so the code screen can say
+ * where it was sent and send it back with the code; nothing about the account is learned from it.
  */
 export async function requestReset(
   _prev: ResetRequestState,
   formData: FormData,
 ): Promise<ResetRequestState> {
-  const email = String(formData.get("email") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
   const supabase = await createClient();
   const outcome = await requestPasswordReset(supabase, email, (line) => console.warn(`[reset] ${line}`));
-  return outcome === "sent" ? { sent: true } : { error: "unreachable" };
+  return outcome === "sent" ? { sent: true, email } : { error: "unreachable" };
 }
 
-export type NewPasswordState = { error?: "expired" | "mismatch" | string; recovered?: true } | undefined;
+/** "Send it again" on the code screen: the same request, the same answer for every address. */
+export async function resendResetCode(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "").trim();
+  const supabase = await createClient();
+  const outcome = await requestPasswordReset(supabase, email, (line) => console.warn(`[reset] ${line}`));
+  return outcome === "sent" ? { sent: true } : { error: resetCopy.unreachable };
+}
 
 /**
- * Setting the new password. The emailed link carries a token the server turns into a session (`verifyOtp`, type recovery) when this is
- * submitted, NOT when the page loads: an email scanner that opens the link would otherwise spend it before the person does.
- *
- * If the token verifies and the password is then refused (too weak, the same as the old one), the person already holds a recovery
- * session and the token is spent, so the answer carries `recovered` and the next try goes without the token.
- * Once the password is set every OTHER session is ended: whoever had the old password in another place loses it.
- * The person lands signed in, on Home (no frame draws a success screen).
+ * Checking the code. On success the code is SPENT and the person holds a session (it proved they own the address); the screen then asks for
+ * the new password. A wrong, expired, used or never-issued code all answer "invalid": they cannot be told apart and none is the reader's fault.
+ */
+export async function verifyResetCode(
+  _prev: AuthState,
+  formData: FormData,
+): Promise<AuthState> {
+  const email = String(formData.get("email") ?? "");
+  const token = String(formData.get("token") ?? "");
+  const supabase = await createClient();
+  const outcome = await checkResetCode(supabase, email, token);
+  if (outcome === "ok") return { verified: true };
+  return { error: outcome === "invalid" ? "invalid" : resetCopy.unreachable };
+}
+
+export type NewPasswordState = { error?: "timed_out" | "mismatch" | string } | undefined;
+
+/**
+ * Setting the new password, for the session the code opened. No session means the reset timed out or was never started, and the screen says
+ * so and starts again. A password Supabase refuses (too weak, the same as the old) leaves the session where it is, so the next try needs no
+ * second code. Once the password is set every OTHER session is ended: whoever had the old password somewhere else loses it. The person
+ * lands signed in on Home (no frame draws a success screen).
  */
 export async function setNewPassword(
   _prev: NewPasswordState,
   formData: FormData,
 ): Promise<NewPasswordState> {
-  const tokenHash = String(formData.get("token_hash") ?? "");
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirmPassword") ?? "");
 
-  if (password !== confirm) return { error: "mismatch", recovered: tokenHash ? undefined : true };
+  if (password !== confirm) return { error: "mismatch" };
 
   const supabase = await createClient();
-  let recovered = !tokenHash;
-  if (tokenHash) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
-    // GoTrue cannot tell an expired link from one already used; both are "expired" here, and neither is the reader's doing.
-    if (error) return { error: "expired" };
-    recovered = true;
-  } else {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return { error: "expired" };
-  }
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return { error: "timed_out" };
 
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: message(error), recovered: recovered ? true : undefined };
+  if (error) return { error: message(error) };
 
   await supabase.auth.signOut({ scope: "others" });
   revalidatePath("/", "layout");

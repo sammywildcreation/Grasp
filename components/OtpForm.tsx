@@ -24,15 +24,44 @@ const LENGTH = 6;
  * 48px: at 390 and above it is exactly the frame, and at 360 the six boxes
  * share what there is instead of pushing the sixth off the edge.
  */
-export function OtpForm({ email }: { email: string }) {
+/** What differs between the signup code and the reset code. Everything not named here is shared (the six boxes, the paste, the keys). */
+export type OtpCopy = {
+  title: string;
+  body: string;
+  wrong: string;
+  /** Shown after a resend that went out. Signup shows nothing there, as it always did. */
+  resent?: string;
+};
+
+export function OtpForm({
+  email,
+  verifyAction = verifyOtp,
+  resendAction = resendOtp,
+  copy,
+  onVerified,
+  resendWhenInvalid = false,
+}: {
+  email: string;
+  verifyAction?: (prev: AuthState, formData: FormData) => Promise<AuthState>;
+  resendAction?: (prev: AuthState, formData: FormData) => Promise<AuthState>;
+  copy?: OtpCopy;
+  /** Called when the code is accepted and the action did not navigate (the reset flow carries on to the new password). */
+  onVerified?: () => void;
+  /** After a wrong code, keep "Resend code" on screen (the reset flow: a wrong, expired or used code all mean "ask for a new one"). */
+  resendWhenInvalid?: boolean;
+}) {
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(""));
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const [state, action] = useActionState<AuthState, FormData>(
-    verifyOtp,
+    async (prev, formData) => {
+      const result = await verifyAction(prev, formData);
+      if (result?.verified) onVerified?.();
+      return result;
+    },
     undefined,
   );
   const [resent, resend] = useActionState<AuthState, FormData>(
-    resendOtp,
+    resendAction,
     undefined,
   );
 
@@ -42,6 +71,8 @@ export function OtpForm({ email }: { email: string }) {
   // distinction is recoverable from our own send timestamp if Sam wants it.
   const expired = state?.error === "expired";
   const invalid = state?.error === "invalid";
+  // Any other error text is shown as it is (the reset flow's "couldn't reach the server"); signup only ever produces "invalid".
+  const otherError = state?.error && !invalid && !expired ? state.error : null;
   const code = digits.join("");
 
   function setAt(i: number, value: string) {
@@ -81,10 +112,10 @@ export function OtpForm({ email }: { email: string }) {
     <div className="flex w-full flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-page-title font-display text-text-strong-950">
-          {expired ? authCopy.verify.expiredTitle : authCopy.verify.title}
+          {expired ? authCopy.verify.expiredTitle : (copy?.title ?? authCopy.verify.title)}
         </h1>
         <p className="text-body-large text-text-sub-600">
-          {expired ? authCopy.verify.expiredBody : authCopy.verify.body(email)}
+          {expired ? authCopy.verify.expiredBody : (copy?.body ?? authCopy.verify.body(email))}
         </p>
       </div>
 
@@ -121,20 +152,37 @@ export function OtpForm({ email }: { email: string }) {
           </p>
         ) : invalid ? (
           <p role="alert" className="text-small text-state-error-text">
-            {authCopy.verify.wrong}
+            {copy?.wrong ?? authCopy.verify.wrong}
           </p>
-        ) : (
+        ) : otherError ? (
+          <p role="alert" className="text-small text-state-error-text">
+            {otherError}
+          </p>
+        ) : null}
+
+        {!expired && (!(invalid || otherError) || resendWhenInvalid) ? (
           <p className="text-small text-orange-500">
             {authCopy.verify.resendPrompt}{" "}
             <button
               type="button"
-              onClick={() => resend(new FormData())}
+              onClick={() => {
+                // The address must travel with the request: an empty FormData sent nothing to resend to.
+                const fd = new FormData();
+                fd.set("email", email);
+                resend(fd);
+              }}
               className="underline-offset-2 hover:underline"
             >
               {authCopy.verify.resendAction}
             </button>
           </p>
-        )}
+        ) : null}
+
+        {resent?.sent && copy?.resent ? (
+          <p role="status" className="text-small text-text-sub-600">
+            {copy.resent}
+          </p>
+        ) : null}
 
         {resent?.error ? (
           <p role="alert" className="text-small text-state-error-text">

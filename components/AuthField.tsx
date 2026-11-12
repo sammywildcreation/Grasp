@@ -64,13 +64,18 @@ export function AuthField({
           className="min-w-0 flex-1 bg-transparent text-ui-label text-text-strong-950 outline-none placeholder:text-text-soft-400"
         />
         {isPassword ? (
+          // Show / hide. The state is stated in WORDS ("Show" / "Hide"), not only an icon, so it is unmistakable; it is a real button in the tab
+          // order, named for a screen reader and reporting whether the password is currently visible. Hidden by default.
           <button
             type="button"
             onClick={() => setRevealed((v) => !v)}
-            className="rounded-6 text-text-soft-400"
+            aria-pressed={revealed}
+            aria-controls={id}
             aria-label={revealed ? "Hide password" : "Show password"}
+            className="-my-1.5 flex min-h-11 shrink-0 items-center gap-1 rounded-8 px-1.5 text-caption font-medium text-text-sub-600 outline-none transition-colors hover:text-text-strong-950 focus-visible:ring-2 focus-visible:ring-orange-500 sm:my-0 sm:min-h-9"
           >
             <Icon name="eye" className="size-5" />
+            {revealed ? "Hide" : "Show"}
           </button>
         ) : null}
       </div>

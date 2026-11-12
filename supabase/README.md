@@ -39,18 +39,20 @@ CLI or psql to run them against.
    `OtpForm.tsx`, so if this setting ever drifts back the code becomes
    physically unenterable rather than merely ugly.
 
-7. **Point the password-reset email at the app (11 Nov 2026).** Authentication → Email Templates → **Reset Password**. The default link goes
-   through Supabase's own verify page. The app needs the token itself, because it is spent when the new password is submitted and not when the
-   page loads (an email scanner that opens the link would otherwise use it up). Replace the link in the template body with:
+7. **Make the password-reset email carry a code, not a link (12 Nov 2026; it was a link on 11 Nov).** Authentication → Email Templates →
+   **Reset Password**. Replace the body so it shows the six-digit code, as the signup template does (item 4):
 
    ```
-   <a href="{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery">Reset password</a>
+   <h2>Reset your Grasp password</h2>
+   <p>Your code is <strong>{{ .Token }}</strong>. It only works once, and only for a short time.</p>
    ```
 
-   **Site URL** (Authentication → URL Configuration) must be the app's real address (`http://localhost:3000` in development), because the
-   template builds the link from it. The mail leaves through the same SMTP settings as the signup code (Resend); there is no second mail path.
-   **The link lives as long as OTP expiry (item 5), 10 minutes**: the Figma frame's "30 minutes" is not true of this project, and the app does
-   not say a number.
+   There is no link in it, so **Site URL no longer matters for reset** (leave it set). The mail leaves through the same SMTP settings as the
+   signup code (Resend). The code's length is the same **Email OTP Length** as signup (item 6, `6`), and the app's boxes are six.
+   **Its lifetime is NOT proven to be 600 s.** `OTP expiry` (item 5) is documented as covering every email token, but a 2022 Supabase
+   thread says cloud recovery tokens had a fixed 24 hours, and Sam saw the old reset link still open after ten minutes (that screen did not
+   check the link on load, so it proves little). **To find out, request a code, wait eleven minutes and submit it:** "That code isn't right, or
+   it has expired." means 600 s holds. If it is accepted, the code lives longer than the setting says, and that is a decision for Sam.
 
 ## Settings the code depends on
 
@@ -61,8 +63,7 @@ If any of these drift, something breaks quietly:
 | Confirm signup template | uses `{{ .Token }}` | user gets a link, never a code |
 | OTP expiry | `600` | the screen's copy becomes untrue |
 | Email OTP Length | `6` | code cannot be typed into six boxes |
-| Reset Password template | link is `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery` | the link lands on Supabase's page or a 404 and nobody can reset |
-| Site URL | the app's real address | the reset link points nowhere |
+| Reset Password template | uses `{{ .Token }}` | the person gets a link or nothing, and has no code to type |
 
 ## Secrets the Edge Functions read
 

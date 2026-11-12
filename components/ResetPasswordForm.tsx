@@ -3,24 +3,35 @@
 import { useActionState, useRef, useState } from "react";
 import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
-import { RequestResetForm } from "./RequestResetForm";
 import { setNewPassword, type NewPasswordState } from "@/app/(auth)/actions";
 import { authCopy } from "@/lib/auth/messages";
 import { resetCopy } from "@/lib/auth/reset";
 
 /**
- * "Create new password" (380:11112). A link that does not work (expired or already used: the server cannot tell them apart) shows
- * "Reset link expired" (5647:8284) with its form for a new one, and says nothing about the person having done anything wrong.
+ * "Create new password" (380:11112), shown once the code has been accepted. If the session the code opened is gone before the password is
+ * saved, the reset says so and starts again: nothing about that is the reader's doing.
  */
-export function ResetPasswordForm({ tokenHash }: { tokenHash: string }) {
+export function ResetPasswordForm({ onRestart }: { onRestart: () => void }) {
   const [state, action] = useActionState<NewPasswordState, FormData>(setNewPassword, undefined);
   const formRef = useRef<HTMLFormElement>(null);
   const [valid, setValid] = useState(false);
 
-  if (state?.error === "expired") return <RequestResetForm expired />;
+  if (state?.error === "timed_out") {
+    return (
+      <div className="flex w-full flex-col gap-6" role="alert">
+        <p className="text-body-large text-text-sub-600">{resetCopy.timedOut}</p>
+        <button
+          type="button"
+          onClick={onRestart}
+          className="flex h-10.5 w-full items-center justify-center rounded-12 bg-bg-strong-950 px-3 py-2 text-ui-label text-text-white-0 transition-colors hover:bg-hover-strong"
+        >
+          {resetCopy.timedOutAction}
+        </button>
+      </div>
+    );
+  }
 
-  const text =
-    state?.error === "mismatch" ? resetCopy.mismatch : state?.error ? state.error : null;
+  const text = state?.error === "mismatch" ? resetCopy.mismatch : state?.error ? state.error : null;
 
   return (
     <form
@@ -57,8 +68,6 @@ export function ResetPasswordForm({ tokenHash }: { tokenHash: string }) {
         </p>
       ) : null}
 
-      {/* Once the token has been spent (the password was then refused), the session holds the permission and the token is no longer sent. */}
-      {state?.recovered ? null : <input type="hidden" name="token_hash" value={tokenHash} />}
       <AuthSubmit disabled={!valid}>{resetCopy.newSubmit}</AuthSubmit>
     </form>
   );

@@ -19,16 +19,16 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 
 | Section | Screen | State | Note |
 |---|---|---|---|
-| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). "Forgot Password?" is a real link (11 Nov). The Google button is dimmed and inert; the Apple button is **removed** (Sam, 11 Nov). |
+| Authentication | Login | built, unverified | `/login`. Email and password work (recorded as verified against the live project on 22 Sep, but not by whom). "Forgot Password?" is a real link. Every password field has a visible Show / Hide control (12 Nov). The Google button is dimmed and inert; the Apple button is **removed** (Sam, 11 Nov). |
 | Authentication | Register | built, unverified | `/register`, with the OTP step. Same 22 Sep record. Social buttons inert. |
-| Authentication | Forgot password | built, unverified | `/forgot-password` (11 Nov). Needs the Reset Password email template set in the Supabase dashboard (see supabase/README.md item 7) before a real email can be sent. The confirmation shown after a request has no frame: its words are mine. |
-| Authentication | Create new password | built, unverified | `/reset-password?token_hash=…` (11 Nov). Sets the password, ends every other session, lands signed in on Home (no frame draws a success screen). |
-| 🚧 New screens | OTP — enter code | built, unverified | `/verify`. |
+| Authentication | Forgot password | built, verified by Sam | `/forgot-password`. The 11 Nov link version was tested by Sam (identical answers for a real and an unknown address, email arrived, password changed). **It is a code now (12 Nov): the new flow is built, unverified.** Needs the Reset Password email template to carry `{{ .Token }}` (supabase/README.md item 7). |
+| Authentication | Create new password | built, unverified | The third step of `/forgot-password`, after the six-digit code (12 Nov; it was a page reached from an emailed link). Sets the password, ends every other session, lands signed in on Home. Show / Hide on both fields. |
+| 🚧 New screens | OTP — enter code | built, unverified | `/verify` for signup, and the same component is the reset code screen. **"Resend code" on signup never worked** (it sent no address) and is fixed 12 Nov; not yet seen working. |
 | 🚧 New screens | OTP — resend countdown | partial | "Resend code" exists; whether the countdown drawn is built was not checked in the code. |
 | 🚧 New screens | OTP — wrong code | built, unverified | "That code isn't right." |
 | 🚧 New screens | OTP — code expired | partial | Copy and screen exist but are **unreachable**: GoTrue cannot tell an expired code from a wrong one, so every failure shows "wrong" (CLAUDE.md, Phase 1). |
 | 🚧 New screens | OTP — verified | built, unverified | Verifying lands on the dashboard; whether a separate "verified" moment is drawn in the app was not checked. |
-| 🚧 New screens | Reset link expired | built, unverified | Shown for an expired or already-used link, or a visit with no token (GoTrue cannot tell them apart). Body is mine: the frame says links last 30 minutes, which is not true here. |
+| 🚧 New screens | Reset link expired | superseded | Sam, 12 Nov: reset is by code, not link. The frame became the **wrong-or-expired CODE** state on the code screen ("That code isn't right, or it has expired.", with Resend code); the design should be updated to match. |
 | 🚧 New screens | Google sign-in failed | not built | There is no Google sign-in to fail; the button is inert. |
 | 🚧 New screens | Session expired | not built | No screen; an expired session redirects to login through the proxy. |
 
@@ -210,7 +210,7 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Transcription | Failed, paused for the daily limit ("Transcription is paused"), no speech found (built, unverified; real Groq 429 never seen). |
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
-| Account | Session expired, Google sign-in failed, reset link expired: **not built**. |
+| Account | Session expired, Google sign-in failed: **not built**. A wrong, expired or used reset code is built (one state). |
 | Network | Offline banner: **not built**. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections
@@ -251,7 +251,7 @@ Things a person can reach that Sam's Figma does not draw. Several are rulings; s
 ## Half-wired from earlier blocks
 
 - ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass).
-- ~~"Forgot Password?"~~ fixed 11 Nov. The Google button is still inert (next block); Apple removed.
+- ~~"Forgot Password?"~~ fixed 11 Nov, and by code since 12 Nov. The Google button is still inert (next block); Apple removed.
 - **Expired-OTP screen**: built and unreachable.
 - **Record part two**: segment confidence is stored and unused.
 - **Low-input warning**: rebuilt 11 Nov, unproven with a real hand on a real mic.
@@ -274,7 +274,7 @@ Home, Source (document, summary sheet, page check), New source and the Auth trio
 Ordered by what stops a person using Grasp end to end, not by effort. This is my read; Sam and you rule.
 
 1. ~~Light up Audio & video and Record on Home~~ (done 11 Nov; the link row is honestly labelled). Two of the three boxes a new user sees are dimmed while both features work. It is the first screen after signup and it tells every new user the product is smaller than it is. Small change, largest first-impression gain. (The link field stays dimmed until links exist; fix the DOCX/TXT format line at the same time.)
-2. ~~Forgot password, create new password, and reset link expired~~ (built 11 Nov, unverified; the dashboard template must be set first). Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
+2. ~~Forgot password~~ built; by code since 12 Nov (unverified; the dashboard template must carry the code first, and the code's real lifetime is unproven). Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
 3. **Settings and the account menu (profile, change password, sign-out).** No account page exists, sign-out lives in the sidebar row, and on a phone the drawer is the only route. A person cannot change their name or password. Needed before anyone but Sam uses it.
 4. **The transcription fairness cap.** Not a screen, but it blocks letting a second person in: one long recording can spend everyone's day of speech-to-text. Ruled a launch blocker already.
 5. **Paste text.** The only way to bring in material that is not a file; also the cheapest new source type (no extraction, no transcription). Closes the Documents tab.

@@ -49,6 +49,7 @@ import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { LateAudioPreview } from "@/components/LateAudioPreview";
 import { LocalVideoPreview } from "@/components/LocalVideoPreview";
+import { ResetFlowPreview } from "@/components/ResetFlowPreview";
 import { RecorderPreview, RecordingHandoffPreview, RecordingScreensPreview } from "@/components/RecorderPreview";
 import { noticeFor } from "@/lib/original-state";
 import { SourceBox } from "@/components/SourceBox";
@@ -297,6 +298,14 @@ function Gallery() {
           Dashboard: the three source boxes, then the link field, then Library,
           then Recents — left to right, top to bottom, matching what you see.
         </Notice>
+      </Block>
+
+      <Block title="Password reset by code">
+        <div data-reset-preview className="flex flex-col gap-10">
+          <div className="max-w-[440px]"><ResetFlowPreview stage="code" /></div>
+          <div className="max-w-[440px]" data-reset-wrong><ResetFlowPreview stage="wrong" /></div>
+          <div className="max-w-[440px]"><ResetFlowPreview stage="password" /></div>
+        </div>
       </Block>
 
       <Block title="Ways in">

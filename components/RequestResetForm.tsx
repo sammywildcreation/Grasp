@@ -3,29 +3,21 @@
 import { useActionState, useRef, useState } from "react";
 import { AuthField } from "./AuthField";
 import { AuthSubmit } from "./AuthSubmit";
-import { Icon } from "./Icon";
 import { requestReset, type ResetRequestState } from "@/app/(auth)/actions";
 import { resetCopy } from "@/lib/auth/reset";
 
 /**
- * "Forgot password" (380:10943) and, with `expired`, "Reset link expired" (5647:8284): the same form, because the expired screen's job is
- * to ask for a new link. After a request both show the same confirmation, whether or not the address has an account
- * (`lib/auth/reset.ts`). The confirmation has no frame: its words are mine.
+ * "Forgot password" (380:10943): the email address, then on to the code. The answer is the same for an address with an account and one without
+ * (`lib/auth/reset.ts`), and the next screen is the confirmation, so nothing here depends on the account.
  */
-export function RequestResetForm({ expired = false }: { expired?: boolean }) {
-  const [state, action] = useActionState<ResetRequestState, FormData>(requestReset, undefined);
+export function RequestResetForm({ onSent }: { onSent: (email: string) => void }) {
+  const [state, action] = useActionState<ResetRequestState, FormData>(async (prev, formData) => {
+    const result = await requestReset(prev, formData);
+    if (result?.sent) onSent(result.email ?? "");
+    return result;
+  }, undefined);
   const formRef = useRef<HTMLFormElement>(null);
   const [valid, setValid] = useState(false);
-
-  if (state?.sent) {
-    return (
-      <div className="flex w-full flex-col gap-2" role="status">
-        <h1 className="text-page-title font-display text-text-strong-950">{resetCopy.sentTitle}</h1>
-        <p className="text-body-large text-text-sub-600">{resetCopy.sentBody}</p>
-        <p className="text-small text-text-soft-400">{resetCopy.sentHint}</p>
-      </div>
-    );
-  }
 
   return (
     <form
@@ -35,17 +27,8 @@ export function RequestResetForm({ expired = false }: { expired?: boolean }) {
       className="flex w-full flex-col gap-6"
     >
       <div className="flex flex-col gap-2">
-        {expired ? (
-          <div className="mb-2 flex size-12 items-center justify-center rounded-full bg-bg-weak-50">
-            <Icon name="alert-01" className="size-6 text-state-error-base" />
-          </div>
-        ) : null}
-        <h1 className="text-page-title font-display text-text-strong-950">
-          {expired ? resetCopy.expiredTitle : resetCopy.forgotTitle}
-        </h1>
-        <p className="text-body-large text-text-sub-600">
-          {expired ? resetCopy.expiredBody : resetCopy.forgotBody}
-        </p>
+        <h1 className="text-page-title font-display text-text-strong-950">{resetCopy.forgotTitle}</h1>
+        <p className="text-body-large text-text-sub-600">{resetCopy.forgotBody}</p>
       </div>
 
       <AuthField
@@ -63,7 +46,7 @@ export function RequestResetForm({ expired = false }: { expired?: boolean }) {
         </p>
       ) : null}
 
-      <AuthSubmit disabled={!valid}>{expired ? resetCopy.expiredSubmit : resetCopy.forgotSubmit}</AuthSubmit>
+      <AuthSubmit disabled={!valid}>{resetCopy.forgotSubmit}</AuthSubmit>
     </form>
   );
 }
