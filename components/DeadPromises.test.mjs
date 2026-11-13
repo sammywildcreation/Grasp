@@ -35,9 +35,11 @@ test("the only 'Not available yet' left on Home is the link row, which is genuin
   assert.match(body, /Paste a link[\s\S]*Not available yet/);
 });
 
+// CHANGED ON PURPOSE (13 Nov 2026, DOCX and TXT): the box named PDF alone because that was all that was accepted; Word and text files are accepted now
+// (`lib/upload.ts`, `ingest-text`), so it names all three again. The rule it pins is unchanged: it names exactly what is accepted.
 test("the Documents box names only what is accepted", () => {
-  assert.match(body, /title="Documents"\s+formats="PDF"/);
-  assert.doesNotMatch(body, /DOCX|TXT/);
+  assert.match(body, /title="Documents"\s+formats="PDF, DOCX, TXT"/);
+  assert.doesNotMatch(body, /\.doc\b|RTF|Pages/);
 });
 
 test("there is no sample document to offer, so none is offered", () => {

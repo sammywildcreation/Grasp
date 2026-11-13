@@ -21,7 +21,7 @@ test("the pills exist only in the audio-and-video tab, Video first and pressed, 
 });
 
 test("each pill's picker offers only its own kind, and its heading and format line are its own", () => {
-  assert.match(src, /accept=\{tab === "audio" \? \(pill === "video" \? VIDEO_ACCEPT : AUDIO_ACCEPT\) : "application\/pdf"\}/);
+  assert.match(src, /accept=\{tab === "audio" \? \(pill === "video" \? VIDEO_ACCEPT : AUDIO_ACCEPT\) : DOCUMENT_ACCEPT\}/);
   assert.match(src, /PILL_COPY\[pill\]\.heading/);
   assert.match(src, /PILL_COPY\[pill\]\.formats/);
   assert.match(src, /Drag and drop your \{pill === "video" \? "video" : "audio"\} file/);

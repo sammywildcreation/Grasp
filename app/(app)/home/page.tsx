@@ -81,7 +81,7 @@ export default async function HomePage() {
         <SourceBox
           icon="cloud-upload"
           title="Documents"
-          formats="PDF"
+          formats="PDF, DOCX, TXT"
           href="/upload"
         />
         <SourceBox

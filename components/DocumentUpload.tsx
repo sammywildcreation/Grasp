@@ -21,7 +21,7 @@ import { fallbackTitle, PASTE_COPY, pasteState } from "@/lib/text-paste";
 import { PasteText } from "./PasteText";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
-import { AUDIO_ACCEPT, VIDEO_ACCEPT, classifyForPill, classifyUpload, isTimedUpload, maxBytesFor, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
+import { AUDIO_ACCEPT, DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_UNSUPPORTED, VIDEO_ACCEPT, classifyForPill, classifyUpload, documentHasParts, documentOverSizeMessage, isTimedUpload, maxBytesForUpload, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
   TRANSCRIPTION_PAUSED_TITLE,
@@ -392,15 +392,17 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
     if (!upload) {
       // Copy ruled 29 Oct 2026.
       // Ruled 29 Oct 2026; names the video formats since video (10 Nov 2026).
-      setError(SQUEEZE_COPY.unreadable);
+      // The Documents box names what IT takes (13 Nov 2026): it advertises PDF, DOCX and TXT, so a file it cannot read is told those, not audio formats.
+      setError(tab === "document" ? DOCUMENT_UNSUPPORTED : SQUEEZE_COPY.unreadable);
       return;
     }
-    // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one.
-    if (upload.kind === "document" && file.size > maxBytesFor(upload.kind)) {
-      setError("That file is over 50MB.");
+    // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one, by its kind.
+    if (upload.kind === "document" && file.size > maxBytesForUpload(upload)) {
+      setError(documentOverSizeMessage(upload));
       return;
     }
-    setKind(upload.kind);
+    // A Word or text file has PARTS, not pages: it is ingested as text (`ingest-text`), the path pasted text takes, and never goes near the PDF extractor.
+    setKind(documentHasParts(upload) ? "text" : upload.kind);
 
     if (isTimedUpload(upload.kind)) {
       await handleAudio(file, upload.kind);
@@ -627,17 +629,16 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
             </>
           )}
         </h1>
-        {/* The frame reads "PDF, DOCX or TXT, up to 50MB." Kept at PDF only:
-            DOCX and TXT are not implemented and the accept filter is
-            application/pdf, so the frame's line is ahead of the build. */}
+        {/* The frame reads "PDF, DOCX or TXT, up to 50MB." It is true again since 13 Nov 2026, with the real limits named: a PDF's 50MB, and
+            the character cap a Word or text file is held to (the byte guards, 20MB and 1MB, are named when met). */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
-          {tab === "audio" ? PILL_COPY[pill].formats : "PDF, up to 50MB."}
+          {tab === "audio" ? PILL_COPY[pill].formats : DOCUMENT_FORMATS}
         </p>
 
         <input
           ref={fileInput}
           type="file"
-          accept={tab === "audio" ? (pill === "video" ? VIDEO_ACCEPT : AUDIO_ACCEPT) : "application/pdf"}
+          accept={tab === "audio" ? (pill === "video" ? VIDEO_ACCEPT : AUDIO_ACCEPT) : DOCUMENT_ACCEPT}
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];

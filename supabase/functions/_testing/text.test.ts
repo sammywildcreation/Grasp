@@ -1,8 +1,8 @@
 /**
- * Pasted text under test (13 Nov 2026): the REAL `ingest-text/index.ts`, and the prose guard `pastedDb` that the three generators are handed for a pasted
+ * Pasted text under test (13 Nov 2026): the REAL `ingest-text/index.ts`, and the prose guard `partsDb` that the three generators are handed for a pasted
  * source, through the same harness (Claude faked at the fetch boundary, PGlite behind the PostgREST subset).
  *
- * A pasted text is a DOCUMENT with PARTS: kind stays `document`, `pasted` is true, the parts are `source_pages` rows numbered from 1, and nothing in the
+ * A pasted text is a DOCUMENT with PARTS: kind stays `document`, `has_parts` is true, the parts are `source_pages` rows numbered from 1, and nothing in the
  * generators changes except that a run for a pasted source refuses to STORE prose that names a page number (the rule audio already has).
  */
 import assert from "node:assert/strict";
@@ -19,16 +19,16 @@ const paragraph = (i: number) => `Paragraph ${i} explains that an output is what
 const textOf = (count: number) => Array.from({ length: count }, (_, i) => paragraph(i + 1)).join("\n\n");
 const bytes = (s: string) => new TextEncoder().encode(s);
 
-async function seedPasted(over: { title?: string; pasted?: boolean; kind?: string; storagePath?: string | null } = {}) {
+async function seedPasted(over: { title?: string; parts?: boolean; kind?: string; storagePath?: string | null } = {}) {
   await seedUser(db, USER_A);
   return (await db.query<{ id: string }>(
-    `insert into public.sources (user_id, kind, pasted, title, status, storage_path) values ($1,$2,$3,$4,'pending',$5) returning id`,
-    [USER_A, over.kind ?? "document", over.pasted ?? true, over.title ?? "Pasted text · 13 Nov", over.storagePath === undefined ? `${USER_A}/p/original.txt` : over.storagePath],
+    `insert into public.sources (user_id, kind, has_parts, title, status, storage_path) values ($1,$2,$3,$4,'pending',$5) returning id`,
+    [USER_A, over.kind ?? "document", over.parts ?? true, over.title ?? "Pasted text · 13 Nov", over.storagePath === undefined ? `${USER_A}/p/original.txt` : over.storagePath],
   )).rows[0].id;
 }
 const PATH = `sources/${USER_A}/p/original.txt`;
-const src = (sid: string) => one<{ status: string; title: string; page_count: number | null; error_code: string | null; error_message: string | null; kind: string; pasted: boolean }>(
-  `select status, title, page_count, error_code, error_message, kind, pasted from public.sources where id = $1`, [sid]);
+const src = (sid: string) => one<{ status: string; title: string; page_count: number | null; error_code: string | null; error_message: string | null; kind: string; has_parts: boolean }>(
+  `select status, title, page_count, error_code, error_message, kind, has_parts from public.sources where id = $1`, [sid]);
 const parts = async (sid: string) => (await db.query<{ page: number; text: string }>(`select page, text from public.source_pages where source_id = $1 order by page`, [sid])).rows;
 
 async function ingest(w: Parameters<Parameters<typeof scenario>[1]>[0]["w"], text: string | null, over = {}) {
@@ -51,8 +51,8 @@ scenario("ingest-text: no Authorization header is 401, someone else's source is 
 });
 
 scenario("ingest-text: only a PASTED document is accepted: a file document, audio and a source with no text are refused", async ({ w }) => {
-  const file = await seedPasted({ pasted: false });
-  const audio = await seedPasted({ kind: "audio", pasted: false });
+  const file = await seedPasted({ parts: false });
+  const audio = await seedPasted({ kind: "audio", parts: false });
   const empty = await seedPasted({ storagePath: null });
   assert.equal((await call(w, FN, { sourceId: file })).status, 400);
   assert.equal((await call(w, FN, { sourceId: audio })).status, 400);
@@ -70,7 +70,7 @@ scenario("ingest-text: the text becomes numbered parts in source_pages, the part
   const s = await src(sid);
   assert.equal(s.status, "ready");
   assert.equal(s.kind, "document");
-  assert.equal(s.pasted, true);
+  assert.equal(s.has_parts, true);
   const rows = await parts(sid);
   assert.ok(rows.length > 1, "a long paste is more than one part");
   assert.equal(s.page_count, rows.length);
@@ -210,7 +210,7 @@ const PAGE_WORDS = /\bpages?\b\s*\d/i;
 /** A pasted source with `count` parts already stored, as ingest-text leaves it. */
 async function seedParts(count = 6, pasted = true) {
   const sid = await seedSource(db, USER_A, count);
-  if (pasted) await db.query(`update public.sources set pasted = true where id = $1`, [sid]);
+  if (pasted) await db.query(`update public.sources set has_parts = true where id = $1`, [sid]);
   return sid;
 }
 

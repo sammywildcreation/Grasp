@@ -4666,6 +4666,9 @@ Sam's rulings; **built, unverified by a person after the 12 Nov change** (he tes
 
 ### Paste text, and numbered parts (13 Nov 2026)
 
+**RENAMED 13 Nov 2026 (see "Word and text files" below): `sources.pasted` is now `sources.has_parts`, the job flag `pasted` is `parts`, `pastedDb` is `partsDb`, and the
+`SourceBody` prop is `numberedParts`.** The section below says `pasted` throughout because that is what it was when written; read it as `has_parts`. Nothing else in it changed.
+
 The Document tab's second pill ("Paste text", reference `Document upload — paste text`, `5596:15519`) is live. **Built; unverified by a person: this machine has no credentials, so the
 flow through a real session (paste, add, the title, a generated summary with its chips) has not been run.** The screen and the reader are on the style guide in both themes at 360 and 390.
 
@@ -4727,6 +4730,72 @@ flow through a real session (paste, add, the title, a generated summary with its
 - **Deploy order: apply `20261112220248_sources_pasted.sql` FIRST** (SQL Editor, then insert its `schema_migrations` row: version `20261112220248`, name `sources_pasted`): **the source page and the three generators now
   select `pasted`, and a column that does not exist is a PostgREST `42703` that 404s every source page and fails every generation start.** Then `npx supabase functions deploy ingest-text --project-ref <ref>`
   (new) and redeploy `generate-summary`, `generate-quiz`, `generate-flashcards` the same way, then the app. Until the generators are redeployed a pasted text would work but be unguarded against prose naming a page.
+
+### Word and text files: DOCX and TXT, as parts (13 Nov 2026)
+
+Sam designed the Documents box as "PDF, DOCX or TXT" and it was narrowed to PDF because that was the truth. It is true again. **Built; unverified by a person: this machine has no
+credentials, so no real upload has gone through a signed-in session.**
+
+- **THE INSIGHT, and the rule it sets: neither a .txt nor a .docx has real pages.** Word computes pagination at render time and does not store it; only a PDF has pages. So BOTH
+  use the PARTS system built for pasted text (runs of whole paragraphs, numbered from 1, cited "Part N", tapping scrolls and marks the passage). A text file is pasted text that arrived
+  as a file; a Word file is the same once its words are out. **Nothing was written twice**: `text-parts.ts`, the Part wording, the chips and the prose guard are reused as they were.
+- **THE FLAG, RENAMED: `sources.pasted` is `sources.has_parts`** (`20261113065558_sources_has_parts.sql`: a rename, so every existing row keeps its value and the check that a source
+  with parts is a document). It says what it means: "this source's places are PARTS, not pages". It stays ONE flag; there is no second beside it. The job flag on the three
+  generators is `parts`, the guard is `partsDb`, and `SourceBody`'s prop is `numberedParts` (not `hasParts`: `MediaRangeScope.test.mjs` forbids that word in the document reader
+  because it means "a picked part" there). **DEPLOY ORDER, and the window it leaves:** apply the migration, then redeploy `generate-summary`, `generate-quiz`, `generate-flashcards`
+  and `ingest-text` AT ONCE: the previous versions select the old column name and fail their start until replaced. Then the app (its upload inserts `has_parts`).
+- **`ingest-text` reads all three; `extract-document` is untouched** (a test asserts it knows nothing of parts, Word or text). The reader is chosen by the STORED object's extension, which
+  the server set from what it classified the upload as, so a client cannot choose it (a real .docx stored as `original.txt` is read as text and refused; text stored as
+  `original.docx` is refused as not Word). After the bytes are read it is one path: `checkText`, `cutParts`, `source_pages`, the title, ready. Words differ by `via`: a pasted source has
+  no `original_name` and keeps the paste box's refusals byte for byte; a file gets its own.
+- **THE DOCX LIBRARY: `mammoth` 1.12.3 (BSD-2, `extractRawText`), pinned exactly, in `_shared/docx-text.ts`.** Why it, and what was checked: it is the standard reader, it returns one
+  blank line between paragraphs (exactly what `cutParts` takes), and it RUNS where extraction runs (under Deno via `npm:`, as `unpdf` does). **mammoth 1.13.0, the newest when this was
+  written, FAILS under Deno 2.9.7** ("ExternalPromise.resolve is not a function": its promise layer assigns to `Object.prototype.__proto__`, which Deno disables); 1.8.0 to 1.12.3 all run.
+  1.12.3 is above the 1.11.0 that fixed an external-image path-read advisory, and `extractRawText` never touches images anyway. **Bump it only by running `npm run test:glue` on the new version.**
+  **NOT checked: the real Supabase edge runtime** (this machine runs Deno 2.9.7; the edge runtime is its own build). It is the unproved item that matters most; if mammoth does not load there,
+  `ingest-text` fails at import and the three paste paths fail with it, so check pasted text works after the deploy.
+- **WHAT IS AND IS NOT READ from a Word file, measured on real files:** the body: headings, list items and table cells, each its own paragraph, accents and Yorùbá tone marks intact.
+  **Not read, and not invented: headers, footers, footnotes, endnotes, text boxes, anything inside a picture.** A Word file whose substance is a footnote or a text box will read thin;
+  that is the honest limit, pinned by a test so a change shows.
+- **THE MEMORY GUARD, found by measurement, not assumed.** mammoth costs about 100 bytes of memory per byte of `word/document.xml` (a 1 MB body, about 620,000 characters, costs about 120 MB
+  over the runtime's own; a 92 KB file unpacked to a 4 MB body and 293 MB RSS). A function killed by memory leaves the source on "processing" for ever. So the zip's own DIRECTORY (fflate,
+  the only thing it is used for, never to read the document) says how big the body will be before anything is unpacked, and over `MAX_DOCUMENT_XML_BYTES` (2 MiB, about 100 times what
+  100,000 characters needs) is refused with the too-long sentence. **Known and stated: a heavily formatted Word file under 100,000 characters whose body is over 2 MiB is refused with a
+  sentence that talks about characters.** It is rare and the sentence is honest about the limit's intent. The directory could lie about sizes; that only hurts the liar's own request.
+- **Text files: encodings, and "a file that claims to be text may not be"** (`_shared/text-decode.ts`, pure). A byte-order mark says the encoding (UTF-8, UTF-16 LE or BE); UTF-32 is
+  refused. Otherwise: plainly-something-else magic bytes (PDF, zip, OLE, PNG, JPEG, GIF, gzip) refuse it, a NUL byte means binary, valid UTF-8 is UTF-8 (strict), and anything else is read as
+  **Windows-1252, the ONE fallback** (an old Notepad "ANSI" file; every byte maps, so this step cannot fail, which is why the last check exists), then control characters over 1% of the text refuse it.
+  It is a fallback, not detection; a file in another legacy code page (Cyrillic, Greek) will read as Windows-1252 and look wrong. That is the limit and it is not hidden.
+- **THE CAPS, true and stated.** The box says "PDF, DOCX or TXT. PDF up to 50MB; the others up to about 100,000 characters." The character cap is what the text is held to (the same as pasted
+  text; a 100,000-character document is about 35 pages). **Beneath it are byte guards, named when met, never a surprise:** Word 20 MB (a picture-heavy file: a 47 MB test file read with 142 MB
+  of memory, so 20 MB leaves room), text 1 MB (a pre-read saving: over it is over the character cap anyway). The real object's size is checked in the function, not the client's claim.
+- **Title: Grasp names the source from its content** (the audio rules, `cleanTitle`: six words or fewer, enforced in code; under 15 words is not titled). The file name stays as the honest
+  fallback; the model's title replaces it only while it is still the file name.
+- **Nothing downstream needed a special case**, proved: a Word file goes through summary, quiz and flashcards in `file-parts.test.ts`, citing PART numbers with no time anywhere, and the
+  prose guard refuses a question and an explanation that name a page (the test asserts the model DID name one, and that no other check was what stopped it).
+- **The classification** (`lib/upload.ts`): the type is trusted first (`text/plain` is text, the Word type is Word), then the extension (a browser may call a .docx a zip, or a .txt nothing).
+  **Not taken: `.doc`, `.rtf`, `.pages`, `.md`, `.odt`.** A file the Documents box cannot read is now told "That file type isn't supported. Try a PDF, DOCX or TXT file." where it used to be
+  told the audio formats. `documentHasParts` is the one place an upload's flag is decided.
+- **Real files, not stand-ins** (`_testing/fixtures`, all small, all committed): a .docx written by macOS's own writer (`textutil`), one from the `docx` library with headings, a numbered list, a
+  table, a footnote, a header, a footer and Yorùbá, a real Word 97 `.doc` made by `textutil` and renamed .docx, an empty .docx, a picture-only .docx, a 620,000-character .docx, and text in UTF-8, UTF-8 with
+  a mark, CRLF, UTF-16 LE, UTF-16 BE and Windows-1252. **No file written by Microsoft Word itself was available on this machine**; Word's own output is richer than either writer's (styles, fields,
+  tracked changes, comments). Run a real one before trusting it widely.
+- **COPY THAT IS MINE, FLAGGED** (none was drawn): the box's line "PDF, DOCX or TXT. PDF up to 50MB; the others up to about 100,000 characters." (the frame's was "PDF, DOCX or TXT, up to 50MB.",
+  which cannot be true of all three); "That file is over 20MB." / "That file is over 1MB." (the PDF's "over 50MB" is the sentence that was there); "That file type isn't supported. Try a PDF, DOCX
+  or TXT file."; and the six file refusals: *too long* "This has more text than Grasp can take from a Word or text file (the limit is about 100,000 characters). Save it as a PDF and upload that
+  instead."; *too short* "There is too little text in this file for Grasp to work from."; *no words* "There are no words in this file for Grasp to read."; *not text* "This doesn't look like a text file, so
+  Grasp can't read it."; *not Word* "This isn't a Word (.docx) file, so Grasp can't read it. Save it as .docx from Word, or paste the text instead."; *older or protected* "This is an older or
+  password-protected Word file, which Grasp can't open. Save a copy as .docx without a password, or paste the text instead."; *no text in it* "There is no text in this Word file. Grasp does not
+  read words inside images." (the last echoes the PDF's own no-text sentence). The suggestion "save it as a PDF" is true: a PDF is not held to the character cap.
+- **Proved:** `text-decode.test.mjs` (13, real files and the first-bytes, NUL and one-percent boundaries), `file-parts.test.ts` (24 scenarios through the real function and the real mammoth),
+  `DocumentFiles.test.mjs` and the upload tests. **Mutation: the full `npm run mutate:glue` pass is 446 (mutant, function) pairs, 0 survived, 0 skipped**, of which about 45 are new for Word and text files (`"file: "`, `"docx: "`, `"decode: "`, `"parts: "`), **all caught after the survivors were
+  fixed** (a guard behind a guard hid the Word byte guard until a real 3 MB Word file was read; a "reader fails" path nothing reached until a zip with a garbage body; one nonsense mutant of mine;
+  three KNOWN EQUIVALENTS removed and recorded in the runner: the UTF-8 mark, the UTF-32 refusals and the txt byte guard, each reproduced exactly by a later step), plus 22 scratch client mutants.
+- **Not proved:** a real upload in a signed-in session; a file written by Microsoft Word; the Supabase edge runtime loading mammoth and fflate and holding a 20 MB Word file in memory (the 142 MB
+  figure is a local measurement); a phone's file picker offering .docx and .txt; Safari and Firefox.
+- **Existing tests changed on purpose, each a pin on the PDF-only behaviour this change ended:** `DeadPromises` (the box names three), `upload.test` (Word and text are documents now; the not-accepted list is
+  .doc, .rtf, .pages, .md, .odt), `squeeze.test` (the document ceiling is by kind), `UploadPills.test` (the document picker), the two hash pins of the document reader in `MediaReaderPin` and
+  `MediaRange` (the prop was renamed; the markup is byte-identical for a document), and `PastedText.test` (the prop and column names).
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

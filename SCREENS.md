@@ -52,7 +52,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 
 | Section | Screen | State | Note |
 |---|---|---|---|
-| Document & Text | Document upload — file | built, verified by Sam | `/upload`, Document tab. PDF, up to 50MB. |
+| Document & Text | Document upload — file | built, verified by Sam | `/upload`, Document tab. **PDF, DOCX or TXT (13 Nov): the PDF as verified, up to 50MB, and a Word or text file read as numbered PARTS (cited "Part N", like pasted text), held to about 100,000 characters (Word 20MB, text 1MB as byte guards, named when met).** The Word and text paths are built, unverified: no signed-in session here, no file written by Microsoft Word itself, and the Supabase edge runtime loading the Word reader is untested. Six refusals, all flagged in CLAUDE.md: too long, too short, no words, not a text file, not a Word file, an older or password-protected Word file, and a Word file with no text. |
 | Document & Text | Document upload — processing | built, verified by Sam | The processing state; recorded as verified through use. |
 | Document & Text | Document upload — paste text | built, unverified (13 Nov) | The Document tab's second pill is live: a large box (on `bg/weak-50` with no border, **a recorded divergence: the frame draws it white with a `stroke/sub-300` border; the 7 Oct field ruling is newer, Sam will update the frame**), Sam's placeholder verbatim, and the frame's orange "Add text", disabled until the text can be added (200 characters or fewer is refused; the cap is 100,000 and says to upload a PDF). Added text becomes a document whose places are numbered PARTS: the reader labels them "Part N" and the chips say "Part N", scroll there and mark the passage for three seconds. Not seen in a signed-in session (no credentials here); the screen is on the style guide in both themes at 360 and 390. |
 | Video & Audio | Video - upload | built, unverified | Audio & video tab, **Upload Video** pill. Sam used the first build; the second pass (pills) was not re-confirmed. |
@@ -63,7 +63,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | Upload failed — retry | partial | A failed source shows "Grasp couldn't read this document." with Try again; the design's separate retry screen and its wording per cause were not built beyond that. |
 | 🚧 New screens | Upload rejected — too large | partial | A document over 50MB is refused; whether the drawn screen's wording is what shows was not checked. Audio and video have no size limit (length instead, "longer than two hours"). |
 | 🚧 New screens | Link failed — cannot fetch | not built | Links are Phase 7. **No copy exists for paywalls, login walls, blocked sites or PDFs that will not fetch. Do not invent it (CLAUDE.md, open design item).** |
-| — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Paste text is built (13 Nov). Still missing: the paste-a-link field from the frame is **not on this screen at all**; DOCX and TXT are drawn and not accepted. |
+| — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Paste text is built (13 Nov), and DOCX and TXT are accepted again (13 Nov). Still missing: the paste-a-link field from the frame is **not on this screen at all**. |
 
 ## Document and Text (the source page)
 
@@ -250,7 +250,7 @@ Things a person can reach that Sam's Figma does not draw. Several are rulings; s
 
 ## Half-wired from earlier blocks
 
-- ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass).
+- ~~Home tiles~~, ~~Paste text dead label~~, ~~sample-document promise~~, ~~DOCX/TXT format line~~: fixed 11 Nov (the dead-promises pass); DOCX and TXT themselves are accepted from 13 Nov and the format line is true again.
 - ~~"Forgot Password?"~~ fixed 11 Nov, and by code since 12 Nov. The Google button went live 12 Nov; Apple removed.
 - **Expired-OTP screen**: built and unreachable.
 - **Record part two**: segment confidence is stored and unused.

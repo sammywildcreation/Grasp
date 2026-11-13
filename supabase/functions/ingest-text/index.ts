@@ -1,10 +1,14 @@
 /// <reference path="../_shared/edge-runtime.d.ts" />
 /**
- * ingest-text (12 Nov 2026)
+ * ingest-text (12 Nov 2026; Word and text files 13 Nov 2026)
  *
- * The Document tab's "Paste text": reads the text the browser stored, cuts it into numbered PARTS (runs of whole paragraphs, see
- * `_shared/text-parts.ts`), writes them as `source_pages` rows so everything downstream reads them as it reads a document's pages, has
- * Grasp write the title, and flips the source to ready, or to failed with a reason that says what went wrong.
+ * Everything with PARTS rather than pages comes through here: the Document tab's "Paste text", a .txt file and a .docx file. A text file is
+ * pasted text that arrived as a file, and a Word file is the same once its words are out, so the three differ only in how the stored object
+ * is READ (`text-decode.ts` for text, `docx-text.ts` for Word, chosen by the stored object's extension, which the server set from what it
+ * classified the upload as and the client cannot choose). After that it is one path: the text is cut into numbered PARTS (runs of whole
+ * paragraphs, see `_shared/text-parts.ts`), written as `source_pages` rows so everything downstream reads them as it reads a document's pages,
+ * titled by Grasp from what it says, and the source flipped to ready, or to failed with a reason that says what went wrong.
+ * A PDF never comes here: `extract-document` is a separate, verified function and is untouched.
  *
  * The same shape as extract-document: 202 at once, the work in the background, status in the database. The source stays `processing`
  * until the parts are written AND the title step has run, so the reader lands with the title in place; a title that cannot be written is
@@ -13,10 +17,12 @@
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { callClaude } from "../_shared/generation.ts";
 import { MAX_TITLE_TOKENS } from "../_shared/transcription.ts";
-import { checkText, cutParts, refusalFor } from "../_shared/text-parts.ts";
+import { checkText, cutParts, FILE_REFUSALS, MAX_DOCX_BYTES, MAX_TXT_BYTES, refusalFor, type TextVia } from "../_shared/text-parts.ts";
+import { decodeText } from "../_shared/text-decode.ts";
+import { readDocx } from "../_shared/docx-text.ts";
 import { cleanTitle, textTitleSystemPrompt, titleInput, worthTitling } from "../_shared/text-source.ts";
 
-async function ingest(sourceId: string, storagePath: string, fileTitle: string) {
+async function ingest(sourceId: string, storagePath: string, fileTitle: string, via: TextVia) {
   const db = serviceClient();
 
   const fail = async (code: string, message: string) => {
@@ -27,9 +33,28 @@ async function ingest(sourceId: string, storagePath: string, fileTitle: string) 
     const { data: file, error: dlError } = await db.storage.from("sources").download(storagePath);
     if (dlError || !file) return fail("download_failed", dlError?.message ?? "The text was not found in storage.");
 
-    const checked = checkText(await file.text());
+    const isWord = storagePath.toLowerCase().endsWith(".docx");
+    // The size is the real one, read from the object, not the client's claim. A file over its guard is refused before anything is read.
+    if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) return fail("text_too_long", refusalFor("too_long", via));
+    const bytes = new Uint8Array(await file.arrayBuffer());
+
+    let raw: string;
+    if (isWord) {
+      const word = await readDocx(bytes);
+      if (!word.ok) {
+        if (word.reason === "too_big") return fail("text_too_long", refusalFor("too_long", via));
+        return fail(word.reason === "docx_empty" ? "docx_no_text" : word.reason === "old_word" ? "docx_old_format" : "not_docx", FILE_REFUSALS[word.reason]);
+      }
+      raw = word.text;
+    } else {
+      const text = decodeText(bytes);
+      if (!text.ok) return fail("text_not_text", FILE_REFUSALS.not_text);
+      raw = text.text;
+    }
+
+    const checked = checkText(raw);
     if (!checked.ok) {
-      return fail(`text_${checked.reason}`, refusalFor(checked.reason));
+      return fail(`text_${checked.reason}`, refusalFor(checked.reason, via));
     }
 
     const parts = cutParts(checked.text);
@@ -91,13 +116,13 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, kind, pasted, storage_path, title")
+    .select("id, kind, has_parts, storage_path, title, original_name")
     .eq("id", sourceId)
     .single();
 
   if (!source) return json({ error: "Not found" }, 404);
-  if (source.kind !== "document" || !source.pasted) {
-    return json({ error: "ingest-text only handles pasted text" }, 400);
+  if (source.kind !== "document" || !source.has_parts) {
+    return json({ error: "ingest-text only handles sources with parts" }, 400);
   }
   if (!source.storage_path) return json({ error: "Source has no text" }, 400);
 
@@ -106,6 +131,7 @@ Deno.serve(async (req) => {
     .update({ status: "processing", error_code: null, error_message: null })
     .eq("id", sourceId);
 
-  EdgeRuntime.waitUntil(ingest(sourceId, source.storage_path, source.title));
+  // Pasted text has no file name; a file a reader brought does. That is all the words differ on.
+  EdgeRuntime.waitUntil(ingest(sourceId, source.storage_path, source.title, source.original_name ? "file" : "paste"));
   return json({ status: "processing" }, 202);
 });

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { classifyUpload, isTimedKind, isTimedUpload, maxBytesFor, MAX_AUDIO_BYTES } from "@/lib/upload";
+import { classifyUpload, documentHasParts, documentOverSizeMessage, isTimedKind, isTimedUpload, maxBytesForUpload, MAX_AUDIO_BYTES } from "@/lib/upload";
 import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
 import { checkRange } from "@/lib/media-range";
@@ -46,10 +46,10 @@ export async function createUpload(
   }
   // The audio path through the browser's squeezer is `createAudioUpload`, which has no byte limit. This one is a document's, and the
   // old single-file route for audio, which keeps Groq's cap because the file it takes is what gets transcribed.
-  if (upload.kind === "audio" ? size > MAX_AUDIO_BYTES : size > maxBytesFor(upload.kind)) {
+  if (upload.kind === "audio" ? size > MAX_AUDIO_BYTES : size > maxBytesForUpload(upload)) {
     return {
       ok: false,
-      error: upload.kind === "audio" ? "That file is over 25MB." : "That file is over 50MB.",
+      error: upload.kind === "audio" ? "That file is over 25MB." : documentOverSizeMessage(upload),
     };
   }
 
@@ -68,6 +68,8 @@ export async function createUpload(
     .insert({
       user_id: String(user.sub),
       kind: upload.kind,
+      // A Word or text file has PARTS, not pages (13 Nov 2026), exactly as pasted text does; a PDF is the one document with pages.
+      has_parts: documentHasParts(upload),
       title: name.replace(/\.[^.]+$/, ""),
       original_name: name,
       mime_type: mimeType,
@@ -462,7 +464,7 @@ export async function createTextUpload(title: string, chars: number): Promise<Te
     .insert({
       user_id: String(user.sub),
       kind: "document",
-      pasted: true,
+      has_parts: true,
       title: (title.trim() || "Pasted text").slice(0, 80),
       mime_type: "text/plain",
       size_bytes: Math.floor(chars),

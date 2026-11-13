@@ -117,6 +117,9 @@ export function cutParts(text: string): TextPart[] {
   return groups.map((g, i) => ({ part: i + 1, text: g.join(PART_JOINER) }));
 }
 
+/** How a source with parts got here: typed or pasted into the box, or brought as a file (.txt or .docx). The words differ; the rules do not. */
+export type TextVia = "paste" | "file";
+
 /**
  * What is said when a paste cannot be used: one wording for the browser, the server action and the function. MINE, flagged in CLAUDE.md
  * (the cap's sentence is the one Sam asked to have proposed). "Upload it as a PDF" is true: a PDF is the one file the Document tab takes.
@@ -127,6 +130,30 @@ export const TEXT_REFUSALS = {
   no_letters: "There are no words in that for Grasp to read.",
 } as const;
 
-export function refusalFor(reason: "too_short" | "too_long" | "no_letters"): string {
-  return TEXT_REFUSALS[reason];
+/**
+ * The same refusals for a FILE (a .txt or .docx, 13 Nov 2026), plus the ones only a file can earn. MINE, flagged. Each says what is wrong and what
+ * to do, and the two that blame the file (`not_text`, `not_docx`) never blame the reader.
+ */
+export const FILE_REFUSALS = {
+  too_long: `This has more text than Grasp can take from a Word or text file (the limit is about ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters). Save it as a PDF and upload that instead.`,
+  too_short: "There is too little text in this file for Grasp to work from.",
+  no_letters: "There are no words in this file for Grasp to read.",
+  /** A file named .txt that is not text (a picture, a PDF, a zip, an unreadable encoding). */
+  not_text: "This doesn't look like a text file, so Grasp can't read it.",
+  /** A file named .docx that is not a Word file. */
+  not_docx: "This isn't a Word (.docx) file, so Grasp can't read it. Save it as .docx from Word, or paste the text instead.",
+  /** An older Word file (.doc) or a password-protected one: both are the same old container, which Grasp does not open. */
+  old_word: "This is an older or password-protected Word file, which Grasp can't open. Save a copy as .docx without a password, or paste the text instead.",
+  /** A Word file with no words in it at all: empty, or only pictures. */
+  docx_empty: "There is no text in this Word file. Grasp does not read words inside images.",
+} as const;
+
+export type FileRefusal = keyof typeof FILE_REFUSALS;
+
+export function refusalFor(reason: "too_short" | "too_long" | "no_letters", via: TextVia = "paste"): string {
+  return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];
 }
+
+/** Byte guards on what is brought as a file, before anything is read. The character cap above is what matters for the text itself. */
+export const MAX_TXT_BYTES = 1024 * 1024;
+export const MAX_DOCX_BYTES = 20 * 1024 * 1024;

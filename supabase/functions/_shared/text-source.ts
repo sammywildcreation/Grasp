@@ -1,5 +1,5 @@
 /**
- * Pasted text: the words the model is given to name it. The rules for what a title may be are `cleanTitle`'s, the same ones audio's title step
+ * Pasted text, a .txt file or a .docx file: the words the model is given to name it. The rules for what a title may be are `cleanTitle`'s, the same ones audio's title step
  * uses (six words or fewer, no placeholder, no number, enforced in code and never trusted to the prompt), so there is one definition.
  */
 import { cleanTitle, titleInput, TITLE_MAX_WORDS, worthTitling } from "./transcription.ts";
@@ -7,7 +7,7 @@ import { cleanTitle, titleInput, TITLE_MAX_WORDS, worthTitling } from "./transcr
 export { cleanTitle, titleInput, worthTitling };
 
 export function textTitleSystemPrompt(): string {
-  return `You name a piece of text for the person who pasted it.
+  return `You name a piece of text for the person who brought it.
 
 You are given the opening of it. Write a title of at most ${TITLE_MAX_WORDS} words that says what the text is about, using only what is actually written in it.
 

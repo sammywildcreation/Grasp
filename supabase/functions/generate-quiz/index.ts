@@ -51,7 +51,7 @@ import {
 } from "../_shared/quiz-request.ts";
 import { runQuiz, type QuizFinish, type QuizStore } from "../_shared/quiz-run.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
-import { pastedDb } from "../_shared/text-store.ts";
+import { partsDb } from "../_shared/text-store.ts";
 import { isTimedMedia, sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
@@ -100,8 +100,8 @@ type Job = {
   thinking?: ThinkingMode;
   /** The source is a recording: see `run()` and `_shared/transcript-store.ts`. Rides the handover on the job. */
   recording?: boolean;
-  /** The source is pasted text: the run is handed `pastedDb` (`_shared/text-store.ts`). Rides the handover. */
-  pasted?: boolean;
+  /** The source has PARTS (pasted text, or a .txt or .docx file): the run is handed `partsDb` (`_shared/text-store.ts`). Rides the handover. */
+  parts?: boolean;
   /** The part of the recording the reader picked, read ONCE when the run started (null: the whole). Rides the handover, so a continuation cuts the transcript as the run it continues did. */
   range?: TimeScope | null;
 };
@@ -379,8 +379,8 @@ async function run(job: Job) {
   // behind the unit/time translation shared with the summary (`_shared/transcript-store.ts`).
   const db = job.recording
     ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })
-    : job.pasted
-      ? pastedDb(rawDb)
+    : job.parts
+      ? partsDb(rawDb)
       : rawDb;
   const store = supabaseQuizStore(db, job);
   const started = Date.now();
@@ -522,7 +522,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, page_count, kind, pasted, range_start_ms, range_end_ms")
+    .select("id, user_id, status, page_count, kind, has_parts, range_start_ms, range_end_ms")
     .eq("id", sourceId)
     .single();
 
@@ -812,7 +812,7 @@ Deno.serve(async (req) => {
       runId: runRow.id,
       quizRunId: quizRunId!,
       ...(recording ? { recording: true, range } : {}),
-      ...(source.pasted ? { pasted: true } : {}),
+      ...(source.has_parts ? { parts: true } : {}),
       thinking,
     }),
   );

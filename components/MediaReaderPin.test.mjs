@@ -158,9 +158,9 @@ test("the document reader's markup is exactly what it was: pinned by a hash, so 
   const body = read("./SourceBody.tsx");
   const a = body.indexOf("            {media ?? (");
   const b = body.indexOf("              </>\n            )}", a) + "              </>\n            )}".length;
-  // CHANGED ON PURPOSE (13 Nov 2026, pasted text): the one label in this branch reads `{pasted ? "Part" : "Page"}` instead of `Page`. It renders byte-identical markup for a
-  // document (`pasted` is false), and nothing else in the branch moved: the wrapper that provides the unit is a separate component around the reader.
-  assert.equal(sha(body.slice(a, b)), "a37cb63844565c28df547cd8b859ca86d4e49bab47c119d6610fd8f1654f0808", "SourceBody's document branch");
+  // CHANGED ON PURPOSE (13 Nov 2026, pasted text): the one label in this branch reads `{numberedParts ? "Part" : "Page"}` instead of `Page` (the prop was `pasted`, then `numberedParts` when Word and text files joined, 13 Nov 2026). It renders byte-identical markup for a
+  // document (`numberedParts` is false), and nothing else in the branch moved: the wrapper that provides the unit is a separate component around the reader.
+  assert.equal(sha(body.slice(a, b)), "3feac6ea219bcb6c37047ab040993b82c0535ef375da2fdc8a7f95fb4d4e3587", "SourceBody's document branch");
   assert.equal(sha(read("./PdfDocument.tsx")), "0abd163444333e2a9f7ab35d2083374a100b23b42a5405cb609509e555870936", "PdfDocument");
   assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e", "DocumentText");
 });

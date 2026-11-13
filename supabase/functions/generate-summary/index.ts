@@ -43,7 +43,7 @@ import { claimActivity, isRunning, RUNNING_WINDOW_MS } from "../_shared/claim.ts
 import { supabaseClaimStore } from "../_shared/claim-store.ts";
 import { RunCancelled } from "../_shared/run-core.ts";
 import { loadRecordingUnits, recordingDb } from "../_shared/transcript-store.ts";
-import { pastedDb } from "../_shared/text-store.ts";
+import { partsDb } from "../_shared/text-store.ts";
 import { isTimedMedia, sameScope, scopeFromColumns, type TimeScope } from "../_shared/transcript-units.ts";
 
 /** Bump when the prompt changes, so rejection rates stay comparable. */
@@ -237,8 +237,8 @@ type Job = {
    * function knows. Rides on the job, so a handover stays a recording's run.
    */
   recording?: boolean;
-  /** The source is pasted text: the run is handed `pastedDb`, which only refuses prose that names a page number (`_shared/text-store.ts`). Rides the handover. */
-  pasted?: boolean;
+  /** The source has PARTS (pasted text, or a .txt or .docx file): the run is handed `partsDb`, which only refuses prose that names a page number (`_shared/text-store.ts`). Rides the handover. */
+  parts?: boolean;
   /**
    * The part of a recording the reader picked, read ONCE when the run started (null: the whole recording). It rides on the job, like
    * `recording`, so a handover cuts the transcript exactly as the run it continues did, even if the reader changes the range meanwhile.
@@ -250,7 +250,7 @@ async function run(job: Job) {
   const rawDb = serviceClient();
   // A document's run is handed the service client itself, exactly as before. A recording's is handed the same client
   // behind the unit/time translation; the rest of this function cannot tell the difference.
-  const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : job.pasted ? pastedDb(rawDb) : rawDb;
+  const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : job.parts ? partsDb(rawDb) : rawDb;
   const started = Date.now();
 
   const fail = async (code: string, message: string) => {
@@ -912,7 +912,7 @@ Deno.serve(async (req) => {
   const caller = callerClient(auth);
   const { data: source } = await caller
     .from("sources")
-    .select("id, user_id, status, kind, pasted, range_start_ms, range_end_ms")
+    .select("id, user_id, status, kind, has_parts, range_start_ms, range_end_ms")
     .eq("id", sourceId)
     .single();
 
@@ -1059,7 +1059,7 @@ Deno.serve(async (req) => {
       cursor: resuming ? (prior!.resume_cursor as number) : 0,
       prune: resuming,
       ...(isTimedMedia(source.kind) ? { recording: true, range } : {}),
-      ...(source.pasted ? { pasted: true } : {}),
+      ...(source.has_parts ? { parts: true } : {}),
     }),
   );
 

@@ -11,11 +11,27 @@
  * module like this one.
  */
 
-/** The upload screen says "PDF, up to 50MB." */
+import { MAX_DOCX_BYTES, MAX_TXT_BYTES } from "../supabase/functions/_shared/text-parts";
+
+/** A PDF's ceiling. The upload screen says "PDF up to 50MB." */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-/** DOCX and TXT go back when they work. */
+export { MAX_DOCX_BYTES, MAX_TXT_BYTES };
+
+/**
+ * The documents Grasp takes (13 Nov 2026): a PDF, a Word file and a text file. Only a PDF has real pages. A .docx and a .txt have PARTS (runs of
+ * whole paragraphs), exactly as pasted text does, and go down the same path (`ingest-text`); a PDF goes down `extract-document`, untouched.
+ */
 export const ACCEPTED_MIME_TYPES = new Set(["application/pdf"]);
+
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const TEXT_MIME = "text/plain";
+
+/** The `accept` list of the Document picker: types and extensions, because some browsers report a .docx as a zip and a .txt as nothing. */
+export const DOCUMENT_ACCEPT = ["application/pdf", DOCX_MIME, TEXT_MIME, ".pdf", ".docx", ".txt"].join(",");
+
+/** Whether an uploaded document has parts (a Word or text file) rather than pages (a PDF). The one place this is decided for an upload. */
+export const documentHasParts = (upload: UploadClass): boolean => upload.kind === "document" && upload.ext !== "pdf";
 
 /**
  * Groq's free-tier ceiling per file (https://console.groq.com/docs/speech-to-text). The Edge Function carries the same number as
@@ -70,7 +86,7 @@ export const AUDIO_ACCEPT = [...Object.keys(AUDIO_MIME_EXTENSIONS), ...[...AUDIO
 /** The `accept` list for the VIDEO picker (and for choosing a video's file again). Video only. */
 export const VIDEO_ACCEPT = [...Object.keys(VIDEO_MIME_EXTENSIONS), ...[...VIDEO_EXTENSIONS].map((e) => `.${e}`)].join(",");
 
-export type UploadClass = { kind: "document"; ext: "pdf" } | { kind: "audio"; ext: string } | { kind: "video"; ext: string };
+export type UploadClass = { kind: "document"; ext: "pdf" | "docx" | "txt" } | { kind: "audio"; ext: string } | { kind: "video"; ext: string };
 
 /** Audio and video are brought the same way (squeezed here, transcribed there); only a document is not. */
 export const isTimedUpload = (kind: UploadClass["kind"]): kind is "audio" | "video" => kind === "audio" || kind === "video";
@@ -81,11 +97,16 @@ export const isTimedUpload = (kind: UploadClass["kind"]): kind is "audio" | "vid
  */
 export function classifyUpload(name: string, mimeType: string): UploadClass | null {
   if (ACCEPTED_MIME_TYPES.has(mimeType)) return { kind: "document", ext: "pdf" };
+  if (mimeType === DOCX_MIME) return { kind: "document", ext: "docx" };
+  if (mimeType === TEXT_MIME) return { kind: "document", ext: "txt" };
   const byType = AUDIO_MIME_EXTENSIONS[mimeType.toLowerCase()];
   if (byType) return { kind: "audio", ext: byType };
   const videoByType = VIDEO_MIME_EXTENSIONS[mimeType.toLowerCase()];
   if (videoByType) return { kind: "video", ext: videoByType };
   const ext = name.includes(".") ? name.split(".").pop()!.toLowerCase() : "";
+  // A browser may call a .docx a zip, or a .txt nothing at all: the extension is the fallback, as for audio.
+  if (ext === "docx") return { kind: "document", ext: "docx" };
+  if (ext === "txt") return { kind: "document", ext: "txt" };
   if (AUDIO_EXTENSIONS.has(ext)) return { kind: "audio", ext };
   if (VIDEO_EXTENSIONS.has(ext)) return { kind: "video", ext };
   return null;
@@ -97,6 +118,27 @@ export function classifyUpload(name: string, mimeType: string): UploadClass | nu
  */
 export const maxBytesFor = (kind: UploadClass["kind"]) =>
   kind === "audio" || kind === "video" ? Number.POSITIVE_INFINITY : MAX_UPLOAD_BYTES;
+
+/** The ceiling for THIS upload: a PDF 50MB, a Word file 20MB, a text file 1MB, audio and video none. */
+export function maxBytesForUpload(upload: UploadClass): number {
+  if (upload.kind !== "document") return Number.POSITIVE_INFINITY;
+  return upload.ext === "docx" ? MAX_DOCX_BYTES : upload.ext === "txt" ? MAX_TXT_BYTES : MAX_UPLOAD_BYTES;
+}
+
+/** What is said when a document is over its ceiling. MINE, flagged: the PDF's is the sentence that was always there; the others are the same shape. */
+export function documentOverSizeMessage(upload: UploadClass): string {
+  return upload.kind === "document" && upload.ext === "docx"
+    ? "That file is over 20MB."
+    : upload.kind === "document" && upload.ext === "txt"
+      ? "That file is over 1MB."
+      : "That file is over 50MB.";
+}
+
+/** What the Documents box says it takes, and what the limits are, in full: byte caps are enforced and named when met, so the line gives the one a reader meets first. */
+export const DOCUMENT_FORMATS = "PDF, DOCX or TXT. PDF up to 50MB; the others up to about 100,000 characters.";
+
+/** What a file the Documents box cannot read is told. MINE, flagged. (The Audio & video tab keeps its own wording.) */
+export const DOCUMENT_UNSUPPORTED = "That file type isn't supported. Try a PDF, DOCX or TXT file.";
 
 /** The same question about a stored `sources.kind` (a string from the database): audio, video, and a recording made with the Record tab (11 Nov 2026). */
 export const isTimedKind = (kind: string | null | undefined): boolean => kind === "audio" || kind === "video" || kind === "recording";

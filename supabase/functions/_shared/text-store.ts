@@ -1,7 +1,7 @@
 /**
  * The prose guard for PASTED TEXT (13 Nov 2026, Sam's ruling).
  *
- * A pasted text has PARTS, not pages (`text-parts.ts`), and the rule is that no page number ever reaches someone whose source has no pages. The
+ * A source with PARTS (pasted text, a .txt or .docx file) has no pages (`text-parts.ts`), and the rule is that no page number ever reaches someone whose source has no pages. The
  * generators' prompts say "page" to the model (shared, and unchanged), so a section, a question or a card can name one in its own words ("as
  * page 3 explains"). Audio is guarded against exactly that (`recordingDb`); this is the same guard for text, and ONLY the guard.
  *
@@ -13,7 +13,7 @@
  *   - an activity's "Pages not covered: 3, 4" is written as "Parts not covered: 3, 4".
  * The evidence is the author's own words and is never checked (their text may say "see page 3"). The guards are the recording's, imported.
  *
- * Applied only when a run is for pasted text. For anything else `pastedDb` is never called and the function is the path Sam verified.
+ * Applied only when a run is for a source with parts. For anything else `partsDb` is never called and the function is the path Sam verified.
  */
 import {
   answering,
@@ -44,12 +44,12 @@ function mapWrite(table: string, method: string, args: unknown[]): unknown[] {
       if (Array.isArray(out.sections)) {
         out.sections = (out.sections as Row[]).filter((s) => {
           const bad = s && typeof s === "object" && sectionNamesAPageNumber(s);
-          if (bad) console.warn("generate-summary: a section named a page number for pasted text; not stored");
+          if (bad) console.warn("generate-summary: a section named a page number for a source with parts; not stored");
           return !bad;
         });
       }
       if (typeof out.overview === "string" && PAGE_NUMBER.test(out.overview)) {
-        console.warn("generate-summary: the overview named a page number for pasted text; stored as nothing");
+        console.warn("generate-summary: the overview named a page number for a source with parts; stored as nothing");
         out.overview = "";
       }
       return out;
@@ -61,14 +61,14 @@ function mapWrite(table: string, method: string, args: unknown[]): unknown[] {
   if (table === "quiz_questions" && Array.isArray(rows)) {
     rows = rows.filter((r) => {
       const bad = r && typeof r === "object" && namesAPageNumber(r as Row);
-      if (bad) console.warn(`generate-quiz: slot ${String((r as Row).slot)} named a page number for pasted text; not stored`);
+      if (bad) console.warn(`generate-quiz: slot ${String((r as Row).slot)} named a page number for a source with parts; not stored`);
       return !bad;
     });
   }
   if (table === "flashcards" && Array.isArray(rows)) {
     rows = rows.filter((r) => {
       const bad = r && typeof r === "object" && cardNamesAPageNumber(r as Row);
-      if (bad) console.warn(`generate-flashcards: slot ${String((r as Row).slot)} named a page number for pasted text; not stored`);
+      if (bad) console.warn(`generate-flashcards: slot ${String((r as Row).slot)} named a page number for a source with parts; not stored`);
       return !bad;
     });
   }
@@ -97,9 +97,9 @@ function wrapBuilder(table: string, builder: any): any {
 
 const GUARDED = new Set(["summaries", "activities", "quiz_questions", "flashcards"]);
 
-/** The client a pasted text's run uses in place of the service client. Anything it does not guard is the real client, untouched. */
+/** The client a run for a source with parts uses in place of the service client. Anything it does not guard is the real client, untouched. */
 // deno-lint-ignore no-explicit-any
-export function pastedDb<T extends { from: (table: string) => any }>(raw: T): T {
+export function partsDb<T extends { from: (table: string) => any }>(raw: T): T {
   return new Proxy(raw, {
     get(target, prop) {
       if (prop === "from") {

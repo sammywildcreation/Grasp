@@ -106,10 +106,10 @@ test("a citation chip into pasted text reads Part N, and Page N for a document",
 test("the reader labels each place Part N for pasted text, and Page N for a document", () => {
   const pages = [{ page: 1, text: "First paragraph of the first part." }, { page: 2, text: "Second part, with its own words." }];
   const render = (pasted) => visible(renderToStaticMarkup(createElement(SourceBody, {
-    title: "T", pageCount: 2, pdfUrl: null, pages, outline: [], summary: null, initialMade: [], initialView: "text", pasted,
+    title: "T", pageCount: 2, pdfUrl: null, pages, outline: [], summary: null, initialMade: [], initialView: "text", numberedParts: pasted,
   })));
   const html = (pasted) => renderToStaticMarkup(createElement(SourceBody, {
-    title: "T", pageCount: 2, pdfUrl: null, pages, outline: [], summary: null, initialMade: [], initialView: "text", pasted,
+    title: "T", pageCount: 2, pdfUrl: null, pages, outline: [], summary: null, initialMade: [], initialView: "text", numberedParts: pasted,
   }));
   assert.match(render(true), /Part 1/);
   assert.match(render(true), /Part 2/);
@@ -128,7 +128,7 @@ test("every component that says a page word for a document routes it through the
     "FlashcardSetup.tsx": [/w\(COPY\.subtitle\)/],
     "QuizSetup.tsx": [/w\(quizSubtitle\(media, part\)\)/],
     "PageChip.tsx": [/useIsTextSource/, /highlightSourcePart/],
-    "SourceBody.tsx": [/SourceUnitProvider parts=\{Boolean\(props\.pasted\)\}/, /pasted \? "Part" : "Page"/],
+    "SourceBody.tsx": [/SourceUnitProvider parts=\{Boolean\(props\.numberedParts\)\}/, /numberedParts \? "Part" : "Page"/],
   };
   for (const [file, res] of Object.entries(pins)) {
     const src = fs.readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
@@ -226,7 +226,7 @@ test("the Paste text pill starts ingestion for text, never extraction, and watch
 test("the server action makes a pasted DOCUMENT with the flag set, refuses a count outside the limits, and stores the text as original.txt (source pins)", () => {
   const a = fs.readFileSync(new URL("../app/(app)/actions.ts", import.meta.url), "utf8");
   const fn = a.slice(a.indexOf("export async function createTextUpload"), a.indexOf("export async function startTextIngest"));
-  assert.match(fn, /kind: "document",\s+pasted: true,/);
+  assert.match(fn, /kind: "document",\s+has_parts: true,/);
   assert.match(fn, /chars > MAX_TEXT_CHARS/);
   assert.match(fn, /chars < MIN_TEXT_CHARS/);
   assert.match(fn, /original\.txt/);
@@ -236,10 +236,10 @@ test("the server action makes a pasted DOCUMENT with the flag set, refuses a cou
 
 test("the source page signs no file for a pasted text and hands the reader the flag (source pins)", () => {
   const p = fs.readFileSync(new URL("../app/(app)/sources/[id]/page.tsx", import.meta.url), "utf8");
-  assert.match(p, /created_at, pasted"/);
-  assert.match(p, /!source\.pasted &&/, "nothing is signed for a pasted text");
-  assert.match(p, /source\.kind === "document" && !source\.pasted \?/, "and no PDF is offered for one");
-  assert.match(p, /pasted=\{Boolean\(source\.pasted\)\}/);
+  assert.match(p, /created_at, has_parts"/);
+  assert.match(p, /!source\.has_parts &&/, "nothing is signed for a pasted text");
+  assert.match(p, /source\.kind === "document" && !source\.has_parts \?/, "and no PDF is offered for one");
+  assert.match(p, /numberedParts=\{Boolean\(source\.has_parts\)\}/);
 });
 
 test("the working screen and the ingest function never say page to a pasted text", () => {

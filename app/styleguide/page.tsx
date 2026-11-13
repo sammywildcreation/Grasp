@@ -314,7 +314,7 @@ function Gallery() {
           <SourceBox
             icon="cloud-upload"
             title="Documents"
-            formats="PDF"
+            formats="PDF, DOCX, TXT"
             href="/upload"
           />
           <SourceBox
@@ -874,7 +874,7 @@ State the counterfactual and how confident you are in it.`}
             title="Measuring social impact"
             pageCount={GALLERY_PAGES.length}
             pdfUrl={null}
-            pasted
+            numberedParts
             initialMade={["summary"]}
             initialView="text"
             pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}

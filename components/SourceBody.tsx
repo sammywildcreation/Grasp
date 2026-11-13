@@ -78,7 +78,7 @@ type SheetHeight = "closed" | "full" | "half";
  */
 export function SourceBody(props: React.ComponentProps<typeof SourceBodyInner>) {
   return (
-    <SourceUnitProvider parts={Boolean(props.pasted)}>
+    <SourceUnitProvider parts={Boolean(props.numberedParts)}>
       <SourceBodyInner {...props} />
     </SourceUnitProvider>
   );
@@ -94,7 +94,7 @@ function SourceBodyInner({
   initialMade,
   initialView,
   media,
-  pasted = false,
+  numberedParts = false,
 }: {
   title: string;
   pageCount: number | null;
@@ -132,7 +132,7 @@ function SourceBodyInner({
   /** An audio source's player and tabs. When present it takes the place of the pages and the document toolbar. */
   media?: ReactNode;
   /** Pasted text (12 Nov 2026): a document whose places are PARTS. It has no file, so the reader is the text alone, and it says "Part" wherever a page would be said. */
-  pasted?: boolean;
+  numberedParts?: boolean;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
@@ -518,7 +518,7 @@ function SourceBodyInner({
                       data-page-label=""
                       className="text-micro-label uppercase tracking-wide text-text-soft-400"
                     >
-                      {pasted ? "Part" : "Page"} {p.page}
+                      {numberedParts ? "Part" : "Page"} {p.page}
                     </p>
                     <DocumentText text={p.text} />
                   </div>
