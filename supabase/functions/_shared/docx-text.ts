@@ -24,7 +24,11 @@ import mammoth from "npm:mammoth@1.12.3";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { sniffContainer } from "./text-decode.ts";
 
-/** The most `word/document.xml` Grasp will unpack. 2 MiB is about 100 times what 100,000 characters of ordinary text needs. */
+/**
+ * The most `word/document.xml` Grasp will unpack: the REAL limit on a Word file, from memory. Measured: about 100 bytes of memory per byte of body (1 MB of body, about
+ * 620,000 characters of light markup, costs about 120 MB over the runtime's own; a 3.9 MB body 293 MB in all). 2 MiB is about 1.2 million characters of light markup,
+ * about 500,000 of ordinary Word markup (about 4 bytes of XML a character) and about 240,000 of very heavy markup (a textutil-made file runs 9).
+ */
 export const MAX_DOCUMENT_XML_BYTES = 2 * 1024 * 1024;
 
 export type DocxRead =

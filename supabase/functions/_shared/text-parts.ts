@@ -30,8 +30,17 @@ export const PART_MIN_TAIL_CHARS = 1000;
  */
 export const BLOCK_SPLIT_CHARS = PART_TARGET_CHARS * 2;
 
-/** About a hundred thousand characters, the cap Sam named. */
+/** About a hundred thousand characters: the cap on what is PASTED (nobody pastes a book, and a browser text box holding more is miserable). Uploaded files have their own, below. */
 export const MAX_TEXT_CHARS = 100_000;
+
+/**
+ * The cap on the text of an UPLOADED Word or text file (13 Nov 2026, Sam's ruling: pasting and uploading are different acts). One million characters, chosen from
+ * measurement so it is above normal use and the real guard is what people meet: real PDFs through Grasp's own extractor give 594 to 760 characters a page on
+ * slide-like and mixed documents (a 152-page one is 93,828 characters, a 470-page one 357,091) and about 2,500 on dense prose, so a 400-page prose book is
+ * about a million. Past this the run would also be a very large generation bill for one source. For a Word file the memory guard (`MAX_DOCUMENT_XML_BYTES`) usually
+ * bites first (about 500,000 characters at ordinary markup), so this number is what a plain text file meets.
+ */
+export const MAX_FILE_TEXT_CHARS = 1_000_000;
 
 /**
  * Less than this cannot make a summary, a quiz or a flashcard: the generators call a page of 200 characters or fewer one that can credibly
@@ -54,9 +63,9 @@ export function normaliseText(raw: string): string {
 }
 
 /** Is this text something Grasp can work from? The same answer in the browser, the action and the function. */
-export function checkText(raw: string): TextCheck {
+export function checkText(raw: string, max: number = MAX_TEXT_CHARS): TextCheck {
   const text = normaliseText(typeof raw === "string" ? raw : "");
-  if (text.length > MAX_TEXT_CHARS) return { ok: false, reason: "too_long" };
+  if (text.length > max) return { ok: false, reason: "too_long" };
   if (!/\p{L}/u.test(text) || text.length === 0) return { ok: false, reason: "no_letters" };
   if (text.length < MIN_TEXT_CHARS) return { ok: false, reason: "too_short" };
   return { ok: true, text };
@@ -125,7 +134,7 @@ export type TextVia = "paste" | "file";
  * (the cap's sentence is the one Sam asked to have proposed). "Upload it as a PDF" is true: a PDF is the one file the Document tab takes.
  */
 export const TEXT_REFUSALS = {
-  too_long: `That is too long to paste (the limit is about ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters). Upload it as a PDF instead.`,
+  too_long: `That is too long to paste (the limit is about ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters). Upload it as a file instead.`,
   too_short: "That is too short for Grasp to work from. Add a few more sentences.",
   no_letters: "There are no words in that for Grasp to read.",
 } as const;
@@ -135,7 +144,9 @@ export const TEXT_REFUSALS = {
  * to do, and the two that blame the file (`not_text`, `not_docx`) never blame the reader.
  */
 export const FILE_REFUSALS = {
-  too_long: `This has more text than Grasp can take from a Word or text file (the limit is about ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters). Save it as a PDF and upload that instead.`,
+  too_long: `This has more text than Grasp can take from one file (the limit is about ${MAX_FILE_TEXT_CHARS.toLocaleString("en-US")} characters). Try splitting it into smaller files.`,
+  /** A Word file whose insides are too big for Grasp to open (the real, measured memory guard), however few words it seems to hold. */
+  too_big: "This Word file is too large for Grasp to open. Try saving it again without extra formatting, or split it into smaller files.",
   too_short: "There is too little text in this file for Grasp to work from.",
   no_letters: "There are no words in this file for Grasp to read.",
   /** A file named .txt that is not text (a picture, a PDF, a zip, an unreadable encoding). */
@@ -154,6 +165,6 @@ export function refusalFor(reason: "too_short" | "too_long" | "no_letters", via:
   return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];
 }
 
-/** Byte guards on what is brought as a file, before anything is read. The character cap above is what matters for the text itself. */
-export const MAX_TXT_BYTES = 1024 * 1024;
+/** Byte guards on what is brought as a file, before anything is read: 20 MB for each, which is what the box says. The character cap above is what matters for the text itself. */
+export const MAX_TXT_BYTES = 20 * 1024 * 1024;
 export const MAX_DOCX_BYTES = 20 * 1024 * 1024;

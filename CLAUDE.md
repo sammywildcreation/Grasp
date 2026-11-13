@@ -4797,6 +4797,31 @@ credentials, so no real upload has gone through a signed-in session.**
   .doc, .rtf, .pages, .md, .odt), `squeeze.test` (the document ceiling is by kind), `UploadPills.test` (the document picker), the two hash pins of the document reader in `MediaReaderPin` and
   `MediaRange` (the prop was renamed; the markup is byte-identical for a document), and `PastedText.test` (the prop and column names).
 
+### The cap on uploaded files, and the one plain phrase (13 Nov 2026, Sam's ruling; SUPERSEDES the cap, byte-guard and copy bullets of "Word and text files" above)
+
+The 100,000-character cap came from PASTING, where it is sound, and did not transfer to files: a 152-page PDF went through Grasp while a 40-page Word file would have been refused, and
+"save it as a PDF instead" showed the limit was arbitrary. **Pasting and uploading are different acts.** The paste cap stays at 100,000 (`MAX_TEXT_CHARS`).
+
+- **The file cap is `MAX_FILE_TEXT_CHARS` = 1,000,000 characters, chosen from measurement.** Real PDFs through Grasp's own extractor (unpdf 0.12.1, this machine): a 107-page one is 63,548 characters (594 a
+  page), a 152-page one 93,828 (617: that is probably the PDF Sam ran, and it is UNDER the old cap, so the old cap was not what let it through; a slide-like page is short), a 214-page one 132,803 (621),
+  a 470-page book 357,091 (760). Dense prose runs about 2,500 a page, so a 400-page prose book is about a million. A million is 2.8 times the 470-page book and above anything met in ordinary use. It is
+  not infinite on purpose: one source of several million characters is a very large generation bill.
+- **The REAL limit on a Word file is the memory guard** (`MAX_DOCUMENT_XML_BYTES`, 2 MiB of `word/document.xml`, measured at about 100 bytes of memory per byte). In characters that is about 1.2 million of light
+  markup, about 500,000 at ordinary Word markup (about 4 bytes of XML a character) and about 240,000 at very heavy markup (a textutil-made file runs 9). So for Word the guard usually bites before the cap, and the
+  cap is what a plain text file meets. **A file the guard refuses gets its honest reason, not a character count**: code `docx_too_big`, "This Word file is too large for Grasp to open. Try saving it again without
+  extra formatting, or split it into smaller files." (a test builds a real Word body over the guard and one under the cap, and asserts each gets its own sentence).
+- **Byte guards are 20 MB for Word AND text** (text was 1 MB: a pre-read saving that is not needed now the cap is a million; 20 MB of text is a 40 MB string, comfortably held). A Word file over 20 MB gets the
+  memory sentence (it is too large to open), a text file over it the character one.
+- **The box says one plain phrase, one unit: "PDF, DOCX or TXT, up to 20MB."** (MINE, flagged.) It is true of all three as a floor: a PDF is in fact allowed up to 50MB and a reader who brings a bigger one is told
+  "That file is over 50MB." The line understates PDFs rather than naming two numbers; Sam can rule it "up to 50MB" only if Word's byte guard is raised to match, which the memory measurement (a 47 MB file read with 142 MB,
+  plus the two copies the download makes) does not support without testing on the real edge runtime.
+- **Refusals revisited (MINE, flagged):** *file too long* "This has more text than Grasp can take from one file (the limit is about 1,000,000 characters). Try splitting it into smaller files." (no escape into another
+  format, and no page count, which a reader of parts must not be shown); *paste too long* "That is too long to paste (the limit is about 100,000 characters). Upload it as a file instead." (was "as a PDF"); *Word too
+  large* as above; "That file is over 20MB." now serves Word and text alike. The other file refusals are unchanged.
+- **Proved:** a real 620,000-character Word file (8,000 paragraphs, over the old cap) now becomes 150+ parts; 150,000 characters as a text file is read and the same text pasted is still refused with the new paste
+  sentence; a Word body of over a million characters under the memory guard gets the character sentence; one over the guard gets `docx_too_big`; the full pass is now 453 pairs, 0 survived, 0 skipped (the two byte guards being equal
+  makes swapping them equivalent, recorded in the runner). **Not proved:** a million-character ingest on the real edge runtime (CPU time and memory; locally 620,000 characters took 119 ms).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

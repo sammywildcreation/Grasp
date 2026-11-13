@@ -17,7 +17,7 @@ import { support } from "./support.ts";
 import { buildPdf } from "./pdf.ts";
 import { QUIZ, CARDS } from "../_shared/run-rig.mjs";
 import { readDocx, MAX_DOCUMENT_XML_BYTES } from "../_shared/docx-text.ts";
-import { cutParts, FILE_REFUSALS, MAX_DOCX_BYTES, MAX_TXT_BYTES, MAX_TEXT_CHARS, paragraphsOf, normaliseText } from "../_shared/text-parts.ts";
+import { cutParts, FILE_REFUSALS, MAX_DOCX_BYTES, MAX_TXT_BYTES, MAX_FILE_TEXT_CHARS, MAX_TEXT_CHARS, paragraphsOf, normaliseText } from "../_shared/text-parts.ts";
 
 const db = await bootDb();
 const { scenario, one, n, activity } = support(db);
@@ -141,34 +141,45 @@ scenario("docx: a corrupt zip (a real .docx cut short) is refused as not a Word 
   await failed(await ingestFile(w, "docx", good.slice(0, Math.floor(good.length / 2))), "not_docx", FILE_REFUSALS.not_docx);
 });
 
-scenario("docx: a file whose body would not fit in memory is refused BEFORE it is unpacked, with the too-long sentence, quickly", async ({ w }) => {
+scenario("docx: a file whose body would not fit in memory is refused BEFORE it is unpacked, with the HONEST reason (too large to open, not a character count), quickly", async ({ w }) => {
   // The directory declares the size; a real one this big would cost hundreds of megabytes in the reader (measured), so the guard reads the directory only.
   const huge = zipSync({ "word/document.xml": new Uint8Array(MAX_DOCUMENT_XML_BYTES + 1).fill(0x20) });
   const t0 = performance.now();
-  await failed(await ingestFile(w, "docx", huge), "text_too_long", FILE_REFUSALS.too_long);
+  await failed(await ingestFile(w, "docx", huge), "docx_too_big", FILE_REFUSALS.too_big);
   assert.ok(performance.now() - t0 < 3000, "a refusal, not an attempt");
 });
 
 scenario("docx: the size guard's boundary: a body of exactly the limit is not refused for size, one byte more is", async ({ w }) => {
   const exact = zipSync({ "word/document.xml": new Uint8Array(MAX_DOCUMENT_XML_BYTES).fill(0x20) });
   const sid = await ingestFile(w, "docx", exact);
-  assert.notEqual((await src(sid)).error_code, "text_too_long", "at the limit it is read (and found to be no Word file), not refused for size");
+  assert.notEqual((await src(sid)).error_code, "docx_too_big", "at the limit it is read (and found to be no Word file), not refused for size");
   assert.equal((await src(sid)).status, "failed");
   await db.exec(`delete from public.sources`);
   const over = await ingestFile(w, "docx", zipSync({ "word/document.xml": new Uint8Array(MAX_DOCUMENT_XML_BYTES + 1).fill(0x20) }));
-  assert.equal((await src(over)).error_code, "text_too_long");
+  assert.equal((await src(over)).error_code, "docx_too_big");
 });
 
 scenario("docx: the guard reads the DECLARED unpacked size, not the packed one: a body that packs to almost nothing is still refused", async ({ w }) => {
   const packed = zipSync({ "word/document.xml": new Uint8Array(MAX_DOCUMENT_XML_BYTES * 4).fill(0x20) }, { level: 9 });
   assert.ok(packed.length < 20_000, `the file is tiny (${packed.length} bytes) though what it unpacks to is not`);
   const sid = await ingestFile(w, "docx", packed);
-  assert.equal((await src(sid)).error_code, "text_too_long");
+  assert.equal((await src(sid)).error_code, "docx_too_big");
 });
 
-scenario("docx: more text than the limit (a real file, 620,000 characters) is refused with the file wording and the number enforced", async ({ w }) => {
-  await failed(await ingestFile(w, "docx", await fixture("wordy-small.docx")), "text_too_long", FILE_REFUSALS.too_long);
-  assert.ok(FILE_REFUSALS.too_long.includes(MAX_TEXT_CHARS.toLocaleString("en-US")));
+scenario("docx: a LONG real Word file (620,000 characters, 8,000 paragraphs) is READ, as parts, now that the cap is a million", async ({ w }) => {
+  const sid = await ingestFile(w, "docx", await fixture("wordy-small.docx"));
+  const s = await src(sid);
+  assert.equal(s.status, "ready", String(s.error_message));
+  const rows = await parts(sid);
+  assert.ok(rows.length > 150, `${rows.length} parts`);
+  assert.equal(s.page_count, rows.length);
+});
+
+scenario("docx: more than a million characters (a real Word body, light markup, under the memory guard) is refused with the character sentence and the number enforced", async ({ w }) => {
+  const big = await tinyDocx("word ".repeat(MAX_FILE_TEXT_CHARS / 5 + 10));
+  await failed(await ingestFile(w, "docx", big), "text_too_long", FILE_REFUSALS.too_long);
+  assert.ok(FILE_REFUSALS.too_long.includes(MAX_FILE_TEXT_CHARS.toLocaleString("en-US")));
+  assert.ok(!FILE_REFUSALS.too_long.includes("100,000"), "not the paste number");
 });
 
 scenario("docx: a Word file with a little text (under the floor) is too short, in the file's words, not the paste box's", async ({ w }) => {
@@ -193,7 +204,7 @@ scenario("docx: a real Word file over 1MB (a large picture inside) is READ: the 
   for (let i = 0; i < picture.length; i += 65536) crypto.getRandomValues(picture.subarray(i, Math.min(i + 65536, picture.length)));
   files["word/media/photo.png"] = picture;
   const bytes = zipSync(files, { level: 0 });
-  assert.ok(bytes.length > MAX_TXT_BYTES && bytes.length < MAX_DOCX_BYTES, `${bytes.length}`);
+  assert.ok(bytes.length > 1024 * 1024 && bytes.length < MAX_DOCX_BYTES, `${bytes.length}`);
   const sid = await ingestFile(w, "docx", bytes);
   assert.equal((await src(sid)).status, "ready", String((await src(sid)).error_message));
   assert.ok((await allText(sid)).includes("Measuring Social Impact"));
@@ -205,7 +216,7 @@ scenario("docx: the byte guard is the object's real size, not the client's claim
   w.files.set(`sources/${pathFor("docx")}`, new Uint8Array(MAX_DOCX_BYTES + 1));
   assert.equal((await call(w, FN, { sourceId: sid })).status, 202);
   await settle();
-  await failed(sid, "text_too_long", FILE_REFUSALS.too_long);
+  await failed(sid, "docx_too_big", FILE_REFUSALS.too_big);
 });
 
 /* ------------------------------------------------------------------------------------------------ text files */
@@ -264,11 +275,20 @@ scenario("txt: too short, empty and wordless say what is wrong in the FILE's wor
   assert.equal(s.error_message, "That is too short for Grasp to work from. Add a few more sentences.");
 });
 
-scenario("txt: over 1MB is refused by the object's real size with the file's too-long sentence, and over 100,000 characters under 1MB is too", async ({ w }) => {
+scenario("txt: over 20MB is refused by the object's real size, over a million characters by the cap, and 150,000 characters (over the PASTE cap) is read", async ({ w }) => {
   await failed(await ingestFile(w, "txt", new Uint8Array(MAX_TXT_BYTES + 1).fill(0x61)), "text_too_long", FILE_REFUSALS.too_long);
   await db.exec(`delete from public.sources`);
-  const words = "word ".repeat(30000); // 150,000 characters, 150 KB
-  await failed(await ingestFile(w, "txt", new TextEncoder().encode(words)), "text_too_long", FILE_REFUSALS.too_long);
+  await failed(await ingestFile(w, "txt", new TextEncoder().encode("word ".repeat(MAX_FILE_TEXT_CHARS / 5 + 10))), "text_too_long", FILE_REFUSALS.too_long);
+  await db.exec(`delete from public.sources`);
+  const mid = Array.from({ length: 60 }, (_, i) => `Paragraph ${i} ` + "word ".repeat(500)).join("\n\n"); // about 150,000 characters: refused as a paste, fine as a file
+  const sid = await ingestFile(w, "txt", new TextEncoder().encode(mid));
+  assert.equal((await src(sid)).status, "ready", String((await src(sid)).error_message));
+  assert.ok((await parts(sid)).length > 20);
+  // The SAME text pasted (no original_name) is still held to the paste cap, and is told to upload a file.
+  await db.exec(`delete from public.sources`);
+  const pasted = await ingestFile(w, "txt", new TextEncoder().encode(mid), { originalName: null });
+  assert.equal((await src(pasted)).error_code, "text_too_long");
+  assert.match(String((await src(pasted)).error_message), /Upload it as a file instead\./);
 });
 
 scenario("txt: a long file is several parts that never split a paragraph, exactly as pasted text is", async ({ w }) => {

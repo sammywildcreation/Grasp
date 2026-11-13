@@ -109,13 +109,15 @@ test("the refusals for a FILE never say pasted or page, and each has its own sen
   }
   assert.equal(new Set(Object.values(FILE_REFUSALS)).size, Object.keys(FILE_REFUSALS).length);
   // The cap's number is the one enforced.
-  assert.match(FILE_REFUSALS.too_long, /100,000 characters/);
+  assert.match(FILE_REFUSALS.too_long, /1,000,000 characters/);
+  assert.ok(!/100,000/.test(FILE_REFUSALS.too_long) && !/PDF/.test(FILE_REFUSALS.too_long + FILE_REFUSALS.too_big), "no escape hatch into another format");
+  assert.ok(!/as a PDF/.test(TEXT_REFUSALS.too_long) && /Upload it as a file instead\./.test(TEXT_REFUSALS.too_long));
   // Paste keeps its words exactly; a file gets its own through `via`.
   assert.equal(refusalFor("too_long"), TEXT_REFUSALS.too_long);
   assert.equal(refusalFor("too_long", "file"), FILE_REFUSALS.too_long);
   assert.equal(refusalFor("too_short", "paste"), TEXT_REFUSALS.too_short);
   assert.equal(refusalFor("no_letters", "file"), FILE_REFUSALS.no_letters);
-  assert.ok(MAX_TXT_BYTES === 1048576 && MAX_DOCX_BYTES === 20971520);
+  assert.ok(MAX_TXT_BYTES === 20971520 && MAX_DOCX_BYTES === 20971520, "20MB each: what the box says");
 });
 
 test("each kind of non-text file is refused by its FIRST BYTES alone, even when everything after them is plain ASCII (so no later check is what stops it)", () => {

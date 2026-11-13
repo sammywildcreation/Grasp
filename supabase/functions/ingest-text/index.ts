@@ -17,7 +17,7 @@
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { callClaude } from "../_shared/generation.ts";
 import { MAX_TITLE_TOKENS } from "../_shared/transcription.ts";
-import { checkText, cutParts, FILE_REFUSALS, MAX_DOCX_BYTES, MAX_TXT_BYTES, refusalFor, type TextVia } from "../_shared/text-parts.ts";
+import { checkText, cutParts, FILE_REFUSALS, MAX_DOCX_BYTES, MAX_FILE_TEXT_CHARS, MAX_TEXT_CHARS, MAX_TXT_BYTES, refusalFor, type TextVia } from "../_shared/text-parts.ts";
 import { decodeText } from "../_shared/text-decode.ts";
 import { readDocx } from "../_shared/docx-text.ts";
 import { cleanTitle, textTitleSystemPrompt, titleInput, worthTitling } from "../_shared/text-source.ts";
@@ -35,14 +35,16 @@ async function ingest(sourceId: string, storagePath: string, fileTitle: string, 
 
     const isWord = storagePath.toLowerCase().endsWith(".docx");
     // The size is the real one, read from the object, not the client's claim. A file over its guard is refused before anything is read.
-    if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) return fail("text_too_long", refusalFor("too_long", via));
+    if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) {
+      return isWord ? fail("docx_too_big", FILE_REFUSALS.too_big) : fail("text_too_long", refusalFor("too_long", via));
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
 
     let raw: string;
     if (isWord) {
       const word = await readDocx(bytes);
       if (!word.ok) {
-        if (word.reason === "too_big") return fail("text_too_long", refusalFor("too_long", via));
+        if (word.reason === "too_big") return fail("docx_too_big", FILE_REFUSALS.too_big);
         return fail(word.reason === "docx_empty" ? "docx_no_text" : word.reason === "old_word" ? "docx_old_format" : "not_docx", FILE_REFUSALS[word.reason]);
       }
       raw = word.text;
@@ -52,7 +54,8 @@ async function ingest(sourceId: string, storagePath: string, fileTitle: string, 
       raw = text.text;
     }
 
-    const checked = checkText(raw);
+    // A pasted text is held to the paste cap; a file the reader brought to the much larger file cap (the real limit on a Word file is the memory guard above).
+    const checked = checkText(raw, via === "file" ? MAX_FILE_TEXT_CHARS : MAX_TEXT_CHARS);
     if (!checked.ok) {
       return fail(`text_${checked.reason}`, refusalFor(checked.reason, via));
     }

@@ -419,7 +419,7 @@ const M = [
   ["pasted parts: a block with no blank lines stays one paragraph", 'if (b.length > BLOCK_SPLIT_CHARS && b.includes("\\n")) {', "if (false) {", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["pasted parts: a short text is accepted", "if (text.length < MIN_TEXT_CHARS) return", "if (text.length < 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["pasted parts: the floor is one too low", "if (text.length < MIN_TEXT_CHARS) return", "if (text.length < MIN_TEXT_CHARS - 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
-  ["pasted parts: the cap is one too high", "if (text.length > MAX_TEXT_CHARS) return", "if (text.length > MAX_TEXT_CHARS + 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: the cap is one too high", "if (text.length > max) return", "if (text.length > max + 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["pasted parts: text with no words is accepted", "if (!/\\p{L}/u.test(text) || text.length === 0) return", "if (text.length === 0) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["pasted parts: the cap is measured before tidying", "const text = normaliseText(typeof raw === \"string\" ? raw : \"\");", "const text = typeof raw === \"string\" ? raw : \"\";", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["pasted parts: line endings are not tidied", '.replace(/\\r\\n?/g, "\\n")', "", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
@@ -430,12 +430,16 @@ const M = [
   // equivalent here because every buffer the function reads has offset 0. In `text-decode.ts`: removing the `subarray(3)` of a UTF-8 mark (TextDecoder itself
   // drops a leading mark), and removing the UTF-32 refusals (the NUL-ratio check refuses every UTF-32 text: three bytes in four are NUL for ASCII, and half for any
   // BMP character). The txt byte guard is a pre-read saving: a text over 1 MB is over the character cap too and gets the same code and sentence either way, so
-  // swapping the two guards is only observable on the WORD side, which the swapped mutant is caught by.
+  // swapping the two guards is only observable on the WORD side, which the swapped mutant is caught by. (Since the cap ruling both byte guards are 20 MB, so swapping them is equivalent and no longer run.)
   ["file: a .docx is read as text", 'const isWord = storagePath.toLowerCase().endsWith(".docx");', "const isWord = false;", INGEST, { test: "file-parts" }],
   ["file: a text file is read as Word", 'const isWord = storagePath.toLowerCase().endsWith(".docx");', "const isWord = true;", INGEST, { test: "file-parts" }],
-  ["file: the byte guard is gone", 'if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) return fail("text_too_long", refusalFor("too_long", via));', "", INGEST, { test: "file-parts" }],
-  ["file: the byte guards are swapped", "(isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)", "(isWord ? MAX_TXT_BYTES : MAX_DOCX_BYTES)", INGEST, { test: "file-parts" }],
-  ["file: a body too big for memory is let through", 'if (word.reason === "too_big") return fail("text_too_long", refusalFor("too_long", via));', "", INGEST, { test: "file-parts" }],
+  ["file: the byte guard is gone", "if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) {", "if (false) {", INGEST, { test: "file-parts" }],
+  ["file: an over-size Word file gets the character sentence", 'return isWord ? fail("docx_too_big", FILE_REFUSALS.too_big) :', 'return isWord ? fail("text_too_long", refusalFor("too_long", via)) :', INGEST, { test: "file-parts" }],
+  ["file: an over-size text file gets the memory sentence", ': fail("text_too_long", refusalFor("too_long", via));\n    }', ': fail("docx_too_big", FILE_REFUSALS.too_big);\n    }', INGEST, { test: "file-parts" }],
+  ["file: a file is held to the paste cap", 'via === "file" ? MAX_FILE_TEXT_CHARS : MAX_TEXT_CHARS', "MAX_TEXT_CHARS", INGEST, { test: "file-parts" }],
+  ["file: pasted text is held to the file cap", 'via === "file" ? MAX_FILE_TEXT_CHARS : MAX_TEXT_CHARS', "MAX_FILE_TEXT_CHARS", INGEST, { test: "file-parts" }],
+  ["file: a body too big for memory is let through", 'if (word.reason === "too_big") return fail("docx_too_big", FILE_REFUSALS.too_big);', "", INGEST, { test: "file-parts" }],
+  ["file: a body too big for memory gets the character sentence", 'if (word.reason === "too_big") return fail("docx_too_big", FILE_REFUSALS.too_big);', 'if (word.reason === "too_big") return fail("text_too_long", refusalFor("too_long", via));', INGEST, { test: "file-parts" }],
   ["file: every Word refusal has one code", 'word.reason === "docx_empty" ? "docx_no_text" : word.reason === "old_word" ? "docx_old_format" : "not_docx"', '"not_docx"', INGEST, { test: "file-parts" }],
   ["file: every Word refusal has one sentence", "FILE_REFUSALS[word.reason]", "FILE_REFUSALS.not_docx", INGEST, { test: "file-parts" }],
   ["file: a text file that is not text is read anyway", 'if (!text.ok) return fail("text_not_text", FILE_REFUSALS.not_text);', "", INGEST, { test: "file-parts" }],
@@ -470,7 +474,10 @@ const M = [
   ["decode: a zip is not told from an old Word file", "if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return \"ole\";", "", INGEST, { file: "_shared/text-decode.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: a file is told the paste box's words", 'return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];', "return TEXT_REFUSALS[reason];", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: pasted text is told a file's words", 'return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];', "return FILE_REFUSALS[reason];", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
-  ["parts: the text-file byte guard moves", "export const MAX_TXT_BYTES = 1024 * 1024;", "export const MAX_TXT_BYTES = 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
+  ["parts: the text-file byte guard moves", "export const MAX_TXT_BYTES = 20 * 1024 * 1024;", "export const MAX_TXT_BYTES = 20 * 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
+  ["parts: the file text cap moves", "export const MAX_FILE_TEXT_CHARS = 1_000_000;", "export const MAX_FILE_TEXT_CHARS = 1_000_001;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["parts: the cap argument is ignored", "if (text.length > max)", "if (text.length > MAX_TEXT_CHARS)", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["parts: a paste is told to upload a PDF", "Upload it as a file instead.`,", "Upload it as a PDF instead.`,", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: the Word byte guard moves", "export const MAX_DOCX_BYTES = 20 * 1024 * 1024;", "export const MAX_DOCX_BYTES = 20 * 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
 ];
 

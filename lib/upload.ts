@@ -119,7 +119,7 @@ export function classifyUpload(name: string, mimeType: string): UploadClass | nu
 export const maxBytesFor = (kind: UploadClass["kind"]) =>
   kind === "audio" || kind === "video" ? Number.POSITIVE_INFINITY : MAX_UPLOAD_BYTES;
 
-/** The ceiling for THIS upload: a PDF 50MB, a Word file 20MB, a text file 1MB, audio and video none. */
+/** The ceiling for THIS upload: a PDF 50MB, a Word file 20MB, a text file 20MB, audio and video none. */
 export function maxBytesForUpload(upload: UploadClass): number {
   if (upload.kind !== "document") return Number.POSITIVE_INFINITY;
   return upload.ext === "docx" ? MAX_DOCX_BYTES : upload.ext === "txt" ? MAX_TXT_BYTES : MAX_UPLOAD_BYTES;
@@ -127,15 +127,11 @@ export function maxBytesForUpload(upload: UploadClass): number {
 
 /** What is said when a document is over its ceiling. MINE, flagged: the PDF's is the sentence that was always there; the others are the same shape. */
 export function documentOverSizeMessage(upload: UploadClass): string {
-  return upload.kind === "document" && upload.ext === "docx"
-    ? "That file is over 20MB."
-    : upload.kind === "document" && upload.ext === "txt"
-      ? "That file is over 1MB."
-      : "That file is over 50MB.";
+  return upload.kind === "document" && upload.ext !== "pdf" ? "That file is over 20MB." : "That file is over 50MB.";
 }
 
 /** What the Documents box says it takes, and what the limits are, in full: byte caps are enforced and named when met, so the line gives the one a reader meets first. */
-export const DOCUMENT_FORMATS = "PDF, DOCX or TXT. PDF up to 50MB; the others up to about 100,000 characters.";
+export const DOCUMENT_FORMATS = "PDF, DOCX or TXT, up to 20MB.";
 
 /** What a file the Documents box cannot read is told. MINE, flagged. (The Audio & video tab keeps its own wording.) */
 export const DOCUMENT_UNSUPPORTED = "That file type isn't supported. Try a PDF, DOCX or TXT file.";

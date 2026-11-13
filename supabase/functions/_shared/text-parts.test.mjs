@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  BLOCK_SPLIT_CHARS, checkText, cutParts, MAX_TEXT_CHARS, MIN_TEXT_CHARS, normaliseText, paragraphsOf, PART_JOINER,
+  BLOCK_SPLIT_CHARS, MAX_FILE_TEXT_CHARS, checkText, cutParts, MAX_TEXT_CHARS, MIN_TEXT_CHARS, normaliseText, paragraphsOf, PART_JOINER,
   PART_MIN_TAIL_CHARS, PART_TARGET_CHARS, refusalFor, TEXT_REFUSALS,
 } from "./text-parts.ts";
 import { EMPTY_PAGE_MAX_CHARS } from "./citations.ts";
@@ -105,10 +105,20 @@ test("the cap is measured on the tidied text, not on trailing blanks", () => {
   assert.equal(checkText("a".repeat(MAX_TEXT_CHARS) + "\n\n\n   ").ok, true);
 });
 
-test("the refusals say what is true: the cap names its number and the PDF, and every reason has its own sentence", () => {
+test("the refusals say what is true: the cap names its number and says to upload a file, and every reason has its own sentence", () => {
   assert.match(TEXT_REFUSALS.too_long, /100,000/);
-  assert.match(TEXT_REFUSALS.too_long, /PDF/);
+  assert.match(TEXT_REFUSALS.too_long, /Upload it as a file instead/);
   assert.equal(new Set(Object.values(TEXT_REFUSALS)).size, 3);
   assert.equal(refusalFor("too_short"), TEXT_REFUSALS.too_short);
   for (const s of Object.values(TEXT_REFUSALS)) assert.ok(!/\bpages?\b/i.test(s), "a text has no pages");
+});
+
+test("a FILE's text cap is its own, a million characters, and the paste cap is unchanged: the same text is refused as pasted and accepted as a file", () => {
+  assert.equal(MAX_TEXT_CHARS, 100_000);
+  assert.equal(MAX_FILE_TEXT_CHARS, 1_000_000);
+  const mid = "a".repeat(150_000);
+  assert.deepEqual(checkText(mid), { ok: false, reason: "too_long" });
+  assert.equal(checkText(mid, MAX_FILE_TEXT_CHARS).ok, true);
+  assert.equal(checkText("a".repeat(MAX_FILE_TEXT_CHARS), MAX_FILE_TEXT_CHARS).ok, true);
+  assert.deepEqual(checkText("a".repeat(MAX_FILE_TEXT_CHARS + 1), MAX_FILE_TEXT_CHARS), { ok: false, reason: "too_long" });
 });

@@ -630,7 +630,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
           )}
         </h1>
         {/* The frame reads "PDF, DOCX or TXT, up to 50MB." It is true again since 13 Nov 2026, with the real limits named: a PDF's 50MB, and
-            the character cap a Word or text file is held to (the byte guards, 20MB and 1MB, are named when met). */}
+            the limit a reader meets first in ordinary use (20MB; a PDF is allowed up to 50MB). The character cap (a million) and the Word memory guard are named when met. */}
         <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
           {tab === "audio" ? PILL_COPY[pill].formats : DOCUMENT_FORMATS}
         </p>
