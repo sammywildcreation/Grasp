@@ -15,11 +15,11 @@ import { join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const DENO = process.env.DENO || `${process.env.HOME}/.deno/bin/deno`;
-const FNS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source"];
-const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract", "transcribe-source": "transcribe" };
+const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract", "transcribe-source": "transcribe", "ingest-text": "text" };
 const SUMMARY = ["generate-summary"];
 const EXTRACT = ["extract-document"];
 const TRANSCRIBE = ["transcribe-source"];
+const INGEST = ["ingest-text"];
 const ONLY = process.argv[2];
 // SHARD=i/n runs every n-th (mutant, function) pair starting at i, so n processes together run each pair exactly once (the pass is sequential and
 // slow: each pair is a full glue run). Each process copies to its own temp directory, so shards do not touch one another or the tree.
@@ -212,7 +212,7 @@ const M = [
   ["transcribe: a cancelled run is swallowed by the title step", "if (e instanceof RunCancelled) throw e;\n      console.error(`transcribe-source: title step", "console.error(`transcribe-source: title step", TRANSCRIBE],
 
   // ---- a recording's summary: the seam in index.ts, the adapter, and the units (28 Oct slice four, part one) ----
-  ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : rawDb;", "const db = rawDb;", SUMMARY, { test: "recording" }],
+  ["recording: a recording's run is not wrapped", "const db = job.recording ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)) : job.pasted ? pastedDb(rawDb) : rawDb;", "const db = job.pasted ? pastedDb(rawDb) : rawDb;", SUMMARY, { test: "recording" }],
   ["recording: an audio source does not start a recording's run", '...(isTimedMedia(source.kind) ? { recording: true, range } : {}),', "", SUMMARY, { test: "recording" }],
   ["recording: a document is wrapped as a recording", "const db = job.recording ?", "const db = true ?", SUMMARY, { test: "summary" }],
   ["recording: source_pages is read from the table", 'if (table === "source_pages") return unitPagesQuery(units);', "", SUMMARY, { file: "_shared/transcript-store.ts", test: "recording" }],
@@ -231,7 +231,7 @@ const M = [
   ["recording: a stored range is mapped back by nothing", "const holding = units.find((u) => start >= u.start_ms && start < u.end_ms);", "const holding = undefined;", SUMMARY, { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-units.test.mjs" }],
 
   // ---- a recording's quiz: the seam in generate-quiz/index.ts and the adapter's quiz tables (6 Nov, slice four part two) ----
-  ["recording quiz: a recording's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : rawDb;", "const db = rawDb;", ["generate-quiz"], { test: "recording-quiz" }],
+  ["recording quiz: a recording's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : job.pasted\n      ? pastedDb(rawDb)\n      : rawDb;", "const db = job.pasted ? pastedDb(rawDb) : rawDb;", ["generate-quiz"], { test: "recording-quiz" }],
   ["recording quiz: an audio source does not start a recording's run", "...(recording ? { recording: true, range } : {}),", "", ["generate-quiz"], { test: "recording-quiz" }],
   ["recording quiz: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,", "db,", ["generate-quiz"], { test: "recording-quiz" }],
   ["recording quiz: a section scope is accepted for a recording", 'if (recording && scope.kind !== "document") return json({ error: "scope must be document for a recording" }, 400);', "", ["generate-quiz"], { test: "recording-quiz" }],
@@ -304,7 +304,7 @@ const M = [
   ["retry: a failed retry call overwrites the first rejection", "record(retried === \"call_failed\" ? first!.outcome : result.outcome,", "record(retried === \"call_failed\" ? \"failed_call\" : result.outcome,", TRANSCRIBE],
   ["retry: the retry writes no heartbeat", "await setPhase(\"titling\");\n        try {\n          const second", "try {\n          const second", TRANSCRIBE],
   ["retry: the retry has its own ceiling", "callClaudeDetailed(anthropicKey, chaptersSystemPrompt(\"audio\", range), user, ceiling)", "callClaudeDetailed(anthropicKey, chaptersSystemPrompt(\"audio\", range), user, 4000)", TRANSCRIBE],
-  ["flashcards recording: a timed deck's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : rawDb;\n  const store = supabaseFlashcardStore(db, job);", "const db = rawDb;\n  const store = supabaseFlashcardStore(db, job);", ["generate-flashcards"], { test: "recording-flashcards" }],
+  ["flashcards recording: a timed deck's run is not wrapped", "const db = job.recording\n    ? recordingDb(rawDb, await loadRecordingUnits(rawDb, job.sourceId, job.range ?? null), { keepPhasePages: true })\n    : job.pasted\n      ? pastedDb(rawDb)\n      : rawDb;\n  const store = supabaseFlashcardStore(db, job);", "const db = job.pasted ? pastedDb(rawDb) : rawDb;\n  const store = supabaseFlashcardStore(db, job);", ["generate-flashcards"], { test: "recording-flashcards" }],
   ["flashcards recording: an audio source does not start a timed deck's run", "...(recording ? { recording: true, range } : {}),", "", ["generate-flashcards"], { test: "recording-flashcards" }],
   ["flashcards recording: capacity is counted from the table, not the units", "recording ? recordingDb(db, await loadRecordingUnits(db, sourceId, range), { keepPhasePages: true }) : db,", "db,", ["generate-flashcards"], { test: "recording-flashcards" }],
   ["flashcards recording: a section scope is accepted for timed media", "if (recording && scope.kind !== \"document\") return json({ error: \"scope must be document for timed media\" }, 400);", "", ["generate-flashcards"], { test: "recording-flashcards" }],
@@ -330,20 +330,20 @@ const M = [
   ["range: an inverted pair is a range", "Number.isInteger(end) && start >= 0 && end > start", "Number.isInteger(end) && start >= 0", ["generate-summary"], { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-range.test.mjs" }],
   ["range: no scope equals any scope", "a === null || b === null ? a === b : a.startMs", "a === null || b === null ? true : a.startMs", ["generate-summary"], { file: "_shared/transcript-units.ts", test: "node:_shared/transcript-range.test.mjs" }],
   ["range: the loader ignores the range", "{ durationMs: source?.duration_ms, range }", "{ durationMs: source?.duration_ms }", ["generate-summary"], {'file': '_shared/transcript-store.ts', 'test': 'recording-range'}],
-  ["range: summary does not read the range from the source", ".select(\"id, user_id, status, kind, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, kind\")", ["generate-summary"], { test: "recording-range" }],
+  ["range: summary does not read the range from the source", ".select(\"id, user_id, status, kind, pasted, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, kind, pasted\")", ["generate-summary"], { test: "recording-range" }],
   ["range: summary's job does not carry the range", "{ recording: true, range }", "{ recording: true }", ["generate-summary"], { test: "recording-range" }],
   ["range: summary's run ignores the job's range", "loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)", "loadRecordingUnits(rawDb, job.sourceId)", ["generate-summary"], { test: "recording-range" }],
   ["range: summary's handover drops the range", "{ ...job, cursor, batchSize: workingSize }", "{ ...job, range: undefined, cursor, batchSize: workingSize }", ["generate-summary"], { test: "recording-range" }],
   ["range: summary resumes into another cut", "    prior.resume_cursor >= 0 &&\n    sameScope(scopeFromColumns(prior.scope_start_ms, prior.scope_end_ms), range);", "    prior.resume_cursor >= 0;", ["generate-summary"], { test: "recording-range" }],
   ["range: summary does not record its scope", "    scope_start_ms: range?.startMs ?? null,\n    scope_end_ms: range?.endMs ?? null,\n", "", ["generate-summary"], { test: "recording-range" }],
   ["range: summary does not read the prior scope", ".select(\"id, status, resume_cursor, progress_total, updated_at, scope_start_ms, scope_end_ms\")", ".select(\"id, status, resume_cursor, progress_total, updated_at\")", ["generate-summary"], { test: "recording-range" }],
-  ["range: quiz does not read the range from the source", ".select(\"id, user_id, status, page_count, kind, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, page_count, kind\")", ["generate-quiz"], { test: "recording-range" }],
+  ["range: quiz does not read the range from the source", ".select(\"id, user_id, status, page_count, kind, pasted, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, page_count, kind, pasted\")", ["generate-quiz"], { test: "recording-range" }],
   ["range: quiz capacity ignores the range", "await loadRecordingUnits(db, sourceId, range)", "await loadRecordingUnits(db, sourceId)", ["generate-quiz"], { test: "recording-range" }],
   ["range: quiz's run ignores the job's range", "loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)", "loadRecordingUnits(rawDb, job.sourceId)", ["generate-quiz"], { test: "recording-range" }],
   ["range: quiz's job does not carry the range", "{ recording: true, range }", "{ recording: true }", ["generate-quiz"], { test: "recording-range" }],
   ["range: quiz resumes into another cut", "    if (!sameScope(scopeFromColumns(prior?.scope_start_ms, prior?.scope_end_ms), range)) return json({ error: \"range_changed\" }, 409);\n", "", ["generate-quiz"], { test: "recording-range" }],
   ["range: quiz does not record its scope", "      scope_start_ms: range?.startMs ?? null,\n      scope_end_ms: range?.endMs ?? null,\n", "", ["generate-quiz"], { test: "recording-range" }],
-  ["range: flashcards does not read the range from the source", ".select(\"id, user_id, status, page_count, kind, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, page_count, kind\")", ["generate-flashcards"], { test: "recording-range" }],
+  ["range: flashcards does not read the range from the source", ".select(\"id, user_id, status, page_count, kind, pasted, range_start_ms, range_end_ms\")", ".select(\"id, user_id, status, page_count, kind, pasted\")", ["generate-flashcards"], { test: "recording-range" }],
   ["range: flashcards capacity ignores the range", "await loadRecordingUnits(db, sourceId, range)", "await loadRecordingUnits(db, sourceId)", ["generate-flashcards"], { test: "recording-range" }],
   ["range: flashcards's run ignores the job's range", "loadRecordingUnits(rawDb, job.sourceId, job.range ?? null)", "loadRecordingUnits(rawDb, job.sourceId)", ["generate-flashcards"], { test: "recording-range" }],
   ["range: flashcards's job does not carry the range", "{ recording: true, range }", "{ recording: true }", ["generate-flashcards"], { test: "recording-range" }],
@@ -370,6 +370,59 @@ const M = [
   ["record: transcription refuses a recording", "if (!isTimedMedia(source.kind)) return json(", 'if (source.kind !== "audio" && source.kind !== "video") return json(', TRANSCRIBE, { test: "record" }],
   ["record: the subject does not reach Groq", "subjectHint: source.subject_hint ?? null,", "subjectHint: null,", TRANSCRIBE, { test: "record" }],
   ["record: transcription reads the listening copy instead of the transcription copy", "(source.transcribe_path ?? source.storage_path) as string", "(source.storage_path ?? source.transcribe_path) as string", TRANSCRIBE, { test: "record" }],
+  // ---- pasted text (13 Nov 2026): ingest-text, its parts, and the prose guard the three generators are handed ----
+  // KNOWN EQUIVALENT, not run: removing `source.kind !== "document" ||` from ingest-text. `sources_pasted_is_document` (a check constraint) makes a pasted source of another kind
+  // impossible, so `!source.pasted` already refuses audio. The check stays as belt and braces; an unpasted audio source is refused (and tested) either way.
+  ["pasted: no authorization check", 'if (!auth) return json({ error: "Missing Authorization header" }, 401);', "", INGEST],
+  ["pasted: no ownership check (RLS result ignored)", 'if (!source) return json({ error: "Not found" }, 404);', "", INGEST],
+  ["pasted: a file document is ingested as text", 'if (source.kind !== "document" || !source.pasted) {', "if (false) {", INGEST],
+  ["pasted: a source with no text is accepted", 'if (!source.storage_path) return json({ error: "Source has no text" }, 400);', "", INGEST],
+  ["pasted: the text is not checked", "if (!checked.ok) {", "if (false) {", INGEST],
+  ["pasted: a refusal has no code of its own", "return fail(`text_${checked.reason}`, refusalFor(checked.reason));", 'return fail("extract_failed", "x");', INGEST],
+  ["pasted: a missing object is not noticed", "if (dlError || !file) return fail(", "if (false) return fail(", INGEST],
+  ["pasted: old parts are not replaced on a retry", 'await db.from("source_pages").delete().eq("source_id", sourceId);', "", INGEST],
+  ["pasted: a failed write of the parts is ignored", 'if (insertError) return fail("extract_failed", insertError.message);', "", INGEST],
+  ["pasted: the part count is not recorded", "page_count: parts.length,", "", INGEST],
+  ["pasted: the source is never marked ready", 'status: "ready", page_count: parts.length', 'status: "processing", page_count: parts.length', INGEST],
+  ["pasted: the parts are not what the shared cutter makes", "const parts = cutParts(checked.text);", "const parts = cutParts(checked.text).slice(0, 1);", INGEST],
+  ["pasted: a title overwrites a name someone set", '.update({ title: name }).eq("id", sourceId).eq("title", fallback);', '.update({ title: name }).eq("id", sourceId);', INGEST],
+  ["pasted: a title is never written", 'await db.from("sources").update({ title: name }).eq("id", sourceId).eq("title", fallback);', "", INGEST],
+  ["pasted: a text with no subject is titled anyway", "if (!worthTitling(text)) return; // a handful of words has no subject", "", INGEST],
+  ["pasted: a missing key still asks the model", "if (!key) {", "if (false) {", INGEST],
+  ["pasted: the model's reply is used without the title rules", "const name = reply.truncated ? null : cleanTitle(reply.text);", "const name = reply.truncated ? null : reply.text;", INGEST],
+  ["pasted: a model that fails fails the source", "console.error(`ingest-text: title step failed, fallback kept:", "throw new Error(`ingest-text: title step failed, fallback kept:", INGEST],
+  ["pasted: the run does not start the work", "EdgeRuntime.waitUntil(ingest(sourceId, source.storage_path, source.title));", "", INGEST],
+  ["pasted: the source is not flagged processing", '.update({ status: "processing", error_code: null, error_message: null })', '.update({ error_code: null, error_message: null })', INGEST],
+  ["pasted summary: a pasted run is not guarded", ": job.pasted ? pastedDb(rawDb) : rawDb;", ": rawDb;", SUMMARY, { test: "text" }],
+  ["pasted summary: the flag is not carried on the job", "...(source.pasted ? { pasted: true } : {}),", "", SUMMARY, { test: "text" }],
+  ["pasted summary: a document's run is guarded as pasted text", ": job.pasted ? pastedDb(rawDb) : rawDb;", ": true ? pastedDb(rawDb) : rawDb;", SUMMARY, { test: "text" }],
+  ["pasted quiz: a pasted run is not guarded", "    : job.pasted\n      ? pastedDb(rawDb)\n      : rawDb;", "    : rawDb;", ["generate-quiz"], { test: "text" }],
+  ["pasted quiz: the flag is not carried on the job", "...(source.pasted ? { pasted: true } : {}),", "", ["generate-quiz"], { test: "text" }],
+  ["pasted quiz: a document's run is guarded as pasted text", "    : job.pasted\n", "    : true\n", ["generate-quiz"], { test: "text" }],
+  ["pasted flashcards: a pasted run is not guarded", "    : job.pasted\n      ? pastedDb(rawDb)\n      : rawDb;", "    : rawDb;", ["generate-flashcards"], { test: "text" }],
+  ["pasted flashcards: the flag is not carried on the job", "...(source.pasted ? { pasted: true } : {}),", "", ["generate-flashcards"], { test: "text" }],
+  ["pasted flashcards: a document's run is guarded as pasted text", "    : job.pasted\n", "    : true\n", ["generate-flashcards"], { test: "text" }],
+  ["pasted guard: a section naming a page is stored", 'const bad = s && typeof s === "object" && sectionNamesAPageNumber(s);', "const bad = false;", SUMMARY, { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: an overview naming a page is kept", '        out.overview = "";', "", SUMMARY, { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: the summary tables are not guarded", 'const GUARDED = new Set(["summaries", "activities", "quiz_questions", "flashcards"]);', 'const GUARDED = new Set(["activities", "quiz_questions", "flashcards"]);', SUMMARY, { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: the gap sentence still names pages", "if (m) out.error_message = `Parts not covered: ${m[1]}`;", "", SUMMARY, { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: a question naming a page is stored", "const bad = r && typeof r === \"object\" && namesAPageNumber(r as Row);", "const bad = false;", ["generate-quiz"], { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: the question table is not guarded", 'const GUARDED = new Set(["summaries", "activities", "quiz_questions", "flashcards"]);', 'const GUARDED = new Set(["summaries", "activities", "flashcards"]);', ["generate-quiz"], { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: a card naming a page is stored", "const bad = r && typeof r === \"object\" && cardNamesAPageNumber(r as Row);", "const bad = false;", ["generate-flashcards"], { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: the card table is not guarded", 'const GUARDED = new Set(["summaries", "activities", "quiz_questions", "flashcards"]);', 'const GUARDED = new Set(["summaries", "activities", "quiz_questions"]);', ["generate-flashcards"], { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted guard: a write whose every row was refused is still sent", "if (Array.isArray(args[0]) && args[0].length > 0 && Array.isArray(mapped[0]) && mapped[0].length === 0) {", "if (false) {", ["generate-quiz"], { file: "_shared/text-store.ts", test: "text" }],
+  ["pasted parts: a paragraph is split on every line break", ".split(/\\n{2,}/)", ".split(/\\n/)", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: a part closes after every paragraph", "if (current.length > 0 && size >= PART_TARGET_CHARS) {", "if (current.length > 0) {", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: a stub tail is left alone", "if (lastSize < PART_MIN_TAIL_CHARS) {", "if (false) {", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: parts are numbered from 0", "part: i + 1,", "part: i,", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: paragraphs in a part are joined by a single line break", "groups.map((g, i) => ({ part: i + 1, text: g.join(PART_JOINER) }))", "groups.map((g, i) => ({ part: i + 1, text: g.join(\"\\n\") }))", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: a block with no blank lines stays one paragraph", 'if (b.length > BLOCK_SPLIT_CHARS && b.includes("\\n")) {', "if (false) {", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: a short text is accepted", "if (text.length < MIN_TEXT_CHARS) return", "if (text.length < 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: the floor is one too low", "if (text.length < MIN_TEXT_CHARS) return", "if (text.length < MIN_TEXT_CHARS - 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: the cap is one too high", "if (text.length > MAX_TEXT_CHARS) return", "if (text.length > MAX_TEXT_CHARS + 1) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: text with no words is accepted", "if (!/\\p{L}/u.test(text) || text.length === 0) return", "if (text.length === 0) return", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: the cap is measured before tidying", "const text = normaliseText(typeof raw === \"string\" ? raw : \"\");", "const text = typeof raw === \"string\" ? raw : \"\";", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
+  ["pasted parts: line endings are not tidied", '.replace(/\\r\\n?/g, "\\n")', "", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
 ];
 
 function run(dir, file = "glue") {

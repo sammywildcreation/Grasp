@@ -75,7 +75,8 @@ test("the panel reaches no page for a recording by any other road: one page chip
   assert.ok(!/\.cite\.page/.test(read("./SourceHistory.tsx")));
 // CHANGED ON PURPOSE (10 Nov 2026): with a range picked the copy says "that part", so these functions take a `part` flag (false by default: every
   // existing string is unchanged) and the picker takes the range.
-  assert.match(panel, /subtitle=\{summarySubtitle\(media, hasPart\(topics\)\)\}/);
+  // CHANGED ON PURPOSE (13 Nov 2026, pasted text): the subtitle passes through the unit words (`w`), which is the identity for everything but a pasted text.
+  assert.match(panel, /subtitle=\{w\(summarySubtitle\(media, hasPart\(topics\)\)\)\}/);
   assert.ok(!/page/i.test(summarySubtitle("audio") + summaryStillWriting("audio") + mediaPartialTitle("audio")));
 });
 

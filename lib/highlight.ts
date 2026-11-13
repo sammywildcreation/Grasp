@@ -131,9 +131,12 @@ export const FIND_HIGHLIGHT = "grasp-find";
 export const FIND_CURRENT_HIGHLIGHT = "grasp-find-current";
 export const READ_HIGHLIGHT = "grasp-read";
 export const READ_WORD_HIGHLIGHT = "grasp-read-word";
+/** A pasted text's cited PART, marked for a moment when a "Part N" chip takes the reader to it (12 Nov 2026). Never read aloud's or search's. */
+export const CITE_HIGHLIGHT = "grasp-cite";
 
 const PRIORITY: Record<string, number> = {
   [FIND_HIGHLIGHT]: 0,
+  [CITE_HIGHLIGHT]: 0,
   [READ_HIGHLIGHT]: 1,
   [READ_WORD_HIGHLIGHT]: 2,
   [FIND_CURRENT_HIGHLIGHT]: 3,
@@ -282,4 +285,9 @@ export function clearFind() {
 /** Take read aloud's marks off the page. Leaves search's alone. */
 export function clearReading() {
   drop(READ_HIGHLIGHT, READ_WORD_HIGHLIGHT);
+}
+
+/** Take the cited part's mark off the page. Leaves search's and read aloud's alone. */
+export function clearCite() {
+  drop(CITE_HIGHLIGHT);
 }

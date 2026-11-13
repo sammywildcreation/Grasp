@@ -16,7 +16,7 @@
  * The text itself always ships with the page either way. Withholding it would
  * save little and cost a Lagos-to-London round trip on every toggle.
  */
-import { rangesFor } from "./highlight";
+import { canHighlight, CITE_HIGHLIGHT, clearCite, paint, rangesFor } from "./highlight";
 
 export type SourceView = "document" | "text";
 
@@ -129,6 +129,34 @@ export function scrollToSourcePage(page: number) {
   window.dispatchEvent(
     new CustomEvent(SOURCE_PAGE_EVENT, { detail: { page } }),
   );
+  return true;
+}
+
+/** How long the cited part stays marked. Long enough to find it after a smooth scroll, short enough not to be mistaken for a selection. */
+export const CITE_HIGHLIGHT_MS = 3000;
+
+let citeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * A pasted text's chip does two things: it takes the reader to the PART (`scrollToSourcePage`, which finds `text-page-N`), and it marks the
+ * passage, so the reader sees exactly which words the claim came from and not only roughly where. The whole part is marked, because a part is
+ * the unit a citation names. Nothing is mutated (the CSS Custom Highlight API), it clears itself, and a browser without the API still gets the
+ * scroll. Returns false when there is nothing on screen to mark.
+ */
+export function highlightSourcePart(page: number): boolean {
+  const host = document.getElementById(sourcePageId("text", page));
+  if (!host || !canHighlight()) return false;
+  // The part's text and not its "Part N" label: from just after the label (when there is one) to the end of the part.
+  const range = document.createRange();
+  range.selectNodeContents(host);
+  const label = host.querySelector("[data-page-label]");
+  if (label) range.setStartAfter(label);
+  if (!paint(CITE_HIGHLIGHT, [range])) return false;
+  if (citeTimer) clearTimeout(citeTimer);
+  citeTimer = setTimeout(() => {
+    clearCite();
+    citeTimer = null;
+  }, CITE_HIGHLIGHT_MS);
   return true;
 }
 

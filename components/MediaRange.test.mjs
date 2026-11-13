@@ -293,7 +293,8 @@ test("THE DOCUMENT READER IS UNTOUCHED: nothing about the menu or the range reac
   const body = read("./SourceBody.tsx");
   const a = body.indexOf("            {media ?? (");
   const b = body.indexOf("              </>\n            )}", a) + "              </>\n            )}".length;
-  assert.equal(sha(body.slice(a, b)), "fdccec1332e15aaca769039fdfe1e645115ccd6100d1331d5ae23a1dd709fa2c");
+  // CHANGED ON PURPOSE (13 Nov 2026, pasted text): see MediaReaderPin.test.mjs. The branch's one label is `{pasted ? "Part" : "Page"}`; same markup for a document.
+  assert.equal(sha(body.slice(a, b)), "a37cb63844565c28df547cd8b859ca86d4e49bab47c119d6610fd8f1654f0808");
   assert.equal(sha(read("./PdfDocument.tsx")), "0abd163444333e2a9f7ab35d2083374a100b23b42a5405cb609509e555870936");
   assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e");
   const actions = read("../app/(app)/actions.ts");

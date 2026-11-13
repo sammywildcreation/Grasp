@@ -54,7 +54,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 |---|---|---|---|
 | Document & Text | Document upload — file | built, verified by Sam | `/upload`, Document tab. PDF, up to 50MB. |
 | Document & Text | Document upload — processing | built, verified by Sam | The processing state; recorded as verified through use. |
-| Document & Text | Document upload — paste text | not built | The "Paste text" toggle on the Document tab now reads "Not available yet" (11 Nov) instead of looking like a tab. No screen, no route. Next build after password reset. |
+| Document & Text | Document upload — paste text | built, unverified (13 Nov) | The Document tab's second pill is live: a large box (on `bg/weak-50` with no border, **a recorded divergence: the frame draws it white with a `stroke/sub-300` border; the 7 Oct field ruling is newer, Sam will update the frame**), Sam's placeholder verbatim, and the frame's orange "Add text", disabled until the text can be added (200 characters or fewer is refused; the cap is 100,000 and says to upload a PDF). Added text becomes a document whose places are numbered PARTS: the reader labels them "Part N" and the chips say "Part N", scroll there and mark the passage for three seconds. Not seen in a signed-in session (no credentials here); the screen is on the style guide in both themes at 360 and 390. |
 | Video & Audio | Video - upload | built, unverified | Audio & video tab, **Upload Video** pill. Sam used the first build; the second pass (pills) was not re-confirmed. |
 | Video & Audio | Audio - upload | built, verified by Sam | Audio & video tab, **Upload Audio** pill. Any size, up to two hours, squeezed in the browser. |
 | Video & Audio | Video - Uploading | built, unverified | |
@@ -63,7 +63,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | Upload failed — retry | partial | A failed source shows "Grasp couldn't read this document." with Try again; the design's separate retry screen and its wording per cause were not built beyond that. |
 | 🚧 New screens | Upload rejected — too large | partial | A document over 50MB is refused; whether the drawn screen's wording is what shows was not checked. Audio and video have no size limit (length instead, "longer than two hours"). |
 | 🚧 New screens | Link failed — cannot fetch | not built | Links are Phase 7. **No copy exists for paywalls, login walls, blocked sites or PDFs that will not fetch. Do not invent it (CLAUDE.md, open design item).** |
-| — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Still missing: Paste text (labelled "Not available yet"); the paste-a-link field from the frame is **not on this screen at all**; DOCX and TXT are drawn and not accepted. |
+| — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Paste text is built (13 Nov). Still missing: the paste-a-link field from the frame is **not on this screen at all**; DOCX and TXT are drawn and not accepted. |
 
 ## Document and Text (the source page)
 
@@ -277,7 +277,7 @@ Ordered by what stops a person using Grasp end to end, not by effort. This is my
 2. ~~Forgot password~~ built; by code since 12 Nov (unverified; the dashboard template must carry the code first, and the code's real lifetime is unproven). Today a person who forgets a password has no way back in at all. That is a hard stop for any returning user, and it is the only gap here that locks someone out of their own documents.
 3. **Settings and the account menu (profile, change password, sign-out).** No account page exists, sign-out lives in the sidebar row, and on a phone the drawer is the only route. A person cannot change their name or password. Needed before anyone but Sam uses it.
 4. **The transcription fairness cap.** Not a screen, but it blocks letting a second person in: one long recording can spend everyone's day of speech-to-text. Ruled a launch blocker already.
-5. **Paste text.** The only way to bring in material that is not a file; also the cheapest new source type (no extraction, no transcription). Closes the Documents tab.
+5. ~~**Paste text.**~~ Built 13 Nov (see its row). The only way to bring in material that is not a file; also the cheapest new source type (no extraction, no transcription). Closes the Documents tab.
 6. **Links (Phase 7), with the failure states designed first.** "Bring your link" is the product's headline and nothing is behind it. It cannot be built honestly until Sam draws paywall, login-wall and blocked-site failures.
 7. **Record part two and verifying the low-input warning.** Part two is designed and unbuilt; the warning needs a person's hand over a real mic before it can be called working.
 8. **A real-session verification pass on the "built, unverified" rows**, starting with Library, History, the audio/video quiz and flashcards, All cards, and the Read-aloud selection menu. Many rows are green in tests and have never been used; Sam has found real defects every time he did.

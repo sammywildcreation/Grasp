@@ -413,7 +413,7 @@ recorded below, it is not known.
 
 The scope is still four things. Nothing else.
 
-1. **Bring in a source** — upload a document, upload audio or video, paste a link.
+1. **Bring in a source** — upload a document, paste text, upload audio or video, paste a link.
    *Documents: built. Audio: slice one built, unverified (28 Oct 2026): one small file, no
    chunking, no transcript view. Video and links: not started* (the Home tiles still render
    disabled with "Not available yet"; the link field is inert until Phase 7).
@@ -4663,6 +4663,70 @@ Sam's rulings; **built, unverified by a person after the 12 Nov change** (he tes
 **TWO REMOVALS (Sam's verbal go-ahead, 11 Nov 2026), DIVERGENCES FOR THE DESIGN TO CATCH UP WITH:** (1) **the Apple button is removed** from Login and Register: Apple sign-in needs a paid Apple developer account, which breaks his no-spend rule during the build; the frames still draw it, and the Google button stays (dimmed, inert) until it is built properly in the next block. `public/brand/apple.svg` is left in the repo, unused. (2) **The Share button is removed** from the source header: he does not yet know what would be shared, and a disabled button explained only by a hover tooltip was exactly what the dead-promises pass removed; it returns when sharing is designed.
 
 **Proved (12 Nov):** `lib/auth-reset.test.mjs` (27); 29 scratch mutants of the new code all caught (the first pass left nine alive and each gained a pin: the mismatch check, "ok means verified", the unreachable branches, the resend wiring, the lost-session restart); in a real Chrome against the style guide at 360 and 390, light and dark: the wrong-or-expired state and the resend link after it, hidden by default, Enter and Space toggling, 44px target, no horizontal overflow. **Not proved:** a real reset by code end to end (needs the dashboard template and an inbox), the real GoTrue answers for an unknown address, the rate limit and a spent code, the code's real lifetime (above), and `verifyOtp(type: recovery)` against this project.
+
+### Paste text, and numbered parts (13 Nov 2026)
+
+The Document tab's second pill ("Paste text", reference `Document upload — paste text`, `5596:15519`) is live. **Built; unverified by a person: this machine has no credentials, so the
+flow through a real session (paste, add, the title, a generated summary with its chips) has not been run.** The screen and the reader are on the style guide in both themes at 360 and 390.
+
+- **THE DECISION, and why: pasted text is a `document` with PARTS, not its own source kind.** `sources.kind` stays `document`; a new column `sources.pasted` (a check constraint makes it
+  true only for a document) says its places are parts. The two reasons: to the reader it is still a Document (Sam's information architecture, and Paste text lives inside the Document
+  tab), and **the parts are stored as `source_pages` rows (`page` = the part number), so the chunker, the citation resolver, the coverage logic and the quiz and flashcard slicing read
+  them exactly as they read a PDF's pages and none of them is touched.** A new kind would have meant a fifth gate in every function for no gain, as `isTimedMedia` was for audio. What
+  it costs: the column is named `page` and the stored citation is `{page: N}`; the screen never says so (below). `page_count` holds the part count.
+- **A PART IS A RUN OF WHOLE PARAGRAPHS (`_shared/text-parts.ts`), sized like a page, never splitting a paragraph, numbered from 1.** Greedy: paragraphs are added until the part has
+  reached `PART_TARGET_CHARS` (3,000, **untuned**; a PDF page is 2,000 to 3,000), then it closes, so a part overshoots by at most one paragraph and a paragraph longer than the target
+  is a part by itself. A last part under `PART_MIN_TAIL_CHARS` (1,000) is folded into the one before, so a text never ends on a stub the summary would call empty. Every part begins
+  exactly where a paragraph begins. **A paragraph is a block between blank lines, with one exception that is named so it is not mistaken for a bug: a block longer than
+  `BLOCK_SPLIT_CHARS` (6,000) that holds single line breaks is cut on those lines.** That is a paste with no blank lines to go by (a transcript, one speaker per line), where one block
+  would be one enormous "paragraph" and a hundred thousand characters would be Part 1. **The cost, stated: a hard-wrapped paste with no blank lines at all is cut mid-sentence at a
+  line wrap,** and one unbroken wall of text with no line breaks cannot be cut and is one oversized part. Neither is invented around. Parts are cut once, when the text is added, and
+  the text can never change afterwards, so a stored citation cannot drift (the units of a recording are re-derived on read because a transcript can be re-cut; this is not).
+- **How it gets there: `ingest-text`, a fourth sibling of `extract-document`.** The browser uploads the text to Storage as `original.txt` (the signed-URL door a PDF uses; a server action's body
+  is small), `ingest-text` answers 202, cuts the parts, writes `source_pages`, has Grasp name it and marks the source ready. The source stays `processing` until the parts are written AND
+  the title step has run, as audio's does. `extract-document` is untouched. The stored text is kept (a retry reads it, the source delete already removes it).
+- **The title is audio's rule, one definition: `cleanTitle`** (six words or fewer, no placeholder or number, enforced in code, a bad reply rejected and never trimmed). A text under 15
+  words is not titled. **The honest fallback is "Pasted text · 13 Nov"** (mine): it says what the thing is and when, and claims nothing about its content. The model's title only
+  replaces it while it is still the fallback (a name someone set meanwhile is theirs). A title that cannot be written is never a failure.
+- **What cannot be added (`checkText`, one answer in the browser, the server action and the function).** Empty or wordless text, text of `MIN_TEXT_CHARS` = 201 or fewer (`EMPTY_PAGE_MAX_CHARS`
+  is the summary's own floor, one definition: a shorter paste has nothing askable), and text over `MAX_TEXT_CHARS` = 100,000 (measured on the tidied text). "Add text" is off until the text can
+  be added; an over-long paste says why as an error, a short one as a quiet hint, an empty box says nothing.
+- **NO PAGE REACHES A READER OF PASTED TEXT, in three layers.** (1) `useUnitWords` / `partWords` (`lib/part-words.ts`, `components/SourceUnit.tsx`): `SourceBody` provides whether the source is pasted,
+  and every sentence the document path builds with "page" passes through `w()` at the component that renders it (the summary panel and its notice and failures, History, the start screens,
+  the quiz and flashcard setup, the deck home, All cards); "leave the page" is the one phrase kept. A document's `w` is the identity. (2) `PageChip` reads "Part N", and **tapping it scrolls to the
+  part and marks it for three seconds** (`highlightSourcePart`, a `grasp-cite` highlight in the read-aloud orange band, below search and read aloud in priority; the part's text and not its label; a
+  browser with no highlight API still gets the scroll). (3) **The prose guard, below.** `components/PastedText.test.mjs` renders the real components inside and outside the provider and fails on
+  any "page" left for a pasted source, and shows a document still says it. **Why a word-swap and not a fork of every copy builder:** a second copy of every sentence is a second thing to drift.
+  It is tested at the render boundary rather than trusted.
+- **THE PROSE GUARD (Sam's ruling, 13 Nov: add it).** The generators' prompts say "page" to the model (shared, unchanged), so a section, a question or a card could name one in its own words. Audio
+  already refuses to store that (`recordingDb`); pasted text now does too, **in `_shared/text-store.ts` (`pastedDb`), which reuses the recording's own guards and renames nothing else**.
+  A summary section whose heading or body names a page is not stored (its part stays uncovered, the sweep asks again, and it is lost honestly as `partial` / `pages_not_summarised` if it keeps
+  doing it); an overview that does is stored as nothing; a quiz question or a flashcard that does is not stored (the slot is asked again, then lost, `partial`); the gap sentence "Pages not
+  covered: 2" is written "Parts not covered: 2". The evidence is the author's own words and is never checked. **WHAT I CHANGED IN THE THREE VERIFIED GENERATORS, plainly, and nothing else:** each of
+  `generate-summary`, `generate-quiz` and `generate-flashcards`/`index.ts` gained (a) `pasted` in the source select, (b) a `pasted?: boolean` on the job (it rides the handover), (c) the db line
+  `... : job.pasted ? pastedDb(rawDb) : rawDb`, and (d) `...(source.pasted ? { pasted: true } : {})` where the job is built. All four are inert for a document: `pasted` is false, `rawDb` is chosen,
+  and a test runs the same model through a file document and shows it keeps a section that names a page. The summary's line stayed on one line so its existing pin is unedited.
+  **Sam regenerating one summary, one quiz and one deck on a real document is still the confirmation that the verified path is unchanged.**
+- **THE TEXTAREA FOLLOWS THE RULING, NOT THE FRAME (Sam, 13 Nov).** Built on `bg/weak-50` with no border (the 7 Oct field ruling); the frame draws white with a `stroke/sub-300` border. A recorded divergence; Sam will update the frame.
+  The button is the frame's orange (`fill/primary`, `text/on-primary`, as New source), disabled to `bg/weak-50` / `text/soft-400`.
+- **Copy that is MINE, flagged:** the cap and refusals: "That is too long to paste (the limit is about 100,000 characters). Upload it as a PDF instead." (true: a PDF is the one file the tab takes),
+  "That is too short for Grasp to work from. Add a few more sentences.", "There are no words in that for Grasp to read."; the working screen "Reading your text" / "Grasp is reading it through and giving it a name.";
+  the fallback title "Pasted text · 13 Nov"; the box's accessible name "Text to add"; the reader's labels "Part N". Sam's, verbatim: the placeholder, "Upload file", "Paste text", "Add text".
+- **Existing tests changed on purpose, each a pin on text this change moved (a behaviour change carries its tests):** `DeadPromises` (Paste text is no longer a dead label), the two document-reader hash
+  pins in `MediaReaderPin` and `MediaRange` (the branch's one label is now `{pasted ? "Part" : "Page"}`: identical markup for a document; nothing else in the branch moved, because the provider is a separate
+  wrapper component around the reader), `RecordingSummary` (the subtitle passes through `w`), `video.test` (a pasted text uploads its own blob). The test loader gained stubs for `next/cache`,
+  `next/headers` and `next/navigation` so a component that imports the actions can be rendered; calling one throws.
+- **Proved:** `text-parts.test.mjs` (a part never splits a paragraph over 300 random texts, exact reconstruction, every part starts at a paragraph start, numbering, the tail, the limits),
+  `part-words.test.mjs`, `PastedText.test.mjs` (the sweep, the chip's scroll and highlight against a faked browser, the source pins), `_testing/text.test.ts` (23 scenarios through the real `ingest-text/index.ts`
+  and the three generators with the guard, each with its document twin proving the seam inert). **Also run in a real Chrome against the style guide:** "Part 3" scrolls to part 3, marks exactly its text
+  without the label, and clears after three seconds. **Mutation: 50 glue mutant pairs of `ingest-text`, the parts module, the guard and the three seams (`npm run mutate:glue pasted`), and THE FULL `npm run mutate:glue` PASS: 405 pairs, 0 survived, 0 skipped
+  (the first pass skipped six whose target text this change had moved, so they were re-pointed at the new lines and re-run, all caught: a SKIP is a result to investigate). Two pasted survivors were fixed by tests (the processing flag, the gap sentence) and one is recorded below; 42 scratch UI mutants (the screen, the action, the page, the chip, the highlight, the words and every leaf that applies them), all caught after three survivors gained tests (two sentences the sweep cannot render, now pinned, and the working screen's exact copy).**
+  **ONE KNOWN EQUIVALENT, not run:** removing `source.kind !== "document" ||` from `ingest-text`: the check constraint makes a pasted source of another kind impossible, so `!source.pasted` already refuses audio.
+- **Not proved:** the whole flow in a signed-in session; Safari and Firefox (the highlight API, `setStartAfter`); a phone; the real model's title and summary of a real paste; **the real model writing "page 3" and
+  the guard catching it** (the fake does); the 100,000-character case through the real Edge runtime (CPU limits); `pasted` against real PostgREST.
+- **Deploy order: apply `20261112220248_sources_pasted.sql` FIRST** (SQL Editor, then insert its `schema_migrations` row: version `20261112220248`, name `sources_pasted`): **the source page and the three generators now
+  select `pasted`, and a column that does not exist is a PostgREST `42703` that 404s every source page and fails every generation start.** Then `npx supabase functions deploy ingest-text --project-ref <ref>`
+  (new) and redeploy `generate-summary`, `generate-quiz`, `generate-flashcards` the same way, then the app. Until the generators are redeployed a pasted text would work but be unguarded against prose naming a page.
 
 ### The 4-minute window is defined once (3 Oct 2026)
 

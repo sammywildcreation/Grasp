@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "./Button";
+import { useUnitWords } from "./SourceUnit";
 import { scrollToSourcePage } from "@/lib/source-view";
 import { REVIEW_COPY, allCardsLineFor, cardStateLabel, type LastRating } from "@/lib/flashcard-review";
 import { formatMediaTime } from "@/lib/media-time";
@@ -54,6 +55,7 @@ export function FlashcardAllCards({
 }) {
   // Per card, and not remembered: opening one card opens no other, and leaving the screen forgets.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const w = useUnitWords();
   const toggle = (id: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -67,7 +69,7 @@ export function FlashcardAllCards({
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <div className="flex flex-col gap-2">
           <h3 className="text-cal-2xl text-text-strong-950">{REVIEW_COPY.allCards}</h3>
-          <p className="text-body text-text-sub-600">{allCardsLineFor(media)}</p>
+          <p className="text-body text-text-sub-600">{w(allCardsLineFor(media))}</p>
         </div>
         <ul className="flex flex-col gap-3">
           {cards.map((c) => {
@@ -106,7 +108,7 @@ export function FlashcardAllCards({
                       onClick={() => scrollToSourcePage(c.page)}
                       className="cursor-pointer rounded-12 bg-bg-white-0 p-3 text-left text-small text-text-strong-950"
                     >
-                      Page {c.page}
+                      {w("Page")} {c.page}
                     </button>
                   )}
                 </div>

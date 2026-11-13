@@ -462,6 +462,17 @@
   color: var(--text-strong-950);
 }
 
+/* The PART a "Part N" chip took the reader to, for a pasted text (12 Nov 2026). The same orange band read aloud's sentence takes, because
+   it means the same thing, "this passage, right now"; it is on for a moment and then goes, and read aloud and search sit above it. */
+::highlight(grasp-cite) {
+  background-color: color-mix(
+    in srgb,
+    var(--orange-500) var(--read-band-alpha),
+    transparent
+  );
+  color: var(--text-strong-950);
+}
+
 /* The hit you navigated to, which is why it sits above everything else.
    text/on-primary and not #ffffff: dark ink on the fill in both themes. White
    on orange/500 is 3.16:1 and white on the dark fill 2.43:1, both fails; the

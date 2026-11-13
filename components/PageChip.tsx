@@ -1,7 +1,8 @@
 "use client";
 
 import { Icon } from "./Icon";
-import { scrollToSourcePage } from "@/lib/source-view";
+import { highlightSourcePart, scrollToSourcePage } from "@/lib/source-view";
+import { useIsTextSource } from "./SourceUnit";
 
 /**
  * The citation, from the quiz explanation card (5631:8378).
@@ -25,14 +26,19 @@ import { scrollToSourcePage } from "@/lib/source-view";
  * is a chip, so it renders at 6.
  */
 export function PageChip({ page }: { page: number }) {
+  // A pasted text has PARTS, not pages (12 Nov 2026): the chip reads "Part 3" and, after taking the reader there, marks the passage.
+  const parts = useIsTextSource();
   return (
     <button
       type="button"
-      onClick={() => scrollToSourcePage(page)}
+      onClick={() => {
+        scrollToSourcePage(page);
+        if (parts) highlightSourcePart(page);
+      }}
       className="inline-flex shrink-0 items-center gap-1.5 rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-px text-caption font-medium text-text-strong-950 transition-colors hover:bg-hover-weak"
     >
       <Icon name="copy-link" className="size-3.5 text-text-sub-600" />
-      Page {page}
+      {parts ? "Part" : "Page"} {page}
     </button>
   );
 }

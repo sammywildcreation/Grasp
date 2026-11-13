@@ -81,7 +81,7 @@ function mapSummaryRow(units: TranscriptUnit[], data: unknown): unknown {
  * is wrong whatever it goes on to ask. Only what the model WROTE is checked (the stem, the options, the explanation):
  * the evidence is the speaker's own words, and a speaker may say "turn to page 3".
  */
-const PAGE_NUMBER = /\bpages?\b\s*(?:number\s*|no\.?\s*|#)?(?:\d+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)/i;
+export const PAGE_NUMBER = /\bpages?\b\s*(?:number\s*|no\.?\s*|#)?(?:\d+|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b)/i;
 export function namesAPageNumber(q: Row): boolean {
   const options = Array.isArray(q.options) ? (q.options as Array<{ text?: unknown }>).map((o) => String(o?.text ?? "")) : [];
   return [q.stem, q.explanation, ...options].some((t) => typeof t === "string" && PAGE_NUMBER.test(t));
@@ -170,7 +170,7 @@ function mapWrite(units: TranscriptUnit[], table: string, method: string, args: 
 
 // deno-lint-ignore no-explicit-any
 type Thenable = { then: (...a: any[]) => any };
-const thenable = (x: unknown): x is Thenable => !!x && typeof (x as Thenable).then === "function";
+export const thenable = (x: unknown): x is Thenable => !!x && typeof (x as Thenable).then === "function";
 
 /** A query builder whose writes are translated going out and whose results are translated coming back. */
 // deno-lint-ignore no-explicit-any
@@ -208,7 +208,7 @@ function unitPagesQuery(units: TranscriptUnit[]) {
 }
 
 /** A query that has already been answered: every chain method returns it, and awaiting it gives `answer`. */
-function answering(answer: { data: unknown; error: null }) {
+export function answering(answer: { data: unknown; error: null }) {
   const q: Record<string, unknown> = {
     then: (ok?: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve(answer).then(ok, bad),
   };

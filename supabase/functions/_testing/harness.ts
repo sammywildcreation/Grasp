@@ -22,7 +22,7 @@ import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
 import { GROQ_URL } from "../_shared/transcription.ts";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source", "ingest-text"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */

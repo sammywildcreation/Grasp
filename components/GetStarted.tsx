@@ -1,6 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import { Button } from "./Button";
 import { FeatureIcon, type Feature } from "./FeatureIcon";
+import { useUnitWords } from "./SourceUnit";
 
 /**
  * A tool's home screen: a blob, a headline, one sentence and one button, with the
@@ -58,13 +61,15 @@ export function GetStarted({
   /** The tool's history card, or null when there is nothing earlier to open. */
   history?: React.ReactNode;
 }) {
+  // Pasted text says "part" where a document says "page" (12 Nov 2026).
+  const w = useUnitWords();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
         <StartBlob art={art} />
         <div className="flex w-full flex-col items-center gap-2">
-          <h3 className="max-w-92.75 text-cal-2xl text-text-strong-950">{heading}</h3>
-          <p className="max-w-104 text-body text-text-sub-600">{subtitle}</p>
+          <h3 className="max-w-92.75 text-cal-2xl text-text-strong-950">{w(heading)}</h3>
+          <p className="max-w-104 text-body text-text-sub-600">{w(subtitle)}</p>
         </div>
         <Button onClick={onStart}>{cta}</Button>
       </div>

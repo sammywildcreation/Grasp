@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
 import { CitationChip } from "./CitationChip";
+import { useUnitWords } from "./SourceUnit";
 import { RecordingPartialNotice } from "./RecordingPartialNotice";
 import { PARTIAL_DEFAULT, partialReasons } from "@/lib/partial-reasons";
 import { mediaNoun, type MediaNoun } from "@/lib/source-noun";
@@ -82,7 +83,8 @@ export type SummaryState = {
  * here would run until the tab is closed.
  */
 function Stalled({ stage, media }: { stage: "reading" | "writing"; media: MediaNoun | null }) {
-  return <Notice title="This stopped part-way">{summaryStalled(stage, media)}</Notice>;
+  const w = useUnitWords();
+  return <Notice title="This stopped part-way">{w(summaryStalled(stage, media))}</Notice>;
 }
 
 /**
@@ -102,6 +104,7 @@ function StillWriting({
   pageCount: number | null;
   media?: MediaNoun | null;
 }) {
+  const w = useUnitWords();
   const pct =
     state.progressTotal > 0
       ? Math.round((state.progressDone / state.progressTotal) * 100)
@@ -116,12 +119,14 @@ function StillWriting({
         />
       </div>
       <p className="text-small text-text-soft-400">
-        {phaseLine({
-          kind: "summary",
-          phase: state.phase,
-          units: state.phasePages,
-          pageCount,
-        }) ?? summaryStillWriting(media)}
+        {w(
+          phaseLine({
+            kind: "summary",
+            phase: state.phase,
+            units: state.phasePages,
+            pageCount,
+          }) ?? summaryStillWriting(media),
+        )}
       </p>
     </div>
   );
@@ -214,6 +219,8 @@ export function PartialNotice({
       a gallery wants. */
   onRetry?: () => void;
 }) {
+  // Pasted text says "part" where a document says "page" (12 Nov 2026); the numbers are the same, and they are parts.
+  const w = useUnitWords();
   if (media) return <RecordingPartialNotice media={media} errorCode={errorCode} onRetry={onRetry} />;
 
   const covered = new Set(pages.filter(Number.isFinite));
@@ -237,16 +244,18 @@ export function PartialNotice({
     <div className="flex flex-col items-start gap-3 rounded-14 border-l-[3px] border-orange-500 bg-bg-weak-50 px-5 py-4">
       <div className="flex flex-col gap-1">
         <p className="text-ui-label text-text-strong-950">
-          {total
-            ? `This summary covers ${covered.size} of ${total} pages.`
-            : `This summary covers ${covered.size} ${covered.size === 1 ? "page" : "pages"}.`}
+          {w(
+            total
+              ? `This summary covers ${covered.size} of ${total} pages.`
+              : `This summary covers ${covered.size} ${covered.size === 1 ? "page" : "pages"}.`,
+          )}
         </p>
         {missing.length > 0 && !namesPages ? (
           <p className="text-ui-label text-text-strong-950">
             Missing: {formatPageRange(missing)}.
           </p>
         ) : null}
-        <p className="text-small text-text-sub-600">{reason}</p>
+        <p className="text-small text-text-sub-600">{w(reason)}</p>
       </div>
 
       {retry ? (
@@ -295,6 +304,7 @@ export function SummaryPanel({
   /** The flashcards activity as the server saw it. The flashcards view owns it from there. */
   flashcardsInitial: FlashcardRowState;
 }) {
+  const w = useUnitWords();
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
   /** The noun for this source, or null for a document. Decides every chip and every sentence that names the source. */
@@ -568,7 +578,7 @@ export function SummaryPanel({
       const copy = workingCopy("processing", media);
       return <ProcessingState title={copy.title} status={copy.line} />;
     }
-    return <ProcessingState title="Processing" status="Reading the pages..." />;
+    return <ProcessingState title="Processing" status={w("Reading the pages...")} />;
   }
 
   const working =
@@ -596,7 +606,7 @@ export function SummaryPanel({
       const failure = (state.errorCode && summaryFailures(media, hasPart(topics))[state.errorCode]) || summaryGenericFailure(media);
       return (
         <div className="flex flex-col gap-4">
-          <Notice title={failure.title}>{failure.body}</Notice>
+          <Notice title={w(failure.title)}>{w(failure.body)}</Notice>
           {failure.retry ? (
             <Button variant="secondary" onClick={generate}>
               Try again
@@ -707,7 +717,7 @@ export function SummaryPanel({
           <GetStarted
             art={SUMMARY_ART}
             heading="Generate Summary"
-            subtitle={summarySubtitle(media, hasPart(topics))}
+            subtitle={w(summarySubtitle(media, hasPart(topics)))}
             cta="Get Started"
             onStart={generate}
             history={

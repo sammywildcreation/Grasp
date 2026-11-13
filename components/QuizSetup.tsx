@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
+import { useUnitWords } from "./SourceUnit";
 import { Select } from "./Select";
 import type { MediaNoun } from "@/lib/source-noun";
 import {
@@ -73,6 +74,7 @@ export function QuizSetup({
     type: useId(),
   };
 
+  const w = useUnitWords();
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
   const [count, setCount] = useState<number | null>(5);
   const [questionType, setQuestionType] = useState<QuestionTypeChoice>(DEFAULT_TYPE);
@@ -145,7 +147,7 @@ export function QuizSetup({
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">Generate Quiz</h3>
         <p className="text-body text-text-sub-600">
-          {quizSubtitle(media, part)}
+          {w(quizSubtitle(media, part))}
         </p>
       </div>
 

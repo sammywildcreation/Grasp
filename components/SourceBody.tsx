@@ -20,6 +20,7 @@ import { ReadingStatus } from "./ReadingStatus";
 import { ReaderToolbar, ToolbarDivider, ViewPair, ZoomControl } from "./ReaderToolbar";
 import { SelectionMenu } from "./SelectionMenu";
 import { SourceIndexMenu } from "./SourceIndex";
+import { SourceUnitProvider } from "./SourceUnit";
 import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
@@ -71,7 +72,19 @@ import {
 /** Closed, full height, or dropped so the document behind can be read. */
 type SheetHeight = "closed" | "full" | "half";
 
-export function SourceBody({
+/**
+ * The reader and its panel, inside the unit provider: a pasted text's places are PARTS, and every chip and sentence beneath says "Part" (13 Nov 2026).
+ * A thin wrapper on purpose, so the reader below is exactly what it was for a document.
+ */
+export function SourceBody(props: React.ComponentProps<typeof SourceBodyInner>) {
+  return (
+    <SourceUnitProvider parts={Boolean(props.pasted)}>
+      <SourceBodyInner {...props} />
+    </SourceUnitProvider>
+  );
+}
+
+function SourceBodyInner({
   title,
   pageCount,
   pdfUrl,
@@ -81,6 +94,7 @@ export function SourceBody({
   initialMade,
   initialView,
   media,
+  pasted = false,
 }: {
   title: string;
   pageCount: number | null;
@@ -117,6 +131,8 @@ export function SourceBody({
   initialView: SourceView;
   /** An audio source's player and tabs. When present it takes the place of the pages and the document toolbar. */
   media?: ReactNode;
+  /** Pasted text (12 Nov 2026): a document whose places are PARTS. It has no file, so the reader is the text alone, and it says "Part" wherever a page would be said. */
+  pasted?: boolean;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
@@ -502,7 +518,7 @@ export function SourceBody({
                       data-page-label=""
                       className="text-micro-label uppercase tracking-wide text-text-soft-400"
                     >
-                      Page {p.page}
+                      {pasted ? "Part" : "Page"} {p.page}
                     </p>
                     <DocumentText text={p.text} />
                   </div>

@@ -1,6 +1,9 @@
+"use client";
+
 import { Button } from "./Button";
 import { FeatureIcon } from "./FeatureIcon";
 import { Icon } from "./Icon";
+import { useUnitWords } from "./SourceUnit";
 import { StartBlob } from "./GetStarted";
 import { FLASHCARDS_ART } from "@/lib/start-art";
 import {
@@ -56,6 +59,7 @@ export function FlashcardDeckHome({
   onViewAll?: () => void;
   onMakeNew?: () => void;
 }) {
+  const w = useUnitWords();
   if (loading) {
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center py-6">
@@ -73,7 +77,7 @@ export function FlashcardDeckHome({
         <StartBlob art={FLASHCARDS_ART} />
         <div className="flex w-full flex-col items-center gap-3">
           <h3 className="text-cal-2xl text-text-strong-950">{deckHeadline(s, screen)}</h3>
-          <p className="max-w-104 text-body text-text-sub-600">{deckLine(s, screen, today, media)}</p>
+          <p className="max-w-104 text-body text-text-sub-600">{w(deckLine(s, screen, today, media))}</p>
           {screen === "due" ? (
             <p className="text-body text-text-sub-600">{deckShape(s)}</p>
           ) : null}
@@ -111,6 +115,7 @@ function DeckRow({
   subtitle: string;
   onClick?: () => void;
 }) {
+  const w = useUnitWords();
   return (
     <button
       type="button"
@@ -122,7 +127,7 @@ function DeckRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-ui-label text-text-strong-950">{title}</span>
-        <span className="block text-small text-text-sub-600">{subtitle}</span>
+        <span className="block text-small text-text-sub-600">{w(subtitle)}</span>
       </span>
       <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />
     </button>

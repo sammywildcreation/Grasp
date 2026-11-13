@@ -22,10 +22,12 @@ export function readyDestination(sourceId: string): string {
 }
 
 /** The words on the working screen. The product never says "processing" (Sam, 29 Oct 2026). */
-export function workingCopy(status: "squeezing" | "uploading" | "processing", kind: "document" | MediaNoun): { title: string; line: string } {
+export function workingCopy(status: "squeezing" | "uploading" | "processing", kind: "document" | "text" | MediaNoun): { title: string; line: string } {
   // Ruled copy (7 Nov 2026): a real percentage runs under it, because a silent minute is how people close the tab.
   if (status === "squeezing") return { title: "Getting your file ready", line: "Squeezing it down so it uploads quickly." };
   if (status === "uploading") return { title: "Uploading", line: "Getting your file across. This part is quick." };
+  // Pasted text (12 Nov 2026). Nothing here says "page": a pasted text has parts. MINE, flagged.
+  if (kind === "text") return { title: "Reading your text", line: "Grasp is reading it through and giving it a name." };
   if (kind !== "document") {
     // The noun is the source's own (`source-noun.ts`). "A long audio takes a few minutes" reads awkwardly with the word
     // substituted literally (Sam's ruling); FLAGGED rather than reworded.

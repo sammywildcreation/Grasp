@@ -43,6 +43,7 @@ import type { QuizTakeData } from "@/lib/quiz-take";
 import type { TakeState } from "@/lib/quiz-take-state";
 import { PartialNotice } from "@/components/SummaryPanel";
 import { SourceBody } from "@/components/SourceBody";
+import { PasteText } from "@/components/PasteText";
 import { MediaReader } from "@/components/MediaReader";
 import { LibraryRow } from "@/components/LibraryRow";
 import { VideoChooser } from "@/components/VideoChooser";
@@ -857,6 +858,39 @@ State the counterfactual and how confident you are in it.`}
           navigates pages. The middle and right panels carry their limit in
           words; the left one needs no caveat.
         </p>
+      </Block>
+
+      <Block title="Paste text — the Document tab's second pill, and a pasted text's reader">
+        <div className="flex flex-col gap-6" data-pasted-gallery="">
+          <PasteText value="" />
+          <PasteText value={"Plain words about outputs and outcomes. ".repeat(12)} />
+          <PasteText value={"a".repeat(100_050)} />
+        </div>
+        <div
+          style={{ transform: "translateZ(0)" }}
+          className="relative flex h-160 overflow-hidden rounded-14 border border-stroke-soft-200 bg-bg-soft-200"
+        >
+          <SourceBody
+            title="Measuring social impact"
+            pageCount={GALLERY_PAGES.length}
+            pdfUrl={null}
+            pasted
+            initialMade={["summary"]}
+            initialView="text"
+            pages={GALLERY_PAGES.map((text, i) => ({ page: i + 1, text }))}
+            outline={null}
+            summary={
+              <div className="flex flex-col gap-2">
+                <h3 className="text-card-title text-text-strong-950">Document Overview</h3>
+                <p className="text-body text-text-sub-600">A pasted text cites parts, not pages. Tap a chip to be taken to the part and see it marked.</p>
+                <div className="flex gap-2">
+                  <PageChip page={1} />
+                  <PageChip page={3} />
+                </div>
+              </div>
+            }
+          />
+        </div>
       </Block>
 
       <Block title="Source — mobile chrome and the summary sheet">

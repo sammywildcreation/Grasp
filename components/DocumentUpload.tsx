@@ -8,7 +8,7 @@ import { Notice } from "./Notice";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createUpload, deleteSource, finishThumbnailUpload, startExtraction, startTranscription } from "@/app/(app)/actions";
+import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createTextUpload, createUpload, deleteSource, finishThumbnailUpload, startExtraction, startTextIngest, startTranscription } from "@/app/(app)/actions";
 import { canOpenAudioHere, squeezeAudio, squeezeErrorMessage, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import { prepareListeningCopy } from "@/lib/listening-copy";
 import { rememberLocalFile } from "@/lib/local-media";
@@ -17,6 +17,8 @@ import { RecordingScreens } from "./RecordingScreens";
 import { planTranscription, formatClock } from "@/lib/recording";
 import { RECORD_COPY } from "@/lib/recording-copy";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { fallbackTitle, PASTE_COPY, pasteState } from "@/lib/text-paste";
+import { PasteText } from "./PasteText";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, VIDEO_ACCEPT, classifyForPill, classifyUpload, isTimedUpload, maxBytesFor, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
@@ -59,7 +61,10 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
   // a file and only then be refused. "unknown" until the answer (a few milliseconds) and the picker is live meanwhile; the squeezer
   // refuses again at the point of use, so a click in that moment is still told the truth.
   const [audioHere, setAudioHere] = useState<"unknown" | "yes" | "no">("unknown");
-  const [kind, setKind] = useState<UploadClass["kind"] | "recording">("document");
+  const [kind, setKind] = useState<UploadClass["kind"] | "recording" | "text">("document");
+  // The Document tab's two pills (Upload file / Paste text) and what has been pasted so far. Pasted text is a document to the reader; only its places are called parts.
+  const [docMode, setDocMode] = useState<"file" | "paste">("file");
+  const [pasted, setPasted] = useState("");
   // A recording made in the Record tab (11 Nov 2026), from Stop until it is on the server. `unsaved` is true while the only copy is in THIS tab, which is
   // when leaving would lose it (`useLeaveGuard` below); `saved` is true only once the server confirms the object is there at the size sent.
   const [recorded, setRecorded] = useState<{ title: string; durationMs: number; reason: FinishedRecording["reason"] } | null>(null);
@@ -106,7 +111,8 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
     },
     start: async () => {
       if (!sourceId) return;
-      const started = kind !== "document" ? await startTranscription(sourceId) : await startExtraction(sourceId);
+      const started =
+        kind === "text" ? await startTextIngest(sourceId) : kind !== "document" ? await startTranscription(sourceId) : await startExtraction(sourceId);
       if (!started.ok) {
         setStatus("failed");
         setError(started.error ?? "Could not start processing.");
@@ -120,7 +126,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
     table: "transcripts",
     select: "status, paused_until",
     filter: `source_id=eq.${sourceId ?? ""}`,
-    enabled: Boolean(sourceId) && kind !== "document",
+    enabled: Boolean(sourceId) && kind !== "document" && kind !== "text",
     isTerminal: (row) => row.status === "ready" || row.status === "failed" || row.status === "paused",
     onRow: (row) => {
       setPausedUntil(row.status === "paused" ? row.paused_until : null);
@@ -336,6 +342,38 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
   // Leaving while the only copy of a recording is in this tab loses it: asked about first, from Stop until the server has confirmed it.
   useLeaveGuard(unsaved, RECORD_COPY.leaveSaving);
 
+  /** Pasted text becomes a source of kind document with `pasted` set: the text goes to Storage as original.txt and `ingest-text` cuts it into parts. */
+  const handlePaste = useCallback(async (raw: string) => {
+    const state = pasteState(raw);
+    if (!state.canAdd || state.text === null) return;
+    setError(null);
+    setKind("text");
+    setStatus("uploading");
+    try {
+      const ticket = await createTextUpload(fallbackTitle(new Date()), state.text.length);
+      if (!ticket.ok) {
+        setStatus("failed");
+        setError(ticket.error);
+        return;
+      }
+      const blob = new Blob([state.text], { type: "text/plain" });
+      const { error: uploadError } = await createClient()
+        .storage.from("sources")
+        .uploadToSignedUrl(ticket.path, ticket.token, blob, { upsert: true, contentType: "text/plain" });
+      if (uploadError) {
+        setStatus("failed");
+        setError(uploadError.message);
+        return;
+      }
+      // The watcher starts ingestion once its channel is live, as it does for a document.
+      setStatus("processing");
+      setSourceId(ticket.sourceId);
+    } catch (e) {
+      setStatus("failed");
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
   const handleFile = useCallback(async (file: File) => {
     setError(null);
 
@@ -498,6 +536,18 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
       </div>
   );
 
+  const paste = pasteState(pasted);
+
+  if (tab === "document" && docMode === "paste") {
+    return (
+      <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
+        {tabBar}
+        <DocPills mode={docMode} onChange={setDocMode} />
+        <PasteText value={pasted} onChange={setPasted} onAdd={() => void handlePaste(pasted)} />
+      </div>
+    );
+  }
+
   if (tab === "record") {
     return (
       <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:pt-24">
@@ -539,17 +589,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
           ))}
         </div>
       ) : (
-        <div className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
-          <span className="rounded-10 bg-bg-white-0 px-4 py-2 text-ui-label text-text-strong-950">
-            Upload file
-          </span>
-          {/* Paste text is a separate screen (5596:15519) and is not built yet. It says so: a label that looks like a tab and does nothing is a
-              promise Grasp cannot keep. (11 Nov 2026; "Not available yet" is the same words Home's link row uses.) */}
-          <span aria-disabled="true" className="flex cursor-not-allowed items-center gap-2 px-4 py-2 text-ui-label text-text-soft-400">
-            Paste text
-            <span className="text-caption">Not available yet</span>
-          </span>
-        </div>
+        <DocPills mode={docMode} onChange={setDocMode} />
       )}
 
       <div
@@ -626,6 +666,33 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
           </p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** The Document tab's second pill, the frame's `Source Mode Tabs`: Upload file and Paste text, the same control the audio tab's two pills use. */
+function DocPills({ mode, onChange }: { mode: "file" | "paste"; onChange: (m: "file" | "paste") => void }) {
+  return (
+    <div role="tablist" aria-label="How to add a document" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
+      {(
+        [
+          ["file", PASTE_COPY.pillFile],
+          ["paste", PASTE_COPY.pillPaste],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={mode === value}
+          onClick={() => onChange(value)}
+          className={`rounded-10 px-4 py-2 text-ui-label ${
+            mode === value ? "bg-bg-white-0 text-text-strong-950" : "text-text-sub-600 hover:text-text-strong-950"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
 }

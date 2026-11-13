@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "./Button";
 import { Notice } from "./Notice";
+import { useUnitWords } from "./SourceUnit";
 import { Select } from "./Select";
 import {
   canGenerateCount,
@@ -61,6 +62,7 @@ export function FlashcardSetup({
   const ids = { topic: useId(), count: useId() };
   /** The source has a part picked: the form says "that part", and the picker names the stretch. */
   const part = hasPart(topics);
+  const w = useUnitWords();
   const COPY = flashcardSetupCopy(media, part);
 
   const [topicId, setTopicId] = useState(topics[0]?.id ?? "document");
@@ -129,7 +131,7 @@ export function FlashcardSetup({
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto" noValidate>
       <div className="flex flex-col gap-2">
         <h3 className="text-cal-2xl text-text-strong-950">{COPY.heading}</h3>
-        <p className="text-body text-text-sub-600">{COPY.subtitle}</p>
+        <p className="text-body text-text-sub-600">{w(COPY.subtitle)}</p>
       </div>
 
       <div className="flex flex-col gap-3">

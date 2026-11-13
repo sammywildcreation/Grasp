@@ -44,9 +44,11 @@ test("there is no sample document to offer, so none is offered", () => {
   assert.doesNotMatch(body, /sample document|First time here/i);
 });
 
-test("New source opens on the tab Home asked for, and says Paste text is not available", () => {
+test("New source opens on the tab Home asked for, and Paste text is now a real pill (CHANGED ON PURPOSE 13 Nov 2026: it is built)", () => {
   assert.match(upload, /tab === "audio" \|\| tab === "record"/);
   assert.match(upload, /<DocumentUpload initialTab=\{initialTab\} \/>/);
   assert.match(du, /useState<"document" \| "audio" \| "record">\(initialTab\)/);
-  assert.match(du, /Paste text\s+<span[^>]*>Not available yet<\/span>/);
+  assert.ok(!/Not available yet/.test(du.slice(du.indexOf("Paste text"))), "the pill is no longer a dead label");
+  assert.match(du, /<DocPills mode=\{docMode\}/);
+  assert.match(du, /PASTE_COPY\.pillPaste/);
 });

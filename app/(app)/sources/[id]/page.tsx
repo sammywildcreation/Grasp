@@ -73,7 +73,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, thumbnail_path, created_at",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, thumbnail_path, created_at, pasted",
           )
           .eq("id", id)
           .single(),
@@ -140,7 +140,9 @@ export default async function SourcePage({
   [
     // A document's URL goes to pdf.js; an audio file's goes to the player. The page decides which below, by kind.
     // An audio source whose original is not (yet) there has nothing to sign: the player says so (OriginalNotice) and the rest still works.
+    // A pasted text has no file to show (its stored object is the text itself), so nothing is signed for it.
     source.storage_path &&
+    !source.pasted &&
     (source.kind === "document" || (isTimedKind(source.kind) && (source.original_state === null || source.original_state === "ready")))
       ? time(
           "sign",
@@ -308,7 +310,8 @@ export default async function SourcePage({
     <SourceBody
           title={source.title}
           pageCount={source.page_count}
-          pdfUrl={source.kind === "document" ? (signed?.signedUrl ?? null) : null}
+          pdfUrl={source.kind === "document" && !source.pasted ? (signed?.signedUrl ?? null) : null}
+          pasted={Boolean(source.pasted)}
           media={
             isTimedKind(source.kind) ? (
               <MediaReaderLive

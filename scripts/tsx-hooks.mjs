@@ -36,6 +36,14 @@ export async function resolve(specifier, context, nextResolve) {
       shortCircuit: true,
     };
   }
+  // The server-only modules a server action imports. A component test that renders something which imports the actions (the summary panel) needs
+  // them to resolve; nothing in a render ever calls them.
+  if (specifier === "next/cache" || specifier === "next/headers" || specifier === "next/navigation") {
+    return {
+      url: pathToFileURL(resolvePath(ROOT, "scripts/stubs/next-server.mjs")).href,
+      shortCircuit: true,
+    };
+  }
   if (specifier === "next/link") {
     return {
       url: pathToFileURL(resolvePath(ROOT, "scripts/stubs/next-link.mjs")).href,

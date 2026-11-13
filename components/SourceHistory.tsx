@@ -3,6 +3,7 @@
 import { Button } from "./Button";
 import { FeatureIcon, type Feature } from "./FeatureIcon";
 import { Icon } from "./Icon";
+import { useUnitWords } from "./SourceUnit";
 import { formatSourceDate } from "@/lib/source-format";
 import { isStalled } from "@/lib/stall";
 import { coveredPages } from "@/lib/summary-cite";
@@ -95,6 +96,7 @@ export function SourceHistory({
   /** START SOMETHING NEW: the tool's home. */
   onStartTool?: (tool: Feature) => void;
 }) {
+  const w = useUnitWords();
   const hasSummary = state.status !== "none";
   const hasQuiz = showsInHistory(quiz);
   const hasFlashcards = showsFlashcardsInHistory(flashcards);
@@ -138,7 +140,7 @@ export function SourceHistory({
         variant="secondary"
         onClick={() => onStartTool?.("summary")}
         disabled={running}
-        title={running ? summaryMeta(state, pageCount, media) : undefined}
+        title={running ? w(summaryMeta(state, pageCount, media)) : undefined}
       >
         New summary
       </Button>
@@ -184,7 +186,7 @@ export function SourceHistory({
           <span className="min-w-0 flex-1">
             <span className="block text-ui-label text-text-strong-950">Summary</span>
             <span className="block truncate text-caption text-text-sub-600">
-              {summaryMeta(state, pageCount, media)}
+              {w(summaryMeta(state, pageCount, media))}
             </span>
           </span>
           <Icon name="arrow-right-02" className="size-5 shrink-0 text-text-strong-950" />

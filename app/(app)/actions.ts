@@ -6,6 +6,7 @@ import { classifyUpload, isTimedKind, isTimedUpload, maxBytesFor, MAX_AUDIO_BYTE
 import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
 import { checkRange } from "@/lib/media-range";
+import { MAX_TEXT_CHARS, MIN_TEXT_CHARS, refusalFor } from "../../supabase/functions/_shared/text-parts";
 import { cleanSubject, extensionForMime, RECORDING_MAX_MS } from "@/lib/recording";
 import {
   FLASHCARDS_START,
@@ -434,6 +435,57 @@ export async function startExtraction(
   const { error } = await supabase.functions.invoke("extract-document", {
     body: { sourceId },
   });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export type TextTicket =
+  | { ok: true; sourceId: string; path: string; token: string }
+  | { ok: false; error: string };
+
+/**
+ * Pasted text (12 Nov 2026): the Document tab's "Paste text". Same shape as `createUpload`: the source row and a signed upload URL, and the
+ * text itself goes straight to Storage as `original.txt` (a server action's body is small and the browser has the text already). The kind is
+ * "document" and `pasted` is true: to the reader and to every function downstream it IS a document, and `pasted` only decides that its
+ * places are called parts. `chars` is the browser's own count, checked here as a courtesy; `ingest-text` checks the real text again.
+ */
+export async function createTextUpload(title: string, chars: number): Promise<TextTicket> {
+  if (!Number.isFinite(chars) || chars > MAX_TEXT_CHARS) return { ok: false, error: refusalFor("too_long") };
+  if (chars < MIN_TEXT_CHARS) return { ok: false, error: refusalFor("too_short") };
+
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
+  if (!user) return { ok: false, error: "Not signed in." };
+
+  const { data: source, error: insertError } = await supabase
+    .from("sources")
+    .insert({
+      user_id: String(user.sub),
+      kind: "document",
+      pasted: true,
+      title: (title.trim() || "Pasted text").slice(0, 80),
+      mime_type: "text/plain",
+      size_bytes: Math.floor(chars),
+      status: "pending",
+    })
+    .select("id")
+    .single();
+  if (insertError || !source) return { ok: false, error: insertError?.message ?? "Could not create source." };
+
+  const path = `${String(user.sub)}/${source.id}/original.txt`;
+  const { data: signed, error: signError } = await supabase.storage.from("sources").createSignedUploadUrl(path);
+  if (signError || !signed) {
+    await supabase.from("sources").delete().eq("id", source.id);
+    return { ok: false, error: signError?.message ?? "Could not sign upload." };
+  }
+  await supabase.from("sources").update({ storage_path: path }).eq("id", source.id);
+  return { ok: true, sourceId: source.id, path, token: signed.token };
+}
+
+/** Hands a pasted text to `ingest-text`, which answers 202 and keeps working, as the other starts do. */
+export async function startTextIngest(sourceId: string): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.functions.invoke("ingest-text", { body: { sourceId } });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
