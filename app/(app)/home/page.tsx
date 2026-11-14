@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { Chip } from "@/components/Chip";
-import { Icon } from "@/components/Icon";
+import { LinkBox } from "@/components/LinkBox";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard, type Activity } from "@/components/SourceCard";
 import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
@@ -102,19 +101,9 @@ export default async function HomePage() {
         or
       </p>
 
-      {/* Links are Phase 7. This looks like a field and is not one, so it is
-          dimmed and labelled rather than left looking ready to type into. */}
-      <div
-        aria-disabled="true"
-        className="mt-3 flex w-full max-w-[816px] cursor-not-allowed items-center gap-2.5 rounded-14 border border-stroke-soft-200 bg-bg-weak-50 px-2.5 py-2 sm:mt-4 sm:gap-5 sm:rounded-18 sm:border-0 sm:px-5 sm:py-3"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-12 bg-bg-white-0 text-text-soft-400 sm:size-[50px] sm:rounded-14">
-          <Icon name="link-05" className="size-6" />
-        </span>
-        <p className="min-w-0 flex-1 text-body font-light text-text-soft-400 sm:text-body-large">
-          Paste a link
-        </p>
-        <Chip>Not available yet</Chip>
+      {/* The link row, from `Home dashboard link detected` (14 Nov 2026): paste an address, see the page, add it. The same component as the fourth New source tab. */}
+      <div className="mt-3 flex w-full justify-center sm:mt-4">
+        <LinkBox />
       </div>
 
         {sources.length > 0 ? (

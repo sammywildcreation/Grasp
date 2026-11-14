@@ -30,9 +30,11 @@ test("a box with nothing behind it still says so, in words", () => {
   assert.match(dead, /aria-disabled="true"/);
 });
 
-test("the only 'Not available yet' left on Home is the link row, which is genuinely not built", () => {
-  assert.equal((body.match(/Not available yet/g) ?? []).length, 1);
-  assert.match(body, /Paste a link[\s\S]*Not available yet/);
+// CHANGED ON PURPOSE (14 Nov 2026, links): the link row was the last "Not available yet" on Home and was true. Links are built, so it is live and there is no dead label left.
+test("Home has no 'Not available yet' at all: the link row is live", () => {
+  assert.equal((body.match(/Not available yet/g) ?? []).length, 0);
+  assert.match(body, /<LinkBox \/>/);
+  assert.ok(!/aria-disabled/.test(body), "nothing on Home is a disabled stand-in any more");
 });
 
 // CHANGED ON PURPOSE (13 Nov 2026, DOCX and TXT): the box named PDF alone because that was all that was accepted; Word and text files are accepted now
@@ -50,7 +52,7 @@ test("New source opens on the tab Home asked for, and Paste text is now a real p
   assert.match(upload, /tab === "audio" \|\| tab === "record"/);
   // CHANGED ON PURPOSE (14 Nov 2026): the page renders the shell (the upload and the disabled panel beside it), which renders DocumentUpload with the same tab.
   assert.match(upload, /<UploadShell initialTab=\{initialTab\} \/>/);
-  assert.match(du, /useState<"document" \| "audio" \| "record">\(initialTab\)/);
+  assert.match(du, /useState<SourceTab>\(initialTab\)/);
   assert.ok(!/Not available yet/.test(du.slice(du.indexOf("Paste text"))), "the pill is no longer a dead label");
   assert.match(du, /<DocPills mode=\{docMode\}/);
   assert.match(du, /PASTE_COPY\.pillPaste/);

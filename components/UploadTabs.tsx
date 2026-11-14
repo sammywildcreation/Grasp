@@ -14,12 +14,14 @@ import { Icon, type IconName } from "./Icon";
  *     not built. (It was recommended for removal in NEW-SOURCE-DIFF.md; Sam's ruling asked for the underline and the icons and did not mention it.)
  * The icons are the exported set's (`file-02`, `play-list`, `mic-02`), never drawn here.
  */
-export type SourceTab = "document" | "audio" | "record";
+export type SourceTab = "document" | "audio" | "record" | "link";
 
 export const SOURCE_TABS: readonly { value: SourceTab; label: string; icon: IconName }[] = [
   { value: "document", label: "Document", icon: "file-02" },
   { value: "audio", label: "Audio & video", icon: "play-list" },
   { value: "record", label: "Record", icon: "mic-02" },
+  // The fourth tab (14 Nov 2026): a screen called New source must be able to add every kind of source. No frame draws it; the icon is the one Home's link row uses.
+  { value: "link", label: "Link", icon: "link-05" },
 ];
 
 export function UploadTabs({ value, onChange }: { value: SourceTab; onChange?: (tab: SourceTab) => void }) {

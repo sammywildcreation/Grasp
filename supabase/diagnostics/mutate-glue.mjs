@@ -15,11 +15,12 @@ import { join } from "node:path";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const DENO = process.env.DENO || `${process.env.HOME}/.deno/bin/deno`;
-const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract", "transcribe-source": "transcribe", "ingest-text": "text" };
+const TESTS = { "generate-quiz": "glue", "generate-flashcards": "glue", "generate-summary": "summary", "extract-document": "extract", "transcribe-source": "transcribe", "ingest-text": "text", "ingest-link": "link" };
 const SUMMARY = ["generate-summary"];
 const EXTRACT = ["extract-document"];
 const TRANSCRIBE = ["transcribe-source"];
 const INGEST = ["ingest-text"];
+const LINK = ["ingest-link"];
 const ONLY = process.argv[2];
 // SHARD=i/n runs every n-th (mutant, function) pair starting at i, so n processes together run each pair exactly once (the pass is sequential and
 // slow: each pair is a full glue run). Each process copies to its own temp directory, so shards do not touch one another or the tree.
@@ -480,6 +481,71 @@ const M = [
   ["parts: the cap argument is ignored", "if (text.length > max)", "if (text.length > MAX_TEXT_CHARS)", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["parts: a paste is told to upload a PDF", "Upload it as a file instead.`,", "Upload it as a PDF instead.`,", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: the Word byte guard moves", "export const MAX_DOCX_BYTES = 20 * 1024 * 1024;", "export const MAX_DOCX_BYTES = 20 * 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
+  // ---- LINKS (14 Nov 2026): the SSRF guard, the fetcher, the function, the enough-text rule, the copy and the extractor ----
+  // KNOWN EQUIVALENTS, not run: in `link-guard.ts`, removing the `::1` and `::` rules: the IPv4-compatible rule below them reads both as 0.0.0.1 and 0.0.0.0, which are blocked (a guard behind a guard; the addresses are still refused and tested).
+  ["guard: 10/8 is public", "if (a === 10) return true; // private", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: loopback is public", "if (a === 127) return true; // loopback", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: link-local (the metadata address) is public", "if (a === 169 && b === 254) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 172.16/12 is open at the top", "b >= 16 && b <= 31) return true; // private", "b >= 16 && b <= 30) return true; // private", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 172.16/12 is open at the bottom", "b >= 16 && b <= 31) return true; // private", "b >= 17 && b <= 31) return true; // private", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 172 is blocked wholesale", "a === 172 && b >= 16 && b <= 31", "a === 172", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 192.168/16 is public", "if (a === 192 && b === 168) return true; // private", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: carrier-grade NAT is public", "if (a === 100 && b >= 64 && b <= 127) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 100.64/10 stops one short", "b >= 64 && b <= 127", "b >= 64 && b <= 126", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: this-network 0/8 is public", "if (a === 0) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: multicast and reserved are public", "if (a >= 224) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 224/4 starts one high", "if (a >= 224) return true;", "if (a >= 225) return true;", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: benchmarking range is public", "if (a === 198 && (b === 18 || b === 19)) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: IETF 192.0.0/24 is public", "if (a === 192 && b === 0 && c === 0) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: unique-local (the AWS IPv6 metadata address) is public", "if ((g0 & 0xfe00) === 0xfc00) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: IPv6 link-local is public", "if ((g0 & 0xffc0) === 0xfe80) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: IPv6 multicast is public", "if ((g0 & 0xff00) === 0xff00) return true;", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: IPv4-mapped IPv6 is judged as public", "if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0 && g5 === 0xffff) return blockedV4(embedded);", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: NAT64 carries any IPv4 through", "g5 === 0) return blockedV4(embedded); // 64:ff9b::/96 NAT64", "g5 === 0) return false; // 64:ff9b::/96 NAT64", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: 6to4 carries any IPv4 through", "if (g0 === 0x2002) return blockedV4([g1 >> 8, g1 & 255, g2 >> 8, g2 & 255]);", "if (g0 === 0x2002) return false;", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: a string that is not an address is allowed", "if (!g) return true;\n  const [g0", "if (!g) return false;\n  const [g0", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: credentials in the address are allowed", "if (url.username || url.password) return { ok: false, reason: \"not_public\" };", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: any port is allowed", "if (port !== 80 && port !== 443) return { ok: false, reason: \"not_public\" };", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: a single-label name is allowed", "if (!host.includes(\".\")) return { ok: false, reason: \"not_public\" };", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: .local and .internal names are allowed", "if (host === \"localhost\" || BLOCKED_SUFFIXES.some((s) => host.endsWith(s))) return { ok: false, reason: \"not_public\" };", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: other schemes are allowed", "if (url.protocol !== \"http:\" && url.protocol !== \"https:\") return { ok: false, reason: \"invalid\" };", "", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["guard: an IP literal is not checked", "return isBlockedAddress(host.replace(/^\\[|\\]$/g, \"\")) ? { ok: false, reason: \"not_public\" } : { ok: true, url };", "return { ok: true, url };", LINK, { file: "_shared/link-guard.ts", test: "node:_shared/link-guard.test.mjs" }],
+  ["fetch: redirects are followed by the runtime, unchecked", "redirect: \"manual\",", "redirect: \"follow\",", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: only one resolved address needs to be public", "if (addresses.some(isBlockedAddress))", "if (addresses.every(isBlockedAddress))", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the address is not checked after resolving", "if (addresses.some(isBlockedAddress)) return { ok: false, why: \"not_public\", detail: hop === 0 ? \"resolves to a non-public address\" : \"a redirect resolves to a non-public address\" };", "", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: a name that does not resolve is tried anyway", "if (addresses.length === 0) return { ok: false, why: \"unreachable\", detail: \"the name did not resolve\" };", "", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the redirect limit is one too many", "const maxRedirects = limits.redirects ?? MAX_REDIRECTS;", "const maxRedirects = (limits.redirects ?? MAX_REDIRECTS) + 1;", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the redirect limit is one too few", "const maxRedirects = limits.redirects ?? MAX_REDIRECTS;", "const maxRedirects = (limits.redirects ?? MAX_REDIRECTS) - 1;", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: a redirect target is not parsed again", "const parsed = parseLinkUrl(current);\n    if (!parsed.ok) return", "const parsed = hop === 0 ? parseLinkUrl(current) : { ok: true as const, url: new URL(current) };\n    if (!parsed.ok) return", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: a non-HTML answer is read", "if (!HTML_TYPES.test(type)) {", "if (false) {", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: a declared size over the cap is read anyway", "if (Number.isFinite(declared) && declared > maxBytes) {", "if (false) {", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the body is read without a cap", "if (total > cap) {", "if (false) {", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the cap is one too many", "const maxBytes = limits.bytes ?? MAX_BYTES;", "const maxBytes = (limits.bytes ?? MAX_BYTES) * 2;", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: a server error is read as a page", "if (!res.ok) {", "if (false) {", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: Grasp pretends to be a browser", "\"User-Agent\": USER_AGENT,", "\"User-Agent\": \"Mozilla/5.0 (Macintosh) AppleWebKit/605 Safari/605\",", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["fetch: the name is resolved only for the first hop", "addresses = /^[\\d.]+$/.test(host) || host.includes(\":\") ? [host] : await deps.resolve(host);", "addresses = hop > 0 || /^[\\d.]+$/.test(host) || host.includes(\":\") ? [host] : await deps.resolve(host);", LINK, { file: "_shared/link-fetch.ts", test: "link" }],
+  ["link: preview needs no signed-in user", "if (!me || me.length === 0) return json({ error: \"Not signed in\" }, 401);", "", LINK, { test: "link" }],
+  ["link: preview writes a source", "return json({ ok: false, reason: read.reason }, 200);", "await serviceClient().from(\"sources\").insert({ user_id: \"00000000-0000-0000-0000-0000000000a1\", kind: \"link\", title: \"x\" }); return json({ ok: false, reason: read.reason }, 200);", LINK, { test: "link" }],
+  ["link: a refusal is an error status", "return json({ ok: false, reason: read.reason }, 200);", "return json({ ok: false, reason: read.reason }, 422);", LINK, { test: "link" }],
+  ["link: any kind of source is read", "if (source.kind !== \"link\" || !source.has_parts || !source.source_url) return json({ error: \"ingest-link only handles links\" }, 400);", "if (!source.source_url) return json({ error: \"ingest-link only handles links\" }, 400);", LINK, { test: "link" }],
+  ["link: a source with no address is read", "|| !source.has_parts || !source.source_url) return", "|| !source.has_parts) return", LINK, { test: "link" }],
+  ["link: the run does not start the work", "EdgeRuntime.waitUntil(ingest(sourceId, source.source_url));", "", LINK, { test: "link" }],
+  ["link: the source is not flagged processing", "await serviceClient().from(\"sources\").update({ status: \"processing\", error_code: null, error_message: null }).eq(\"id\", sourceId);", "", LINK, { test: "link" }],
+  ["link: a refusal at add time is not recorded", "return fail(`link_${read.reason}`, LINK_REASON_COPY[read.reason].body);", "return fail(\"extract_failed\", \"x\");", LINK, { test: "link" }],
+  ["link: old parts are not replaced", "await db.from(\"source_pages\").delete().eq(\"source_id\", sourceId);", "", LINK, { test: "link" }],
+  ["link: the source is not named from the page", "        title: read.title,\n", "", LINK, { test: "link" }],
+  ["link: the address kept is the typed one, not the final", "        source_url: read.finalUrl,\n", "", LINK, { test: "link" }],
+  ["link: the host is not kept", "        original_name: read.host,\n", "", LINK, { test: "link" }],
+  ["link: the page is not checked for enough text", "if (!verdict.enough) return", "if (false) return", LINK, { test: "link" }],
+  ["text: five askable chunks becomes four", "export const MIN_LINK_CHUNKS = 5;", "export const MIN_LINK_CHUNKS = 4;", LINK, { file: "_shared/link-text.ts", test: "link" }],
+  ["text: five askable chunks becomes six", "export const MIN_LINK_CHUNKS = 5;", "export const MIN_LINK_CHUNKS = 6;", LINK, { file: "_shared/link-text.ts", test: "link" }],
+  ["text: stub chunks count as askable", ".filter((c) => c.text.length > EMPTY_PAGE_MAX_CHARS).length", ".length", LINK, { file: "_shared/link-text.ts", test: "node:_shared/link-text.test.mjs" }],
+  ["text: more chunks than five is not enough", "enough: chunks >= MIN_LINK_CHUNKS", "enough: chunks === MIN_LINK_CHUNKS", LINK, { file: "_shared/link-text.ts", test: "link" }],
+  ["copy: a file or a big page is called unreachable", "case \"not_a_page\":\n    case \"too_big\":\n      return \"unreadable\";", "case \"not_a_page\":\n    case \"too_big\":\n      return \"unreachable\";", LINK, { file: "_shared/link-copy.ts", test: "link" }],
+  ["copy: a private address is called unreachable", "case \"not_public\":\n      return \"not_public\";", "case \"not_public\":\n      return \"unreachable\";", LINK, { file: "_shared/link-copy.ts", test: "link" }],
+  ["extract: an http picture is shown", "if (abs.protocol === \"https:\") image = abs.href;", "image = abs.href;", LINK, { file: "_shared/link-extract.ts", test: "link" }],
+  ["extract: any page is called an article", "metaContent(doc, \"og:type\")?.toLowerCase() === \"article\" ? \"article\" : \"web page\"", "\"article\"", LINK, { file: "_shared/link-extract.ts", test: "link" }],
+  ["extract: paragraph breaks are lost", "el.append(root.createTextNode(\"\\n\\n\"))", "el.append(root.createTextNode(\"\"))", LINK, { file: "_shared/link-extract.ts", test: "link" }],
 ];
 
 function run(dir, file = "glue") {

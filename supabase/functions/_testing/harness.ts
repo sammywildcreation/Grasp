@@ -22,7 +22,7 @@ import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
 import { GROQ_URL } from "../_shared/transcription.ts";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source", "ingest-text"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source", "ingest-text", "ingest-link"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */
@@ -205,6 +205,9 @@ export function goodTranscript(over: Record<string, unknown> = {}): unknown {
   };
 }
 
+/** A page on the scripted web. */
+export type WebReply = { status?: number; type?: string; body?: string | Uint8Array | ReadableStream<Uint8Array>; headers?: Record<string, string> };
+
 export class World {
   /** The speech-to-text, scripted. */
   groq: (call: GroqCall) => GroqReply | Promise<GroqReply> = () => ({ status: 200, body: goodTranscript() });
@@ -221,6 +224,15 @@ export class World {
   failNext: { method: string; table: string; code: string; message: string } | null = null;
   /** Files in Storage, keyed "bucket/path". The only Storage call the glue makes is a download. */
   files = new Map<string, Uint8Array>();
+  /**
+   * The open web, scripted (links, 14 Nov 2026): a page by its exact URL, or a function of the request. Anything not listed is a harness violation, so a function that
+   * fetched somewhere it should not have is caught by every scenario. `outbound` records every page request actually made, in order, which is how a test proves a
+   * refused address was never contacted.
+   */
+  web = new Map<string, WebReply | ((req: Request) => WebReply | Promise<WebReply>)>();
+  outbound: string[] = [];
+  /** What a name resolves to. A name not listed resolves to one public address, so a test says only what is unusual. */
+  dns = new Map<string, string[]>();
   /** Held until opened: lets a test look at the world while a download is in flight. */
   downloadGate: Promise<void> | null = null;
   /** Every write the functions sent, with how many model calls had been made when it was sent. */
@@ -253,8 +265,18 @@ export class World {
     }
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
       this.route(new Request(input, init))) as typeof fetch;
+    const realResolve = Deno.resolveDns;
+    // deno-lint-ignore no-explicit-any
+    (Deno as any).resolveDns = async (host: string, type: string) => {
+      const listed = this.dns.get(host);
+      const all = listed ?? ["93.184.216.34"];
+      if (type === "AAAA") return all.filter((a) => a.includes(":"));
+      return all.filter((a) => !a.includes(":"));
+    };
     return () => {
       globalThis.fetch = this.realFetch;
+      // deno-lint-ignore no-explicit-any
+      (Deno as any).resolveDns = realResolve;
       for (const [k, v] of Object.entries(before)) {
         if (v === undefined) Deno.env.delete(k);
         else Deno.env.set(k, v);
@@ -296,6 +318,14 @@ export class World {
         return await h(new Request(`http://function.test/${m[1]}`, { method: req.method, headers: req.headers, body: text }));
       }
       return this.refuse(`unrouted Supabase path ${url.pathname}`);
+    }
+    const web = this.web.get(url.href);
+    if (web) {
+      this.outbound.push(url.href);
+      const r = typeof web === "function" ? await web(req) : web;
+      const headers = new Headers(r.headers ?? {});
+      if (r.type && !headers.has("content-type")) headers.set("content-type", r.type);
+      return new Response((r.body ?? "") as BodyInit, { status: r.status ?? 200, headers });
     }
     if (url.href === "https://api.anthropic.com/v1/messages") return await this.anthropic(req);
     if (url.href === GROQ_URL) return await this.groqRoute(req);

@@ -8,6 +8,6 @@ export const metadata = { title: "Add a source — Grasp" };
  */
 export default async function UploadPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { tab } = await searchParams;
-  const initialTab = tab === "audio" || tab === "record" ? tab : "document";
+  const initialTab = tab === "audio" || tab === "record" || tab === "link" ? tab : "document";
   return <UploadShell initialTab={initialTab} />;
 }

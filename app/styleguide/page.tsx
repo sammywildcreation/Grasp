@@ -5,6 +5,7 @@ import { DeleteSourceDialogPreview } from "@/components/DeleteSourceDialogPrevie
 import { DocumentText } from "@/components/DocumentText";
 import { DocumentUpload } from "@/components/DocumentUpload";
 import { UploadShell } from "@/components/UploadShell";
+import { LinkBoxView } from "@/components/LinkBox";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
@@ -1175,6 +1176,24 @@ State the counterfactual and how confident you are in it.`}
         {/* The real screen. Choose the audio tab: in a browser with no WebCodecs the picker is off and the browser is named before any file. */}
         <div className="rounded-14 border border-stroke-soft-200 bg-bg-white-0">
           <DocumentUpload />
+        </div>
+      </Block>
+
+      <Block title="Links — the row in every state (Home and the fourth New source tab)">
+        <div className="flex flex-col gap-6" data-link-gallery="">
+          <LinkBoxView state={{ s: "idle" }} value="" />
+          <LinkBoxView state={{ s: "checking", url: "https://en.wikipedia.org/wiki/Impact_assessment" }} value="https://en.wikipedia.org/wiki/Impact_assessment" />
+          <LinkBoxView
+            state={{ s: "preview", url: "https://en.wikipedia.org/wiki/Impact_assessment", preview: { url: "https://en.wikipedia.org/wiki/Impact_assessment", title: "Impact assessment - Wikipedia", host: "en.wikipedia.org", kind: "web page", image: null, words: 1240 } }}
+            value="https://en.wikipedia.org/wiki/Impact_assessment"
+          />
+          <LinkBoxView
+            state={{ s: "adding", url: "https://www.scientificamerican.com/article/how-we-learn/", preview: { url: "https://www.scientificamerican.com/article/how-we-learn/", title: "Psychologists Identify the Best Ways to Study, and a Very Long Title That Has To Truncate On A Phone", host: "scientificamerican.com", kind: "article", image: null, words: 2477 } }}
+            value="https://www.scientificamerican.com/article/how-we-learn/"
+          />
+          {(["unreachable", "not_public", "unreadable", "too_little", "invalid", "service"] as const).map((reason) => (
+            <LinkBoxView key={reason} state={{ s: "failed", url: "https://www.youtube.com/watch?v=Kx3rW9Qm2Vs", reason }} value="https://www.youtube.com/watch?v=Kx3rW9Qm2Vs" />
+          ))}
         </div>
       </Block>
 

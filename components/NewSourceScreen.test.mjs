@@ -21,12 +21,12 @@ const text = (h) => h.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 
 /* ------------------------------------------------------------------------------------------------- the tab bar */
 
-test("the tab bar is the frame's: three tabs, each with an icon and its label, an underline on the active one, and nothing else", () => {
+test("the tab bar is the frame's: FOUR tabs (Link is the fourth, 14 Nov), each with an icon and its label, an underline on the active one, and nothing else", () => {
   const h = html(createElement(UploadTabs, { value: "audio" }));
-  assert.deepEqual([...h.matchAll(/role="tab"/g)].length, 3);
-  assert.equal(text(h), "Document Audio &amp; video Record");
-  assert.equal((h.match(/mask-image|class="[^"]*size-4\.5/g) ?? []).length >= 3, true, "an icon on each tab");
-  assert.deepEqual(SOURCE_TABS.map((t) => [t.label, t.icon]), [["Document", "file-02"], ["Audio & video", "play-list"], ["Record", "mic-02"]]);
+  assert.deepEqual([...h.matchAll(/role="tab"/g)].length, 4);
+  assert.equal(text(h), "Document Audio &amp; video Record Link");
+  assert.equal((h.match(/mask-image|class="[^"]*size-4\.5/g) ?? []).length >= 4, true, "an icon on each tab");
+  assert.deepEqual(SOURCE_TABS.map((t) => [t.label, t.icon]), [["Document", "file-02"], ["Audio & video", "play-list"], ["Record", "mic-02"], ["Link", "link-05"]]);
   // Exactly one is selected, and it is the one asked for.
   assert.equal((h.match(/aria-selected="true"/g) ?? []).length, 1);
   assert.match(h, /aria-selected="true"[^>]*class="[^"]*border-orange-600 text-orange-600/);
@@ -120,7 +120,7 @@ test("the desktop Document heading is 28/32 (cal-2xl) and the supporting lines a
 
 test("the upload screen puts the pane header and the tabs ABOVE the body in every idle tab, and tells the shell which tab it is on", () => {
   const up = read("components/DocumentUpload.tsx");
-  assert.equal((up.match(/\{chrome\}/g) ?? []).length, 3, "document, paste, audio/record each carry the chrome");
+  assert.equal((up.match(/\{chrome\}/g) ?? []).length, 4, "document, paste, audio, record and link each carry the chrome");
   assert.match(up, /onTabChange\?\.\(next\)/);
   assert.match(read("components/UploadShell.tsx"), /<UploadPanel tab=\{tab\} \/>/);
   assert.match(read("app/(app)/upload/page.tsx"), /<UploadShell initialTab=\{initialTab\} \/>/);
@@ -134,7 +134,6 @@ test("the upload screen puts the pane header and the tabs ABOVE the body in ever
  * what they mean. This pins the leftovers by file, so a NEW use of soft-400 has to be argued rather than slipped in, and a supporting line cannot drift back.
  */
 const LEFT_ON_PURPOSE = {
-  "app/(app)/home/page.tsx": 2, // the disabled "Paste a link" row: its icon tile and its label
   "components/ActivityPills.tsx": 1, // a disabled chip
   "components/AuthField.tsx": 2, // the field's leading icon, and its placeholder
   "components/AuthSubmit.tsx": 1, // disabled
@@ -142,6 +141,7 @@ const LEFT_ON_PURPOSE = {
   "components/DocumentText.tsx": 1, // a bullet dot
   "components/GeneratingPanel.tsx": 1, // disabled
   "components/Input.tsx": 1, // placeholder (and its disabled ink, on the same line)
+  "components/LinkBox.tsx": 1, // the round submit while the field is empty or a check is running (disabled)
   "components/LibraryList.tsx": 3, // the search field's icon and placeholder, and the empty state's icon tile
   "components/LibraryRow.tsx": 1, // the file-type icon
   "components/MediaMenu.tsx": 1, // a disabled item

@@ -19,7 +19,9 @@ import { RECORD_COPY } from "@/lib/recording-copy";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { fallbackTitle, PASTE_COPY, pasteState } from "@/lib/text-paste";
 import { PasteText } from "./PasteText";
-import { UploadPaneHeader, UploadTabs } from "./UploadTabs";
+import { UploadPaneHeader, UploadTabs, type SourceTab } from "./UploadTabs";
+import { LinkBox } from "./LinkBox";
+import { LINK_COPY } from "@/lib/link-box";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_UNSUPPORTED, VIDEO_ACCEPT, classifyForPill, classifyUpload, documentHasParts, documentOverSizeMessage, isTimedUpload, maxBytesForUpload, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
@@ -48,7 +50,7 @@ type Status = UploadStatus;
  * no drag and drop on a phone, so promising it would be a lie — and the drop
  * handlers stay because they cost nothing and never fire on touch.
  */
-export function DocumentUpload({ initialTab = "document", onTabChange }: { initialTab?: "document" | "audio" | "record"; onTabChange?: (tab: "document" | "audio" | "record") => void } = {}) {
+export function DocumentUpload({ initialTab = "document", onTabChange }: { initialTab?: SourceTab; onTabChange?: (tab: SourceTab) => void } = {}) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   const [squeezePercent, setSqueezePercent] = useState(0);
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
   // the tab only decides what the picker offers.
-  const [tab, setTab] = useState<"document" | "audio" | "record">(initialTab);
+  const [tab, setTab] = useState<SourceTab>(initialTab);
   // Whether this browser can open audio at all, asked the moment the audio tab is chosen and BEFORE any file is: nobody should choose
   // a file and only then be refused. "unknown" until the answer (a few milliseconds) and the picker is live meanwhile; the squeezer
   // refuses again at the point of use, so a click in that moment is still told the truth.
@@ -535,6 +537,19 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         <div className="flex flex-1 flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
           <DocPills mode={docMode} onChange={setDocMode} />
           <PasteText value={pasted} onChange={setPasted} onAdd={() => void handlePaste(pasted)} />
+        </div>
+      </div>
+    );
+  }
+
+  if (tab === "link") {
+    return (
+      <div className="flex min-h-full flex-col">
+        {chrome}
+        <div className="flex flex-1 flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-6 sm:py-24">
+          <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">{LINK_COPY.tabHeading}</h1>
+          <p className="-mt-2 text-center text-ui-label text-text-sub-600 sm:text-body">{LINK_COPY.tabLine}</p>
+          <LinkBox />
         </div>
       </div>
     );

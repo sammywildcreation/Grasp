@@ -10,7 +10,7 @@ import type { SourceTab } from "./UploadTabs";
  * nothing is a button that lies). Desktop only, from 1280px, where the source page's own panel lives.
  */
 export function UploadPanel({ tab }: { tab: SourceTab }) {
-  const kind = tab === "audio" ? "audio" : tab === "record" ? "recording" : "document";
+  const kind = tab === "audio" ? "audio" : tab === "record" ? "recording" : tab === "link" ? "link" : "document";
   return (
     <aside
       aria-label="Tools"

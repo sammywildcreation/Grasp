@@ -18,6 +18,9 @@ import {
 } from "@/lib/generation-setup";
 import { startBody, type FlashcardForm } from "@/lib/flashcard-setup";
 import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
+import { parseLinkUrl } from "../../supabase/functions/_shared/link-guard";
+import type { LinkReason } from "../../supabase/functions/_shared/link-copy";
+import type { LinkPreview } from "@/lib/link-box";
 import type { DeckSummary } from "@/lib/flashcard-deck";
 import { applyTimes, idsNeedingTimes, lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
@@ -488,6 +491,62 @@ export async function createTextUpload(title: string, chars: number): Promise<Te
 export async function startTextIngest(sourceId: string): Promise<{ ok: boolean; error?: string }> {
   const supabase = await createClient();
   const { error } = await supabase.functions.invoke("ingest-text", { body: { sourceId } });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+/**
+ * Links (14 Nov 2026). `previewLink`: ask `ingest-link` to fetch the page and say whether there is enough text to be worth adding. A refusal is a normal outcome, returned as a
+ * reason, not thrown; a failure of the CHECK itself (the function could not be reached) is `service`, which the screen does not blame on the link. Writes nothing.
+ */
+export async function previewLink(
+  url: string,
+): Promise<{ ok: true; preview: LinkPreview } | { ok: false; reason: LinkReason | "service" }> {
+  const parsed = parseLinkUrl(url);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason };
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("ingest-link", { body: { action: "preview", url: parsed.url.href } });
+  if (error || !data) return { ok: false, reason: "service" };
+  if (data.ok === true && data.preview) return { ok: true, preview: data.preview as LinkPreview };
+  const reason = data.reason;
+  return { ok: false, reason: ["invalid", "not_public", "unreachable", "unreadable", "too_little"].includes(reason) ? reason : "service" };
+}
+
+export type LinkTicket = { ok: true; sourceId: string } | { ok: false; error: string };
+
+/**
+ * "Add as source": the row for a link the preview accepted. A link is a source of kind `link` with PARTS; the function reads the page again and fills it in (the same checks, so
+ * a page that changed since the preview fails honestly). The address is validated here too, and again by the function at fetch time: this is only a courtesy, the guard is there.
+ */
+export async function createLinkSource(url: string, title: string): Promise<LinkTicket> {
+  const parsed = parseLinkUrl(url);
+  if (!parsed.ok) return { ok: false, error: "That isn't a web address." };
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const user = claims?.claims ?? null;
+  if (!user) return { ok: false, error: "Not signed in." };
+  const host = parsed.url.hostname.replace(/^www\./, "");
+  const { data: source, error } = await supabase
+    .from("sources")
+    .insert({
+      user_id: String(user.sub),
+      kind: "link",
+      has_parts: true,
+      title: (title.trim() || host).slice(0, 120),
+      original_name: host,
+      source_url: parsed.url.href,
+      mime_type: "text/html",
+      status: "pending",
+    })
+    .select("id")
+    .single();
+  if (error || !source) return { ok: false, error: error?.message ?? "Could not create source." };
+  return { ok: true, sourceId: source.id };
+}
+
+/** Hands a link source to `ingest-link`, which answers 202 and keeps working, as the other starts do. */
+export async function startLinkIngest(sourceId: string): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.functions.invoke("ingest-link", { body: { sourceId } });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
