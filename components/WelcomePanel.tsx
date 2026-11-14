@@ -15,14 +15,19 @@ export const WELCOME_COPY = {
   line1: "Good to see you.",
   line2: "What should we work on?",
   subtitle: "Pick a tool to generate from this source.",
+  /** On the New source screen, before there is a source (MINE, flagged): the same place, saying what comes first. */
+  subtitleNoSource: "Add a source first, then pick a tool.",
 } as const;
 
 export function WelcomePanel({
   made = [],
   onSelect,
+  noSource = false,
 }: {
   made?: Activity[];
   onSelect?: (activity: Activity) => void;
+  /** The New source screen: the chips are disabled and the line says why. */
+  noSource?: boolean;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 py-6 text-center">
@@ -33,11 +38,12 @@ export function WelcomePanel({
           <br />
           {WELCOME_COPY.line2}
         </h3>
-        <p className="text-body text-text-sub-600">{WELCOME_COPY.subtitle}</p>
+        <p className="text-body text-text-sub-600">{noSource ? WELCOME_COPY.subtitleNoSource : WELCOME_COPY.subtitle}</p>
       </div>
       <ActivityPills
         selected={null}
         made={made}
+        disabled={noSource}
         onSelect={onSelect}
         className="flex-wrap justify-center px-0 py-0"
       />

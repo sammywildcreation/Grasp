@@ -66,7 +66,7 @@ export function SourceIndex({
           {INDEX_LABEL[index.kind]}
         </p>
         {note ? (
-          <p className="mt-0.5 text-caption text-text-soft-400">{note}</p>
+          <p className="mt-0.5 text-caption text-text-sub-600">{note}</p>
         ) : null}
       </div>
 

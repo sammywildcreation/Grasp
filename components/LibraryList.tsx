@@ -121,7 +121,7 @@ export function LibraryList({
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto">
           {groups.map((group) => (
             <section key={group.label} className="flex flex-col gap-2.5">
-              <h2 className="text-caption text-text-soft-400">{group.label}</h2>
+              <h2 className="text-caption text-text-sub-600">{group.label}</h2>
               <div className="flex flex-col gap-1">
                 {group.sources.map((source) => (
                   <LibraryRow

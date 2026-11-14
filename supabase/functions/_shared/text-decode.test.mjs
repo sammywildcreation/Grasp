@@ -117,7 +117,7 @@ test("the refusals for a FILE never say pasted or page, and each has its own sen
   assert.equal(refusalFor("too_long", "file"), FILE_REFUSALS.too_long);
   assert.equal(refusalFor("too_short", "paste"), TEXT_REFUSALS.too_short);
   assert.equal(refusalFor("no_letters", "file"), FILE_REFUSALS.no_letters);
-  assert.ok(MAX_TXT_BYTES === 20971520 && MAX_DOCX_BYTES === 20971520, "20MB each: what the box says");
+  assert.ok(MAX_TXT_BYTES === 5242880 && MAX_DOCX_BYTES === 20971520, "text 5MB (14 Nov: 20MB peaked near 247MB of memory), Word 20MB");
 });
 
 test("each kind of non-text file is refused by its FIRST BYTES alone, even when everything after them is plain ASCII (so no later check is what stops it)", () => {

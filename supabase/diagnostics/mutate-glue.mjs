@@ -430,10 +430,11 @@ const M = [
   // equivalent here because every buffer the function reads has offset 0. In `text-decode.ts`: removing the `subarray(3)` of a UTF-8 mark (TextDecoder itself
   // drops a leading mark), and removing the UTF-32 refusals (the NUL-ratio check refuses every UTF-32 text: three bytes in four are NUL for ASCII, and half for any
   // BMP character). The txt byte guard is a pre-read saving: a text over 1 MB is over the character cap too and gets the same code and sentence either way, so
-  // swapping the two guards is only observable on the WORD side, which the swapped mutant is caught by. (Since the cap ruling both byte guards are 20 MB, so swapping them is equivalent and no longer run.)
+  // swapping the two guards is only observable on the WORD side. (Since the cap ruling both byte guards were 20 MB, so swapping them was equivalent and is no longer run; since 14 Nov the text guard is 5 MB and the Word one 20 MB, so they differ again and a swap IS observable: "file: the byte guards are swapped" below.)
   ["file: a .docx is read as text", 'const isWord = storagePath.toLowerCase().endsWith(".docx");', "const isWord = false;", INGEST, { test: "file-parts" }],
   ["file: a text file is read as Word", 'const isWord = storagePath.toLowerCase().endsWith(".docx");', "const isWord = true;", INGEST, { test: "file-parts" }],
   ["file: the byte guard is gone", "if (file.size > (isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)) {", "if (false) {", INGEST, { test: "file-parts" }],
+  ["file: the byte guards are swapped", "(isWord ? MAX_DOCX_BYTES : MAX_TXT_BYTES)", "(isWord ? MAX_TXT_BYTES : MAX_DOCX_BYTES)", INGEST, { test: "file-parts" }],
   ["file: an over-size Word file gets the character sentence", 'return isWord ? fail("docx_too_big", FILE_REFUSALS.too_big) :', 'return isWord ? fail("text_too_long", refusalFor("too_long", via)) :', INGEST, { test: "file-parts" }],
   ["file: an over-size text file gets the memory sentence", ': fail("text_too_long", refusalFor("too_long", via));\n    }', ': fail("docx_too_big", FILE_REFUSALS.too_big);\n    }', INGEST, { test: "file-parts" }],
   ["file: a file is held to the paste cap", 'via === "file" ? MAX_FILE_TEXT_CHARS : MAX_TEXT_CHARS', "MAX_TEXT_CHARS", INGEST, { test: "file-parts" }],
@@ -474,7 +475,7 @@ const M = [
   ["decode: a zip is not told from an old Word file", "if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return \"ole\";", "", INGEST, { file: "_shared/text-decode.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: a file is told the paste box's words", 'return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];', "return TEXT_REFUSALS[reason];", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: pasted text is told a file's words", 'return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];', "return FILE_REFUSALS[reason];", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
-  ["parts: the text-file byte guard moves", "export const MAX_TXT_BYTES = 20 * 1024 * 1024;", "export const MAX_TXT_BYTES = 20 * 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
+  ["parts: the text-file byte guard moves", "export const MAX_TXT_BYTES = 5 * 1024 * 1024;", "export const MAX_TXT_BYTES = 5 * 1024 * 1024 + 1;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],
   ["parts: the file text cap moves", "export const MAX_FILE_TEXT_CHARS = 1_000_000;", "export const MAX_FILE_TEXT_CHARS = 1_000_001;", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["parts: the cap argument is ignored", "if (text.length > max)", "if (text.length > MAX_TEXT_CHARS)", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-parts.test.mjs" }],
   ["parts: a paste is told to upload a PDF", "Upload it as a file instead.`,", "Upload it as a PDF instead.`,", INGEST, { file: "_shared/text-parts.ts", test: "node:_shared/text-decode.test.mjs" }],

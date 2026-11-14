@@ -516,7 +516,7 @@ function SourceBodyInner({
                         the stored text. */}
                     <p
                       data-page-label=""
-                      className="text-micro-label uppercase tracking-wide text-text-soft-400"
+                      className="text-micro-label uppercase tracking-wide text-text-sub-600"
                     >
                       {numberedParts ? "Part" : "Page"} {p.page}
                     </p>

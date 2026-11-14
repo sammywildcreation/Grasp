@@ -46,7 +46,7 @@ export function SidebarNav({
         const className = `flex h-10.5 items-center gap-2 rounded-10 px-3 py-2 text-ui-label font-light ${
           active
             ? "bg-bg-active-50 text-text-strong-950"
-            : "text-text-soft-400 hover:bg-hover-weak"
+            : "text-text-sub-600 hover:bg-hover-weak"
         }`;
 
         const inner = (

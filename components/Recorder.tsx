@@ -373,13 +373,13 @@ export function Recorder({
   return (
     <div className="mx-auto flex w-full max-w-158 flex-col items-center gap-6 px-4 py-6 sm:py-14" data-recorder-phase={phase}>
       <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">{RECORD_COPY.title}</h1>
-      <p className="-mt-2 text-center text-body-large text-text-sub-600">{RECORD_COPY.intro}</p>
+      <p className="-mt-2 text-center text-body text-text-sub-600">{RECORD_COPY.intro}</p>
 
       <div className="mt-2 flex w-full max-w-128 flex-col gap-7">
         <div className="flex flex-col gap-2">
           <label htmlFor={subjectId} className="flex items-baseline justify-between text-micro-label uppercase text-text-sub-600">
             {RECORD_COPY.subjectLabel}
-            <span className="normal-case text-text-soft-400">{RECORD_COPY.subjectOptional}</span>
+            <span className="normal-case text-text-sub-600">{RECORD_COPY.subjectOptional}</span>
           </label>
           <input
             id={subjectId}

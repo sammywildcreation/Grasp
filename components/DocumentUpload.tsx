@@ -19,6 +19,7 @@ import { RECORD_COPY } from "@/lib/recording-copy";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { fallbackTitle, PASTE_COPY, pasteState } from "@/lib/text-paste";
 import { PasteText } from "./PasteText";
+import { UploadPaneHeader, UploadTabs } from "./UploadTabs";
 import { extractThumbnail } from "@/lib/video-thumbnail";
 import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
 import { AUDIO_ACCEPT, DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_UNSUPPORTED, VIDEO_ACCEPT, classifyForPill, classifyUpload, documentHasParts, documentOverSizeMessage, isTimedUpload, maxBytesForUpload, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
@@ -47,7 +48,7 @@ type Status = UploadStatus;
  * no drag and drop on a phone, so promising it would be a lie — and the drop
  * handlers stay because they cost nothing and never fire on touch.
  */
-export function DocumentUpload({ initialTab = "document" }: { initialTab?: "document" | "audio" | "record" } = {}) {
+export function DocumentUpload({ initialTab = "document", onTabChange }: { initialTab?: "document" | "audio" | "record"; onTabChange?: (tab: "document" | "audio" | "record") => void } = {}) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -511,58 +512,50 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
 
   const browserCannotOpenAudio = tab === "audio" && audioHere === "no";
 
-  const tabBar = (
-    <div role="tablist" aria-label="Source type" className="flex items-center gap-1 rounded-12 bg-bg-weak-50 p-1">
-        {(
-          [
-            ["document", "Document"],
-            ["audio", "Audio & video"],
-            ["record", "Record"],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={tab === value}
-            onClick={() => setTab(value)}
-            className={`rounded-10 px-4 py-2 text-ui-label ${
-              tab === value
-                ? "bg-bg-white-0 text-text-strong-950"
-                : "text-text-sub-600 hover:text-text-strong-950"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+  // The frame's pane header and underline tab bar (14 Nov 2026). Switching tab also tells the shell, whose disabled panel names the source type.
+  const chrome = (
+    <>
+      <UploadPaneHeader />
+      <UploadTabs
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          onTabChange?.(next);
+        }}
+      />
+    </>
   );
 
   const paste = pasteState(pasted);
 
   if (tab === "document" && docMode === "paste") {
     return (
-      <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
-        {tabBar}
-        <DocPills mode={docMode} onChange={setDocMode} />
-        <PasteText value={pasted} onChange={setPasted} onAdd={() => void handlePaste(pasted)} />
+      <div className="flex min-h-full flex-col">
+        {chrome}
+        <div className="flex flex-1 flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
+          <DocPills mode={docMode} onChange={setDocMode} />
+          <PasteText value={pasted} onChange={setPasted} onAdd={() => void handlePaste(pasted)} />
+        </div>
       </div>
     );
   }
 
   if (tab === "record") {
     return (
-      <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:pt-24">
-        {tabBar}
-        <Recorder onFinish={(rec) => void handleRecording(rec)} browserCanRecord={audioHere !== "no"} />
+      <div className="flex min-h-full flex-col">
+        {chrome}
+        <div className="flex flex-1 flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:pt-24">
+          <Recorder onFinish={(rec) => void handleRecording(rec)} browserCanRecord={audioHere !== "no"} />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
+    <div className="flex min-h-full flex-col">
       {/* The frame's three tabs. Record is live since 11 Nov 2026. */}
-      {tabBar}
+      {chrome}
+      <div className="flex flex-1 flex-col items-center gap-3.5 px-4 py-5 sm:gap-6 sm:px-0 sm:py-24">
 
       {tab === "audio" ? (
         // The frame's "Source Mode Tabs" with their words replaced: Upload Video (active) and Upload Audio. The same control, so the same look.
@@ -616,7 +609,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
           <Icon name="cloud-upload" className="size-6" />
         </span>
 
-        <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-xl">
+        <h1 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">
           {tab === "audio" ? (
             <>
               <span className="sm:hidden">Choose {PILL_COPY[pill].heading}</span>
@@ -631,7 +624,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
         </h1>
         {/* The frame reads "PDF, DOCX or TXT, up to 50MB." It is true again since 13 Nov 2026, with the real limits named: a PDF's 50MB, and
             the limit a reader meets first in ordinary use (20MB; a PDF is allowed up to 50MB). The character cap (a million) and the Word memory guard are named when met. */}
-        <p className="text-center text-ui-label text-text-soft-400 sm:text-body-large">
+        <p className="text-center text-ui-label text-text-sub-600 sm:text-body">
           {tab === "audio" ? PILL_COPY[pill].formats : DOCUMENT_FORMATS}
         </p>
 
@@ -666,6 +659,7 @@ export function DocumentUpload({ initialTab = "document" }: { initialTab?: "docu
             {error}
           </p>
         ) : null}
+      </div>
       </div>
     </div>
   );

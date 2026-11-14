@@ -118,7 +118,7 @@ function StillWriting({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="text-small text-text-soft-400">
+      <p className="text-small text-text-sub-600">
         {w(
           phaseLine({
             kind: "summary",

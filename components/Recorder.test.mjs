@@ -247,7 +247,8 @@ test("'recording' joined the predicates that ask whether a source has a transcri
 });
 
 test("the Record tab is live and the Audio & video tab is not changed by it", () => {
-  assert.match(upload, /\["record", "Record"\],/);
+  // CHANGED ON PURPOSE (14 Nov 2026): the tabs are the frame's underline bar (`UploadTabs`); Record is its third tab, with the mic icon.
+  assert.match(read("./UploadTabs.tsx"), /value: "record", label: "Record", icon: "mic-02"/);
   assert.ok(!/Record, not available yet/.test(upload), "the disabled stand-in is gone");
   assert.match(upload, /if \(tab === "record"\) \{\s+return \(/);
   assert.match(upload, /<Recorder onFinish=\{\(rec\) => void handleRecording\(rec\)\} browserCanRecord=\{audioHere !== "no"\} \/>/);

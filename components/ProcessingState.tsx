@@ -22,7 +22,7 @@ export function ProcessingState({
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-16">
       <p className="text-section font-sans text-text-strong-950">{title}</p>
-      <p className="text-body-large font-sans text-text-soft-400">{status}</p>
+      <p className="text-body-large font-sans text-text-sub-600">{status}</p>
       <div className="mt-6 h-2 w-full max-w-92 overflow-hidden rounded-full bg-bg-weak-50">
         {typeof value === "number" ? (
           <div

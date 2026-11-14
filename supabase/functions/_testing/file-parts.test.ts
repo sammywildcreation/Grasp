@@ -197,14 +197,14 @@ async function tinyDocx(text: string): Promise<Uint8Array> {
   return zipSync(files);
 }
 
-scenario("docx: a real Word file over 1MB (a large picture inside) is READ: the Word guard is 20MB, not the text guard's 1MB", async ({ w }) => {
+scenario("docx: a real Word file over 5MB (a large picture inside) is READ: the Word guard is 20MB, not the text guard's 5MB", async ({ w }) => {
   const { unzipSync } = await import("npm:fflate@0.8.2");
   const files = unzipSync(await fixture("apple-textutil.docx"));
-  const picture = new Uint8Array(3 * 1024 * 1024);
+  const picture = new Uint8Array(7 * 1024 * 1024);
   for (let i = 0; i < picture.length; i += 65536) crypto.getRandomValues(picture.subarray(i, Math.min(i + 65536, picture.length)));
   files["word/media/photo.png"] = picture;
   const bytes = zipSync(files, { level: 0 });
-  assert.ok(bytes.length > 1024 * 1024 && bytes.length < MAX_DOCX_BYTES, `${bytes.length}`);
+  assert.ok(bytes.length > MAX_TXT_BYTES && bytes.length < MAX_DOCX_BYTES, `${bytes.length}: over the TEXT guard, under the WORD one`);
   const sid = await ingestFile(w, "docx", bytes);
   assert.equal((await src(sid)).status, "ready", String((await src(sid)).error_message));
   assert.ok((await allText(sid)).includes("Measuring Social Impact"));
@@ -275,7 +275,7 @@ scenario("txt: too short, empty and wordless say what is wrong in the FILE's wor
   assert.equal(s.error_message, "That is too short for Grasp to work from. Add a few more sentences.");
 });
 
-scenario("txt: over 20MB is refused by the object's real size, over a million characters by the cap, and 150,000 characters (over the PASTE cap) is read", async ({ w }) => {
+scenario("txt: over 5MB is refused by the object's real size, over a million characters by the cap, and 150,000 characters (over the PASTE cap) is read", async ({ w }) => {
   await failed(await ingestFile(w, "txt", new Uint8Array(MAX_TXT_BYTES + 1).fill(0x61)), "text_too_long", FILE_REFUSALS.too_long);
   await db.exec(`delete from public.sources`);
   await failed(await ingestFile(w, "txt", new TextEncoder().encode("word ".repeat(MAX_FILE_TEXT_CHARS / 5 + 10))), "text_too_long", FILE_REFUSALS.too_long);

@@ -1,16 +1,18 @@
 "use client";
 
 
+import { Button } from "./Button";
 import { PASTE_COPY, pasteState } from "@/lib/text-paste";
 
 /**
- * The Document tab's "Paste text" body, from "Document upload — paste text" (5596:15519): a large box and an orange "Add text".
+ * The Document tab's "Paste text" body, from "Document upload — paste text" (5596:15519): a large box and "Add text", the same dark `primary` button as Browse files.
  *
  * Presentational, so the style guide can show it without a session. The pills above it and the upload it starts belong to `DocumentUpload`.
  *
  * DIVERGENCE FROM THE FRAME, recorded (13 Nov 2026, Sam's ruling): the frame draws the box white with a `stroke/sub-300` border. The 7 Oct ruling is
- * that fields sit on `bg/weak-50` with no border, and it is newer than the frame, so that is what is built; Sam will update the frame. The button is
- * the frame's orange (`fill/primary` with `text/on-primary`, as New source is), and is disabled until the text can be added.
+ * that fields sit on `bg/weak-50` with no border, and it is newer than the frame, so that is what is built; Sam will update the frame. The button is DARK
+ * (the `primary` variant, 14 Nov 2026, Sam's ruling): the frame draws it orange, but the 7 Oct rule stands that New source is the one orange button and every
+ * other button is black, which is what makes the orange mean something. It is disabled until the text can be added. (Frame to be corrected.)
  */
 export function PasteText({
   value,
@@ -40,14 +42,9 @@ export function PasteText({
           {paste.line.text}
         </p>
       ) : null}
-      <button
-        type="button"
-        disabled={!paste.canAdd}
-        onClick={onAdd}
-        className="flex h-10.5 w-full items-center justify-center rounded-12 bg-fill-primary px-3 py-2 text-onest-medium-xs text-text-on-primary transition-colors enabled:hover:bg-hover-primary disabled:cursor-not-allowed disabled:bg-bg-weak-50 disabled:text-text-soft-400 sm:w-50"
-      >
+      <Button variant="primary" disabled={!paste.canAdd} onClick={onAdd} className="h-10.5 w-full px-3 py-2 sm:w-50">
         {PASTE_COPY.add}
-      </button>
+      </Button>
     </div>
   );
 }

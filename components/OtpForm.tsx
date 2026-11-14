@@ -147,7 +147,7 @@ export function OtpForm({
         </div>
 
         {expired ? (
-          <p className="text-small text-text-soft-400">
+          <p className="text-small text-text-sub-600">
             {authCopy.verify.expiredHint}
           </p>
         ) : invalid ? (

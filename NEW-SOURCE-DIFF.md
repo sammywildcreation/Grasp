@@ -1,5 +1,7 @@
 # New source: the frames against the build
 
+> **UPDATE 14 Nov 2026: Sam ruled on everything below and the build has changed.** Read the section "Status after the rulings" first; the rows after it record the differences AS THEY WERE on 13 Nov, and each row's status is in the table. Rows marked *frame to be corrected* are the divergences the build now carries on purpose, and Sam is updating those frames.
+
 Written 13 Nov 2026. **Nothing was changed to produce this.** It is a record for Sam to rule on, row by row.
 
 ## How this was made, and what it does not cover
@@ -10,7 +12,29 @@ Written 13 Nov 2026. **Nothing was changed to produce this.** It is a record for
 - **Not compared:** Dark Mode, the mobile frames (`5742:3912` and the narrow variants), any state a frame does not draw (a file chosen, uploading, a refusal, a refused microphone), and pixel alignment (positions were measured, not diffed). The document is about **wording first, then layout and colour**.
 - **The "Why it differs" column uses one of the four labels you asked for.** A row marked *no reason: drift* is a build that never matched, or stopped matching, with nothing on record explaining it. Where a ruling is named, it is the one in `CLAUDE.md`.
 
-### The headline findings
+
+---
+
+## Status after the rulings (14 Nov 2026)
+
+| Item | Ruling | Status | The divergence the frame now carries |
+|---|---|---|---|
+| Supporting-text colour `#99a0ae` (2.63:1) | Move to `text/sub-600` (7.13:1) everywhere it does the job of supporting text; leave it where it marks something inactive | **Built, 19 product sites and 15 style-guide captions** (list in CLAUDE.md, "The supporting-text colour") | Every frame line drawn in `#99a0ae`: frame to be corrected |
+| `Add text` orange | Dark like the rest; New source is the one orange button | **Built** (`Button` `primary`) | The paste frame's orange `Add text`, and the Document frame's orange `Browse files`: frame to be corrected |
+| Tab bar | Build the frame's underline bar with icons, active label `orange/600` | **Built** (`UploadTabs`) | Active label and underline `#c83f04` (5.04:1) not `#fb7237` (2.78:1); **no chevron after each label** (not mentioned in the ruling; not built because it reads as a menu): frame to be corrected |
+| Right-hand panel | Present, as drawn, with Quiz, Flashcards and Summary disabled, readable as "not yet" | **Built** (`UploadPanel`, from 1280px) | The frame's ask box, `Quick`, `Beta` and minimise `–` are not built (6 and 7 Oct); the line under the headline reads "Add a source first, then pick a tool." where the frame says "Pick a tool to generate from this source." (mine, flagged): frame to be corrected |
+| Pane header | As drawn, minus Share | **Built** (`UploadPaneHeader`, from 1024px) | The frame's Share: removed 11 Nov |
+| Type sizes | Follow the frames | **Built:** Document heading `cal-2xl` 28/32; supporting lines and the Record intro `body` 16/26 | none |
+| Text file cap | 5MB (measured: 20MB peaked near 247MB of memory, very likely over the runtime's limit, so a big file would have crashed rather than been refused; 5MB peaks near 100MB) | **Built** (`MAX_TXT_BYTES`), and the box line now reads "PDF, DOCX or TXT. Up to 20MB, or 5MB for text." | The frame's "up to 50MB" |
+| Audio and Video headings and "high-accuracy transcriptions" | The build is right; leave it | **Unchanged** | Both frames still say "Drag and drop your document"; the Video and Audio frames' supporting line promises a quality nothing measures: Sam will correct the frames |
+
+**One thing the box line now says that was not ruled:** because the text guard fell to 5MB while Word stays at 20MB, "up to 20MB" was no longer true of text, so the line became "PDF, DOCX or TXT. Up to 20MB, or 5MB for text." (mine, flagged). A PDF is still allowed 50MB and the line still understates it; section 3 below is unchanged on that.
+
+**Findings from the work that are not in the sections below:** (1) the tab bar's labels truncate at the style guide's 296px width and were found to need `flex-auto`, `min-w-0` and, below 420px, no icons, so the three labels fit a 360 phone; (2) the Word memory guard is independent of the byte guards, so the disabled-panel, header and tab work changed no upload behaviour.
+
+---
+
+### The headline findings (as they stood on 13 Nov)
 
 1. **The Audio & video heading and supporting line are the two clearest frame errors.** Both the Video and Audio frames still read "Drag and drop your document", and both carry a line, "Capture every word with high-accuracy transcriptions for notes and reference.", that is neither about video nor true of anything Grasp measures. **Change the frames. The build is right.**
 2. **The frames disagree with each other about the main button.** `Browse files` is orange with WHITE text in the Document frame (3.16:1) and orange with DARK text in the Video and Audio frames (5.93:1). The build is dark on all of them (the 7 Oct ruling) except `Add text`, which is orange with dark text. So the build is also inconsistent with itself. **Sam should pick one; recommendation below.**

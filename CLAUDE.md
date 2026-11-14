@@ -4822,6 +4822,40 @@ The 100,000-character cap came from PASTING, where it is sound, and did not tran
   sentence; a Word body of over a million characters under the memory guard gets the character sentence; one over the guard gets `docx_too_big`; the full pass is now 453 pairs, 0 survived, 0 skipped (the two byte guards being equal
   makes swapping them equivalent, recorded in the runner). **Not proved:** a million-character ingest on the real edge runtime (CPU time and memory; locally 620,000 characters took 119 ms).
 
+### The New source screens, after Sam's rulings on NEW-SOURCE-DIFF.md (14 Nov 2026)
+
+All five frames (`Document upload — file`, `— paste text`, `Video - upload`, `Audio - upload`, `Record — before you start`); the diff and each divergence are in `NEW-SOURCE-DIFF.md`. **Nothing about what these screens DO changed**: the same uploads, the same
+recorder, the same ingest. Built; **not seen in a signed-in session** (no credentials here); seen on the style guide, light and dark, at 1440, 390 and 360.
+
+- **THE SUPPORTING-TEXT COLOUR (the important one).** `#99a0ae` (`text/soft-400`) is 2.63:1 on white, under the floor even for large text, and it was in the frames AND the build, so it is the design system, not a drift. **Moved to `text/sub-600` (7.13:1)
+  wherever it did the job of supporting text. 19 product sites in 15 files, plus 15 style-guide captions:** Home's lead line and its "or"; the processing line; the summary working line; the Record "Optional" tag; the upload box's format line; the Library
+  date-group heading, the row's chips and the row menu's trigger (a working control: sub-600, strong on hover); the OTP expired hint; the history and source "Page N" micro-labels; the sidebar's unselected nav items, its "Recent" caption, the account email
+  and its chevron; the index note; the empty state's line; the source card's type label. **LEFT ON PURPOSE, where low contrast is the point (43 lines in 22 files, pinned by file in `NewSourceScreen.test.mjs`):** every disabled control (buttons, chips,
+  steppers, the muted read-aloud volume, Select, Input, the social button while it starts); every placeholder; the "not available yet" tiles and Home's disabled link row; decorative dots and bullets; and icons beside text that says what they mean (field icons,
+  file-type icons, icon tiles). **One judgement call to flag: `Button`'s `ghostSoft` (the grey "Back" on All cards) stays soft-400**: it is a WORKING button, but Sam ruled it grey on purpose on 10 Oct ("Back" is not a primary action); at 2.63:1 it is the
+  one enabled control left on the grey, and he may want it moved. **The token is unchanged** (`--text-soft-400` is still `#99a0ae`, `#717784` in dark): inactive things still use it. **A consequence to know about:** where a line used soft-400 to sit BELOW a
+  sub-600 neighbour (Library chips and dates, the sidebar caption), the two are now the same colour and the hierarchy is carried by size and weight alone. Dark was checked numerically (sub-600 is `#99a0ae`, brighter than the `#717784` it replaced; the
+  disabled chips stay `#717784`); a person should look at the Library and the sidebar in dark. **A guard stands behind it:** a test fails on any NEW use of soft-400 outside the allow-listed files and counts.
+- **ONE ORANGE BUTTON.** `Add text` is the dark `primary` button, like `Browse files` and `Start recording`. The 7 Oct rule stands: **New source is the one orange button, every other button is black**, which is what makes the orange mean something. The
+  frames draw `Add text` and `Browse files` orange (white ink at 3.16:1 on the Document frame, dark ink on the others): frame to be corrected.
+- **THE TAB BAR** is the frame's: a full-width underline bar, an icon and a label on each tab (`file-02`, `play-list`, `mic-02`), the active one orange with an orange underline (`UploadTabs`). **Divergences, for the frame to catch up:** the active orange is
+  `orange/600` `#c83f04` (5.04:1), not the frame's `#fb7237` (2.78:1), the step the active transcript line already uses, and the underline takes it too (an indicator needs 3:1); **no chevron after each label** (the frame draws one; it reads as a menu that
+  opens, and Sam's ruling did not mention it, so it is not built); **below 420px the icons are hidden** so "Audio & video" fits a 360 phone (the three labels would otherwise truncate); the tabs are `flex-auto`, not equal thirds, for the same reason.
+- **THE PANEL** (`UploadPanel`, from 1280px, in `UploadShell` beside the upload): the source type for a header, the welcome, and Quiz, Flashcards and Summary **disabled** (the inactive look: weak ground, soft-400, `cursor-not-allowed`). To read as "not yet" and
+  not broken, the line under the headline changes from "Pick a tool to generate from this source." to **"Add a source first, then pick a tool."** (MINE, flagged: the invitation would invite a press that does nothing). Its header follows the tab (Document,
+  Audio/Video, Record). **Not drawn, by earlier rulings:** the ask box, `Quick`, `Beta` (6 and 7 Oct) and the minimise `–` (piece 9).
+- **THE PANE HEADER** (`UploadPaneHeader`, from 1024px; below that the top bar already names the screen): `Untitled` (the frame's word; there is no source to name yet) and the orange New source, which on this page points at itself, as drawn. **No Share** (11 Nov).
+- **TYPE FOLLOWS THE FRAMES:** the desktop Document heading is `cal-2xl` 28/32 (was `cal-xl` 24/28); the upload format line and the Record intro are `body` 16/26 (were `body-large` 18/28). Phones are unchanged.
+- **THE TEXT FILE GUARD IS 5MB** (was 20MB, which I set on 13 Nov). Measured: a text file peaks at about 12 times its size in memory, 20MB at 247MB (very likely over what the runtime allows, so a big text file would have CRASHED rather than been refused) and 5MB at
+  102MB. 5MB is above any text under the million-character cap, so nobody loses anything. **The box line became "PDF, DOCX or TXT. Up to 20MB, or 5MB for text."** (MINE, flagged: "up to 20MB" stopped being true of text). The refusal is "That file is over 5MB."
+- **NOT CHANGED, and Sam will fix the frames:** the Audio and Video frames still say "Drag and drop your document" and claim "high-accuracy transcriptions", a promise nothing measures. The build says "Drag and drop your audio/video file" and the real formats and limit.
+- **COPY THAT IS MINE, FLAGGED:** "Add a source first, then pick a tool."; "PDF, DOCX or TXT. Up to 20MB, or 5MB for text."; "That file is over 5MB."; `Untitled` (the frame's, kept). Everything else is existing copy or the frames'.
+- **Proved:** `components/NewSourceScreen.test.mjs` (16: the tabs, no chevron, no segmented ground, orange/600 and the recorded divergence, the header with no Share, the panel disabled on each tab with no ask box, the welcome unchanged elsewhere, Add text dark, the type steps, the
+  chrome above every idle tab, the pinned soft-400 leftovers by file, and that the moved lines are sub-600), `lib/upload.test.mjs` and `text-decode.test.mjs` for the 5MB, and `file-parts.test.ts` for a real 7MB Word file read under the 5MB text guard (which is what kills a swapped-guards
+  mutant). `check:overflow` clean at 360 and 390. **Mutation: the full `npm run mutate:glue` pass is 454 pairs, 0 survived, 0 skipped, and 25 scratch client mutants of this change are all caught.** **Not proved:** a real upload through the new tab bar in a signed-in session; the panel at 1280px on the real page (the style guide shows it in a 1180px box); a phone.
+- **Existing tests changed on purpose (a behaviour change carries its tests):** the two document-reader hash pins (`MediaReaderPin`, `MediaRange`: the "Page N" label's colour moved to sub-600, no structure moved), `DeadPromises` (the page renders the shell), `PastedText`
+  (Add text is the primary button), `Recorder` (the Record tab is in `UploadTabs`), `upload.test` and `text-decode.test` (5MB).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**

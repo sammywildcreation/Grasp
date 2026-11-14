@@ -48,7 +48,8 @@ test("there is no sample document to offer, so none is offered", () => {
 
 test("New source opens on the tab Home asked for, and Paste text is now a real pill (CHANGED ON PURPOSE 13 Nov 2026: it is built)", () => {
   assert.match(upload, /tab === "audio" \|\| tab === "record"/);
-  assert.match(upload, /<DocumentUpload initialTab=\{initialTab\} \/>/);
+  // CHANGED ON PURPOSE (14 Nov 2026): the page renders the shell (the upload and the disabled panel beside it), which renders DocumentUpload with the same tab.
+  assert.match(upload, /<UploadShell initialTab=\{initialTab\} \/>/);
   assert.match(du, /useState<"document" \| "audio" \| "record">\(initialTab\)/);
   assert.ok(!/Not available yet/.test(du.slice(du.indexOf("Paste text"))), "the pill is no longer a dead label");
   assert.match(du, /<DocPills mode=\{docMode\}/);

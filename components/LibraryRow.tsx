@@ -82,7 +82,7 @@ export function LibraryRow({
       ? made.map((label) => (
           <span
             key={label}
-            className="rounded-6 bg-bg-weak-50 px-2 py-0.5 text-caption text-text-soft-400"
+            className="rounded-6 bg-bg-weak-50 px-2 py-0.5 text-caption text-text-sub-600"
           >
             {label}
           </span>
@@ -261,7 +261,7 @@ function RowMenu({
         aria-expanded={open}
         aria-label={`More options for ${source.title}`}
         onClick={() => setOpen((v) => !v)}
-        className="flex size-11 items-center justify-center rounded-6 text-text-soft-400 transition-colors hover:bg-hover-weak hover:text-text-sub-600 md:size-6"
+        className="flex size-11 items-center justify-center rounded-6 text-text-sub-600 transition-colors hover:bg-hover-weak hover:text-text-strong-950 md:size-6"
       >
         <Icon name="more-vertical" className="size-5" />
       </button>

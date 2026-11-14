@@ -25,7 +25,7 @@ export function EmptyState({
       <h2 className="mt-6 text-section font-sans text-text-strong-950">
         {title}
       </h2>
-      <p className="mt-3 max-w-100 text-body-large font-sans text-text-soft-400">
+      <p className="mt-3 max-w-100 text-body-large font-sans text-text-sub-600">
         {body}
       </p>
       {action ? <div className="mt-10">{action}</div> : null}

@@ -71,7 +71,7 @@ export function SourceCard({
         <Icon name={icon} className="size-4 text-text-soft-400" />
         <span className="truncate text-ui-label">{name}</span>
       </div>
-      <p className="-mt-2 text-caption text-text-soft-400">{label}</p>
+      <p className="-mt-2 text-caption text-text-sub-600">{label}</p>
 
       {activities.length > 0 ? (
         <div className="flex flex-wrap gap-1.5">

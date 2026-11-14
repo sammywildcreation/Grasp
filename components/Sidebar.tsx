@@ -88,7 +88,7 @@ export function Sidebar({
             <hr className="my-3.5 border-stroke-soft-200" />
 
             <div className="flex flex-col gap-1 px-3.5">
-              <p className="px-3 py-2 text-caption font-light text-text-soft-400">
+              <p className="px-3 py-2 text-caption font-light text-text-sub-600">
                 Recent
               </p>
               {/* These are the only route to a source in the app. Library is
@@ -132,11 +132,11 @@ export function Sidebar({
               <span className="block truncate text-ui-label text-text-strong-950">
                 {user.name}
               </span>
-              <span className="block truncate text-caption text-text-soft-400">
+              <span className="block truncate text-caption text-text-sub-600">
                 {user.email}
               </span>
             </span>
-            <Icon name="arrow-down-double" className="size-5 text-text-soft-400" />
+            <Icon name="arrow-down-double" className="size-5 text-text-sub-600" />
           </button>
         </form>
       </div>

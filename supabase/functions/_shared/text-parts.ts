@@ -165,6 +165,11 @@ export function refusalFor(reason: "too_short" | "too_long" | "no_letters", via:
   return via === "file" ? FILE_REFUSALS[reason] : TEXT_REFUSALS[reason];
 }
 
-/** Byte guards on what is brought as a file, before anything is read: 20 MB for each, which is what the box says. The character cap above is what matters for the text itself. */
-export const MAX_TXT_BYTES = 20 * 1024 * 1024;
+/**
+ * Byte guards on what is brought as a file, before anything is read. WORD 20 MB. TEXT 5 MB (14 Nov 2026, Sam's ruling): measured, a text file peaks at about 12 times its
+ * size in memory (the decoded string, then `normaliseText`'s chained copies), so 20 MB peaked near 247 MB, very likely over what the runtime allows, and a big text file would
+ * have CRASHED instead of being refused; 5 MB peaks near 100 MB. 5 MB is above any text under the million-character cap (at most about 4 MB in any encoding), so no
+ * reader loses anything. The character cap above is what matters for the text itself.
+ */
+export const MAX_TXT_BYTES = 5 * 1024 * 1024;
 export const MAX_DOCX_BYTES = 20 * 1024 * 1024;

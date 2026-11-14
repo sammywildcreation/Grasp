@@ -4,6 +4,7 @@ import { Chip } from "@/components/Chip";
 import { DeleteSourceDialogPreview } from "@/components/DeleteSourceDialogPreview";
 import { DocumentText } from "@/components/DocumentText";
 import { DocumentUpload } from "@/components/DocumentUpload";
+import { UploadShell } from "@/components/UploadShell";
 import { EmptyState } from "@/components/EmptyState";
 import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
@@ -144,7 +145,7 @@ const radii = [
 
 function Heading({ children }: { children: string }) {
   return (
-    <h2 className="text-micro-label uppercase tracking-wide text-text-soft-400">
+    <h2 className="text-micro-label uppercase tracking-wide text-text-sub-600">
       {children}
     </h2>
   );
@@ -186,7 +187,7 @@ function Gallery() {
         <div className="flex flex-col gap-4">
           {ramp.map(([name, cls, use]) => (
             <div key={name} className="flex flex-col gap-1">
-              <span className="text-caption text-text-soft-400">
+              <span className="text-caption text-text-sub-600">
                 {name} → {use}
               </span>
               <span className={`${cls} text-text-strong-950`}>
@@ -203,7 +204,7 @@ function Gallery() {
             <div key={name} className="flex flex-col gap-2">
               <span className={`block size-16 bg-bg-weak-50 ${cls}`} />
               <span className="text-caption text-text-strong-950">{name}</span>
-              <span className="text-caption text-text-soft-400">{use}</span>
+              <span className="text-caption text-text-sub-600">{use}</span>
             </div>
           ))}
         </div>
@@ -225,7 +226,7 @@ function Gallery() {
           this is a brightness shift rather than a token.
         </p>
 
-        <p className="text-caption text-text-soft-400">Disabled</p>
+        <p className="text-caption text-text-sub-600">Disabled</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" disabled>
             Primary action
@@ -508,7 +509,7 @@ State the counterfactual and how confident you are in it.`}
               key={scenario}
               className="flex h-200 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">
                 {scenario}
               </p>
               <QuizSetupPreview scenario={scenario} />
@@ -535,7 +536,7 @@ State the counterfactual and how confident you are in it.`}
               key={s.name}
               className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">{s.name}</p>
               {s.node}
             </div>
           ))}
@@ -557,7 +558,7 @@ State the counterfactual and how confident you are in it.`}
               key={f.name}
               className="flex h-176 w-114 max-w-full flex-col gap-4 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <p className="text-micro-label uppercase tracking-wide text-text-sub-600">{f.name}</p>
               <div className="flex min-h-0 flex-1 flex-col">{f.node}</div>
             </div>
           ))}
@@ -580,7 +581,7 @@ State the counterfactual and how confident you are in it.`}
               key={f.name}
               className="flex h-224 w-114 max-w-full flex-col gap-3 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <p className="text-micro-label uppercase tracking-wide text-text-sub-600">{f.name}</p>
               <div className="flex min-h-0 flex-1 flex-col">{f.node}</div>
             </div>
           ))}
@@ -602,7 +603,7 @@ State the counterfactual and how confident you are in it.`}
               key={scenario}
               className="flex h-216 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">
                 {scenario}
               </p>
               <FlashcardSetupPreview scenario={scenario} />
@@ -632,7 +633,7 @@ State the counterfactual and how confident you are in it.`}
               key={s.name}
               className="flex h-176 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{s.name}</p>
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">{s.name}</p>
               {s.node}
             </div>
           ))}
@@ -653,7 +654,7 @@ State the counterfactual and how confident you are in it.`}
               key={f.name}
               className="flex h-224 w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">{f.name}</p>
               {f.node}
             </div>
           ))}
@@ -674,7 +675,7 @@ State the counterfactual and how confident you are in it.`}
               key={f.name}
               className="flex h-176 w-114 max-w-full flex-col gap-4 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5"
             >
-              <p className="text-micro-label uppercase tracking-wide text-text-soft-400">{f.name}</p>
+              <p className="text-micro-label uppercase tracking-wide text-text-sub-600">{f.name}</p>
               <p className="truncate text-ui-label text-text-sub-600">{panelTitle(f.view, "document")}</p>
               {f.view === "welcome" ? null : (
                 <div className="-mt-2 shrink-0">
@@ -1177,6 +1178,16 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="New source — the whole screen: pane header, underline tabs, and the disabled panel (from 1280px)">
+        {/* Desktop chrome only: below xl the screen is the upload card alone (the block above), and a 1180px box in a phone-width gallery widens the whole page. */}
+        {/* The panel and the pane header are desktop chrome (xl and lg), so this box is as wide as the screen's two panes need and scrolls sideways rather than squeezing them. */}
+        <div className="hidden w-full max-w-full min-w-0 overflow-x-auto xl:block">
+          <div className="flex h-190 w-295 shrink-0 gap-2 rounded-14 bg-bg-soft-200 p-2" data-new-source-screen="">
+            <UploadShell />
+          </div>
+        </div>
+      </Block>
+
       <Block title="Mobile navigation">
         {/* translateZ makes this box the containing block for the drawer's
             position:fixed, so it stays in the gallery instead of covering the
@@ -1338,7 +1349,7 @@ State the counterfactual and how confident you are in it.`}
           ).map((name) => (
             <div key={name} className="flex w-24 flex-col items-center gap-2">
               <Icon name={name} className="size-6" />
-              <span className="text-caption text-text-soft-400">{name}</span>
+              <span className="text-caption text-text-sub-600">{name}</span>
             </div>
           ))}
         </div>
@@ -1622,13 +1633,13 @@ export default function StyleGuidePage() {
           page ground so neither shows through to the other's. */}
       <div className="grid grid-cols-1 xl:grid-cols-2">
         <div className="light bg-bg-soft-200">
-          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
+          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-sub-600">
             Light
           </p>
           <Gallery />
         </div>
         <div className="dark bg-bg-soft-200">
-          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-soft-400">
+          <p className="bg-bg-white-0 px-8 pt-6 text-micro-label uppercase tracking-wide text-text-sub-600">
             Dark
           </p>
           <Gallery />

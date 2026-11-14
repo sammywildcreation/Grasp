@@ -220,7 +220,9 @@ test("the Paste text pill starts ingestion for text, never extraction, and watch
   assert.match(box, /disabled=\{!paste\.canAdd\}/, "Add text is off until the text can be added");
   assert.match(box, /bg-bg-weak-50/, "the box is on bg/weak-50 (the 7 Oct ruling), not the frame's white");
   assert.ok(!/border-stroke|border /.test(box.replace(/border-transparent/g, "")), "and has no border");
-  assert.match(box, /bg-fill-primary[^"]*text-text-on-primary/, "the frame's orange button");
+  // CHANGED ON PURPOSE (14 Nov 2026, Sam): Add text is the DARK primary button, like Browse files; New source is the one orange button (the 7 Oct rule).
+  assert.match(box, /<Button variant="primary" disabled=\{!paste\.canAdd\}/, "Add text is the primary variant");
+  assert.ok(!/bg-fill-primary|text-on-primary/.test(box.replace(/\/\*[\s\S]*?\*\//g, "")), "and is not orange");
 });
 
 test("the server action makes a pasted DOCUMENT with the flag set, refuses a count outside the limits, and stores the text as original.txt (source pins)", () => {

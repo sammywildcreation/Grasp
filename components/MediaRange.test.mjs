@@ -293,8 +293,10 @@ test("THE DOCUMENT READER IS UNTOUCHED: nothing about the menu or the range reac
   const body = read("./SourceBody.tsx");
   const a = body.indexOf("            {media ?? (");
   const b = body.indexOf("              </>\n            )}", a) + "              </>\n            )}".length;
+  // CHANGED ON PURPOSE (14 Nov 2026, supporting text colour): the "Page N" label in this branch moved from text/soft-400 (2.63:1) to text/sub-600 (7.13:1), Sam's ruling that
+  // the grey is the design system's and not a drift. Colour only; no structure moved.
   // CHANGED ON PURPOSE (13 Nov 2026, pasted text): see MediaReaderPin.test.mjs. The branch's one label is `{numberedParts ? "Part" : "Page"}`; same markup for a document.
-  assert.equal(sha(body.slice(a, b)), "3feac6ea219bcb6c37047ab040993b82c0535ef375da2fdc8a7f95fb4d4e3587");
+  assert.equal(sha(body.slice(a, b)), "fc6c5bf18ce277cfba5ef19fc958635b7340136721a774748b9cbb207938f824");
   assert.equal(sha(read("./PdfDocument.tsx")), "0abd163444333e2a9f7ab35d2083374a100b23b42a5405cb609509e555870936");
   assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e");
   const actions = read("../app/(app)/actions.ts");

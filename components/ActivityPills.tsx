@@ -37,6 +37,7 @@ export function ActivityPills({
   made = [],
   onSelect,
   className = "px-4 py-2",
+  disabled = false,
 }: {
   selected: Activity | null;
   /** Activities that already exist for this source. */
@@ -45,6 +46,12 @@ export function ActivityPills({
   onSelect?: (activity: Activity) => void;
   /** The row's own padding: the mobile bar insets it, the desktop panel does not. */
   className?: string;
+  /**
+   * NOT YET: there is no source to generate from (the New source screen, 14 Nov 2026; the 6 Oct ruling is that the chips are present and disabled until a source
+   * exists). Drawn as the inactive state it is: a weak ground and `text/soft-400`, where low contrast is doing its job, with the panel's own line saying why. It reads
+   * as "not yet", not broken, because the line beside it tells the reader what comes first.
+   */
+  disabled?: boolean;
 }) {
   const base =
     "flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-ui-label transition-colors";
@@ -60,9 +67,12 @@ export function ActivityPills({
             key={activity}
             type="button"
             aria-pressed={on}
+            disabled={disabled}
             onClick={() => onSelect?.(activity)}
             className={`${base} ${
-              on
+              disabled
+                ? "cursor-not-allowed border-stroke-soft-200 bg-bg-weak-50 text-text-soft-400"
+                : on
                 ? "border-stroke-soft-200 bg-bg-weak-50 text-text-strong-950"
                 : "border-stroke-soft-200 bg-bg-white-0 text-text-strong-950"
             }`}

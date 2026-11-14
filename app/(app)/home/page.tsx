@@ -70,7 +70,7 @@ export default async function HomePage() {
       {/* The frame reads 16/26; body-large is 16/24, the nearest real step.
           Flagged — 26 is not a leading the ramp has, and 18/26 is already
           quarantined for the same reason. */}
-      <p className="mt-2.5 text-center text-body-large text-text-soft-400 sm:mt-4">
+      <p className="mt-2.5 text-center text-body-large text-text-sub-600 sm:mt-4">
         Drop in a PDF, a recording or a link.{" "}
         {/* Two lines on desktop, one flowing paragraph on a phone. */}
         <br className="hidden sm:inline" />
@@ -98,7 +98,7 @@ export default async function HomePage() {
         />
       </div>
 
-      <p className="mt-3 text-small text-text-soft-400 sm:mt-10 sm:text-caption">
+      <p className="mt-3 text-small text-text-sub-600 sm:mt-10 sm:text-caption">
         or
       </p>
 

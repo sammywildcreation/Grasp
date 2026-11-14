@@ -225,7 +225,7 @@ export function SourceHistory({
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <p className="text-micro-label uppercase tracking-wide text-text-soft-400">
+        <p className="text-micro-label uppercase tracking-wide text-text-sub-600">
           Start something new
         </p>
         {startSomethingNew}
