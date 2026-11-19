@@ -45,6 +45,7 @@ import {
 import { READ_FOLLOW_EVENT, spokenText } from "@/lib/reading";
 import type { PageText } from "@/lib/search";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
+import { EMPTY_CAPTURE, selectionCapture } from "@/lib/selection-capture";
 import {
   sourcePageId,
   SOURCE_ACTIVITY_EVENT,
@@ -453,6 +454,94 @@ function SourceBodyInner({
     </button>
   );
 
+  /**
+   * The phone's Read Aloud. Same button as above, with one more state: while text is selected in
+   * the reader it reads "Read from selection" and starts from there (the behaviour the desktop
+   * menu's "Read from here" has: the same placement, the same `speak(spoken, from)`, the same
+   * highlighting). The phone draws its own menu over a selection, so this lives in the bar.
+   *
+   * The selection is placed and held while it still exists (`selectionCapture`), and the press
+   * is protected: a touch on this bar can collapse the selection before the click runs, so the
+   * click reads what was held, never `getSelection()`. Stop wins over it while reading, so the
+   * way to end the audio is never taken away by a selection. The desktop `readAloud` above is
+   * untouched.
+   */
+  const held = useSyncExternalStore(
+    selectionCapture.subscribe,
+    selectionCapture.getState,
+    () => EMPTY_CAPTURE,
+  );
+  const fromSelection = speech.status === "idle" && held.target !== null;
+  const releaseTimer = useRef(0);
+  const endPress = () => {
+    window.clearTimeout(releaseTimer.current);
+    // After the click has had its chance; if the selection is gone and nothing took it, let go.
+    releaseTimer.current = window.setTimeout(
+      () => selectionCapture.pressEnd(window.getSelection()?.isCollapsed ?? true),
+      600,
+    );
+  };
+  const mobileReadAloud = (
+    <button
+      type="button"
+      disabled={!speech.supported}
+      aria-label={
+        speech.status !== "idle"
+          ? "Stop reading"
+          : fromSelection
+            ? "Read from selection"
+            : "Read aloud"
+      }
+      title={
+        !speech.supported
+          ? "This browser has no speech engine"
+          : speech.status !== "idle"
+            ? "Stop reading"
+            : fromSelection
+              ? "Read aloud from the selected text"
+              : "Read this source aloud"
+      }
+      data-read-from-selection={fromSelection ? "" : undefined}
+      // Held from the first touch, so a collapse the touch causes cannot clear the selection.
+      onPointerDown={() => {
+        window.clearTimeout(releaseTimer.current);
+        selectionCapture.pressStart();
+      }}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
+      // A mouse press moves focus and collapses the selection; keep it, as the desktop menu does.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        if (speech.status !== "idle") {
+          webSpeaker.cancel();
+          return;
+        }
+        const target = selectionCapture.take();
+        window.dispatchEvent(new CustomEvent(READ_FOLLOW_EVENT));
+        if (target) {
+          // Clear the selection (as the menu does) so the grey tint does not fight the band.
+          window.getSelection()?.removeAllRanges();
+          webSpeaker.speak(spoken, target.from);
+        } else {
+          webSpeaker.speak(spoken);
+        }
+      }}
+      className={`flex shrink-0 select-none items-center gap-2 transition-colors ${
+        speech.supported
+          ? "text-text-strong-950 hover:text-text-sub-600"
+          : "cursor-not-allowed text-text-soft-400"
+      }`}
+    >
+      <Icon
+        name={speech.status === "idle" ? "volume-high" : "cancel-01"}
+        className="size-6"
+      />
+      <span className="text-ui-label">
+        {speech.status !== "idle" ? "Stop" : fromSelection ? "Read from selection" : "Read Aloud"}
+      </span>
+    </button>
+  );
+
   return (
     <div
       className={`flex min-h-0 min-w-0 flex-1 gap-2 ${
@@ -624,12 +713,15 @@ function SourceBodyInner({
             down. */}
         <div className={`z-30 shrink-0 items-center justify-between gap-3 border-t border-stroke-soft-200 bg-bg-white-0 px-4 py-2.5 lg:hidden ${media ? "hidden" : "flex"}`}>
           <div className="flex min-w-0 flex-1 items-center gap-3.5">
-            {searching ? null : viewPair}
-            {searching ? null : readAloud}
+            {/* While text is selected the view pair steps aside: "Read from selection" is the
+                longest label this bar carries and does not fit beside it at 360; the page readout
+                steps aside for the same reason. */}
+            {searching || fromSelection ? null : viewPair}
+            {searching ? null : mobileReadAloud}
             {searching ? null : <ToolbarDivider />}
             {search}
           </div>
-          {searching || !pdfUrl ? null : (
+          {searching || fromSelection || !pdfUrl ? null : (
             <PageReadout currentPage={currentPage} pageCount={pageCount} />
           )}
         </div>

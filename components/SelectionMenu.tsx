@@ -13,6 +13,7 @@ import { Toast } from "./Toast";
 import { collectText } from "@/lib/highlight";
 import { READ_FOLLOW_EVENT } from "@/lib/reading";
 import { spokenRange, type SelectionSide } from "@/lib/selection";
+import { selectionCapture } from "@/lib/selection-capture";
 import type { PageText } from "@/lib/search";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 
@@ -62,6 +63,14 @@ const GAP = 8;
 /** How long "Copied" stays. Not drawn; long enough to read two words. */
 const TOAST_MS = 2000;
 
+/** Below `lg` the phone's own selection menu is drawn over ours; the toolbar takes over. */
+function isPhone(): boolean {
+  return !window.matchMedia("(min-width: 1024px)").matches;
+}
+
+/** How long selectionchange must be quiet before a selection is placed. Untuned. */
+const CAPTURE_DEBOUNCE_MS = 150;
+
 /** Where the first line of the selection is, in viewport pixels. */
 type Anchor = { left: number; top: number; bottom: number };
 
@@ -74,6 +83,7 @@ export function SelectionMenuView({
   onCopy,
   style,
   menuRef,
+  className = "",
 }: {
   /** False when the selection could not be placed in the text. */
   canRead: boolean;
@@ -83,6 +93,7 @@ export function SelectionMenuView({
   onCopy: () => void;
   style?: CSSProperties;
   menuRef?: RefObject<HTMLDivElement | null>;
+  className?: string;
 }) {
   const noSpeech = "This browser has no speech engine";
 
@@ -93,7 +104,7 @@ export function SelectionMenuView({
       // Keeps the selection: a button takes focus on mousedown, and focus
       // moving off the document collapses it before the click lands.
       onMouseDown={(e) => e.preventDefault()}
-      className="z-50 flex select-none items-center gap-0.5 rounded-12 bg-bg-strong-950 p-1.5 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.22)]"
+      className={`z-50 flex select-none items-center gap-0.5 rounded-12 bg-bg-strong-950 p-1.5 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.22)] ${className}`}
     >
       {canRead ? (
         <>
@@ -290,7 +301,20 @@ export function SelectionMenu({
       const next = anchorOf(pane);
       setAnchor(next);
       setCanRead(next ? targetOf(pane, pages) !== null : false);
+      capture();
     };
+
+    // Phone only: place the selection while it still exists and hold it for the toolbar's
+    // "Read from selection" (lib/selection-capture.ts). Desktop never reads the held value,
+    // so it does not do the work: the desktop menu is exactly as it was.
+    const capture = () => {
+      if (!isPhone()) return;
+      selectionCapture.publish(anchorOf(pane) ? targetOf(pane, pages) : null, pane);
+    };
+
+    // A selection is extended by dragging its handles, which on a phone ends in no touchend
+    // the document sees, only selectionchange. Place it once the changes stop.
+    let captureTimer = 0;
 
     // After the event, not during it: a click inside a selection collapses it
     // a tick later, and reading it too early reports the old one.
@@ -303,7 +327,14 @@ export function SelectionMenu({
     const onSelectionChange = () => {
       // Only the collapse is acted on. A selection being dragged out would
       // otherwise put a menu under the pointer before the reader has finished.
-      if (window.getSelection()?.isCollapsed) setAnchor(null);
+      if (window.getSelection()?.isCollapsed) {
+        setAnchor(null);
+        // Clears the held selection unless the toolbar button is being pressed.
+        selectionCapture.collapsed();
+        return;
+      }
+      window.clearTimeout(captureTimer);
+      captureTimer = window.setTimeout(capture, CAPTURE_DEBOUNCE_MS);
     };
 
     const reposition = () => {
@@ -334,6 +365,7 @@ export function SelectionMenu({
 
     return () => {
       window.clearTimeout(timer);
+      window.clearTimeout(captureTimer);
       if (frame) cancelAnimationFrame(frame);
       document.removeEventListener("mouseup", afterGesture);
       document.removeEventListener("touchend", afterGesture);
@@ -428,6 +460,9 @@ export function SelectionMenu({
           onReadFromHere={() => read(false)}
           onReadSelection={() => read(true)}
           onCopy={copy}
+          // On a phone the OS menu sits where this one would; "Read from selection" is in the
+          // bottom bar instead. Below lg this is not shown.
+          className="max-lg:hidden"
           // Hidden until the layout effect has measured and placed it, so it
           // does not appear at the origin and jump. The effect owns left, top
           // and visibility from there.

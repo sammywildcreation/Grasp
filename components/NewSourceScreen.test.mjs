@@ -151,7 +151,7 @@ const LEFT_ON_PURPOSE = {
   "components/Recorder.tsx": 4, // two status dots, the disabled Stop, the placeholder
   "components/Select.tsx": 1, // disabled
   "components/SocialButtons.tsx": 1, // disabled while the round trip starts
-  "components/SourceBody.tsx": 1, // read aloud with no speech engine
+  "components/SourceBody.tsx": 2, // read aloud with no speech engine: the desktop button and the phone bar's copy of it
   "components/SourceBox.tsx": 3, // the "not available yet" tile
   "components/SourceCard.tsx": 2, // the cover's icon and the type icon
   "components/SourceHistory.tsx": 1, // an icon tile

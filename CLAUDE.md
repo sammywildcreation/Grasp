@@ -422,6 +422,48 @@ Two small fixes. **Built; unverified on a handset** (measured in Chrome at 390, 
 - **Not proved:** a handset; Safari and Firefox; the real source page's top bar (this is the style guide's fixture); the too-short line
   against a real short upload.
 
+### Read from selection lives in the phone's bottom bar (19 Nov 2026, Sam on a real phone)
+
+The phone draws its own selection menu (Copy, Web search, Share) over a selection, exactly where Grasp's floating "Read from here" sat,
+and it cannot be moved. **Built; unverified on a handset.** Phone only (below `lg`); desktop read aloud and the floating menu are unchanged.
+
+- **The control.** In the mobile bar, Read Aloud (`mobileReadAloud` in `SourceBody.tsx`; the desktop `readAloud` is untouched) has one more
+  state: with text selected in the reader it reads **"Read from selection"** (same icon, aria-label "Read from selection"). Tapping it does what
+  the desktop menu's **Read from here** does: `speak(spoken, from)`, selection cleared, follow mode asked for, same highlighting. With nothing
+  selected it is exactly "Read Aloud". **While reading, Stop wins**: a selection never takes the way to end the audio away. Selecting a new
+  passage mid-read therefore does not restart from it on a phone (desktop's menu does); say so if that should change.
+  "Read from selection" (to the end), not "Read selection" (bounded): the mine-and-flagged choice, matching the status pill's "from your selection".
+- **While it shows, the view pair and the page readout step aside.** At 360 the row needs 236px and has 217 with both; the label is not shortened.
+  Search and the divider stay. **Mine, flagged.**
+- **The floating menu is hidden below `lg`** (`max-lg:hidden` on its element; it still mounts, it is just `display:none`), so two controls never compete.
+  Its Copy goes with it: the OS menu has Copy.
+- **How the selection survives the tap (`lib/selection-capture.ts`, pure, tested).** It is placed into spoken-text offsets (the existing `targetOf`)
+  WHILE it is still a selection, on the debounced `selectionchange` (150ms, handle drags end in no touchend) and on gesture end, and held in a
+  store. The press is protected: `onPointerDown` on the button sets `pressing`, and a collapse or an empty settle while `pressing` is ignored
+  and cannot clear what is held. The click then `take()`s the held target and never calls `getSelection()`. A collapse with no press on the
+  button is the reader clearing the selection, and does clear it, which returns the button to normal. After the press (600ms, so the click lands
+  first) `pressEnd` lets go if the selection is gone and nothing took it. A mouse press `preventDefault`s, as the desktop menu does. The store
+  keys "nothing here" by publishing reader (`pane`): the style guide mounts many readers and one finding nothing was clearing another's selection.
+  The placing work runs only below `lg`.
+- **Proof.** `lib/selection-capture.test.mjs` (21: the whole tap sequence in order, the same sequence without protection losing the range, the
+  owner rule, snapshot stability, source pins of the wiring). Browser script (56 checks) at 390x844 and 360x800, light and dark, REAL touch taps
+  (`touchscreen.tap`) on the real component: the selection collapsed on the tap in every run and the read still began at the selected words;
+  Stop shown while reading; Stop returns to "Read Aloud"; clearing the selection returns it; nothing selected reads from the top; no overflow
+  at 360; the floating menu present and `display:none`. Desktop: 78 pixel hashes (every source/panel/reader/audio section at 1440, 1280, 1024, both
+  themes, plus the panel classes) identical to `HEAD`, and a real mouse drag at 1440 in both themes still shows the three-item menu and Read from
+  here still starts at the selection (8 checks). **35 scratch mutants of the store, the button, the bar and the menu: 32 caught first time; two
+  survivors were pinned by new tests and re-run caught (the store always notifying, follow mode not asked for); one is reasoned and KEPT:
+  removing the gesture-end capture is not observable in Chrome because the debounced `selectionchange` path captures the same selections. It
+  stays as a belt for Safari, whose `selectionchange` during handle drags is untested.**
+- **What was NOT real touch.** Chrome here did not select text from a touch long-press (it selected nothing in either theme), so every selection in
+  the browser run was made by a script range (`Range` + `addRange`); the taps on the button were real touches. A touch-and-drag selection, the
+  OS menu itself, and the selection handles were not exercised.
+- **Only a handset can settle:** whether iOS and Android Chrome collapse the selection before `pointerdown` reaches the button (if they do, the
+  capture has nothing to hold: it is placed earlier, on `selectionchange`, so it should survive, but no handset has run it); whether the OS menu
+  covers the bottom bar; whether handle-dragging fires `selectionchange` often enough that the 150ms debounce settles; Safari generally.
+- **Existing test changed on purpose:** `NewSourceScreen.test.mjs` pins `text-soft-400` per file, and the phone button copies the disabled state
+  (no speech engine) so `SourceBody.tsx` is 2, not 1.
+
 ### Starting a new source
 
 **Built 24 Sep 2026** (`/upload`).
