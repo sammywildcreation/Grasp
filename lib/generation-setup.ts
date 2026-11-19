@@ -154,6 +154,16 @@ export function capacityLine(capacity: number, copy: CapacityCopy): string | nul
 }
 
 /**
+ * True when the line under the count field is a REASON GENERATION CANNOT RUN: the source can carry no count at all, so
+ * the field has nothing to offer. Only that line turns red. "This document supports N questions" is helper copy (some
+ * counts are disabled, generation still works) and keeps its ordinary colour. Same rule for the quiz and the flashcards,
+ * and the same `offerWhatItCan` the options use, so a short audio that CAN carry two questions is not flagged.
+ */
+export function capacityBlocksGeneration(capacity: number, offerWhatItCan = false): boolean {
+  return capacity < MIN_COUNT && smallCount(capacity, offerWhatItCan) === null;
+}
+
+/**
  * The count to hold once the capacity is known. The one chosen stays if it is
  * still allowed; otherwise the largest that is, so a topic switch cannot leave
  * the form on a count it would be refused for. `null` when nothing is allowed.

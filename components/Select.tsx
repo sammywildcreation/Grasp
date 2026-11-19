@@ -22,6 +22,7 @@ import { Icon } from "./Icon";
 export function Select({
   invalid = false,
   helper,
+  helperError = false,
   className = "",
   id,
   children,
@@ -29,6 +30,11 @@ export function Select({
 }: {
   invalid?: boolean;
   helper?: ReactNode;
+  /**
+   * The helper line is a reason the field cannot be used, so it is red (`state/error/text`, the text-weight red; `state/error/base` is
+   * for borders and icons and cannot carry 14px text). Unlike `invalid` it leaves the border alone: nothing was entered wrongly.
+   */
+  helperError?: boolean;
 } & SelectHTMLAttributes<HTMLSelectElement>) {
   const helperId = helper && id ? `${id}-helper` : undefined;
   const state = invalid
@@ -56,7 +62,7 @@ export function Select({
         <p
           id={helperId}
           className={`text-small font-sans ${
-            invalid ? "text-state-error-text" : "text-text-sub-600"
+            invalid || helperError ? "text-state-error-text" : "text-text-sub-600"
           }`}
         >
           {helper}

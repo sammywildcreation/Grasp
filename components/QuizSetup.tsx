@@ -20,6 +20,7 @@ import {
 } from "@/lib/quiz-setup";
 import {
   canGenerate,
+  capacityBlocksGeneration,
   countOptions,
   hasPart,
   reconcileCount,
@@ -173,6 +174,7 @@ export function QuizSetup({
             disabled={!ready}
             onChange={(e) => setCount(Number(e.target.value))}
             helper={line ?? undefined}
+            helperError={ready && capacityBlocksGeneration(capacity.capacity, media !== null)}
           >
             {count === null ? <option value="" /> : null}
             {(ready ? options : [{ value: count ?? 5, disabled: false }]).map((o) => (

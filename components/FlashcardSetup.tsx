@@ -7,6 +7,7 @@ import { useUnitWords } from "./SourceUnit";
 import { Select } from "./Select";
 import {
   canGenerateCount,
+  capacityBlocksGeneration,
   countOptions,
   hasPart,
   reconcileCount,
@@ -152,6 +153,7 @@ export function FlashcardSetup({
             disabled={!ready}
             onChange={(e) => setCount(Number(e.target.value))}
             helper={line ?? undefined}
+            helperError={ready && capacityBlocksGeneration(capacity.capacity, media !== null)}
           >
             <option value="" disabled>
               {COPY.countPlaceholder}

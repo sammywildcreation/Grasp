@@ -386,6 +386,42 @@ desktop panel is unchanged, and a source test pins the exact string.** **Built; 
   the Quiz and Flashcards tools inside the sheet (only Summary was driven); the page-3 scroll in the dark fixture column (the style
   guide's duplicate page ids send it to the light column; the state change is checked there).
 
+### The phone's New source, and the red "too short" line (19 Nov 2026, Sam on a real phone)
+
+Two small fixes. **Built; unverified on a handset** (measured in Chrome at 390, 360 and 1440, both themes).
+
+- **New source on the phone is the desktop button: icon and label.** The source page's top bar had collapsed it to an icon-only orange
+  circle (a `cloud-upload` glyph, 32px) and the title took the space. It is now `add-circle` plus "New source", 40px tall, the desktop
+  classes exactly, with `shrink-0` and `whitespace-nowrap`, so it can neither shrink nor wrap. **The title gives way**: it takes what
+  is left and truncates with an ellipsis (`min-w-0 flex-1 truncate`), and a test sets a 120-character title and asserts the button is
+  untouched. At 360 on the style guide's 326px fixture the button is 130px and the title gets about 82px; on the real page, which is
+  wider by the fixture's own border, it is about 116px. **This supersedes the CLAUDE.md line that says New source on mobile is "a `+`
+  in the source page top bar".** The desktop header is unchanged and proved so: 78 measurements (pixel hashes of every source, panel,
+  reader and audio/video section at 1440, 1280 and 1024, light and dark, plus the panel's classes and computed styles) are identical
+  before and after.
+- **The "too short" line under the count field is red, on desktop and phone, for the quiz and the flashcards.** A real user uploaded
+  a short document, found the count control would not respond (every count is disabled), and never saw the grey message saying why.
+  **RULING (Sam): red only when the line is a reason generation cannot run.** That is `capacityBlocksGeneration(capacity,
+  offerWhatItCan)`: the source can carry no count at all. It is the same condition that leaves the field with nothing to offer
+  (a test sweeps capacity 0 to 25 for documents and for audio, video, recording and a picked part, and asserts it equals "the
+  line says too short" and "no count can be held").
+  - **Red:** "This document is too short for a quiz" / "…for flashcards"; "This audio|video|recording is too short to make a quiz|flashcards
+    from. Try one a few minutes long."; "That part is too short to make a quiz|flashcards from. Pick a longer one." (documents below 5;
+    timed media only at none).
+  - **Not red, and unchanged:** "This document supports N questions|cards" (helper copy: some counts are disabled, generation works),
+    "You can make up to N questions|cards from this audio" and "You can make 1 question|card…" (a short file that CAN make some), the
+    replace warning, and the capacity-failed alert (already red).
+  - **The token is `state/error/text`**, the text-weight red (`state/error/base` is for borders and icons and cannot carry 14px text,
+    CLAUDE.md since 22 Sep). Measured on the field's own ground: **5.26:1 light** (`#d02533` on white), **4.84:1 dark** (`#fb3748` on
+    `#18181b`). It colours the message only: no red border and no `aria-invalid`, because nothing was entered wrongly.
+    `Select` gained a `helperError` prop for this; `invalid` still does what it did.
+- **Proved:** `lib/capacity-blocking.test.mjs` (6), `components/SetupMessages.test.mjs` (5), `components/SourceTopBar.test.mjs` (4); a
+  browser script (204 checks) for the bar's geometry and the colours at 390, 360 and 1440 in both themes; **29 scratch mutants of the
+  rule, the Select, both forms and the top bar, all caught** (28 by the unit tests and source pins, one by the browser script; the
+  browser script itself was not mutation-proved for layout, only the pins were).
+- **Not proved:** a handset; Safari and Firefox; the real source page's top bar (this is the style guide's fixture); the too-short line
+  against a real short upload.
+
 ### Starting a new source
 
 **Built 24 Sep 2026** (`/upload`).

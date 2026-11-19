@@ -493,12 +493,14 @@ function SourceBodyInner({
             <p className="min-w-0 flex-1 truncate text-cal-md font-display text-text-strong-950">
               {title}
             </p>
+            {/* The desktop button, label and all (19 Nov 2026, Sam on a real phone): the icon-only circle was unreadable.
+                It never shrinks and never wraps, so the title is what gives way, with its ellipsis. */}
             <Link
               href="/upload"
-              aria-label="New source"
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-fill-primary text-text-on-primary"
+              className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-12 bg-fill-primary px-3 py-2 text-onest-regular-xs text-text-on-primary transition-colors hover:bg-hover-primary"
             >
-              <Icon name="cloud-upload" className="size-4" />
+              <Icon name="add-circle" className="size-5" />
+              New source
             </Link>
           </header>
 
