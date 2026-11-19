@@ -1,25 +1,10 @@
-import Link from "next/link";
-import { Logo } from "@/components/Logo";
+import { redirect } from "next/navigation";
 
 /**
- * A stub. Phase 0 is the design system only — no screens — so this exists to
- * replace the create-next-app starter (which carried hardcoded hexes) and to
- * give the style guide a way in.
+ * `/` has no screen. The proxy sends a signed-in visitor to Home and everyone
+ * else to sign-in before this renders; this is the same answer for the one
+ * case where the proxy did not run, so the root can never be a blank or 404.
  */
-export default function Home() {
-  return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-bg-soft-200 px-6 text-center">
-      <Logo className="size-16" />
-      <h1 className="text-display font-display text-text-strong-950">Grasp</h1>
-      <p className="max-w-100 text-body-large text-text-sub-600">
-        Phase 0 — the design system. No screens yet.
-      </p>
-      <Link
-        href="/styleguide"
-        className="inline-flex items-center justify-center rounded-12 bg-bg-strong-950 px-4 py-2.5 text-ui-label font-sans text-text-white-0 transition-colors hover:bg-hover-strong"
-      >
-        Open the style guide
-      </Link>
-    </main>
-  );
+export default function Root() {
+  redirect("/login");
 }

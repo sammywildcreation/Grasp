@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabaseEnv } from "./env";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isStyleguideClosed, isStyleguidePath, rootDestination } from "../route-gate";
 
 /**
  * auth-js keeps the key set in a module-level cache shared by every client in
@@ -48,12 +49,29 @@ function isPublic(pathname: string) {
  * then redirects.
  */
 export async function updateSession(request: NextRequest) {
+  // The style guide does not exist on a deployed site. Rewriting to a path
+  // that has no route renders the app's own 404, so it is indistinguishable
+  // from a page that was never there. Checked before anything else, so it
+  // costs no auth round trip.
+  if (isStyleguideClosed(process.env) && isStyleguidePath(request.nextUrl.pathname)) {
+    const gone = request.nextUrl.clone();
+    gone.pathname = "/__not-found";
+    gone.search = "";
+    return NextResponse.rewrite(gone, { status: 404 });
+  }
+
   let response = NextResponse.next({ request });
 
   // Without configuration there is no session to refresh and nothing behind
   // the app shell can render. Send protected routes to /login, which says so,
   // rather than letting them 500 with a generic server error.
   if (!isSupabaseConfigured()) {
+    if (request.nextUrl.pathname === "/") {
+      const redirect = request.nextUrl.clone();
+      redirect.pathname = rootDestination(false);
+      redirect.search = "";
+      return NextResponse.redirect(redirect);
+    }
     if (!isPublic(request.nextUrl.pathname)) {
       const redirect = request.nextUrl.clone();
       redirect.pathname = "/login";
@@ -111,6 +129,13 @@ export async function updateSession(request: NextRequest) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = "/login";
     redirect.searchParams.set("next", pathname);
+    return NextResponse.redirect(redirect);
+  }
+
+  if (pathname === "/") {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = rootDestination(Boolean(user));
+    redirect.search = "";
     return NextResponse.redirect(redirect);
   }
 
