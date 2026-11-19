@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { ConnectionLost } from "./ConnectionLost";
 import { DeleteSourceDialog } from "./DeleteSourceDialog";
 import { MediaReader } from "./MediaReader";
 import { VideoChooser } from "./VideoChooser";
@@ -87,13 +88,17 @@ export function MediaReaderLive({
     refreshOnce.reset();
   }, [pending, refreshOnce]);
 
-  useWatchedRow<{ status: string }>({
+  // While the wait is on and the row cannot be read, the empty tabs say so instead of "Grasp is still writing this down".
+  const [lost, setLost] = useState(false);
+  const { refresh: refreshTranscript } = useWatchedRow<{ status: string }>({
     table: "transcripts",
     select: "status",
     filter: `source_id=eq.${sourceId}`,
     enabled: pending,
     isTerminal: (row) => isTranscriptSettled(row.status),
     onRow: refreshOnce.onRow,
+    onError: () => setLost(true),
+    onRecover: () => setLost(false),
   });
 
   return (
@@ -120,6 +125,7 @@ export function MediaReaderLive({
         }
         range={range}
         onDelete={deleteSubject ? () => setConfirming(true) : undefined}
+        waitLost={pending && lost ? <ConnectionLost onRetry={refreshTranscript} /> : undefined}
       />
       {deleteSubject ? (
         <DeleteSourceDialog

@@ -44,6 +44,22 @@ export type RowWatcherDeps<T> = {
    */
   claimStart?: () => boolean;
   onError?: (error: unknown) => void;
+  /**
+   * Called once when reads work again after `onError` was called for a streak. A caller that put a "can't reach the
+   * server" message on screen takes it down with this; without it the message would outlive the problem.
+   */
+  onRecover?: () => void;
+  /**
+   * Called when `start` itself rejects (the request never reached the server). Without it the rejection was unhandled:
+   * the job never started and nothing said so. The catch-up read still runs afterwards.
+   */
+  onStartError?: (error: unknown) => void;
+  /**
+   * How many reads in a row must fail before `onError` is called. 1 reports the first failure (the old behaviour, and
+   * the default). A caller that shows the failure to a person asks for more, so one dropped poll on a bad connection
+   * is not announced as an outage.
+   */
+  reportAfter?: number;
   pollMs: number;
   /** Diagnostics only; see lib/watch-debug.ts. Never changes behaviour. */
   trace?: (event: string, detail?: Record<string, unknown>) => void;
@@ -55,7 +71,9 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
   let unsubscribe: (() => void) | null = null;
   /** Bumped by every event, so a fetch can tell whether one arrived meanwhile. */
   let eventSeq = 0;
-  let failing = false;
+  /** Reads that failed in a row, and whether `onError` has been called for this streak. */
+  let failures = 0;
+  let reported = false;
 
   const trace = deps.trace ?? (() => {});
 
@@ -93,11 +111,18 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
     let row: T | null;
     try {
       row = await deps.fetchRow();
-      failing = false;
+      failures = 0;
+      if (reported) {
+        reported = false;
+        if (!closed) deps.onRecover?.();
+      }
     } catch (e) {
       trace("fetch-error", { error: String((e as Error)?.message ?? e) });
-      if (!failing) deps.onError?.(e);
-      failing = true;
+      failures += 1;
+      if (!reported && failures >= (deps.reportAfter ?? 1)) {
+        reported = true;
+        deps.onError?.(e);
+      }
       return;
     }
     if (closed || !row) {
@@ -123,7 +148,14 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
         async () => {
           trace("subscribed");
           // The channel is live, so nothing from here on can be missed.
-          if (deps.start && (deps.claimStart?.() ?? true)) await deps.start();
+          if (deps.start && (deps.claimStart?.() ?? true)) {
+            try {
+              await deps.start();
+            } catch (e) {
+              trace("start-error", { error: String((e as Error)?.message ?? e) });
+              deps.onStartError?.(e);
+            }
+          }
           await fetchNow();
         },
       );

@@ -211,7 +211,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Document — half loaded | partially built | No half-loaded state. A failed PDF render shows a notice with the raw reason and no retry; no loading indicator; a chip pressed before load does nothing. |
 | **Generation failures** | | |
 | Generation failed — quiz | built but never verified | The first-quiz failure screen has never been seen (a failed replacement was forced and verified). A failed Cancel is silent. |
-| Generation failed — summary | built but never verified | A start that cannot reach the server leaves "Writing the summary..." on screen for ever (no `try/catch`). Never seen. |
+| Generation failed — summary | built but never verified | ~~A start that cannot reach the server leaves "Writing the summary..." on screen for ever~~ fixed 19 Nov (caught like quiz and flashcards). Never seen. |
 | **Connection and session** | | |
 | Offline — dashboard banner | not built | No connectivity detection of any kind. |
 | Session expired | not built | No message; silent redirect to login. |
@@ -236,8 +236,8 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 ### Found on the way, none of it a screen
 
 - **There is no `error.tsx`, `global-error.tsx`, `not-found.tsx` or `loading.tsx` anywhere in `app/`.** A server component that throws (the database or Auth unreachable while a page renders), or a server action that rejects inside a form (`useActionState`), gets Next's default error page. The closed style guide relies on the default 404.
-- **`useWatchedRow` reports a failed read with `console.warn` and nothing else** (`lib/use-watched-row.ts`, its `onError`). Every screen that waits on a job (upload, summary, quiz, flashcards, transcription) is therefore blind to a failing connection or session: it freezes at its last state.
-- **The upload screen's `start` call has no `try/catch`** (`useWatchedRow`'s `start`, which calls `startExtraction`, `startTextIngest` or `startTranscription`). If the request cannot reach the server at that moment the job never starts, the source stays `pending`, and the screen stays on "Reading your document" with nothing to say why. It is an unhandled rejection.
+- **FIXED 19 Nov (Sam's ruling: a screen never shows a working message for work that is not running; see CLAUDE.md): `useWatchedRow` reports a failed read with `console.warn` and nothing else** (`lib/use-watched-row.ts`, its `onError`). Every screen that waits on a job (upload, summary, quiz, flashcards, transcription) is therefore blind to a failing connection or session: it freezes at its last state.
+- **FIXED 19 Nov (the upload, and the link box, which had the same gap): the upload screen's `start` call has no `try/catch`** (`useWatchedRow`'s `start`, which calls `startExtraction`, `startTextIngest` or `startTranscription`). If the request cannot reach the server at that moment the job never starts, the source stays `pending`, and the screen stays on "Reading your document" with nothing to say why. It is an unhandled rejection.
 - **Only recordings are guarded against leaving mid-upload** (`useLeaveGuard`). A document or audio upload in flight can be closed over without a prompt.
 - **Server actions answer "Not signed in."** (about sixteen of them), and each caller shows it as whatever its own error line is. In practice the proxy intercepts first (below), so these are a backstop that has never been seen.
 

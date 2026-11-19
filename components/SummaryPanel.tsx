@@ -24,6 +24,7 @@ import { createClient } from "@/lib/supabase/client";
 import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
+import { ConnectionLost } from "./ConnectionLost";
 import { SourceHistory } from "./SourceHistory";
 import { GetStarted } from "./GetStarted";
 import { ToolHistoryCard } from "./ToolHistoryCard";
@@ -307,6 +308,9 @@ export function SummaryPanel({
   const w = useUnitWords();
   const [state, setState] = useState<SummaryState>(initial);
   const [starting, setStarting] = useState(false);
+  // The row this panel is waiting on cannot be read (connection or session gone). A working message for work we can no longer see is a
+  // spinner that lies, so while this is set the working states below say so instead (see ConnectionLost).
+  const [lost, setLost] = useState(false);
   /** The noun for this source, or null for a document. Decides every chip and every sentence that names the source. */
   const media = mediaNoun(sourceKind);
   const timed = media !== null;
@@ -455,6 +459,8 @@ export function SummaryPanel({
     // must, or it will see the quiz activity too once Phase 3 exists.
     match: { kind: "summary" },
     enabled: true,
+    onError: () => setLost(true),
+    onRecover: () => setLost(false),
     isTerminal: (row) =>
       row.status === "ready" ||
       row.status === "partial" ||
@@ -535,7 +541,14 @@ export function SummaryPanel({
       phasePages: [],
     }));
     trace("panel", "startSummary-sent", { panelId });
-    const res = await startSummary(sourceId);
+    // The request can fail before it reaches the server (no connection): that rejects rather than answering. Quiz and flashcards catch it
+    // and show their failure; this does the same, so `starting` always clears and the failure branch below always runs.
+    let res: Awaited<ReturnType<typeof startSummary>>;
+    try {
+      res = await startSummary(sourceId);
+    } catch {
+      res = { ok: false, error: "request failed" };
+    }
     trace("panel", "startSummary-returned", { panelId, res });
     setStarting(false);
     // Look at the row again now, after the server has accepted the run, so the
@@ -586,7 +599,12 @@ export function SummaryPanel({
 
   /** The summary itself, in whichever state it is currently in. */
   function activity() {
-    if (working && !starting && isStalled(state.status, state.updatedAt)) {
+    // A run we can no longer see is not "stalled" and not "writing": say we cannot reach the server. Wins over both.
+    if (working && !starting && lost && state.sections.length === 0) {
+      return <ConnectionLost onRetry={refresh} />;
+    }
+
+    if (working && !starting && !lost && isStalled(state.status, state.updatedAt)) {
       return (
         <div className="flex flex-col gap-4">
           <Stalled stage="writing" media={media} />
@@ -650,7 +668,13 @@ export function SummaryPanel({
             </div>
           ))}
 
-          {working ? <StillWriting state={state} pageCount={pageCount} media={media} /> : null}
+          {working ? (
+            lost && !starting ? (
+              <ConnectionLost onRetry={refresh} />
+            ) : (
+              <StillWriting state={state} pageCount={pageCount} media={media} />
+            )
+          ) : null}
         </div>
       );
     }

@@ -30,6 +30,7 @@ import { LibraryList } from "@/components/LibraryList";
 import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { GeneratingPanel } from "@/components/GeneratingPanel";
+import { ConnectionLost } from "@/components/ConnectionLost";
 import { GetStarted } from "@/components/GetStarted";
 import { ToolHistoryCard } from "@/components/ToolHistoryCard";
 import { FlashcardSetupPreview } from "@/components/FlashcardSetupPreview";
@@ -1371,6 +1372,23 @@ State the counterfactual and how confident you are in it.`}
             <div key={name} className="flex w-24 flex-col items-center gap-2">
               <Icon name={name} className="size-6" />
               <span className="text-caption text-text-sub-600">{name}</span>
+            </div>
+          ))}
+        </div>
+      </Block>
+
+      <Block title="Connection lost — in place of a working message">
+        {/* Shown instead of "Writing the summary...", the quiz's and the deck's generating screens, the upload's working screen and the
+            audio reader's "still writing this down" when the row they wait on cannot be read. Nothing here is new: the Notice, the
+            secondary Button and the reset flow's own sentence. Same frame as the screens it replaces. */}
+        <div className="flex flex-wrap gap-4">
+          {[
+            { name: "quiz or flashcards, in place of generating", node: <ConnectionLost /> },
+            { name: "summary, in place of the spinner", node: <ConnectionLost /> },
+          ].map((s) => (
+            <div key={s.name} className="flex w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+              <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">{s.name}</p>
+              {s.node}
             </div>
           ))}
         </div>

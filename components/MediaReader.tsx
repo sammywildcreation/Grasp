@@ -84,6 +84,7 @@ export function MediaReader({
   noun,
   notice,
   pending = false,
+  waitLost,
   initialTab = "chapters",
   range,
   onDelete,
@@ -110,6 +111,11 @@ export function MediaReader({
    * `MediaReaderLive` watches for the end of the wait and the page is fetched again.
    */
   pending?: boolean;
+  /**
+   * Said INSTEAD of "not yet" while the work is pending and its row can no longer be read (`MediaReaderLive`). A slot, like `notice`, so this
+   * component stays free of the watcher. Ignored unless `pending`.
+   */
+  waitLost?: ReactNode;
   /** The tab shown first. Chapters unless a caller (a test) says otherwise: the reader's choice is this component's own state after that. */
   initialTab?: Tab;
   /** The menu's Select Part and the range it chooses. Without it the item is not offered. */
@@ -581,6 +587,8 @@ export function MediaReader({
               </li>
             ))}
           </ol>
+        ) : pending && waitLost ? (
+          waitLost
         ) : (
           // Mine, flagged. An empty tab that says so beats chapters nobody can vouch for. While the work is still going it says "not yet".
           <p className="text-body text-text-sub-600">
@@ -600,6 +608,8 @@ export function MediaReader({
             </li>
           ))}
         </ol>
+      ) : pending && waitLost ? (
+        waitLost
       ) : (
         <p className="text-body text-text-sub-600">{pending ? words.transcriptPending : words.noTranscript}</p>
       )}

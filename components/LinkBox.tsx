@@ -76,6 +76,16 @@ export function LinkBox({ initial = { s: "idle" } as LinkBoxState }: { initial?:
         setState((cur) => ("url" in cur ? { s: "failed", url: cur.url, reason: "service" } : cur));
       }
     },
+    // The request to start never reached the server (it rejected), or the row can no longer be read: either way the box would sit on
+    // "adding" for ever. Both end in the failure it already shows when the service does not answer.
+    onStartError: () => {
+      setSourceId(null);
+      setState((cur) => ("url" in cur ? { s: "failed", url: cur.url, reason: "service" } : cur));
+    },
+    onError: () => {
+      setSourceId(null);
+      setState((cur) => (cur.s === "adding" ? { s: "failed", url: cur.url, reason: "service" } : cur));
+    },
   });
 
   return (

@@ -6,6 +6,9 @@ import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
 import { openWatchChannel } from "@/lib/watch-channel";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 
+/** Untuned: two failed reads in a row (about eight seconds at the default poll) before a screen is told. */
+export const FAILED_READS_BEFORE_REPORT = 2;
+
 /**
  * Watch a row that a background job is working on.
  *
@@ -44,6 +47,9 @@ export function useWatchedRow<T extends Record<string, unknown>>({
   isTerminal,
   onRow,
   start,
+  onError,
+  onRecover,
+  onStartError,
   match,
   pollMs = 4000,
 }: {
@@ -66,6 +72,16 @@ export function useWatchedRow<T extends Record<string, unknown>>({
   onRow: (row: T) => void;
   /** Started once, after the channel is live. */
   start?: () => Promise<void> | void;
+  /**
+   * The row could not be read for `FAILED_READS_BEFORE_REPORT` polls in a row (the connection or the session is gone).
+   * Until this existed the failure was a `console.warn` and every waiting screen froze on its last message. A caller
+   * that shows a working message passes this and stops showing it. Called once per streak.
+   */
+  onError?: (error: unknown) => void;
+  /** Reads work again after `onError` was called. Take the message down. */
+  onRecover?: () => void;
+  /** `start` rejected: the request never reached the server, so the job is not running. */
+  onStartError?: (error: unknown) => void;
   pollMs?: number;
 }) {
   // Keep the latest callbacks without making them resubscribe. Assigned in an
@@ -74,6 +90,9 @@ export function useWatchedRow<T extends Record<string, unknown>>({
   const onRowRef = useRef(onRow);
   const isTerminalRef = useRef(isTerminal);
   const startRef = useRef(start);
+  const onErrorRef = useRef(onError);
+  const onRecoverRef = useRef(onRecover);
+  const onStartErrorRef = useRef(onStartError);
   const startGate = useRef(createStartGate());
   const watcherRef = useRef<ReturnType<typeof createRowWatcher<T>> | null>(null);
 
@@ -81,6 +100,9 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     onRowRef.current = onRow;
     isTerminalRef.current = isTerminal;
     startRef.current = start;
+    onErrorRef.current = onError;
+    onRecoverRef.current = onRecover;
+    onStartErrorRef.current = onStartError;
   });
 
   // Serialised so the effect compares by value, not by object identity.
@@ -106,8 +128,17 @@ export function useWatchedRow<T extends Record<string, unknown>>({
       onRow: (row) => onRowRef.current(row),
       start: () => startRef.current?.(),
       claimStart: () => startGate.current.claim(watchKey),
-      onError: (error) =>
-        console.warn(`useWatchedRow: reading ${table} failed —`, error),
+      // Two in a row: a poll is every 4 seconds, and one dropped read on a weak connection is not an outage.
+      reportAfter: FAILED_READS_BEFORE_REPORT,
+      onError: (error) => {
+        console.warn(`useWatchedRow: reading ${table} failed —`, error);
+        onErrorRef.current?.(error);
+      },
+      onRecover: () => onRecoverRef.current?.(),
+      onStartError: (error) => {
+        console.warn(`useWatchedRow: starting the job for ${table} failed —`, error);
+        onStartErrorRef.current?.(error);
+      },
       every: (fn, ms) => {
         const id = setInterval(fn, ms);
         return () => clearInterval(id);

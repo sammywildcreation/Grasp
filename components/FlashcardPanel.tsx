@@ -29,6 +29,7 @@ import * as session from "@/lib/flashcard-session";
 import { waitingInfo } from "@/lib/flashcard-session";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
+import { ConnectionLost } from "./ConnectionLost";
 import { hasPart, type StartResult, type TopicOption } from "@/lib/generation-setup";
 import type { MediaNoun } from "@/lib/source-noun";
 import { CANCELLED, RUN_FAILED, generationScreen } from "@/lib/generation-view";
@@ -113,6 +114,8 @@ export function FlashcardPanel({
   /** Try again with nothing remembered: show the form rather than guess. */
   const [forceSetup, setForceSetup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // The row this screen waits on cannot be read (connection or session gone): the generating screen says so instead of showing progress it can no longer see.
+  const [lost, setLost] = useState(false);
   /** The home first (one component, four states); the form, a review, its end, or the whole deck. */
   const [stage, setStage] = useState<Stage>("home");
   const [seenToken, setSeenToken] = useState(openToken);
@@ -185,6 +188,8 @@ export function FlashcardPanel({
     // would see the quiz's and the summary's activities too.
     match: { kind: "flashcards" },
     enabled: true,
+    onError: () => setLost(true),
+    onRecover: () => setLost(false),
     isTerminal: (r) => r.status === "ready" || r.status === "partial" || r.status === "failed",
     onRow: (r) => {
       if (r.kind !== "flashcards") return;
@@ -526,7 +531,9 @@ export function FlashcardPanel({
           </div>
         </Notice>
       ) : null}
-      {screen === "generating" || screen === "stalled" ? (
+      {(screen === "generating" || screen === "stalled") && lost ? (
+        <ConnectionLost onRetry={refresh} />
+      ) : screen === "generating" || screen === "stalled" ? (
         <GeneratingPanel
           copy={flashcardsGeneratingCopy(media)}
           done={row.progressDone}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Notice } from "./Notice";
+import { ConnectionLost } from "./ConnectionLost";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
@@ -78,6 +79,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   const [pill, setPill] = useState<MediaPill>("video");
   // Set while the transcript row says paused: the real time the provider said to come back after.
   const [pausedUntil, setPausedUntil] = useState<string | null>(null);
+  // Whether the row being waited on can no longer be read (connection or session gone). The working screen says so instead of waiting for ever.
+  const [lostSource, setLostSource] = useState(false);
+  const [lostTranscript, setLostTranscript] = useState(false);
+  const lost = lostSource || lostTranscript;
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -121,6 +126,15 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         setError(started.error ?? "Could not start processing.");
       }
     },
+    // `start` itself rejecting means the request never reached the server, so the job is NOT running. It used to be an unhandled
+    // rejection: the source stayed pending and the screen showed the working message for ever. It fails the way every other upload
+    // failure here does, with the error's own text.
+    onStartError: (e) => {
+      setStatus("failed");
+      setError(e instanceof Error ? e.message : String(e));
+    },
+    onError: () => setLostSource(true),
+    onRecover: () => setLostSource(false),
   });
 
   // A transcription that is paused is the transcript row's state, not the source's (Sam, 28 Oct 2026): the source stays
@@ -134,6 +148,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     onRow: (row) => {
       setPausedUntil(row.status === "paused" ? row.paused_until : null);
     },
+    onError: () => setLostTranscript(true),
+    onRecover: () => setLostTranscript(false),
   });
 
   // Restarting a paused transcription is the same call that started it; the function decides whether there is anything to do.
@@ -452,6 +468,20 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     return <ProcessingState title={copy.title} status={copy.line} value={squeezePercent} />;
   }
 
+  // Waiting on a job whose row cannot be read: not "Reading your document", not "Transcribing". The same notice every waiting screen uses.
+  if (lost && sourceId && status === "processing") {
+    return (
+      <div className="mx-auto flex max-w-120 flex-col items-start gap-4 py-24">
+        <ConnectionLost
+          onRetry={() => {
+            refreshSource();
+            refreshTranscript();
+          }}
+        />
+      </div>
+    );
+  }
+
   if (kind === "recording" && recorded && (status === "processing" || status === "failed") && !(pausedUntil && status === "processing")) {
     return (
       <RecordingScreens
@@ -504,6 +534,9 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
             setError(null);
             setSourceId(null);
             setPausedUntil(null);
+            // A new upload is a new watch: nothing from the last one's connection state carries over.
+            setLostSource(false);
+            setLostTranscript(false);
           }}
         >
           Try again

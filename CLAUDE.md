@@ -464,6 +464,53 @@ and it cannot be moved. **Built; unverified on a handset.** Phone only (below `l
 - **Existing test changed on purpose:** `NewSourceScreen.test.mjs` pins `text-soft-400` per file, and the phone button copies the disabled state
   (no speech engine) so `SourceBody.tsx` is 2, not 1.
 
+### A screen never shows a working message for work that is not running (19 Nov 2026, Sam's ruling, from the failure-state audit)
+
+**The ruling: silence is worse than an error. A person who sees an error retries; a person who sees a spinner waits.** Three defects the audit found,
+fixed with the existing Notice and secondary Button and a sentence the product already had. **Built; not driven in a signed-in session** (see below).
+
+- **`useWatchedRow` now tells its caller when a read fails** (`onError`), when reads work again (`onRecover`) and when `start` rejects (`onStartError`).
+  It used to `console.warn` and nothing else, so every waiting screen froze on its last message. **Opt-in: a caller that passes none behaves exactly as
+  before** (it still warns), and `lib/row-watcher.ts`'s default is still "report the first failure"; the hook asks for **two failed reads in a row**
+  (`FAILED_READS_BEFORE_REPORT`, about 8 seconds at the 4-second poll, UNTUNED) so one dropped poll on a weak connection is not announced as an outage.
+  Reported once per streak; `onRecover` fires once, only after a streak that was reported, and never for a watcher that has closed.
+- **The one wording is the reset flow's own** ("We couldn't reach the server. Check your connection and try again.", `resetCopy.unreachable`, imported
+  in `lib/connection.ts` so the two cannot drift) with the existing "Try again". `components/ConnectionLost.tsx` is nothing but the existing `Notice` and
+  `Button`. **No new copy.** Its Try again reads the row now; the watcher keeps polling underneath, so a returning connection takes it down by itself.
+- **What each screen shows now (where a working message used to be):**
+  - **Summary:** "Writing the summary..." (first batch), the "still writing" line under written sections, and the stalled note (which it overrides: a run
+    we cannot see is not "stalled"). Not while its own start is in flight (the optimistic blanking is not an outage). Idle or finished summaries show nothing: no
+    poll runs on a terminal row, so nothing can fail.
+  - **Quiz and flashcards:** the generating and stalled screens only.
+  - **Upload screen (both its watchers):** "Reading your document", "Listening to your audio/video", "Reading your text" and the recording's "Transcribing",
+    with the same notice. Starting over clears the flags.
+  - **Audio/video reader:** the empty Chapters and Transcripts tabs' "Grasp is still writing this down" / "dividing into chapters" (a slot, `waitLost`, used only while pending).
+  - **Link box:** while "adding", a failed read or a failed start ends in the failure it already had for "the service did not answer" ("Couldn't check this
+    link"), with its own Try again, which starts over from the preview, as its existing start failure does.
+  - **`OriginalNotice` is deliberately NOT changed.** Its "Playback is still being prepared" is bounded by its own upload (this tab) and the clock (the
+    ten-minute "left behind" rule), not by a read; it needs no extra state.
+- **Defect 1: the upload's job-start.** A `start` that REJECTS (the request never reached the server) was an unhandled rejection in the watcher's subscribe
+  callback: the source stayed `pending` and the screen stayed on its working message for ever. The watcher now catches it (`onStartError`), the catch-up
+  read still runs, and the upload screen fails the way every other failure there does (`setStatus("failed")` with the error's own text). **`LinkBox`'s
+  `start` had the same gap and is fixed the same way.**
+- **Defect 2: the summary's Generate.** `startSummary` is wrapped exactly as quiz and flashcards wrap theirs (`catch` returns `{ ok: false, error: "request failed" }`),
+  so `starting` clears and the existing failure branch runs ("Summary didn't generate"-style Notice with Try again). It is safe to retry: the server answers 409
+  `already_running` to a run that is going and the panel attaches to it.
+- **Proof.** `lib/row-watcher-failure.test.mjs` (13) and `components/ConnectionLost.test.mjs` (16: the wiring of every screen, the order of the branches, the
+  copy imported not written, the same try/catch shape as quiz and flashcards). **All 1161 existing tests pass UNEDITED** (the one pin that wanted `{...reader}` beside
+  `video=` is satisfied by putting the new prop after `onDelete`). **58 scratch mutants, all caught** (the first pass left four, each a test gap, now closed: a recovery
+  landing after close, the hook keeping its callbacks current, the summary's `!starting`, the button's click wiring). **The screens that already handle failure are unchanged:**
+  every one of the style guide's 57 sections, at 390 and 1440, light and dark (228 screenshots), hashes identical to `HEAD`'s code; the single apparent difference
+  (Three-panel layout, 1440 light) varies with page context and is identical to `HEAD` when that section is hashed alone (`c10370f138` on both). The new notice is on the
+  style guide ("Connection lost") and was measured at 360, 390 and 1440 in both themes (30 checks): no overflow, 17.18:1 light and 19.03:1 dark, 40px button.
+- **NOT proved:** a failing network driven through the real panels. They need a session and the style guide does not mount them with live watchers, so the chain
+  (a real failed read, two polls, the screen changing, the connection returning, the screen recovering) is covered by the watcher tests and the source pins, not by a
+  browser run. **A session that has really expired is only partly covered:** an expired token makes the read an error (reported), but a read that RLS simply returns empty
+  (no session at all) is a `null` row, which the watcher still ignores, so that case stays silent.
+- **NOT fixed, reported (needs Sam): the orphan `pending` source row.** A failed or dropped upload leaves the row `createUpload` inserted (only recordings clean up),
+  and the Library has no status filter, so it shows there. It now also applies to an upload whose job-start failed visibly. A product decision: delete on failure,
+  hide pending rows, or keep them as "unfinished".
+
 ### Starting a new source
 
 **Built 24 Sep 2026** (`/upload`).
