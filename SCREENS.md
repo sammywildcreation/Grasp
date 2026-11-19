@@ -1,6 +1,6 @@
 # SCREENS.md — every screen in the Figma file, against the running app
 
-Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light Theme** page as the reference; Dark Mode mirrors it and is not listed twice) and from the code on `phase-1-foundation`. Nothing was fixed while writing this; everything found is recorded.
+Written 11 Nov 2026 (failure-state audit added 19 Nov) from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light Theme** page as the reference; Dark Mode mirrors it and is not listed twice) and from the code on `phase-1-foundation`. Nothing was fixed while writing this; everything found is recorded.
 
 **How to read the states.**
 - **built, verified by Sam** — CLAUDE.md or a message records that he used it and said so.
@@ -24,13 +24,13 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | Authentication | Forgot password | built, verified by Sam | `/forgot-password`. The 11 Nov link version was tested by Sam (identical answers for a real and an unknown address, email arrived, password changed). **It is a code now (12 Nov): the new flow is built, unverified.** Needs the Reset Password email template to carry `{{ .Token }}` (supabase/README.md item 7). |
 | Authentication | Create new password | built, unverified | The third step of `/forgot-password`, after the six-digit code (12 Nov; it was a page reached from an emailed link). Sets the password, ends every other session, lands signed in on Home. Show / Hide on both fields. |
 | 🚧 New screens | OTP — enter code | built, unverified | `/verify` for signup, and the same component is the reset code screen. **"Resend code" on signup never worked** (it sent no address) and is fixed 12 Nov; not yet seen working. |
-| 🚧 New screens | OTP — resend countdown | partial | "Resend code" exists; whether the countdown drawn is built was not checked in the code. |
-| 🚧 New screens | OTP — wrong code | built, unverified | "That code isn't right." |
+| 🚧 New screens | OTP — resend countdown | not built (19 Nov: checked) | `OtpForm` has the "Resend code" link and **no timer, cooldown or disabled state anywhere**; it can be pressed as fast as a person can click. Only GoTrue's own rate limit stands behind it, and its refusal shows as Supabase's raw message. Signup's resend was fixed 12 Nov and has never been seen working. |
+| 🚧 New screens | OTP — wrong code | built, unverified | "That code isn't right." **19 Nov: signup's `verifyOtp` returns "invalid" for EVERY error**, including Supabase being unreachable, so a good code during an outage is reported as wrong. The reset flow separates "couldn't reach the server" (its own line); signup does not. |
 | 🚧 New screens | OTP — code expired | partial | Copy and screen exist but are **unreachable**: GoTrue cannot tell an expired code from a wrong one, so every failure shows "wrong" (CLAUDE.md, Phase 1). |
 | 🚧 New screens | OTP — verified | built, unverified | Verifying lands on the dashboard; whether a separate "verified" moment is drawn in the app was not checked. |
 | 🚧 New screens | Reset link expired | superseded | Sam, 12 Nov: reset is by code, not link. The frame became the **wrong-or-expired CODE** state on the code screen ("That code isn't right, or it has expired.", with Resend code); the design should be updated to match. |
 | 🚧 New screens | Google sign-in failed | built, unverified (copy is mine) | No frame. If the round trip breaks, the person is back on the screen they started from with one line under the Google button: "Google sign-in didn't finish. Try again, or use your email." **Cancelling at Google's screen is not a failure and shows nothing.** |
-| 🚧 New screens | Session expired | not built | No screen; an expired session redirects to login through the proxy. |
+| 🚧 New screens | Session expired | not built | No screen and no message. The proxy redirects to `/login?next=<path>` and login honours `next`, so the person lands back where they were after signing in, but nothing ever says why they were sent out. See "What happens today" below. |
 
 ## Home and navigation
 
@@ -42,7 +42,7 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | 🚧 New screens | First run — sample document | not built | See above. |
 | 🚧 New screens | Dashboard — library reworked | built, unverified | The Library snippet on Home (one Library block, no Recent beside it; the ruling of 27 Sep). |
 | 🚧 New screens | Account menu — open | not built | The sidebar account row is the only way out (sign-out, theme switch). No menu. |
-| 🚧 New screens | Offline — dashboard banner | not built | No offline detection anywhere. |
+| 🚧 New screens | Offline — dashboard banner | not built (19 Nov: checked) | No `navigator.onLine`, no `online`/`offline` listener, no banner, no toast: nothing in `app/`, `components/` or `lib/` asks whether the browser is connected. |
 | 🚧 New screens | Share sheet | superseded | Sam, 11 Nov: he does not yet know what would be shared. The Share button is **removed** from the source header; it returns when sharing is designed. |
 | 🚧 New screens | Toasts — specimen | partial | The `Toast` component exists and is used ("Copied"); the specimen's other toasts have nothing that raises them. |
 | 🚧 New screens | Focus states and keyboard order | not built | A design reference, not a screen; focus is handled per component and not audited as a whole. |
@@ -60,8 +60,8 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | Video & Audio | Video - Uploading | built, unverified | |
 | Video & Audio | Audio - Uploading | built, verified by Sam | |
 | Record | Record — before you start | built, verified by Sam | Record tab (mic check, optional subject field). **14 Nov (Sam's rulings on NEW-SOURCE-DIFF.md), all five New source frames:** the tab bar is now the frame's underline bar with icons (active orange/600 `#c83f04`, 5.04:1, where the frame's `#fb7237` is 2.78:1; no chevrons); the pane header is built (`Untitled`, the orange New source, no Share); the right-hand panel is built with Quiz, Flashcards and Summary disabled and the line "Add a source first, then pick a tool."; the desktop Document heading is 28/32 and the supporting lines 16/26; `Add text` is the dark button; every supporting line moved from `text/soft-400` (2.63:1) to `text/sub-600` (7.13:1). Built, not seen in a signed-in session. Audio and Video headings and lines stay as built (the frames say "Drag and drop your document" and "high-accuracy transcriptions"; Sam will fix the frames). |
-| 🚧 New screens | Upload failed — retry | partial | A failed source shows "Grasp couldn't read this document." with Try again; the design's separate retry screen and its wording per cause were not built beyond that. |
-| 🚧 New screens | Upload rejected — too large | partial | A document over 50MB is refused; whether the drawn screen's wording is what shows was not checked. Audio and video have no size limit (length instead, "longer than two hours"). |
+| 🚧 New screens | Upload failed — retry | partial (19 Nov) | ONE screen for every failure: the title "That upload did not work" (mine), the raw error text as the body, and Try again, which returns to the EMPTY picker (the file must be chosen again; there is no retry of the same file, no resume, no timeout, no upload progress). A network failure's body is the browser's own word ("Failed to fetch"). A failed document upload leaves its `pending` source row behind in the Library (only recordings clean up, and only if the network allows). An extraction failure reads "Grasp couldn't read this document." or the function's own reason. No per-cause wording. Never seen by a person. |
+| 🚧 New screens | Upload rejected — too large | partial (19 Nov) | Not a screen: a red one-line message under the picker, "That file is over 50MB." (20MB for Word, 5MB for text; mine, flagged), shown BEFORE anything is sent. The server refuses the same sizes. Audio and video have no size limit: length instead ("longer than two hours"). No dedicated screen; the frame was not re-pulled for this audit. |
 | 🚧 New screens | Link failed — cannot fetch | built, unverified (14 Nov) | "Couldn't reach this link" is Sam's, verbatim; his second sentence is written for a video and Grasp has no video logic, so the body reads "The page may be private or removed, or it may not let Grasp in. Check the address and try again." (flagged). Four more reasons have their own words (not public, unreadable, too little, not a web address) plus one for a failed check; all mine, all flagged in CLAUDE.md. `Try again` is the dark primary button (the frame draws it orange); the red body is `state/error/text`, not the frame's `#fb3748` (3.35:1). |
 | — | **New source screen and its three tabs** | partial | The three tabs exist and work, and Home's boxes now open the right one (`/upload?tab=audio`, `?tab=record`). Paste text is built (13 Nov), and DOCX and TXT are accepted again (13 Nov). Still missing: the paste-a-link field from the frame is **not on this screen at all**. |
 
@@ -84,8 +84,8 @@ Written 11 Nov 2026 from Sam's Figma file (`wPNvQdnmloIjURczoFkr4r`, **Light The
 | Interactions | document - Read aloud & voice Volume | built, verified by Sam | Heard with real audio (29 Sep, 3 Oct). |
 | Interactions | document Index menu | built, unverified | The reader's index (outline, headings). No full reader pass recorded. |
 | Interactions | File search modal | partial | In-source find is built (Sam found the selection defect in Document view); the modal as drawn is a search field in the toolbar, not a modal. Whether it matches was not compared. |
-| 🚧 New screens | Document — half loaded | not built | CLAUDE.md records that a page chip pressed before the PDF loads does nothing. There is no half-loaded state. |
-| 🚧 New screens | File search — no results | built, unverified | The search field reads "No matches". |
+| 🚧 New screens | Document — half loaded | partial (19 Nov) | There is no half-loaded state. What exists: a PDF that fails to load or render shows "The PDF could not be rendered" with pdf.js's raw message and **no retry**; while it loads there is no loading indicator; a page chip pressed before it loads does nothing (CLAUDE.md); the Text view never depends on the PDF, so the words are readable either way. A source whose extraction is still running or failed opens the page shell with the panel's notice. |
+| 🚧 New screens | File search — no results | partial (19 Nov) | Only a two-word "No matches" counter beside the field; no designed no-results state. Frame not re-pulled. |
 | 🚧 New screens | Read aloud — select a passage | built, unverified | The selection menu (Read from here, Read selection, Copy): **never heard, never tried on a real PDF**. |
 | 🚧 New screens | Read aloud — reading, highlighted | built, verified by Sam | Band and word marks heard (3 Oct). |
 | 🚧 New screens | File history — viewing a quiz | built, verified by Sam | The quiz view reached from History. |
@@ -160,8 +160,8 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Summary | 06 · Summary home — returning user has history | built, unverified | |
 | Summary | 07 · File history — panel | built, unverified | |
 | Summary | 08 · File history — nothing yet | built, unverified | |
-| 🚧 New screens | Generation failed — summary | built, unverified | The failure and partial notices exist (several named causes); the full failure screen has not been seen. |
-| 🚧 New screens | Generation failed — quiz | built, unverified | **The first-quiz failure screen is still unseen**; a failed replacement restores the old quiz and was verified by forcing a failure. |
+| 🚧 New screens | Generation failed — summary | built, unverified | The failure and partial notices exist (several named causes, Try again where a retry can help); never seen. **19 Nov: `generate()` calls `startSummary` with no `try/catch`**, so if the request cannot reach the server the panel stays on "Writing the summary..." (`starting` never clears) with no error until the page is reloaded. Quiz and flashcards catch this and show their failure screen. |
+| 🚧 New screens | Generation failed — quiz | built, unverified | **The first-quiz failure screen is still unseen**; a failed replacement restores the old quiz and was verified by forcing a failure. 19 Nov: a start that cannot reach the server is caught and shows "Quiz didn't generate" with Try again (flashcards the same). A failed Cancel says nothing. |
 
 ## Flashcards (the tool)
 
@@ -198,6 +198,74 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 
 ---
 
+## Failure states: what exists, and what Grasp does today (19 Nov 2026)
+
+Read-only audit before the failure states are built. Method: SCREENS.md first, then the code for every screen below (nothing run, nothing fixed). **"Built and working" means a person used it and said so; nothing in this list reaches that bar, so every built row reads "built but never verified"** unless CLAUDE.md records a real session. Frames were not re-pulled for this pass.
+
+| Screen | Status | What is missing |
+|---|---|---|
+| **Upload and source failures** | | |
+| Upload failed — retry | partially built | One generic screen ("That upload did not work" + the raw error); Try again returns to the empty picker, so the file must be re-chosen; no per-cause wording; no resume, timeout or progress; leaves a pending source row in the Library. |
+| Upload rejected — too large | partially built | A red line under the picker, not a screen ("That file is over 50MB." / 20MB Word / 5MB text). Audio and video are refused on length, not size. |
+| Link failed — cannot fetch | built but never verified | Complete in code (six reasons, Try again); copy beyond "Couldn't reach this link" is mine. |
+| Document — half loaded | partially built | No half-loaded state. A failed PDF render shows a notice with the raw reason and no retry; no loading indicator; a chip pressed before load does nothing. |
+| **Generation failures** | | |
+| Generation failed — quiz | built but never verified | The first-quiz failure screen has never been seen (a failed replacement was forced and verified). A failed Cancel is silent. |
+| Generation failed — summary | built but never verified | A start that cannot reach the server leaves "Writing the summary..." on screen for ever (no `try/catch`). Never seen. |
+| **Connection and session** | | |
+| Offline — dashboard banner | not built | No connectivity detection of any kind. |
+| Session expired | not built | No message; silent redirect to login. |
+| **Auth failures** | | |
+| Google sign-in failed | built but never verified | Copy is mine; no frame. Cancelling at Google correctly shows nothing. |
+| Reset link expired | built but never verified (superseded) | Reset is by code now; the frame became "That code isn't right, or it has expired." The frame needs updating. |
+| OTP — wrong code | built but never verified | Signup reports "wrong" for every failure, including an unreachable server. |
+| OTP — code expired | partially built | Screen and copy exist and cannot be reached: GoTrue cannot tell expired from wrong. |
+| OTP — resend countdown | not built | "Resend code" exists with no timer or cooldown. |
+| Settings - Change Password - error | not built | There is no settings route, so no Change Password screen to fail. |
+| **Recording failures** | | |
+| Record — transcription failed | built but never verified | Never seen in a real session. |
+| Record — barely hearing you | built but never verified | Failed Sam's one real test (covered mic), rebuilt 11 Nov on a flat-signal rule proved on synthetic signals only. |
+| **Empty states** | | |
+| Library — empty | built but never verified | |
+| Library — no results | built but never verified | |
+| File search — no results | partially built | Only a "No matches" counter beside the field. |
+| File history — nothing yet | built but never verified | One line, "Nothing made from this yet". |
+| First run — dashboard | partially built | The sample-document notice is removed on purpose; a first-run user sees the three boxes and the link row, and no Library block. The frame still draws the notice. |
+| First run — sample document | not built | There is no sample document (decided 11 Nov). |
+
+### Found on the way, none of it a screen
+
+- **There is no `error.tsx`, `global-error.tsx`, `not-found.tsx` or `loading.tsx` anywhere in `app/`.** A server component that throws (the database or Auth unreachable while a page renders), or a server action that rejects inside a form (`useActionState`), gets Next's default error page. The closed style guide relies on the default 404.
+- **`useWatchedRow` reports a failed read with `console.warn` and nothing else** (`lib/use-watched-row.ts`, its `onError`). Every screen that waits on a job (upload, summary, quiz, flashcards, transcription) is therefore blind to a failing connection or session: it freezes at its last state.
+- **The upload screen's `start` call has no `try/catch`** (`useWatchedRow`'s `start`, which calls `startExtraction`, `startTextIngest` or `startTranscription`). If the request cannot reach the server at that moment the job never starts, the source stays `pending`, and the screen stays on "Reading your document" with nothing to say why. It is an unhandled rejection.
+- **Only recordings are guarded against leaving mid-upload** (`useLeaveGuard`). A document or audio upload in flight can be closed over without a prompt.
+- **Server actions answer "Not signed in."** (about sixteen of them), and each caller shows it as whatever its own error line is. In practice the proxy intercepts first (below), so these are a backstop that has never been seen.
+
+### What Grasp actually does today
+
+**(a) The network drops mid-upload.**
+- *A document, Word or text file, pasted text, or an audio/video file's squeezed copy:* the direct-to-Storage upload fails and storage-js hands back an error whose message is the browser's own word (typically "Failed to fetch"). The screen goes to "That upload did not work" with that text and Try again. Try again returns to the empty picker; the file has to be chosen again and the whole upload restarts (there is no resumable upload). Nothing times out on our side: a connection that hangs rather than drops waits on the browser.
+- **The source row is left behind.** `createUpload` inserts it as `pending` before the file moves. Nothing deletes it on failure, and the Library query has no status filter, so a dead upload shows in the Library, and opening it shows the page shell with "Processing / Reading the pages..." until it is old enough for the stalled note.
+- *Audio/video:* the squeeze happens locally first (no network), so a drop during it costs nothing. The listening copy uploads in the background after the screen has moved on; if that fails the source says playback is unavailable and everything else works (built, honest).
+- *A recording:* the best-handled case. The raw recording uploads first and the server confirms it; a failure before that shows "We couldn't save your recording" with Try saving again, keeps the recording in the tab, warns before leaving, and tries to delete the empty source (which needs the network it just lost, and swallows its own failure, so the empty row can remain).
+- *The drop falls after the file is up, while the job runs:* the screen stays on its working message. Polling fails quietly every 4 seconds and recovers when the network returns; if it does, the screen proceeds to the source on its own. If the person reloads meanwhile they land on an empty `/upload` and find the source in the Library.
+- *The drop falls exactly when the job is started:* see the `start` finding above: nothing visible, source stays `pending`.
+
+**(b) The network drops mid-generation.**
+- **The work does not stop.** Summary, quiz and flashcards run in an Edge Function that answered 202 and keeps going; the screens already say "This keeps going if you leave the page", and it is true. Nothing in the browser can cancel it, except Cancel (quiz and flashcards), which needs the network.
+- **What the screen does:** nothing. The watcher's reads fail quietly and Realtime's missed events are not replayed, so progress freezes at the last count. When the connection returns the 4-second poll catches up and the screen jumps to the true state, including a finished summary.
+- **Quiz and flashcards** re-check the clock every 15 seconds, so after four minutes with no row update they show "This is taking longer than it should. You can wait, or cancel and start again." even though the server may be fine. Pressing Cancel then fails inside a `try/catch` and does nothing, silently. When the network returns, the note goes away on the next row. **The summary** has no timer, so its stalled note only appears when something re-renders it.
+- **If the drop is at the moment of pressing Generate:** quiz and flashcards show their failure screen with Try again; the summary hangs on "Writing the summary..." (no `try/catch`) until a reload.
+- A mid-quiz answer that cannot be saved is silent by design (finishing re-sends every answer); a failed finish says "Couldn't save your results." and shows no score.
+
+**(c) The session expires while the app is open.**
+- **A tab that stays open and idle refreshes itself:** the browser client's token timer renews the access token, and every navigation and server action goes through the proxy, which verifies the cookie and rewrites a renewed one. A normal one-hour expiry is therefore invisible.
+- **When the session really is gone** (refresh token revoked, signed out elsewhere): the next navigation is redirected by the proxy to `/login?next=<the page>`, and the login form carries `next`, so signing in returns the person to where they were. **Nothing says why they were sent out.** The app layout also redirects to `/login` if it finds no user.
+- **Server actions** (generate, upload, delete, rate a card) are POSTs to the same protected routes, and the proxy's matcher covers them, so the proxy would answer them with that redirect before the action's own "Not signed in." is reached. **What the browser's action runtime does with a redirect on an action request was not exercised here and is not known**: do not assume it lands on the login page. By the code, no handler anywhere turns it into a message.
+- **The screens that wait on a job go quiet:** the watcher's browser-side reads and the Realtime channel use the session. With a dead one the reads return nothing or an error (rows are hidden by RLS), which is a `console.warn`, so a running generation looks frozen. Uploads already in flight survive, because the signed upload URL is valid for two hours on its own.
+
+---
+
 ## Every error state, across sections
 
 | Where | State |
@@ -210,8 +278,8 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Transcription | Failed, paused for the daily limit ("Transcription is paused"), no speech found (built, unverified; real Groq 429 never seen). |
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
-| Account | Session expired: **not built**. Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
-| Network | Offline banner: **not built**. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
+| Account | Session expired: **not built** (silent redirect; see the audit above). Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
+| Network | Offline banner: **not built**; no connectivity detection exists, and watcher read failures are `console.warn` only. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections
 
