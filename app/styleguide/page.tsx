@@ -938,9 +938,11 @@ State the counterfactual and how confident you are in it.`}
           Below 1280px the summary was unreachable — it lived in the right
           panel, which is xl:block, so a phone had no summary on screen and no
           way to one. It is the same component either way: a panel at xl and
-          up, a sheet over the document below. Tap Summary to raise it, the
-          handle to drop it to half, a page chip to drop it and jump the
-          document behind. The gallery renders every block twice, so the two
+          up, a sheet over the document below. Tap Summary to raise it. Expanded,
+          a dim overlay covers the whole screen and the chevron minimises it
+          to a bar; the chevron on the bar, or anywhere on it, brings it back, the x
+          closes it, and dragging down closes either. A page chip minimises
+          the sheet and jumps the document behind. The gallery renders every block twice, so the two
           columns share the page id this fixture needs — a chip in the dark
           column scrolls the light one. That is an artefact of showing it here,
           not of the component.

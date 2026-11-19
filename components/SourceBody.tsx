@@ -25,6 +25,23 @@ import { SourceSearch } from "./SourceSearch";
 import { Icon } from "./Icon";
 import { PdfDocument } from "./PdfDocument";
 import { pickCurrentPage } from "@/lib/reader";
+import { panelTitle, type PanelView } from "@/lib/panel-view";
+import {
+  citationTapped,
+  closeFromBar,
+  contentVisible,
+  dragClose,
+  dragOutcome,
+  escapePressed,
+  expand,
+  holdsATool,
+  minimise,
+  pressChip,
+  showsBar,
+  showsOverlay,
+  wasDrag,
+  type SheetState,
+} from "@/lib/sheet-state";
 import { READ_FOLLOW_EVENT, spokenText } from "@/lib/reading";
 import type { PageText } from "@/lib/search";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
@@ -69,8 +86,12 @@ import {
  * again.
  */
 
-/** Closed, full height, or dropped so the document behind can be read. */
-type SheetHeight = "closed" | "full" | "half";
+/**
+ * The phone sheet is closed, expanded over a dim overlay, or minimised to a bar docked at the bottom.
+ * The rules between the three live in lib/sheet-state.ts and are tested there.
+ */
+
+/* The minimised bar's row is 3.5rem (about a bottom nav) plus the safe area under it, written out in the three places that need it: the bar, the resting offset and the reader's bottom padding. */
 
 /**
  * The reader and its panel, inside the unit provider: a pasted text's places are PARTS, and every chip and sentence beneath says "Part" (13 Nov 2026).
@@ -95,6 +116,7 @@ function SourceBodyInner({
   initialView,
   media,
   numberedParts = false,
+  sourceKind = "document",
 }: {
   title: string;
   pageCount: number | null;
@@ -133,16 +155,25 @@ function SourceBodyInner({
   media?: ReactNode;
   /** Pasted text (12 Nov 2026): a document whose places are PARTS. It has no file, so the reader is the text alone, and it says "Part" wherever a page would be said. */
   numberedParts?: boolean;
+  /** `sources.kind`: names the source half of the minimised bar's title ("Summary · Record"), as the panel's own header does. */
+  sourceKind?: string;
 }) {
   const view: SourceView = pdfUrl ? initialView : "text";
   const [current, setCurrent] = useState<SourceView>(view);
   const [pdfMounted, setPdfMounted] = useState(view === "document");
-  const [sheet, setSheet] = useState<SheetHeight>("closed");
+  const [sheet, setSheet] = useState<SheetState>("closed");
+  /** How far a drag has pulled the sheet or the bar down, in px. 0 when nothing is being dragged. */
+  const [dragY, setDragY] = useState(0);
+  const dragRef = useRef<{ startY: number; startAt: number; id: number } | null>(null);
+  /** Set when a touch moved enough to be a drag, so the click that follows it does not also expand the bar. */
+  const draggedRef = useRef(false);
   const [made, setMade] = useState<Activity[]>(initialMade);
   /** Which activity the mobile sheet is holding: its header and its pill follow. */
   const [sheetActivity, setSheetActivity] = useState<Activity>("summary");
   const sheetName =
     sheetActivity === "quiz" ? "Quiz" : sheetActivity === "flashcards" ? "Flashcards" : "Summary";
+  /** The bar names the tool and the source the way the panel's header does. */
+  const sheetTitle = panelTitle(sheetActivity as PanelView, sourceKind);
   const [currentPage, setCurrentPage] = useState<number | null>(null);
   const [searching, setSearching] = useState(false);
   /** 100–200. Text size in the Text view, page zoom in the Document view. */
@@ -207,11 +238,12 @@ function SourceBodyInner({
   }, []);
 
   // A page chip has taken the reader somewhere, and on a phone the sheet is
-  // sitting over the place it took them. Drop it to half so the document
-  // behind is readable — the designed behaviour, one screen at two heights
-  // rather than a second screen.
+  // sitting over the place it took them. It drops to the minimised bar so the
+  // whole document is on screen (it used to drop to half height, which left
+  // too little of it). The scroll and the highlight are the chip's own and are
+  // untouched: this only moves the sheet.
   useEffect(() => {
-    const onPage = () => setSheet((s) => (s === "full" ? "half" : s));
+    const onPage = () => setSheet(citationTapped);
     // A time chip is the same request for a recording: the player is behind the sheet, so the sheet drops.
     window.addEventListener(SOURCE_PAGE_EVENT, onPage);
     window.addEventListener(SOURCE_SEEK_EVENT, onPage);
@@ -234,7 +266,7 @@ function SourceBodyInner({
   useEffect(() => {
     if (sheet === "closed") return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSheet("closed");
+      if (e.key === "Escape") setSheet(escapePressed);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -313,17 +345,42 @@ function SourceBodyInner({
   );
 
   function selectActivity(activity: Activity) {
-    // Pressing the pill of the sheet that is open closes it; pressing the other
-    // pill swaps what the sheet holds.
-    if (sheet !== "closed" && sheetActivity === activity) {
-      setSheet("closed");
-      return;
-    }
+    // While the sheet is expanded the overlay stops a touch reaching these chips, because a press
+    // behind it wiped the reader's place. pressChip says what each press does in each state.
+    const next = pressChip(sheet, sheetActivity === activity);
+    if (next.state === sheet && !next.navigate) return;
     setSheetActivity(activity);
     // The sheet is opening onto an activity, not onto History — the pills are
-    // what the mobile frames use in place of the History list.
-    window.dispatchEvent(new CustomEvent(SOURCE_ACTIVITY_EVENT, { detail: { activity } }));
-    setSheet("full");
+    // what the mobile frames use in place of the History list. Restoring the held
+    // tool from the bar is not navigation, so it does not reset the tool's screen.
+    if (next.navigate) {
+      window.dispatchEvent(new CustomEvent(SOURCE_ACTIVITY_EVENT, { detail: { activity } }));
+    }
+    setSheet(next.state);
+  }
+
+  // Dragging the sheet (by its grab handle) or the bar down closes it. Pointer events with
+  // touch-action off on those two regions only, so the content inside still scrolls normally.
+  function dragStart(e: React.PointerEvent) {
+    if ((e.target as Element).closest("button")) return;
+    dragRef.current = { startY: e.clientY, startAt: e.timeStamp, id: e.pointerId };
+    draggedRef.current = false;
+    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+  }
+  function dragMove(e: React.PointerEvent) {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dy = Math.max(0, e.clientY - d.startY);
+    if (wasDrag(dy)) draggedRef.current = true;
+    setDragY(dy);
+  }
+  function dragEnd(e: React.PointerEvent) {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    const dy = Math.max(0, e.clientY - d.startY);
+    setDragY(0);
+    if (wasDrag(dy) && dragOutcome(dy, e.timeStamp - d.startAt) === "close") setSheet(dragClose());
   }
 
   /**
@@ -398,7 +455,12 @@ function SourceBodyInner({
 
   return (
     <div
-      className="flex min-h-0 min-w-0 flex-1 gap-2"
+      className={`flex min-h-0 min-w-0 flex-1 gap-2 ${
+        // The minimised bar is docked over the bottom of the screen, so the reader (and its
+        // toolbar) stops above it rather than running underneath. Below xl only: the desktop
+        // panel is a column beside the reader and has no bar.
+        showsBar(sheet) ? "max-xl:pb-[calc(3.5rem_+_env(safe-area-inset-bottom,0px))]" : ""
+      }`}
       style={
         // A little air above the page as well, so it does not land flush
         // against the chrome's bottom rule. Same value the current-page band
@@ -441,7 +503,7 @@ function SourceBodyInner({
           </header>
 
           <ActivityPills
-            selected={sheet === "closed" ? null : sheetActivity}
+            selected={holdsATool(sheet) ? sheetActivity : null}
             made={made}
             onSelect={selectActivity}
           />
@@ -572,18 +634,16 @@ function SourceBodyInner({
       </div>
 
       {/* The summary. A right panel from 1280px, a sheet below it.
-          The scrim starts under the pill row so the top bar and the pills stay
-          bright and obviously live — tapping Summary again closes it. */}
-      {sheet !== "closed" ? (
+          Expanded, a dim overlay covers the WHOLE screen (the top bar and the chips too):
+          a tap on it must not reach anything beneath, because a press on a chip behind the
+          sheet wiped the reader's place. Tapping it minimises; it never closes. */}
+      {showsOverlay(sheet) ? (
         <button
           type="button"
           tabIndex={-1}
-          aria-label={`Close ${sheetName.toLowerCase()}`}
-          onClick={() => setSheet("closed")}
-          className={`fixed inset-x-0 bottom-0 z-30 xl:hidden ${
-            sheet === "full" ? "bg-bg-overlay" : "bg-transparent"
-          }`}
-          style={{ top: `${chromeHeight}px` }}
+          aria-label={`Minimise ${sheetName.toLowerCase()}`}
+          onClick={() => setSheet(minimise)}
+          className="fixed inset-0 z-30 touch-none bg-bg-overlay xl:hidden"
         />
       ) : null}
 
@@ -599,51 +659,121 @@ function SourceBodyInner({
           desktop state, so the whole summary panel was hidden from screen
           readers on every desktop load. visibility:hidden takes it out of the
           a11y tree below xl, leaves it in the a11y tree at xl, and still
-          transitions — so the slide survives. */}
+          transitions — so the slide survives.
+
+          Minimised, the sheet is the same box slid down until only its top strip shows, so
+          nothing is rebuilt: the tool, its generated content and its scroll position are
+          exactly where they were. The content inside is hidden (visibility, kept mounted)
+          so it cannot be tabbed to while it is off the bottom of the screen. Every xl: class
+          below is the desktop panel and is unchanged. */}
       <aside
-        className={`fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] transition-[transform,top] duration-200 xl:static xl:z-auto xl:w-110 xl:shrink-0 xl:visible xl:translate-y-0 xl:rounded-18 xl:shadow-none ${
+        className={`fixed inset-x-0 bottom-0 z-40 flex flex-col overflow-hidden rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)] ${
+          dragY > 0 ? "" : "transition-transform duration-200"
+        } xl:static xl:z-auto xl:w-110 xl:shrink-0 xl:visible xl:translate-y-0 xl:rounded-18 xl:shadow-none ${
           sheet === "closed"
             ? "invisible translate-y-full"
-            : "visible translate-y-0"
+            : sheet === "minimised"
+              ? "visible translate-y-[calc(100%_-_3.5rem_-_env(safe-area-inset-bottom,0px))]"
+              : "visible translate-y-0"
         }`}
         style={{
-          top:
-            sheet === "half"
-              ? "52%"
-              : `${Math.max(chromeHeight, 96)}px`,
+          top: `${Math.max(chromeHeight, 96)}px`,
+          // A drag follows the finger from wherever the sheet is resting. Unset at rest and always
+          // unset from xl, where nothing drags.
+          // (Tailwind 4 sets `translate`, not `transform`, so this has to restate where the bar rests.)
+          translate:
+            dragY > 0
+              ? `0 calc(${sheet === "minimised" ? "100% - 3.5rem - env(safe-area-inset-bottom, 0px)" : "0px"} + ${dragY}px)`
+              : undefined,
         }}
       >
-        {/* Grab handle. The frame has the sheet draggable between its two
-            heights; this is a tap target instead. Dragging is a touch gesture
-            and nothing here has been tried on a handset, so building one blind
-            would be inventing behaviour I cannot check. */}
-        <div className="shrink-0 xl:hidden">
-          <button
-            type="button"
-            aria-label={sheet === "half" ? `Expand ${sheetName.toLowerCase()}` : `Collapse ${sheetName.toLowerCase()}`}
-            onClick={() => setSheet(sheet === "half" ? "full" : "half")}
-            className="flex w-full items-center justify-center py-2.5"
-          >
-            <span className="h-1 w-9 rounded-full bg-stroke-sub-300" />
-          </button>
+        {/* The expanded header. The grab handle is a drag region, not a button: dragging down
+            closes the sheet. The single control at the top right is a chevron pointing down, and
+            it minimises. There is NO close control here: the x lives on the minimised bar and
+            only there. */}
+        {sheet === "expanded" ? (
+          <div className="shrink-0 xl:hidden">
+            <div
+              onPointerDown={dragStart}
+              onPointerMove={dragMove}
+              onPointerUp={dragEnd}
+              onPointerCancel={dragEnd}
+              data-sheet-drag=""
+              className="flex w-full touch-none items-center justify-center py-2.5"
+            >
+              <span className="h-1 w-9 rounded-full bg-stroke-sub-300" />
+            </div>
 
-          <div className="flex items-center gap-2 border-b border-stroke-soft-200 px-4 pb-3">
-            {/* Cal Sans 20 in the frame — Cal Sans/LG. */}
-            <p className="min-w-0 flex-1 truncate text-cal-lg font-display text-text-strong-950">
-              {sheetName}
-            </p>
+            <div className="flex items-center gap-2 border-b border-stroke-soft-200 px-4 pb-3">
+              {/* Cal Sans 20 in the frame — Cal Sans/LG. */}
+              <p className="min-w-0 flex-1 truncate text-cal-lg font-display text-text-strong-950">
+                {sheetName}
+              </p>
+              <button
+                type="button"
+                aria-label={`Minimise ${sheetName.toLowerCase()}`}
+                onClick={() => setSheet(minimise)}
+                className="flex size-11 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
+              >
+                <Icon name="chevron-down-small" className="size-6" />
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {/* The minimised bar: which tool it is, in the panel header's form ("Summary · Record"),
+            a chevron pointing up, and the x, the only close control. Anywhere on the bar except the
+            x expands it. A downward drag on it closes. */}
+        {showsBar(sheet) ? (
+          <div
+            data-sheet-bar=""
+            onPointerDown={dragStart}
+            onPointerMove={dragMove}
+            onPointerUp={dragEnd}
+            onPointerCancel={dragEnd}
+            onClick={() => {
+              if (draggedRef.current) {
+                draggedRef.current = false;
+                return;
+              }
+              setSheet(expand);
+            }}
+            className="flex h-14 shrink-0 cursor-pointer touch-none items-center gap-1 pl-4 pr-1 xl:hidden"
+            style={{ boxSizing: "content-box", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+          >
+            <p className="min-w-0 flex-1 truncate text-ui-label text-text-strong-950">{sheetTitle}</p>
+            <button
+              type="button"
+              aria-label={`Expand ${sheetName.toLowerCase()}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSheet(expand);
+              }}
+              className="flex size-11 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
+            >
+              <Icon name="chevron-down-small" className="size-6 rotate-180" />
+            </button>
             <button
               type="button"
               aria-label={`Close ${sheetName.toLowerCase()}`}
-              onClick={() => setSheet("closed")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSheet(closeFromBar);
+              }}
+              className="flex size-11 shrink-0 items-center justify-center rounded-10 text-text-sub-600 hover:bg-hover-weak"
             >
-              <Icon name="arrow-down-double" className="size-5" />
+              <Icon name="cancel-01" className="size-5" />
             </button>
           </div>
-        </div>
+        ) : null}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 xl:p-6">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto p-4 xl:p-6 ${
+            contentVisible(sheet)
+              ? ""
+              : "max-xl:invisible max-xl:[transition:visibility_0s_linear_200ms]"
+          }`}
+        >
           {summary}
         </div>
       </aside>

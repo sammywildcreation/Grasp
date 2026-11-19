@@ -253,6 +253,12 @@ mobile navigation block is there.
 
 ### The source page
 
+**SUPERSEDED 19 Nov 2026 for everything about the sheet's HEIGHTS and its scrim: see "The phone sheet has three states" below.**
+Where a bullet in this section says the sheet drops to half height, has two tap-driven heights, has a scrim that starts under the
+pill row (so the chips stay live), is closed by pressing its own pill, or is closed by a ✕ in its header, the new section decides.
+What it does not change: one `SummaryPanel`, rendered once, a right panel from `xl` and a sheet below it; the pill selected while a
+tool is held; the page chip's size and its scroll-and-highlight; `MobileNav` standing down on `/sources/`.
+
 **Built 25 Sep 2026.** The breakpoint here is `xl` (1280px) rather than `sm`,
 because that is where the right panel already lived.
 
@@ -317,6 +323,68 @@ because that is where the right panel already lived.
 - Reader toolbar: **[Document | Text] · Read Aloud · search · page number**. The
   zoom control is dropped (pinch does that on a phone) and Index moves into the
   ⋮ menu.
+
+### The phone sheet has three states (19 Nov 2026, Sam's rulings after a real phone)
+
+Sam used the sheet on a handset and found two problems: with it open he could still tap the Quiz / Flashcards / Summary chips behind
+it (which wiped what he was doing), and a citation chip dropped the sheet to half height, leaving too little document. Built:
+`lib/sheet-state.ts` (the rules, pure and tested), `components/SourceBody.tsx` (the wiring). **Phone only: every `xl:` class of the
+desktop panel is unchanged, and a source test pins the exact string.** **Built; unverified on a real handset.**
+
+- **closed, expanded, minimised.** "Half" no longer exists.
+- **Expanded:** the sheet over a dim overlay (`bg/overlay`) that covers the WHOLE screen, the top bar and the chips included, and
+  swallows every touch (a test taps the Quiz chip's position and asserts the touch lands on the overlay and fires no chip event).
+  The single control at the top right is a chevron pointing DOWN (`chevron-down-small`) and it MINIMISES. **Tapping the overlay
+  minimises; it never closes. There is no close control on the expanded header, deliberately.** Escape minimises too (mine).
+- **Minimised:** a bar docked at the bottom, 56px plus the safe area (about a bottom nav), no overlay. The document is fully visible
+  and scrollable, and the reader (and its toolbar) stops ABOVE the bar through bottom padding below `xl`, so the bar never covers
+  Read Aloud or search. The bar shows the tool and the source in the panel header's form (`panelTitle`: "Summary · Record"; the
+  source's kind is passed from the page as `sourceKind`), a chevron pointing UP, and the x. **The x is the only close control.**
+  Tapping the chevron, or anywhere on the bar except the x, expands. The held tool's chip stays marked while minimised.
+- **Closed:** by the x, or by dragging down from either state (96px, or a 40px flick at 0.5px/ms; the numbers are pinned and untuned).
+  Drag lives on the grab handle and on the bar only (`touch-action: none` there and nowhere else, so the content scrolls normally);
+  a drag past 8px is not a tap, and the click a MOUSE drag leaves behind is swallowed (a touch drag leaves none).
+  **This is the first drag in the product: CLAUDE.md used to say it was deliberately not built blind. Sam ruled it in; it has been
+  driven with real touch events in Chrome and never on a handset.**
+- **Minimising keeps everything.** The sheet is the same box slid down until only its top strip shows; its content stays mounted,
+  hidden with `visibility` (kept out of the tab order, scroll position retained), so expanding lands on the same tool, scroll
+  position and content. A test scrolls the content to 321px, minimises, expands, and asserts 321.
+- **A citation chip minimises, then the existing scroll runs.** Page chips and time-range chips alike (`SOURCE_PAGE_EVENT` and
+  `SOURCE_SEEK_EVENT`). `scrollToSourcePage`, `highlightSourcePart` and the chip's size (72x20) are untouched; the document lands
+  on the reading line as before.
+- **Chips, per state (`pressChip`):** closed, opens onto the tool's home (one navigation, as before); expanded, does nothing
+  (unreachable by touch; this is the keyboard path); minimised and the HELD tool, restores the sheet WITHOUT navigating (navigating
+  would reset the tool's screen); minimised and a different tool, swaps to it, home (one navigation, a deliberate choice).
+  **Pressing the held tool's chip no longer closes the sheet** (it used to).
+- **Does tapping a different tool chip cancel a running generation? NO. Reported, not a defect, nothing changed.** Quiz and
+  Flashcards panels are always mounted (`active` only decides what shows), and `cancelQuiz` / `cancelFlashcards` are called only
+  from their own Cancel buttons; the work is server-side and carries on ("This keeps going if you leave the page"). **What a chip DOES
+  do, and what "wipes" meant:** it re-opens that tool's home through `openToken`, so the Flashcards review in progress drops to the
+  deck home (its queue is discarded; ratings already saved are kept), and a quiz leaves the question on screen for its start screen
+  (the attempt stays open and is offered as "continue"); a running generation's screen is replaced by that tool's home while the run
+  continues. That is existing, documented navigation ("a chip tapped is NAVIGATION"), and it is exactly what the overlay now stops
+  while the sheet is expanded. It remains possible from the minimised bar, by choice.
+- **Proof.** `lib/sheet-state.test.mjs` (17) and `components/SourceSheet.test.mjs` (10, source pins); a touch script
+  (`sheet.mjs`, 162 checks) drove every state and every transition at 390x844 and 360x800 in both themes, on the style guide's pasted-text
+  fixture. **Scratch mutants: 32 of the state machine, all caught after one survivor was fixed (the drag distance was tested
+  through its own constant; it is now tested in pixels); 34 of the wiring, 31 caught, 3 recorded below.** The desktop panel is
+  proved unchanged: 52 measurements (pixel hashes of every source, panel, reader and audio/video section at 1440 and 1280, light and dark,
+  plus the panel's classes and computed styles) are identical before and after the sheet code, with the fixture's explanatory note
+  held constant. **The third check is exact: the note under the source fixture was reworded to describe the new behaviour, and that
+  shifts the layout below it by a sub-pixel amount (max channel change 9 of 765 in two other sections); restoring the old note text
+  makes all 52 identical again.**
+- **The three surviving mutants, each reasoned.** Removing `stopPropagation` from the bar's chevron: equivalent (the click then
+  expands twice, and expanding is idempotent). Removing it from the x: equivalent (`closeFromBar` then `expand` from closed ends
+  closed, because `expand` does nothing from closed). Removing the `closest("button")` guard in `dragStart`: not observable in Chrome
+  (the x and the chevron still work); it is kept because Safari's pointer-capture and click retargeting are not tested here.
+- **A dev-tooling fault to know about:** with a long-running `next dev` on a scratch dist dir, Turbopack's generated stylesheet
+  gets corrupted (garbled class names) after enough hot edits and every page 500s. Several mutation runs crashed this way and were
+  discarded, not counted. Restart `next dev` with a clean dist dir. It is not caused by the app code.
+- **Not proved:** a real handset (touch, momentum, the iOS safe area, a keyboard opening over the bar); Safari and Firefox; the
+  sheet on the real source page (this was the style guide's fixture, which is the same component in a 640px box); the source-kind
+  title on a real recording ("Summary · Record" is unit-proved through `panelTitle`, and the fixture shows "Summary · Document");
+  the Quiz and Flashcards tools inside the sheet (only Summary was driven); the page-3 scroll in the dark fixture column (the style
+  guide's duplicate page ids send it to the light column; the state change is checked there).
 
 ### Starting a new source
 
@@ -6529,6 +6597,7 @@ Things the code does differently from the frames, on purpose, with an owner.
 - **The mobile link field keeps the chip, not the frame's submit button.** The
   field is inert until Phase 7 either way, and this is the same divergence the
   desktop field already carries rather than a new one.
+- **SUPERSEDED 19 Nov 2026: the sheet now has three states and a drag (see "The phone sheet has three states"). The bullet below is history.**
 - **The summary sheet's two heights are tap-driven; the frames drag between
   them.** The mobile frames move the sheet between full and half by dragging,
   and dragging it down closes it. The build uses a grab handle that is a

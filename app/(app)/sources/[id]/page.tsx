@@ -312,6 +312,7 @@ export default async function SourcePage({
           pageCount={source.page_count}
           pdfUrl={source.kind === "document" && !source.has_parts ? (signed?.signedUrl ?? null) : null}
           numberedParts={Boolean(source.has_parts)}
+          sourceKind={source.kind}
           media={
             isTimedKind(source.kind) ? (
               <MediaReaderLive
