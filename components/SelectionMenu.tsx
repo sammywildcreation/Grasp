@@ -20,9 +20,10 @@ import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
  * The menu that appears over a selection, from "Selection menu" (5636:7362 /
  * 5644:16734): Read from here, Read selection, Copy.
  *
- * **Three items, not the frame's four.** "Ask about this" belongs to the
- * composer, which is Phase 3, and a control that cannot do anything is dropped
- * rather than disabled here — it returns with Phase 3.
+ * **Three items, not the frame's four.** "Ask about this" was dropped for good
+ * (Sam, 19 Nov 2026: asking is not being built). If asking ever returns it is narrower,
+ * select a passage and ask about THAT, which is what this menu would carry; nothing here
+ * is built towards it.
  *
  * **It appears on any selection, whether or not a read is running.** The bar
  * stays because reading has not stopped, and choosing either read item restarts

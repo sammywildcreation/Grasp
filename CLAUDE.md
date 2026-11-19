@@ -277,8 +277,8 @@ because that is where the right panel already lived.
   phone, which is what the design says and is worth knowing.
 - Not built, none of it mobile-specific: Quiz and Flashcards (Phase 3, rendered
   disabled beside Summary because the row is drawn with three), Read Aloud,
-  search, the page-number readout, and the "Ask anything about this source"
-  composer the sheet is drawn with. The reader toolbar is the Document/Text
+  search, and the page-number readout. (The "Ask anything about this source"
+  composer the sheet was drawn with is not planned: see "The ask box is removed".) The reader toolbar is the Document/Text
   toggle alone rather than four dead controls.
 - **Unverified on a device**, like the rest of the mobile work, and the desktop
   source page is unverified full stop — it needs a session and this has no
@@ -456,7 +456,7 @@ The scope is still four things. Nothing else.
 **Planned, not started.** Each is already written down above.
 - Recording and transcription, audio/video upload, links, and their failure states
   (no error copy exists; do not invent it).
-- The panel's minimise control; the ask box and the ask-thread table.
+- The panel's minimise control. (The ask box and the ask-thread table are NOT planned: see "The ask box is removed".)
 - Adding cards to an existing deck; the scheduling cost of reviewing early.
 - The closed-state redraw of screen 12 in Figma (Sam parked it and asked to be
   reminded).
@@ -2769,12 +2769,8 @@ routing and chrome only; no generation, scoring or schema changed.**
   untrue of them: **mine, flagged**. Summary has no setup form: Get Started generates at once.
   **A reader who presses Get Started on a summary that exists replaces it with no warning** (the
   ruling says generate immediately; the history line carries the only notice). Flagged for Sam.
-- **The ask box is not built, and is not rendered on quiz, flashcards or history even inert.**
-  The welcome frame draws none either; its line was changed on 7 Oct to "Pick a tool to generate
-  from this source." (same line, "source", on the audio, video and record welcomes) and the
-  "Ask about this source…" line returns when the box is built. The ask-thread
-  table (answers under the summary, kept as long as that summary, no date dividers, the word
-  "MCP" never on a screen) is **its own piece, numbered after the flashcard work**.
+- **The ask box is not built and NOT PLANNED (SUPERSEDED 19 Nov 2026: it used to be "its own piece after the flashcard
+  work"; see "The ask box is removed").** The welcome line is "Pick a tool to generate from this source." on every source kind.
 - **Chips are three, no overflow chevron; the minimise (–) is piece 9, still unbuilt.**
 - **Design rows closed 7 Oct:** the auth panel's white ink (design moved: 104 nodes now bound to
   `text/on-primary`, headline stays white as large text at 3.16:1); the flashcard generating
@@ -4913,6 +4909,29 @@ saved real pages.** The row and every state are on the style guide, light and da
 - **Not proved:** a real preview and add through a signed-in session; the real edge runtime loading Readability and linkedom and resolving names (`Deno.resolveDns`); real sites that block bots or serve different HTML to a program; a phone.
 - **Existing tests changed on purpose:** `DeadPromises` (Home has no "Not available yet" left; the page renders the shell), `NewSourceScreen` (four tabs, the soft-400 list), `DeadPromises` for `SourceTab`.
 
+### The ask box is removed, and "Analyze for insights" with it (19 Nov 2026, Sam's ruling)
+
+**Grasp does not answer questions about a source, and nothing in the product offers to.** Not planned, not "later".
+Reasons, his: the three tools make things a reader KEEPS (a summary, a quiz, a deck), and a chat answer evaporates when the
+summary regenerates (his October ruling: the thread lives only as long as its summary); and the cost per question is small but
+the FREQUENCY is unbounded: it is the one thing in Grasp that scales with chattiness rather than with sources, which is not
+something to ship before there is a pricing model.
+
+- **What was removed from the build: nothing, because it was never built.** The box was drawn at the foot of the Summary, welcome,
+  Record and Audio & video panels, and was never rendered, even inert (6 and 7 Oct). A sweep of `app/`, `components/`, `lib/` and
+  `supabase/` found: no ask input, no "Analyze for insights", no ask-thread table, no migration, no function, no placeholder, help
+  line or empty state that refers to asking. The welcome's supporting line already read "Pick a tool to generate from this source."
+  What was stale was only WRITING: comments saying the box "returns with Phase 3" or "when the box is built" (`WelcomePanel`,
+  `SelectionMenu`, the style guide's notes) and four docs (`PANEL-UI.md`, `SUMMARY-UI.md`, `SCREENS.md`, this file). All now say it is not planned.
+- **Pinned:** `components/NoAsking.test.mjs` renders the welcome (with and without a source), a finished summary's chrome and the
+  selection menu and fails on any ask or insights wording, and scans every shipped source file's STRINGS for the same.
+- **If asking ever returns it is narrower: select a passage, ask about THAT.** Do not build towards it; do not make it harder.
+  The selection menu is where it would live, which is the only reason that menu's comment names it.
+- **The frames diverge, and Sam will update his file:** `05 · Summary — after a question` (the whole thread), the ask box on
+  `04 · Summary ready`, the welcome, and the Record and Audio & video sections, and "Analyze for insights" beside the edit
+  and copy icons under a finished summary. Build is the record.
+- **Not changed:** the summary, quiz, flashcards and all four source types (no behaviour file was touched outside comments).
+
 ### The 4-minute window is defined once (3 Oct 2026)
 
 `RUNNING_WINDOW_MS` in `supabase/functions/_shared/claim.ts` is the **only**
@@ -5336,13 +5355,11 @@ history card), `380:17895` (Flashcards start with the card) and the card itself,
   fill. Get Started while an attempt is open shows the existing "You have a quiz in
   progress" screen.
 - **The chip row is three chips: Quiz, Flashcards, Summary.** Search and Videos are
-  removed, not disabled: they are not features. The chips and the ask input are disabled
+  removed, not disabled: they are not features. The chips are disabled
   until a source exists; after an upload they are live and the panel stays put until a
   tool is pressed.
-- **The ask input has only its send button, right-aligned**: no attachment, no Quick, no
-  Beta badge, no dropdown, no microphone, anywhere. It stays disabled, with a line saying
-  what it will do, until there is something to send to. A send button is never wired to
-  nothing.
+- **SUPERSEDED 19 Nov 2026: there is no ask input at all** (see "The ask box is removed"). It was ruled here to have only a send
+  button, disabled until a source existed; the box itself is now not planned.
 - **"New source" always opens the three-tab page** (Document / Audio & video / Record),
   from wherever it is pressed. The two unbuilt tabs render **disabled with "Not available
   yet"**, as the home tiles do: hiding them hides the shape of the product, and showing
@@ -5886,9 +5903,8 @@ From "Read aloud — select a passage" (`5635:7234` / `5644:16479`) and the
 
 Rulings, Sam's:
 
-- **"Ask about this" is dropped from the menu**, not disabled. It belongs to
-  the composer, which is Phase 3, and it returns with Phase 3. `SelectionMenu`
-  carries a test that it is absent.
+- **"Ask about this" is dropped from the menu**, not disabled, and (19 Nov 2026) it does not return with Phase 3: asking is
+  not being built. `SelectionMenu` carries a test that it is absent.
 - **The menu appears on any selection, whether or not a read is running.** The
   bar stays because reading has not stopped, and choosing either read item
   restarts from the new point. Both states are real, not a drawing shortcut.

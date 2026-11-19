@@ -13,8 +13,8 @@ Read `PANEL-UI.md` first — the panel levels, the header rule and the chip row 
 | 01 | Source ready — pick a tool | Level 1 welcome. Tapping Summary goes to 02. |
 | 02 | Summary — first time | No summary yet. → *Get Started* |
 | 03 | Writing the summary | Generating. Cancel live throughout. |
-| 04 | Summary ready | The finished summary, plus the ask box at the foot. |
-| 05 | Summary — after a question | A question answered, under the summary. |
+| 04 | Summary ready | The finished summary. (The frame also draws an ask box at the foot: removed, 19 Nov 2026.) |
+| 05 | Summary — after a question | **NOT BUILT AND NOT PLANNED (19 Nov 2026).** The ask thread is removed. |
 | 06 | Summary home — already made | Same as 02, plus the *Summary History* row. |
 | 07 | File history — panel | Shared with the other tools. |
 | 08 | File history — nothing yet | Shared with the other tools. |
@@ -33,17 +33,10 @@ Read `PANEL-UI.md` first — the panel levels, the header rule and the chip row 
 
 ---
 
-## The ask box — Summary only
+## The ask box: REMOVED (19 Nov 2026)
 
-The box at the foot of screens 04 and 05 asks questions about the **source**, not about the summary. Answers come from the document.
-
-- **It belongs to Summary alone.** Not Quiz, not Flashcards, not the history views. The welcome panel has its own, for the same reason it has chips — "ask, or pick a tool".
-- **Answers appear under the summary**, as a thread you scroll. They do not replace the summary and do not take over the panel.
-- **The thread lives as long as the summary does.** Generating a new summary throws the questions away with it. Only the latest summary is kept, so only its thread is.
-- **No date dividers.** Removed — a thread tied to one summary doesn't span days worth marking.
-- **The word "MCP" never reaches a screen.** To the user this is asking a question about their document.
-
-The summary's toolbar above the thread — edit, copy, *Analyze for insights* — is as drawn. Leave it alone.
+Sam ruled against it: no ask box, no answer thread, and no *Analyze for insights* beside the edit and copy icons. Frames 04 and 05 still
+draw them and are stale. Reasons and the sweep: CLAUDE.md, "The ask box is removed".
 
 ---
 

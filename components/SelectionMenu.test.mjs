@@ -35,7 +35,7 @@ test("the menu has the three items, in the frame's order", () => {
 });
 
 test("Ask about this is not in the menu", () => {
-  // It returns with Phase 3, when the composer it would talk to exists.
+  // Dropped for good on 19 Nov 2026: asking is not being built.
   assert.doesNotMatch(render(), /Ask about this/);
 });
 

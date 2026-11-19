@@ -22,7 +22,7 @@ This replaces the pattern of "the design draws X but we build Y because of a rea
 ```
   LEVEL 1   Welcome        "Good to see you. What should we work on?"
      │      header: Document | Audio/Video | Record
-     │      chips: Quiz · Flashcards · Summary     + the ask box
+     │      chips: Quiz · Flashcards · Summary
      │
      │  tap a chip
      ▼
@@ -88,18 +88,11 @@ Frames: `5972:14048` / `5972:14335` (quiz flow), `6012:9520` / `6012:9807` (summ
 
 ---
 
-## The ask input
+## The ask input: REMOVED (19 Nov 2026)
 
-Only two places carry *"Ask anything about this source…"*:
-
-1. The **welcome** panel — the point of level 1 is "ask, or pick a tool".
-2. **Summary**, where answers land under the summary as a thread.
-
-Not on Quiz. Not on Flashcards. Not on any history view.
-
-Everything stripped from that input stays stripped: no attachment icon, no Quick, no Beta, no dropdown, no microphone. Send only.
-
-**The word "MCP" never appears in the product.** To the user it is asking a question about their document.
+There is no "Ask anything about this source…" box anywhere, and none is planned. Grasp's tools make things a reader keeps; a chat answer
+evaporates when the summary regenerates, and its cost scales with chattiness, not sources. If asking returns it is narrower: select a
+passage, ask about that. The frames still draw the box (welcome, Summary, Record, Audio & video): they are stale. See CLAUDE.md, "The ask box is removed".
 
 ---
 

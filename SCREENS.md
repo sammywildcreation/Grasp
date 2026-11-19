@@ -156,7 +156,7 @@ Not in the design, but part of the Record build: the "We couldn't save your reco
 | Summary | 02 · Summary — first time | built, unverified | Get Started generates at once. |
 | Summary | 03 · Writing the summary | built, verified by Sam | Chapter-by-chapter reveal; a 152-page PDF ran through (27 Oct). |
 | Summary | 04 · Summary ready | built, verified by Sam | |
-| Summary | 05 · Summary — after a question | not built | The ask box and its answer thread are not built (planned, its own piece). |
+| Summary | 05 · Summary — after a question | removed | Not built and not planned (Sam, 19 Nov 2026). The frame draws the ask box and its thread, and "Analyze for insights" under 04; all stale. |
 | Summary | 06 · Summary home — returning user has history | built, unverified | |
 | Summary | 07 · File history — panel | built, unverified | |
 | Summary | 08 · File history — nothing yet | built, unverified | |

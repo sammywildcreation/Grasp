@@ -7,9 +7,9 @@ import { WELCOME_ART } from "@/lib/start-art";
  * A blob, "Good to see you. What should we work on?", one line and the three chips.
  * Pressing a chip opens that tool's home, never a finished result.
  *
- * **There is no ask box here.** The frame draws none and the box stays out until something
- * can answer it: a send button wired to nothing is a button that lies. The frame's line was
- * changed on 7 Oct to match; "Ask about this source…" returns when the ask box is built.
+ * **There is no ask box here, and none is planned (Sam, 19 Nov 2026).** Grasp's tools make things
+ * a reader keeps; an answer that vanishes when the summary regenerates is not one of them, and its
+ * cost grows with chattiness, not with sources. Do not build towards it.
  */
 export const WELCOME_COPY = {
   line1: "Good to see you.",

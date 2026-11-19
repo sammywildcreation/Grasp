@@ -793,8 +793,8 @@ State the counterfactual and how confident you are in it.`}
         </div>
         <p className="text-small text-text-sub-600">
           From &ldquo;Selection menu&rdquo; (5636:7362 / 5644:16734). Three items:
-          the frame&rsquo;s fourth, &ldquo;Ask about this&rdquo;, belongs to the
-          composer and returns with Phase 3. The second menu is a selection that
+          the frame&rsquo;s fourth, &ldquo;Ask about this&rdquo;, is dropped:
+          asking is not being built. The second menu is a selection that
           could not be placed in the stored text: Read from here and Read
           selection are withdrawn rather than guessed at, and Copy stays. Ground
           is <code>bg/strong-950</code> with <code>text/white-0</code> ink, so in
