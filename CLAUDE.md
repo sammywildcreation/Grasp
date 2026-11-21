@@ -511,6 +511,54 @@ fixed with the existing Notice and secondary Button and a sentence the product a
   and the Library has no status filter, so it shows there. It now also applies to an upload whose job-start failed visibly. A product decision: delete on failure,
   hide pending rows, or keep them as "unfinished".
 
+### The three error pages (21 Nov 2026)
+
+Before this there was no `error.tsx`, `global-error.tsx` or `not-found.tsx` anywhere in `app/`: a crashed render or a bad URL showed Next's default
+page with Grasp's name nowhere on it. **Built and pushed; seen in a production build with deliberate triggers, never against a real crash behind a session.**
+Wording is Sam's, verbatim, pinned by `lib/error-pages.test.mjs`. No new component, no new pattern: the existing `Notice`, the page panel every screen
+sits in (`rounded-18 bg-bg-white-0`), the centred Notice-over-action column the upload screen's failure uses, and the dark action button.
+
+| file | catches | renders in | says |
+|---|---|---|---|
+| `app/not-found.tsx` | a URL that matches no route (and `notFound()`) | the root layout: themed, **no app shell** | "That page isn't here" / "It may have moved, or the link may be wrong." / **Go to Home** (a `Link` to `/home`) |
+| `app/(app)/error.tsx` | a crashed render of a page inside the app | the `(app)` layout: **sidebar, top bar and drawer stay** | "Something went wrong" / "That's on our end, not yours. Try again — if it keeps happening, reload the page." / **Try again** |
+| `app/global-error.tsx` | a crash in the root layout | itself: **replaces the whole document** | "Grasp couldn't load" / "Reload the page to try again." / **Reload** |
+
+**`loading.tsx` is deliberately NOT added** (Sam: it changes how every navigation feels, a separate decision). A test fails if one appears under `app/`.
+
+- **"Try again" calls `retry`, not `reset`, and the difference was MEASURED, not argued.** This Next (16.3.5) passes both, and its docs say to prefer `retry`.
+  `reset` re-renders the boundary's children without fetching, so after a server component crashed it shows the same failure from the same payload.
+  Counting requests after pressing the button on a crashing route: **`retry` made 1 (a fresh fetch of the route), `reset` made 0**: a button that visibly does nothing.
+  Sam's brief said "reset"; this is the one departure from it, and `reset` is the fallback if a build ever does not pass `retry`.
+- **THE THEME FINDING (the part worth keeping): a server crash on a first load is rendered on the CLIENT, and the layout's inline theme script never runs.**
+  Next serves an empty `<html id="__next_error__">` shell and builds the whole tree, boundary and shell included, from the RSC payload in the browser; React never
+  executes a `<script>` it creates on the client. Measured: the served HTML contained NO `grasp-theme` script, and in dark mode `error.tsx` and `global-error.tsx` both
+  came out LIGHT (and the sidebar around `error.tsx` with them). The 404, which is a normal streamed render, was themed correctly, so only the crash pages had it.
+  **Both crash pages therefore apply the remembered theme themselves, in a `useLayoutEffect` (`applyTheme(getTheme())`, the existing plain functions in `lib/theme`)**, which runs
+  before the first paint of a client render, so there is no flash. `global-error` first used the inline script (which looked right and did nothing), which is why a test now fails on
+  any `<script>` in it. **A general consequence, not fixed here and not specific to errors:** any client state that only the layout's inline script sets is missing on a page
+  that was client-rendered after a server crash.
+- **How `global-error.tsx` is theme-correct without the provider** (Sam asked for this): it imports nothing from the layout, no stylesheet, no Tailwind, no `next/font`, no component. The colours are CSS custom
+  properties in one `<style>` element, declared for `:root` and `html.dark` (an inline `style=""` attribute cannot switch on a class); the theme is the layout effect above. **The values are the design tokens' own,
+  copied by hand, because the stylesheet that holds them is not loaded in that document** ("never hardcode a hex" cannot be kept by reference when the reference is unavailable): a test reads `globals.css` and
+  fails if any of the eight drifts from its token, light or dark. The font is the system's (Onest is a `next/font` the layout loads). The page still sets the tab title ("Grasp").
+- **What each catches, and what falls through (so it is not a surprise):**
+  - A layout that throws (the `(app)` layout reads the profile and the recent list: **the database or Auth being unreachable while it renders is a layout failure**) is ABOVE `error.tsx` and lands on `global-error`.
+  - A crash in an `(auth)` page has no boundary of its own and lands on `global-error` too ("Grasp couldn't load"), without the app shell, which is true to the case.
+  - `not-found.tsx` is at the root, so a `notFound()` thrown inside an `(app)` page (a source id that does not exist) shows the 404 WITHOUT the sidebar. An `(app)/not-found.tsx` would keep it; it was not asked for.
+  - **The closed style guide on Vercel is a 404 by rewrite; it now shows this page instead of Next's default.**
+  - A signed-out visitor to a made-up URL is redirected to `/login?next=...` by the proxy before any 404, as before.
+- **The button is the DARK primary on all three** (`bg/strong-950`). Every other "Try again" in the product is the grey secondary, but those sit on a white card; these sit on the panel
+  directly, where grey on grey does not read as a button. **Mine, flagged.**
+- **Proof.** `lib/error-pages.test.mjs` (11), **26 scratch mutants all caught** (the copy, the destination, `retry`/`reset`, both theme effects, each of three drifted token values, the stylesheet import, the missing
+  `<html>`, a second button, a button inside the anchor, a loading file, `error.tsx` moved to the root; the first pass showed one survivor that was my mutant hitting a comment). A production build, three servers
+  (style guide closed, a throwaway crashing route under a layout with a stand-in "CHROME" bar, and the root layout armed to throw), each at 390 and 1440 in light, dark and **system-dark**: 42 + 48 + 42 checks (status,
+  wording, tab title, theme applied, contrast at 6.5:1 or more, no horizontal scroll, button height, and for `error.tsx` that the layout's bar is still there). "Try again" re-requested the route and kept the layout;
+  "Reload" replaced the document. **Existing screens unchanged: all 228 style-guide section screenshots (57 sections, 390 and 1440, both themes) and all 20 auth-page screenshots are byte-identical with and without the three
+  files.** The throwaway triggers were removed; `app/layout.tsx` is byte-identical to `HEAD`.
+- **NOT proved:** `error.tsx` inside the REAL `(app)` shell with a session (the shell was a stand-in bar: no credentials here, and the structure, not the sidebar, is what was proved); a real database outage
+  producing the layout failure (an env-gated throw stood in); a handset; Safari and Firefox; a crash on a SOFT navigation (client-side) rather than a first load.
+
 ### Starting a new source
 
 **Built 24 Sep 2026** (`/upload`).
