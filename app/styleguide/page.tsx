@@ -1195,7 +1195,7 @@ State the counterfactual and how confident you are in it.`}
             state={{ s: "adding", url: "https://www.scientificamerican.com/article/how-we-learn/", preview: { url: "https://www.scientificamerican.com/article/how-we-learn/", title: "Psychologists Identify the Best Ways to Study, and a Very Long Title That Has To Truncate On A Phone", host: "scientificamerican.com", kind: "article", image: null, words: 2477 } }}
             value="https://www.scientificamerican.com/article/how-we-learn/"
           />
-          {(["unreachable", "not_public", "unreadable", "too_little", "invalid", "service"] as const).map((reason) => (
+          {(["unreachable", "not_public", "unreadable", "too_little", "invalid", "service", "gone", "session"] as const).map((reason) => (
             <LinkBoxView key={reason} state={{ s: "failed", url: "https://www.youtube.com/watch?v=Kx3rW9Qm2Vs", reason }} value="https://www.youtube.com/watch?v=Kx3rW9Qm2Vs" />
           ))}
         </div>
@@ -1386,6 +1386,13 @@ State the counterfactual and how confident you are in it.`}
           {[
             { name: "quiz or flashcards, in place of generating", node: <ConnectionLost /> },
             { name: "summary, in place of the spinner", node: <ConnectionLost /> },
+            // 22 Nov 2026: the watcher knows more than "the connection is down", so a screen says which (lib/lost.ts).
+            { name: "a row that is gone: the summary", node: <ConnectionLost reason="gone" thing="summary" back="library" /> },
+            { name: "a row that is gone: the quiz", node: <ConnectionLost reason="gone" thing="quiz" back="library" /> },
+            { name: "a row that is gone: flashcards (plural)", node: <ConnectionLost reason="gone" thing="flashcards" plural back="library" /> },
+            { name: "a row that is gone: audio (the source's own word)", node: <ConnectionLost reason="gone" thing="audio" back="library" /> },
+            { name: "a row that is gone: the upload screen (sits under Home)", node: <ConnectionLost reason="gone" thing="document" back="home" /> },
+            { name: "the session ended", node: <ConnectionLost reason="session" thing="summary" back="library" /> },
           ].map((s) => (
             <div key={s.name} className="flex w-114 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
               <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">{s.name}</p>

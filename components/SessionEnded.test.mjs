@@ -20,16 +20,19 @@ const html = (props = {}) => apos(renderToStaticMarkup(createElement(SessionEnde
 
 // --- the words ------------------------------------------------------------------------------------------------------
 
-test("the copy is the frame's, verbatim", () => {
+test("the title and the button are the frame's; the description is Sam's of 22 Nov 2026, not the frame's", () => {
+  // CHANGED ON PURPOSE (22 Nov 2026): the frame's description ("You were away long enough that we ended the session. Everything you had open is
+  // saved.") promised two things that are not reliably true. Sam replaced it; the frame is not changed here (he updates Figma himself).
   assert.deepEqual(authCopy.sessionEnded, {
     title: "You've been signed out",
-    body: "You were away long enough that we ended the session. Everything you had open is saved.",
+    body: "Sign in again and we'll take you back to where you were.",
     action: "Sign in again",
   });
   const out = html();
   assert.ok(out.includes("You've been signed out"));
-  assert.ok(out.includes("You were away long enough that we ended the session. Everything you had open is saved."));
-  assert.ok(out.includes("Sign in again"));
+  assert.ok(out.includes("Sign in again and we'll take you back to where you were."));
+  assert.ok(out.includes(">Sign in again<"));
+  assert.doesNotMatch(out, /away long enough|Everything you had open is saved/);
 });
 
 test("the screen is the frame's: a 52px badge, the Cal Sans page-title step, the body, one button; no new words, no hex", () => {

@@ -6,7 +6,9 @@ import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { createLinkSource, previewLink, startLinkIngest } from "@/app/(app)/actions";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { afterTyping, canSubmit, failureCopy, isBusy, linkMeta, LINK_COPY, onSourceRow, shouldWatch, type LinkBoxState, type LinkPreview } from "@/lib/link-box";
+import { afterTyping, canSubmit, failureCopy, failureFromLost, isBusy, linkMeta, LINK_COPY, onSourceRow, shouldWatch, type LinkBoxState, type LinkPreview } from "@/lib/link-box";
+import { lostFromError, SESSION_LOST_COPY } from "@/lib/lost";
+import { signInAgainHref } from "@/lib/auth/session-ended";
 
 /**
  * The link row, from `Home dashboard link detected` and `Link failed — cannot fetch` (14 Nov 2026), on Home and as the fourth New source tab: one component in both places.
@@ -82,9 +84,9 @@ export function LinkBox({ initial = { s: "idle" } as LinkBoxState }: { initial?:
       setSourceId(null);
       setState((cur) => ("url" in cur ? { s: "failed", url: cur.url, reason: "service" } : cur));
     },
-    onError: () => {
+    onError: (error) => {
       setSourceId(null);
-      setState((cur) => (cur.s === "adding" ? { s: "failed", url: cur.url, reason: "service" } : cur));
+      setState((cur) => (cur.s === "adding" ? { s: "failed", url: cur.url, reason: failureFromLost(lostFromError(error)) } : cur));
     },
   });
 
@@ -208,11 +210,15 @@ function FailedCard({ reason, onRetry, onClear }: { reason: Parameters<typeof fa
     <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2.5 rounded-12 bg-bg-white-0 p-2.5 sm:flex-nowrap">
       <div className="min-w-40 flex-1 px-1">
         <p className="text-ui-label text-text-strong-950">{copy.title}</p>
-        <p className="text-caption text-state-error-text">{copy.body}</p>
+        {copy.body ? <p className="text-caption text-state-error-text">{copy.body}</p> : null}
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button variant="primary" className="h-10 shrink-0 rounded-10 px-4" onClick={onRetry}>
-          {LINK_COPY.retry}
+        <Button
+          variant="primary"
+          className="h-10 shrink-0 rounded-10 px-4"
+          onClick={reason === "session" ? () => window.location.assign(signInAgainHref(window.location.pathname)) : onRetry}
+        >
+          {reason === "session" ? SESSION_LOST_COPY.action : LINK_COPY.retry}
         </Button>
         <ClearButton onClear={onClear} />
       </div>

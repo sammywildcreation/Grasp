@@ -278,7 +278,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Transcription | Failed, paused for the daily limit ("Transcription is paused"), no speech found (built, unverified; real Groq 429 never seen). |
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
-| Account | Session expired: **built (22 Nov)**; the redirect says why when a session existed. A dead session mid-job also reaches the waiting screen now (an empty row is a failed read). Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
+| Account | Session expired: **built (22 Nov)**; the redirect says why when a session existed. A dead session mid-job also reaches the waiting screen now (an empty row is a failed read), and says "You've been signed out." with Sign in again; a deleted row says "This <thing> isn't here any more." with a way back; only an unexplained failure says "We couldn't reach the server". Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
 | Network | Offline banner: **built (21 Nov)**, app-wide; watcher read failures also feed it as evidence (a probe decides), and the screens' own "couldn't reach the server" notice is unchanged. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections

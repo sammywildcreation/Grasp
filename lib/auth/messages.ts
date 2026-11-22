@@ -65,12 +65,14 @@ export const authCopy = {
   },
 
   /**
-   * "Session expired", verbatim. The second sentence makes two promises the product cannot always keep: that the person was away, and
-   * that everything they had open is saved (an unsaved recording lives only in its tab). It is the design's wording, used as drawn.
+   * "Session expired" (the frame, 5647:8656 / 5656:9025). The TITLE and the button are the frame's. **The DESCRIPTION is Sam's of 22 Nov
+   * 2026, not the frame's**: the frame says "You were away long enough that we ended the session. Everything you had open is saved.", and
+   * neither half is reliably true (nothing says why a session ended, and an unsaved recording lives only in its tab). The frame is not
+   * changed here; Sam updates Figma himself.
    */
   sessionEnded: {
     title: "You've been signed out",
-    body: "You were away long enough that we ended the session. Everything you had open is saved.",
+    body: "Sign in again and we'll take you back to where you were.",
     action: "Sign in again",
   },
 

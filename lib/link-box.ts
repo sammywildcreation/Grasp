@@ -6,11 +6,15 @@
  * as written), the buttons "Add as source" and "Try again". MINE, flagged: everything marked so below.
  */
 import { LINK_REASON_COPY, type LinkReason } from "../supabase/functions/_shared/link-copy";
+import { goneTitle, SESSION_LOST_COPY, type LostReason } from "./lost";
 
 export type LinkPreview = { url: string; title: string; host: string; kind: "article" | "web page"; image: string | null; words: number };
 
-/** A reason of the screen's own: the check itself could not be made (not the link's fault, and not blamed on it). */
-export type LinkFailure = LinkReason | "service";
+/**
+ * A reason of the screen's own. `service`: the check itself could not be made (not the link's fault, and not blamed on it). `gone` and `session`
+ * (22 Nov 2026): the row being read while "adding" is no longer there, or the session that was reading it ended; see `lib/lost.ts`.
+ */
+export type LinkFailure = LinkReason | "service" | "gone" | "session";
 
 export type LinkBoxState =
   | { s: "idle" }
@@ -35,10 +39,20 @@ export const LINK_COPY = {
   tabLine: "A web page or an article. Grasp reads its text.",
   /** The check itself could not run. MINE. */
   service: { title: "Couldn't check this link", body: "Something went wrong on our side. Try again in a moment." },
+  /** The source being made from this link is no longer there. Sam's sentence with this screen's noun; no body, nothing more to say. */
+  gone: { title: goneTitle("link"), body: "" },
+  /** The session ended while the link was being read. Sam's sentence; the card's action goes to the sign-in screen. */
+  session: { title: SESSION_LOST_COPY.title, body: "" },
 } as const;
 
 export function failureCopy(reason: LinkFailure): { title: string; body: string } {
-  return reason === "service" ? LINK_COPY.service : LINK_REASON_COPY[reason];
+  if (reason === "service" || reason === "gone" || reason === "session") return LINK_COPY[reason];
+  return LINK_REASON_COPY[reason];
+}
+
+/** What the box says for each kind of "I can no longer read the row": the original failure for a failed read, the two truer ones for the rest. */
+export function failureFromLost(reason: LostReason): LinkFailure {
+  return reason === "gone" ? "gone" : reason === "session" ? "session" : "service";
 }
 
 /** "en.wikipedia.org · 1,240 words · article": the frame's `host · length · type`, with a measured length and a type the page declares. */

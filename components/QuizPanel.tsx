@@ -24,6 +24,7 @@ import { QuizTaking } from "./QuizTaking";
 import { createRowGate } from "@/lib/row-version";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { ConnectionLost } from "./ConnectionLost";
+import { lostFromError, type LostReason } from "@/lib/lost";
 import { QUIZ_OPENING_COPY, QUIZ_START_COPY, quizName, quizSubtitle, setupCopy, type QuizForm } from "@/lib/quiz-setup";
 import type { MediaNoun } from "@/lib/source-noun";
 import { hasPart, type GenerationScope, type StartResult, type TopicOption } from "@/lib/generation-setup";
@@ -124,7 +125,7 @@ export function QuizPanel({
   const [forceSetup, setForceSetup] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   // The row this screen waits on cannot be read (connection or session gone): the generating screen says so instead of showing progress it can no longer see.
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState<LostReason | null>(null);
 
   // Taking. Reset when a different quiz arrives, and when the reader opens the
   // panel again — adjusting state while rendering, not in an effect.
@@ -195,8 +196,8 @@ export function QuizPanel({
     // it would see the summary's activity too.
     match: { kind: "quiz" },
     enabled: true,
-    onError: () => setLost(true),
-    onRecover: () => setLost(false),
+    onError: (error) => setLost(lostFromError(error)),
+    onRecover: () => setLost(null),
     isTerminal: (r) => r.status === "ready" || r.status === "partial" || r.status === "failed",
     onRow: (r) => {
       if (r.kind !== "quiz") return;
@@ -523,7 +524,7 @@ export function QuizPanel({
         </Notice>
       ) : null}
       {(screen === "generating" || screen === "stalled") && lost ? (
-        <ConnectionLost onRetry={refresh} />
+        <ConnectionLost reason={lost} thing="quiz" back="library" onRetry={refresh} />
       ) : screen === "generating" || screen === "stalled" ? (
         <GeneratingPanel
           copy={quizGeneratingCopy(media)}

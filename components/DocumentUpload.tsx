@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Notice } from "./Notice";
 import { ConnectionLost } from "./ConnectionLost";
+import { lostFromError, mostSpecific, type LostReason } from "@/lib/lost";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
@@ -80,9 +81,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   // Set while the transcript row says paused: the real time the provider said to come back after.
   const [pausedUntil, setPausedUntil] = useState<string | null>(null);
   // Whether the row being waited on can no longer be read (connection or session gone). The working screen says so instead of waiting for ever.
-  const [lostSource, setLostSource] = useState(false);
-  const [lostTranscript, setLostTranscript] = useState(false);
-  const lost = lostSource || lostTranscript;
+  const [lostSource, setLostSource] = useState<LostReason | null>(null);
+  const [lostTranscript, setLostTranscript] = useState<LostReason | null>(null);
+  // Two watchers can disagree about why; the more specific reason is the one said (a dead session outranks a missing row outranks a failed read).
+  const lost = mostSpecific(lostSource, lostTranscript);
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -133,8 +135,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       setStatus("failed");
       setError(e instanceof Error ? e.message : String(e));
     },
-    onError: () => setLostSource(true),
-    onRecover: () => setLostSource(false),
+    onError: (error) => setLostSource(lostFromError(error)),
+    onRecover: () => setLostSource(null),
   });
 
   // A transcription that is paused is the transcript row's state, not the source's (Sam, 28 Oct 2026): the source stays
@@ -148,8 +150,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     onRow: (row) => {
       setPausedUntil(row.status === "paused" ? row.paused_until : null);
     },
-    onError: () => setLostTranscript(true),
-    onRecover: () => setLostTranscript(false),
+    onError: (error) => setLostTranscript(lostFromError(error)),
+    onRecover: () => setLostTranscript(null),
   });
 
   // Restarting a paused transcription is the same call that started it; the function decides whether there is anything to do.
@@ -473,6 +475,9 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     return (
       <div className="mx-auto flex max-w-120 flex-col items-start gap-4 py-24">
         <ConnectionLost
+          reason={lost}
+          thing={kind}
+          back="home"
           onRetry={() => {
             refreshSource();
             refreshTranscript();
@@ -535,8 +540,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
             setSourceId(null);
             setPausedUntil(null);
             // A new upload is a new watch: nothing from the last one's connection state carries over.
-            setLostSource(false);
-            setLostTranscript(false);
+            setLostSource(null);
+            setLostTranscript(null);
           }}
         >
           Try again

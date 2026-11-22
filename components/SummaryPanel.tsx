@@ -25,6 +25,7 @@ import { startSummary } from "@/app/(app)/actions";
 import { isStalled } from "@/lib/stall";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { ConnectionLost } from "./ConnectionLost";
+import { lostFromError, type LostReason } from "@/lib/lost";
 import { SourceHistory } from "./SourceHistory";
 import { GetStarted } from "./GetStarted";
 import { ToolHistoryCard } from "./ToolHistoryCard";
@@ -310,7 +311,7 @@ export function SummaryPanel({
   const [starting, setStarting] = useState(false);
   // The row this panel is waiting on cannot be read (connection or session gone). A working message for work we can no longer see is a
   // spinner that lies, so while this is set the working states below say so instead (see ConnectionLost).
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState<LostReason | null>(null);
   /** The noun for this source, or null for a document. Decides every chip and every sentence that names the source. */
   const media = mediaNoun(sourceKind);
   const timed = media !== null;
@@ -459,8 +460,8 @@ export function SummaryPanel({
     // must, or it will see the quiz activity too once Phase 3 exists.
     match: { kind: "summary" },
     enabled: true,
-    onError: () => setLost(true),
-    onRecover: () => setLost(false),
+    onError: (error) => setLost(lostFromError(error)),
+    onRecover: () => setLost(null),
     isTerminal: (row) =>
       row.status === "ready" ||
       row.status === "partial" ||
@@ -601,7 +602,7 @@ export function SummaryPanel({
   function activity() {
     // A run we can no longer see is not "stalled" and not "writing": say we cannot reach the server. Wins over both.
     if (working && !starting && lost && state.sections.length === 0) {
-      return <ConnectionLost onRetry={refresh} />;
+      return <ConnectionLost reason={lost} thing="summary" back="library" onRetry={refresh} />;
     }
 
     if (working && !starting && !lost && isStalled(state.status, state.updatedAt)) {
@@ -670,7 +671,7 @@ export function SummaryPanel({
 
           {working ? (
             lost && !starting ? (
-              <ConnectionLost onRetry={refresh} />
+              <ConnectionLost reason={lost} thing="summary" back="library" onRetry={refresh} />
             ) : (
               <StillWriting state={state} pageCount={pageCount} media={media} />
             )

@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { LinkBoxView } from "./LinkBox.tsx";
 import { UploadPanel } from "./UploadPanel.tsx";
 import { UploadTabs } from "./UploadTabs.tsx";
-import { LINK_COPY, failureCopy, linkMeta, reasonFromErrorCode } from "../lib/link-box.ts";
+import { LINK_COPY, failureCopy, failureFromLost, linkMeta, reasonFromErrorCode } from "../lib/link-box.ts";
 import { LINK_REASON_COPY } from "../supabase/functions/_shared/link-copy.ts";
 
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -171,4 +171,35 @@ test("the component USES those decisions (source pins): submit is guarded, typin
   assert.match(src, /const outcome = onSourceRow\(row, sourceId\);\s+if \(outcome && "go" in outcome\) router\.push\(outcome\.go\);/);
   assert.match(src, /if \(outcome && "fail" in outcome\)/);
   assert.match(src, /start: async \(\) => \{\s+if \(!sourceId\) return;\s+const started = await startLinkIngest\(sourceId\);/);
+});
+
+// --- 22 Nov 2026: a row that is gone and a session that ended are not "something went wrong on our side" ---
+
+test("what the box says for each way it can no longer read the row: the original failure for a failed read, a truer one for the rest", () => {
+  assert.equal(failureFromLost("unreachable"), "service");
+  assert.equal(failureFromLost("gone"), "gone");
+  assert.equal(failureFromLost("session"), "session");
+  assert.deepEqual(failureCopy("gone"), { title: "This link isn't here any more.", body: "" });
+  assert.deepEqual(failureCopy("session"), { title: "You've been signed out.", body: "" });
+  assert.deepEqual(failureCopy("service"), LINK_COPY.service, "the original is untouched");
+});
+
+test("a gone link says so and still offers Try again (start over); a signed-out one offers Sign in again instead; neither draws an empty line under the title", () => {
+  const gone = html({ s: "failed", url: "x", reason: "gone" });
+  assert.ok(text(gone).includes("This link isn't here any more."));
+  assert.ok(text(gone).includes("Try again"));
+  assert.doesNotMatch(gone, /text-state-error-text/, "no body paragraph when there is no body");
+  const session = html({ s: "failed", url: "x", reason: "session" });
+  assert.ok(text(session).includes("You've been signed out."));
+  assert.ok(text(session).includes("Sign in again"));
+  assert.ok(!text(session).includes("Try again"));
+  assert.doesNotMatch(session, /text-state-error-text/);
+  // The other failures still draw their body.
+  assert.match(html({ s: "failed", url: "x", reason: "service" }), /text-state-error-text/);
+});
+
+test("pressing Sign in again goes to the sign-in screen with this page; the watcher's error becomes the box's reason", () => {
+  const src = read("components/LinkBox.tsx");
+  assert.match(src, /onClick=\{reason === "session" \? \(\) => window\.location\.assign\(signInAgainHref\(window\.location\.pathname\)\) : onRetry\}/);
+  assert.match(src, /reason: failureFromLost\(lostFromError\(error\)\)/);
 });

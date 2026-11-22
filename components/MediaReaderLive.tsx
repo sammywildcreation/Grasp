@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { ConnectionLost } from "./ConnectionLost";
+import { lostFromError, type LostReason } from "@/lib/lost";
 import { DeleteSourceDialog } from "./DeleteSourceDialog";
 import { MediaReader } from "./MediaReader";
 import { VideoChooser } from "./VideoChooser";
@@ -89,7 +90,7 @@ export function MediaReaderLive({
   }, [pending, refreshOnce]);
 
   // While the wait is on and the row cannot be read, the empty tabs say so instead of "Grasp is still writing this down".
-  const [lost, setLost] = useState(false);
+  const [lost, setLost] = useState<LostReason | null>(null);
   const { refresh: refreshTranscript } = useWatchedRow<{ status: string }>({
     table: "transcripts",
     select: "status",
@@ -97,8 +98,8 @@ export function MediaReaderLive({
     enabled: pending,
     isTerminal: (row) => isTranscriptSettled(row.status),
     onRow: refreshOnce.onRow,
-    onError: () => setLost(true),
-    onRecover: () => setLost(false),
+    onError: (error) => setLost(lostFromError(error)),
+    onRecover: () => setLost(null),
   });
 
   return (
@@ -125,7 +126,7 @@ export function MediaReaderLive({
         }
         range={range}
         onDelete={deleteSubject ? () => setConfirming(true) : undefined}
-        waitLost={pending && lost ? <ConnectionLost onRetry={refreshTranscript} /> : undefined}
+        waitLost={pending && lost ? <ConnectionLost reason={lost} thing={reader.noun} back="library" onRetry={refreshTranscript} /> : undefined}
       />
       {deleteSubject ? (
         <DeleteSourceDialog

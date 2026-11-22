@@ -41,10 +41,11 @@ test("it renders the existing Notice and the secondary Button, with nothing else
   assert.doesNotMatch(html, /#[0-9a-fA-F]{3,6}/);
 });
 
-test("the component imports only the existing Notice and Button", () => {
+test("the component imports only the existing Notice and Button, and the one module that holds every sentence", () => {
   const src = read("./ConnectionLost.tsx");
   const imports = [...src.matchAll(/^import .* from "(.*)";$/gm)].map((m) => m[1]);
-  assert.deepEqual(imports.sort(), ["./Button", "./Notice", "@/lib/connection"].sort());
+  // CHANGED ON PURPOSE (22 Nov 2026): the screens keep WHY they lost the row (lib/lost.ts) instead of a boolean, so each says the true thing.
+  assert.deepEqual(imports.sort(), ["./Button", "./Notice", "@/lib/lost"].sort());
 });
 
 // --- defect 3: useWatchedRow surfaces the failure ---------------------------------------------------------------------
@@ -59,14 +60,15 @@ test("the hook passes the failure, the recovery and a failed start through to th
 });
 
 test("every screen that shows a working message listens for the failure AND the recovery", () => {
+  // CHANGED ON PURPOSE (22 Nov 2026): the screens keep WHY they lost the row (lib/lost.ts) instead of a boolean, so each says the true thing.
   for (const [name, src] of [["summary", summary], ["quiz", quiz], ["flashcards", cards], ["media reader", live]]) {
-    assert.match(src, /onError: \(\) => setLost\(true\)/, `${name} sets lost`);
-    assert.match(src, /onRecover: \(\) => setLost\(false\)/, `${name} clears it again`);
+    assert.match(src, /onError: \(error\) => setLost\(lostFromError\(error\)\)/, `${name} keeps why it lost the row`);
+    assert.match(src, /onRecover: \(\) => setLost\(null\)/, `${name} clears it again`);
   }
-  assert.match(upload, /onError: \(\) => setLostSource\(true\)/);
-  assert.match(upload, /onRecover: \(\) => setLostSource\(false\)/);
-  assert.match(upload, /onError: \(\) => setLostTranscript\(true\)/);
-  assert.match(upload, /onRecover: \(\) => setLostTranscript\(false\)/);
+  assert.match(upload, /onError: \(error\) => setLostSource\(lostFromError\(error\)\)/);
+  assert.match(upload, /onRecover: \(\) => setLostSource\(null\)/);
+  assert.match(upload, /onError: \(error\) => setLostTranscript\(lostFromError\(error\)\)/);
+  assert.match(upload, /onRecover: \(\) => setLostTranscript\(null\)/);
 });
 
 test("the summary says it instead of 'Writing the summary...', 'stalled' or 'still writing'", () => {
@@ -76,12 +78,12 @@ test("the summary says it instead of 'Writing the summary...', 'stalled' or 'sti
   const spinnerAt = summary.indexOf('"Writing the summary..."');
   assert.ok(lostAt > 0 && lostAt < stalledAt && stalledAt < spinnerAt, "order: lost, stalled, spinner");
   assert.match(summary, /!lost && isStalled\(state\.status, state\.updatedAt\)/, "stalled never speaks over a lost connection");
-  assert.match(summary, /lost && !starting \? \(\s*<ConnectionLost onRetry=\{refresh\} \/>/, "with sections on screen, it replaces 'still writing'");
+  assert.match(summary, /lost && !starting \? \(\s*<ConnectionLost reason=\{lost\} thing="summary" back="library" onRetry=\{refresh\} \/>/, "with sections on screen, it replaces 'still writing'");
 });
 
 test("quiz and flashcards put it in place of the generating screen only", () => {
   for (const src of [quiz, cards]) {
-    assert.match(src, /\(screen === "generating" \|\| screen === "stalled"\) && lost \? \(\s*<ConnectionLost onRetry=\{refresh\} \/>/);
+    assert.match(src, /\(screen === "generating" \|\| screen === "stalled"\) && lost \? \(\s*<ConnectionLost reason=\{lost\} thing="(quiz|flashcards)"( plural)? back="library" onRetry=\{refresh\} \/>/);
     // Everything else on those screens is as it was: the failure screens are reached the same way.
     assert.match(src, /screen === "failed" \? \(/);
   }
@@ -92,13 +94,13 @@ test("the upload screen shows it before any working screen, and starting over fo
   const recordingAt = upload.indexOf('if (kind === "recording" && recorded');
   const workingAt = upload.indexOf('if (status === "uploading" || status === "processing")');
   assert.ok(lostAt > 0 && lostAt < recordingAt && recordingAt < workingAt);
-  assert.match(upload, /setLostSource\(false\);\s*setLostTranscript\(false\);/, "Try again clears both flags");
+  assert.match(upload, /setLostSource\(null\);\s*setLostTranscript\(null\);/, "Try again clears both flags");
   assert.match(upload, /refreshSource\(\);\s*refreshTranscript\(\);/, "its Try again reads both rows now");
 });
 
 test("the media reader's empty tabs take a slot, used only while pending", () => {
   assert.equal([...reader.matchAll(/pending && waitLost \? \(\s*waitLost/g)].length, 2, "both the chapters and the transcript tab");
-  assert.match(live, /waitLost=\{pending && lost \? <ConnectionLost onRetry=\{refreshTranscript\} \/> : undefined\}/);
+  assert.match(live, /waitLost=\{pending && lost \? <ConnectionLost reason=\{lost\} thing=\{reader\.noun\} back="library" onRetry=\{refreshTranscript\} \/> : undefined\}/);
   assert.match(live, /enabled: pending,/);
 });
 
@@ -115,7 +117,8 @@ test("a job-start that rejects fails the upload visibly, the way every other upl
 
 test("the link box's start has the same guard and ends in the failure it already shows", () => {
   assert.match(link, /onStartError: \(\) => \{\s*setSourceId\(null\);\s*setState\(\(cur\) => \("url" in cur \? \{ s: "failed", url: cur\.url, reason: "service" \} : cur\)\);/);
-  assert.match(link, /onError: \(\) => \{\s*setSourceId\(null\);\s*setState\(\(cur\) => \(cur\.s === "adding" \?/);
+  // CHANGED ON PURPOSE (22 Nov 2026): a failed read still ends in that failure; a row that is gone or a session that ended now say so (lib/link-box.ts `failureFromLost`).
+  assert.match(link, /onError: \(error\) => \{\s*setSourceId\(null\);\s*setState\(\(cur\) => \(cur\.s === "adding" \? \{ s: "failed", url: cur\.url, reason: failureFromLost\(lostFromError\(error\)\) \} : cur\)\);/);
 });
 
 // --- defect 2: the summary's Generate ------------------------------------------------------------------------------
@@ -150,5 +153,27 @@ test("the summary does not say it while its own start is in flight (the optimist
 });
 
 test("the retry button is wired to what the screen gave it", () => {
-  assert.match(read("./ConnectionLost.tsx"), /<Button variant="secondary" onClick=\{onRetry\}>/);
+  const src = read("./ConnectionLost.tsx");
+  assert.match(src, /reason === "unreachable"\s*\? onRetry\s*:/, "a failed read's button is the retry the screen gave it");
+  assert.match(src, /<Button variant="secondary" onClick=\{onPress\}>/);
+});
+
+// --- 22 Nov 2026: each screen names itself and says where it sits ---------------------------------------------------------------
+
+test("each screen uses its own noun and its own way back: the source's panels go to the Library, the upload screen to Home", () => {
+  assert.match(summary, /thing="summary" back="library"/);
+  assert.match(quiz, /thing="quiz" back="library"/);
+  assert.match(cards, /thing="flashcards" plural back="library"/, "flashcards are plural: These flashcards aren't here any more.");
+  assert.match(live, /thing=\{reader\.noun\} back="library"/, "the source's own word: audio, video or recording");
+  assert.match(upload, /reason=\{lost\}\s*thing=\{kind\}\s*back="home"/, "the upload screen sits under Home and names what is being added");
+});
+
+test("the upload screen says the more specific of its two watchers' reasons", () => {
+  assert.match(upload, /const lost = mostSpecific\(lostSource, lostTranscript\);/);
+});
+
+test("the summary says it in BOTH places it can appear (instead of the first batch's spinner, and under sections already written), with the summary's own noun", () => {
+  const all = [...summary.matchAll(/<ConnectionLost reason=\{lost\} thing="summary" back="library" onRetry=\{refresh\} \/>/g)];
+  assert.equal(all.length, 2);
+  assert.equal([...summary.matchAll(/<ConnectionLost /g)].length, 2, "and there is no third, spelled differently");
 });
