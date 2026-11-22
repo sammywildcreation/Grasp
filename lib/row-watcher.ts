@@ -23,7 +23,52 @@
  *   5. A failing fetch is reported once per streak and never thrown. The old
  *      hook discarded the error, so a poll that could never succeed looked
  *      exactly like a job that had not finished.
+ *   6. A row that WAS there and is now empty is a failed read too (22 Nov 2026).
+ *      A session that is simply gone makes row-level security return no row, not an
+ *      error, so the watcher used to ignore it and the screen froze on its last
+ *      working message: the same silence rule 5 closed, by another door. It is
+ *      counted in the same streak and reported the same way, with the reason as
+ *      far as it can be known (`RowGoneError.kind`). A row that was NEVER seen is
+ *      not gone: a screen watching for a job that has not been created yet sees
+ *      nothing, correctly.
  */
+
+/**
+ * Why a row that was there is no longer readable, as far as the watcher can tell.
+ *
+ * - `deleted`: a DELETE event for this very row arrived. Certain.
+ * - `session`: the check after an empty read found no usable session. The row is very likely still there; the reader can no
+ *   longer see it.
+ * - `missing`: the session is fine and the row is not. Almost surely deleted (the source was deleted in another tab), but not
+ *   proved, because no event said so.
+ * - `unknown`: the check itself could not answer (usually the network). The safer reading is applied: it is reported like the rest.
+ *
+ * All four are REPORTED. Nothing here decides the words a screen shows; today every screen uses the one existing notice.
+ */
+export type RowGoneKind = "deleted" | "session" | "missing" | "unknown";
+
+export class RowGoneError extends Error {
+  readonly kind: RowGoneKind;
+  constructor(kind: RowGoneKind) {
+    super(`the row is no longer readable (${kind})`);
+    this.name = "RowGoneError";
+    this.kind = kind;
+  }
+}
+
+/**
+ * Turns the answer of "is there still a session?" into a kind. `error` is what the auth check returned, `user` whether it found
+ * someone. A refusal that says there is no session (or 401 / 403) is a dead session; any other failure is that the check could not run.
+ */
+export function classifyAuthCheck(result: { user: unknown; error: { name?: string; status?: number; message?: string } | null }): Exclude<RowGoneKind, "deleted"> {
+  const { user, error } = result;
+  if (error) {
+    const dead =
+      error.name === "AuthSessionMissingError" || error.status === 401 || error.status === 403 || /session|jwt|token/i.test(error.message ?? "");
+    return dead ? "session" : "unknown";
+  }
+  return user ? "missing" : "session";
+}
 export type RowWatcherDeps<T> = {
   /** The catch-up and poll read. Throws if the read failed. */
   fetchRow: () => Promise<T | null>;
@@ -31,7 +76,7 @@ export type RowWatcherDeps<T> = {
    * Opens the channel. `onRow` receives every change; `onSubscribed` is called
    * once the channel is live. Returns the function that closes it.
    */
-  subscribe: (onRow: (row: T) => void, onSubscribed: () => void) => () => void;
+  subscribe: (onRow: (row: T) => void, onSubscribed: () => void, onDeleted?: () => void) => () => void;
   /** Runs `fn` every `ms` until the returned function is called. */
   every: (fn: () => void, ms: number) => () => void;
   isTerminal: (row: T) => boolean;
@@ -60,6 +105,11 @@ export type RowWatcherDeps<T> = {
    * is not announced as an outage.
    */
   reportAfter?: number;
+  /**
+   * Asked once, when a row that was seen has read empty `reportAfter` times in a row, to say why (see `RowGoneKind`). Without it
+   * the reason is `unknown`. It must not throw; if it does the reason is `unknown`.
+   */
+  whyGone?: () => Promise<Exclude<RowGoneKind, "deleted">>;
   pollMs: number;
   /** Diagnostics only; see lib/watch-debug.ts. Never changes behaviour. */
   trace?: (event: string, detail?: Record<string, unknown>) => void;
@@ -74,6 +124,10 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
   /** Reads that failed in a row, and whether `onError` has been called for this streak. */
   let failures = 0;
   let reported = false;
+  /** Whether a row has ever been delivered, by an event or a read: "gone" only means something for a row that was there. */
+  let seen = false;
+  /** Set while the report in force is a row-gone one, so a row arriving again can take it down. */
+  let goneReported = false;
 
   const trace = deps.trace ?? (() => {});
 
@@ -99,10 +153,39 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
     }
     const terminal = deps.isTerminal(row);
     trace("row-delivered", { via, terminal, row });
+    seen = true;
+    if (goneReported) {
+      // The row is readable again (re-created, or the session came back): the message that said it was not goes.
+      goneReported = false;
+      reported = false;
+      failures = 0;
+      deps.onRecover?.();
+    }
     deps.onRow(row);
     if (terminal) pausePoll();
     else resumePoll();
   };
+
+  /** Counts one failed read, and tells the caller when the streak is long enough. Never throws. */
+  async function failed(error: unknown, gone: boolean) {
+    failures += 1;
+    if (reported || failures < (deps.reportAfter ?? 1)) return;
+    reported = true;
+    if (!gone) {
+      deps.onError?.(error);
+      return;
+    }
+    let kind: Exclude<RowGoneKind, "deleted"> = "unknown";
+    try {
+      kind = (await deps.whyGone?.()) ?? "unknown";
+    } catch {
+      kind = "unknown";
+    }
+    // The row came back, or the watcher closed, while the reason was being worked out.
+    if (closed || !reported) return;
+    goneReported = true;
+    deps.onError?.(new RowGoneError(kind));
+  }
 
   async function fetchNow() {
     if (closed) return;
@@ -111,19 +194,21 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
     let row: T | null;
     try {
       row = await deps.fetchRow();
-      failures = 0;
-      if (reported) {
-        reported = false;
-        if (!closed) deps.onRecover?.();
-      }
     } catch (e) {
       trace("fetch-error", { error: String((e as Error)?.message ?? e) });
-      failures += 1;
-      if (!reported && failures >= (deps.reportAfter ?? 1)) {
-        reported = true;
-        deps.onError?.(e);
-      }
+      await failed(e, false);
       return;
+    }
+    if (!closed && !row && seen && eventSeq === seqAtStart) {
+      // It was here and now it is not, and no event has said otherwise meanwhile: a failed read, not a quiet success.
+      trace("fetch-gone", { failures: failures + 1 });
+      await failed(null, true);
+      return;
+    }
+    failures = 0;
+    if (reported && !goneReported) {
+      reported = false;
+      if (!closed) deps.onRecover?.();
     }
     if (closed || !row) {
       trace("fetch-empty", { closed, row });
@@ -157,6 +242,16 @@ export function createRowWatcher<T>(deps: RowWatcherDeps<T>) {
             }
           }
           await fetchNow();
+        },
+        () => {
+          // A DELETE for this very row (the caller has already checked it is this one). Definite, so no streak.
+          eventSeq += 1;
+          trace("event-deleted", { seen });
+          if (closed || !seen || reported) return;
+          reported = true;
+          goneReported = true;
+          pausePoll();
+          deps.onError?.(new RowGoneError("deleted"));
         },
       );
       // Polling is the backstop, not the mechanism, and it starts at once: the

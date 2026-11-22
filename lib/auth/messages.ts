@@ -9,6 +9,7 @@
  *   OTP — enter code       5647:7354
  *   OTP — wrong code       5647:7726
  *   OTP — code expired     5647:7912
+ *   Session expired        5647:8656 (light), 5656:9025 (dark)
  */
 export const authCopy = {
   greeting: "Hello There",
@@ -61,6 +62,16 @@ export const authCopy = {
       "Codes last 10 minutes. Ask for a new one and we will email it straight away.",
     expiredHint: "The old code no longer works, even if you find it later.",
     expiredSubmit: "Send a new code",
+  },
+
+  /**
+   * "Session expired", verbatim. The second sentence makes two promises the product cannot always keep: that the person was away, and
+   * that everything they had open is saved (an unsaved recording lives only in its tab). It is the design's wording, used as drawn.
+   */
+  sessionEnded: {
+    title: "You've been signed out",
+    body: "You were away long enough that we ended the session. Everything you had open is saved.",
+    action: "Sign in again",
   },
 
   panel: {

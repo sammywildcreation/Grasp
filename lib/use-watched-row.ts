@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
+import { classifyAuthCheck, createRowWatcher, createStartGate, RowGoneError } from "@/lib/row-watcher";
 import { openWatchChannel } from "@/lib/watch-channel";
 import { connectionMonitor } from "@/lib/connection-state";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
@@ -135,7 +135,9 @@ export function useWatchedRow<T extends Record<string, unknown>>({
       // The offline banner's evidence (lib/connection-state.ts): a failure streak asks the monitor to check, a recovery proves a route.
       onError: (error) => {
         console.warn(`useWatchedRow: reading ${table} failed —`, error);
-        connectionMonitor().readsFailed(connectionKey);
+        // A row that is gone for a reason we KNOW (a dead session, a deleted row) is not evidence about the network, so it does not
+        // ask the monitor to check; an unexplained one still might be.
+        if (!(error instanceof RowGoneError) || error.kind === "unknown") connectionMonitor().readsFailed(connectionKey);
         onErrorRef.current?.(error);
       },
       onRecover: () => {
@@ -159,7 +161,12 @@ export function useWatchedRow<T extends Record<string, unknown>>({
         if (error) throw error;
         return data as T | null;
       },
-      subscribe: (deliver, subscribed) =>
+      // Asked only after a row that was there has read empty twice: is there still a session? (22 Nov 2026)
+      whyGone: async () => {
+        const { data, error } = await supabase.auth.getUser();
+        return classifyAuthCheck({ user: data?.user ?? null, error });
+      },
+      subscribe: (deliver, subscribed, onDeleted) =>
         openWatchChannel<T>(supabase, {
           table,
           filter,
@@ -168,6 +175,15 @@ export function useWatchedRow<T extends Record<string, unknown>>({
           // channel. See lib/watch-channel.ts.
           instance,
           deliver,
+          // The filter is broad (a source's activities are every kind), so a DELETE counts only if what went is THIS watch's row. When
+          // Realtime cannot say (it carries only the key), it is ignored here and the empty read finds it.
+          deleted: (old) => {
+            if (String(old[column]) !== value) return;
+            for (const [key, val] of Object.entries(matchJson ? JSON.parse(matchJson) : {})) {
+              if (String(old[key]) !== String(val)) return;
+            }
+            onDeleted?.();
+          },
           subscribed,
           log,
         }),

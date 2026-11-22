@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isSupabaseConfigured, supabaseEnv } from "./env";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isStyleguideClosed, isStyleguidePath, rootDestination } from "../route-gate";
+import { hadSessionCookie, loginRedirectParams } from "../auth/session-ended";
 
 /**
  * auth-js keeps the key set in a module-level cache shared by every client in
@@ -128,7 +129,10 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublic(pathname)) {
     const redirect = request.nextUrl.clone();
     redirect.pathname = "/login";
-    redirect.searchParams.set("next", pathname);
+    // Same redirect, same `next`. The one addition: when the browser brought a session that no longer verifies, the sign-in screen
+    // says so (lib/auth/session-ended.ts). A visitor with no session cookie, or one who signed out, gets the plain screen.
+    const ended = hadSessionCookie(request.cookies.getAll().map((c) => c.name));
+    for (const [key, value] of loginRedirectParams(pathname, ended)) redirect.searchParams.set(key, value);
     return NextResponse.redirect(redirect);
   }
 

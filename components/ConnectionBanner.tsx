@@ -14,7 +14,11 @@ import {
  *
  * Taken from the frame, nothing invented: a pill (radius 999) of `text/strong-950` (the frame binds the INK token as the ground, so it
  * is the page's ink in light and white in dark) with `text/white-0` text in Onest Medium 14/20, padding 11 / 18 / 11 / 16, a 10px gap,
- * an 8px `state/error/base` dot before the text, and a `0 8 24 -8` shadow at 18% black. The words are the frame's, verbatim.
+ * an 8px `state/error/base` dot before the text, and a `0 8 24 -8` shadow at 18% black.
+ *
+ * **The words are Sam's of 22 Nov 2026, NOT the frame's.** The frame says "Grasp keeps everything and syncs the moment you're back", which promises
+ * what the product does not do (an upload cut mid-transfer does not resume; a recording that is not saved yet lives only in its tab). The
+ * sentence below is true of both. The frame is not changed here; Sam updates Figma himself.
  *
  * **Not dismissable, and goes by itself.** Dismissing a true statement helps nobody. What decides "offline", and why it is not
  * `navigator.onLine` alone, is in `lib/connection-state.ts`.
@@ -30,7 +34,7 @@ import {
  *
  * Announced to screen readers through a live region that is always in the tree: one inserted already full is not reliably read.
  */
-export const OFFLINE_COPY = "You're offline. Grasp keeps everything and syncs the moment you're back.";
+export const OFFLINE_COPY = "You're offline. Keep this tab open — anything still running will wait for your connection.";
 
 /** The pill alone, so the style guide can show it without a connection. */
 export function OfflinePill() {

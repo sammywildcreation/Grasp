@@ -42,12 +42,18 @@ export function openWatchChannel<T>(
     /** Unique per watcher. */
     instance: number | string;
     deliver: (row: T) => void;
+    /**
+     * A DELETE arrived; `old` is what Realtime knows of the row that went (with `replica identity full`, every column; otherwise only
+     * the key). Without this a DELETE used to be handed to `deliver` as `new`, which for a delete is an EMPTY object: a screen was told
+     * "here is the row" and given nothing. Deletes never reach `deliver` now.
+     */
+    deleted?: (old: Record<string, unknown>) => void;
     subscribed: () => void;
     /** The probe. Gets `channel-open` (with the topic) and `channel-status`. */
     log?: (event: string, detail?: Record<string, unknown>) => void;
   },
 ): () => void {
-  const { table, filter, value, instance, deliver, subscribed, log } = opts;
+  const { table, filter, value, instance, deliver, deleted, subscribed, log } = opts;
   const topic = watchChannelTopic(table, value, instance);
   // Named in the trace before anything can throw, so the watcher that refused is
   // visible: it is the one with a channel-open and no channel-status after it.
@@ -59,9 +65,13 @@ export function openWatchChannel<T>(
     // filter, as a system message — it is the only place that shows up, so the
     // probe records every one.
     .on("system", {}, (payload) => log?.("channel-system", { topic, payload }))
-    .on("postgres_changes", { event: "*", schema: "public", table, filter }, ({ new: row }) =>
-      deliver(row as T),
-    )
+    .on("postgres_changes", { event: "*", schema: "public", table, filter }, (payload) => {
+      if (payload.eventType === "DELETE") {
+        deleted?.((payload.old ?? {}) as Record<string, unknown>);
+        return;
+      }
+      deliver(payload.new as T);
+    })
     .subscribe((status, error) => {
       log?.("channel-status", {
         topic,

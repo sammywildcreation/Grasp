@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { AuthForm } from "@/components/AuthForm";
+import { SessionEnded } from "@/components/SessionEnded";
 import { Notice } from "@/components/Notice";
 import { authCopy } from "@/lib/auth/messages";
 import { FAILED_VALUE } from "@/lib/auth/oauth";
+import { SESSION_ENDED_PARAM, isSessionEnded } from "@/lib/auth/session-ended";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export const metadata = { title: "Sign in — Grasp" };
@@ -12,7 +14,7 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { next, oauth } = await searchParams;
+  const { next, oauth, [SESSION_ENDED_PARAM]: session } = await searchParams;
 
   // Developer-facing, not product copy: without keys nothing on this screen
   // can work, and a silent failure on submit is worse than saying so.
@@ -24,6 +26,11 @@ export default async function LoginPage({
         are in <code>supabase/README.md</code>.
       </Notice>
     );
+  }
+
+  // Sent here because a session that existed no longer verifies (the proxy says so): say why, then the button goes to the form.
+  if (isSessionEnded(session)) {
+    return <SessionEnded next={typeof next === "string" ? next : undefined} />;
   }
 
   return (

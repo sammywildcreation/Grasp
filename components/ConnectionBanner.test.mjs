@@ -24,9 +24,12 @@ const apos = (s) => s.replace(/&#x27;/g, "'");
 
 // --- the banner, against the frame ----------------------------------------------------------------------------------
 
-test("the words are the frame's, verbatim", () => {
-  assert.equal(OFFLINE_COPY, "You're offline. Grasp keeps everything and syncs the moment you're back.");
-  assert.match(apos(renderToStaticMarkup(createElement(OfflinePill))), /You're offline\. Grasp keeps everything and syncs the moment you're back\./);
+test("the words are Sam's of 22 Nov 2026, verbatim, and no longer promise anything the product does not do", () => {
+  // CHANGED ON PURPOSE (22 Nov 2026): the frame's sentence promised syncing and keeping everything, which an upload cut mid-transfer and an
+  // unsaved recording contradict. Sam replaced it and updates Figma himself.
+  assert.equal(OFFLINE_COPY, "You're offline. Keep this tab open — anything still running will wait for your connection.");
+  assert.match(apos(renderToStaticMarkup(createElement(OfflinePill))), /You're offline\. Keep this tab open — anything still running will wait for your connection\./);
+  assert.doesNotMatch(OFFLINE_COPY, /keeps everything|syncs/);
 });
 
 test("the pill is the frame's: radius 999, the ink token as the ground, white-0 text, Onest Medium 14/20, 11/18/11/16, a 10px gap, an 8px error dot, the shadow", () => {
@@ -133,10 +136,14 @@ test("the in-app 404 is a panel for the (app) layout's content slot (so the side
   assert.doesNotMatch(html, /min-h-dvh|<main/, "no page-sized frame: it fills the slot the layout gives it");
 });
 
-test("the in-app 404 applies the remembered theme itself, because a notFound() page is client-rendered where the inline script never runs; the root 404 does not need to", () => {
+test("both 404s apply the remembered theme themselves, because a notFound() thrown by a page is client-rendered where the inline script never runs", () => {
   const app = read("../app/(app)/not-found.tsx");
   assert.match(app, /<ApplyRememberedTheme \/>/);
-  assert.doesNotMatch(read("../app/not-found.tsx"), /ApplyRememberedTheme/);
+  // CHANGED ON PURPOSE (22 Nov 2026): the root 404 used to be left alone; Sam asked for the same call there (a page-thrown notFound() that
+  // falls to it came out light in dark mode). It renders nothing, so the root 404's markup test below is unedited.
+  const root = read("../app/not-found.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(root, /import \{ ApplyRememberedTheme \} from "@\/components\/ApplyRememberedTheme";/);
+  assert.match(root, /<main className="flex min-h-dvh flex-col p-2">\s*<ApplyRememberedTheme \/>/);
   const c = read("./ApplyRememberedTheme.tsx");
   assert.match(c, /useLayoutEffect\(\(\) => \{\s*applyTheme\(getTheme\(\)\);\s*\}, \[\]\);/, "a layout effect: before the first paint, so no flash");
   assert.match(c, /return null;/);
@@ -145,7 +152,7 @@ test("the in-app 404 applies the remembered theme itself, because a notFound() p
 
 test("OFFLINE, the view renders the pill in its row AND says it once in the live region (the connected banner always starts online on the server)", () => {
   const html = renderToStaticMarkup(createElement(ConnectionBannerView, { offline: true }));
-  assert.match(apos(html), /<div role="status" class="sr-only">You're offline\. Grasp keeps everything and syncs the moment you're back\.<\/div>/, "the live region carries the copy");
+  assert.match(apos(html), /<div role="status" class="sr-only">You're offline\. Keep this tab open — anything still running will wait for your connection\.<\/div>/, "the live region carries the copy");
   assert.match(html, /<div aria-hidden="true" class="order-first flex justify-center px-2 pt-2 lg:pt-0 xl:order-last xl:px-0">/, "the pill's row is hidden from assistive tech and placed by order");
   assert.match(html, /<div class="flex max-w-full items-center gap-2\.5 rounded-full bg-text-strong-950 /, "the pill itself: round, on the ink token");
   assert.equal([...apos(html).matchAll(/You're offline/g)].length, 2, "once for the live region, once for the pill, never a third copy");

@@ -30,7 +30,7 @@ Written 11 Nov 2026 (failure-state audit added 19 Nov) from Sam's Figma file (`w
 | 🚧 New screens | OTP — verified | built, unverified | Verifying lands on the dashboard; whether a separate "verified" moment is drawn in the app was not checked. |
 | 🚧 New screens | Reset link expired | superseded | Sam, 12 Nov: reset is by code, not link. The frame became the **wrong-or-expired CODE** state on the code screen ("That code isn't right, or it has expired.", with Resend code); the design should be updated to match. |
 | 🚧 New screens | Google sign-in failed | built, unverified (copy is mine) | No frame. If the round trip breaks, the person is back on the screen they started from with one line under the Google button: "Google sign-in didn't finish. Try again, or use your email." **Cancelling at Google's screen is not a failure and shows nothing.** |
-| 🚧 New screens | Session expired | not built | No screen and no message. The proxy redirects to `/login?next=<path>` and login honours `next`, so the person lands back where they were after signing in, but nothing ever says why they were sent out. See "What happens today" below. |
+| 🚧 New screens | Session expired | built (22 Nov), verified in a browser, not with a real expired session | The proxy's redirect is unchanged (`/login?next=<path>`); when an auth cookie came with the request and no longer verifies it adds `&session=ended` and the sign-in page shows the frame's screen (`components/SessionEnded.tsx`). Two of its sentences are not always true: see CLAUDE.md, "A row that vanishes, and a sign-in screen that says why". |
 
 ## Home and navigation
 
@@ -214,7 +214,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Generation failed — summary | built but never verified | ~~A start that cannot reach the server leaves "Writing the summary..." on screen for ever~~ fixed 19 Nov (caught like quiz and flashcards). Never seen. |
 | **Connection and session** | | |
 | Offline — dashboard banner | built (21 Nov), app-wide | `lib/connection-state.ts` + `components/ConnectionBanner.tsx`; shown when the browser says offline, or when failed reads are confirmed by a failed probe. Not dismissable. |
-| Session expired | not built | No message; silent redirect to login. |
+| Session expired | built (22 Nov) | `SessionEnded`, shown by `/login?session=ended&next=...`; the redirect is the same one as before. |
 | **Auth failures** | | |
 | Google sign-in failed | built but never verified | Copy is mine; no frame. Cancelling at Google correctly shows nothing. |
 | Reset link expired | built but never verified (superseded) | Reset is by code now; the frame became "That code isn't right, or it has expired." The frame needs updating. |
@@ -278,7 +278,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Transcription | Failed, paused for the daily limit ("Transcription is paused"), no speech found (built, unverified; real Groq 429 never seen). |
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
-| Account | Session expired: **not built** (silent redirect; see the audit above). Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
+| Account | Session expired: **built (22 Nov)**; the redirect says why when a session existed. A dead session mid-job also reaches the waiting screen now (an empty row is a failed read). Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
 | Network | Offline banner: **built (21 Nov)**, app-wide; watcher read failures also feed it as evidence (a probe decides), and the screens' own "couldn't reach the server" notice is unchanged. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections
