@@ -42,7 +42,7 @@ Written 11 Nov 2026 (failure-state audit added 19 Nov) from Sam's Figma file (`w
 | 🚧 New screens | First run — sample document | not built | See above. |
 | 🚧 New screens | Dashboard — library reworked | built, unverified | The Library snippet on Home (one Library block, no Recent beside it; the ruling of 27 Sep). |
 | 🚧 New screens | Account menu — open | not built | The sidebar account row is the only way out (sign-out, theme switch). No menu. |
-| 🚧 New screens | Offline — dashboard banner | not built (19 Nov: checked) | No `navigator.onLine`, no `online`/`offline` listener, no banner, no toast: nothing in `app/`, `components/` or `lib/` asks whether the browser is connected. |
+| 🚧 New screens | Offline — dashboard banner | built, app-wide (21 Nov), unverified on a handset | `ConnectionBanner` in `AppShell`, on every screen of the app, from `lib/connection-state.ts`: the browser's `offline` event, plus failed watched reads that trigger a probe of the app's own origin. A row, not the frame's overlay (see CLAUDE.md, "The offline banner"). |
 | 🚧 New screens | Share sheet | superseded | Sam, 11 Nov: he does not yet know what would be shared. The Share button is **removed** from the source header; it returns when sharing is designed. |
 | 🚧 New screens | Toasts — specimen | partial | The `Toast` component exists and is used ("Copied"); the specimen's other toasts have nothing that raises them. |
 | 🚧 New screens | Focus states and keyboard order | not built | A design reference, not a screen; focus is handled per component and not audited as a whole. |
@@ -213,7 +213,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Generation failed — quiz | built but never verified | The first-quiz failure screen has never been seen (a failed replacement was forced and verified). A failed Cancel is silent. |
 | Generation failed — summary | built but never verified | ~~A start that cannot reach the server leaves "Writing the summary..." on screen for ever~~ fixed 19 Nov (caught like quiz and flashcards). Never seen. |
 | **Connection and session** | | |
-| Offline — dashboard banner | not built | No connectivity detection of any kind. |
+| Offline — dashboard banner | built (21 Nov), app-wide | `lib/connection-state.ts` + `components/ConnectionBanner.tsx`; shown when the browser says offline, or when failed reads are confirmed by a failed probe. Not dismissable. |
 | Session expired | not built | No message; silent redirect to login. |
 | **Auth failures** | | |
 | Google sign-in failed | built but never verified | Copy is mine; no frame. Cancelling at Google correctly shows nothing. |
@@ -279,7 +279,7 @@ Read-only audit before the failure states are built. Method: SCREENS.md first, t
 | Recording | Mic blocked / missing / busy / unsupported; couldn't save; mic lost mid-recording (built, unverified). |
 | Playback | "can't play yet" notice for audio; chosen-file mismatch for video (built, unverified). |
 | Account | Session expired: **not built** (silent redirect; see the audit above). Google sign-in failed: built (one line, copy is mine). A wrong, expired or used reset code is built (one state). |
-| Network | Offline banner: **not built**; no connectivity detection exists, and watcher read failures are `console.warn` only. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
+| Network | Offline banner: **built (21 Nov)**, app-wide; watcher read failures also feed it as evidence (a probe decides), and the screens' own "couldn't reach the server" notice is unchanged. A failed mid-quiz save is silent by design; a failed Cancel says nothing (known gap). |
 
 ## Every empty state, across sections
 

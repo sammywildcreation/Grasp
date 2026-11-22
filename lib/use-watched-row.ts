@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { createRowWatcher, createStartGate } from "@/lib/row-watcher";
 import { openWatchChannel } from "@/lib/watch-channel";
+import { connectionMonitor } from "@/lib/connection-state";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
 
 /** Untuned: two failed reads in a row (about eight seconds at the default poll) before a screen is told. */
@@ -116,6 +117,7 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     const value = filter.slice(filter.indexOf("eq.") + 3);
     const watchKey = `${table}|${filter}|${matchJson}`;
     const instance = nextInstanceId();
+    const connectionKey = `watch:${instance}`;
     const log = (event: string, detail?: Record<string, unknown>) =>
       trace("watcher", event, { instance, ...detail });
     log("hook-effect-open", { watchKey, enabled, pollMs });
@@ -130,11 +132,16 @@ export function useWatchedRow<T extends Record<string, unknown>>({
       claimStart: () => startGate.current.claim(watchKey),
       // Two in a row: a poll is every 4 seconds, and one dropped read on a weak connection is not an outage.
       reportAfter: FAILED_READS_BEFORE_REPORT,
+      // The offline banner's evidence (lib/connection-state.ts): a failure streak asks the monitor to check, a recovery proves a route.
       onError: (error) => {
         console.warn(`useWatchedRow: reading ${table} failed —`, error);
+        connectionMonitor().readsFailed(connectionKey);
         onErrorRef.current?.(error);
       },
-      onRecover: () => onRecoverRef.current?.(),
+      onRecover: () => {
+        connectionMonitor().readsRecovered(connectionKey);
+        onRecoverRef.current?.();
+      },
       onStartError: (error) => {
         console.warn(`useWatchedRow: starting the job for ${table} failed —`, error);
         onStartErrorRef.current?.(error);
@@ -171,6 +178,7 @@ export function useWatchedRow<T extends Record<string, unknown>>({
     watcher.open();
 
     return () => {
+      connectionMonitor().readsGone(connectionKey);
       log("hook-effect-cleanup", {
         wasCurrent: watcherRef.current === watcher,
       });

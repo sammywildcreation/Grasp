@@ -31,6 +31,7 @@ import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { GeneratingPanel } from "@/components/GeneratingPanel";
 import { ConnectionLost } from "@/components/ConnectionLost";
+import { OfflinePill } from "@/components/ConnectionBanner";
 import { GetStarted } from "@/components/GetStarted";
 import { ToolHistoryCard } from "@/components/ToolHistoryCard";
 import { FlashcardSetupPreview } from "@/components/FlashcardSetupPreview";
@@ -1391,6 +1392,24 @@ State the counterfactual and how confident you are in it.`}
               {s.node}
             </div>
           ))}
+        </div>
+      </Block>
+
+      <Block title="Offline banner — the pill, and beside a screen that already says it">
+        {/* "Offline — dashboard banner" (5624:8194 / 5644:12408). In the app it is a row under the page (top of the content below xl),
+            never an overlay; the connection logic decides when it shows (lib/connection-state.ts). Here it is the pill alone, and
+            the one combination that is reported rather than decided: offline while a screen shows "We couldn't reach the server". */}
+        <div className="flex flex-col gap-4">
+          <div className="flex justify-center">
+            <OfflinePill />
+          </div>
+          <div className="flex w-114 max-w-full flex-col gap-2 rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+            <p className="text-micro-label uppercase tracking-wide text-text-sub-600">both at once</p>
+            <ConnectionLost />
+            <div className="flex justify-center pt-1">
+              <OfflinePill />
+            </div>
+          </div>
         </div>
       </Block>
     </div>

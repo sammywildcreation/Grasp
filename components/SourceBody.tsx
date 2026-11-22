@@ -46,6 +46,7 @@ import { READ_FOLLOW_EVENT, spokenText } from "@/lib/reading";
 import type { PageText } from "@/lib/search";
 import { serverSpeechState, webSpeaker } from "@/lib/speech-web";
 import { EMPTY_CAPTURE, selectionCapture } from "@/lib/selection-capture";
+import { BANNER_OFFSET_VAR } from "@/lib/connection-state";
 import {
   sourcePageId,
   SOURCE_ACTIVITY_EVENT,
@@ -771,7 +772,9 @@ function SourceBodyInner({
               : "visible translate-y-0"
         }`}
         style={{
-          top: `${Math.max(chromeHeight, 96)}px`,
+          // Plus the offline banner's height while it pushes the page down (below xl it is a row at the top): this is measured from the
+          // top of the viewport, so without it the expanded sheet would sit over the chrome by exactly the banner's height.
+          top: `calc(${Math.max(chromeHeight, 96)}px + var(${BANNER_OFFSET_VAR}, 0px))`,
           // A drag follows the finger from wherever the sheet is resting. Unset at rest and always
           // unset from xl, where nothing drags.
           // (Tailwind 4 sets `translate`, not `transform`, so this has to restate where the bar rests.)

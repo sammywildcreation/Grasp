@@ -51,7 +51,8 @@ test("the component imports only the existing Notice and Button", () => {
 
 test("the hook passes the failure, the recovery and a failed start through to the caller, and still warns", () => {
   assert.match(hook, /onErrorRef\.current\?\.\(error\)/);
-  assert.match(hook, /onRecover: \(\) => onRecoverRef\.current\?\.\(\)/);
+  // CHANGED ON PURPOSE (21 Nov 2026): the hook also reports the recovery to the connection monitor (the offline banner), so it is a block now.
+  assert.match(hook, /onRecover: \(\) => \{[\s\S]*?onRecoverRef\.current\?\.\(\);\s*\}/);
   assert.match(hook, /onStartErrorRef\.current\?\.\(error\)/);
   assert.match(hook, /console\.warn\(`useWatchedRow: reading/);
   assert.match(hook, /reportAfter: FAILED_READS_BEFORE_REPORT/);
