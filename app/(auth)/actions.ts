@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
-import { callbackUrl, cleanFrom, originFromHeaders, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
+import { callbackUrl, cleanFrom, originFromHeaders, safeNext, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
 import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
@@ -24,7 +24,9 @@ export async function signIn(
 ): Promise<AuthState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "/home");
+  // The page to return to, if it is a path inside this app. `safeNext` is the one validator (the Google callback uses it too): a value
+  // that could leave the site (`//evil.com`, `/\evil.com`, `https://…`) is never followed, and the person lands on Home instead.
+  const next = safeNext(formData.get("next")) ?? "/home";
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
@@ -38,7 +40,7 @@ export async function signIn(
   }
 
   revalidatePath("/", "layout");
-  redirect(next.startsWith("/") ? next : "/home");
+  redirect(next);
 }
 
 export async function signUp(
