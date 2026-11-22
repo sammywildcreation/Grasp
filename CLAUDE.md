@@ -507,9 +507,68 @@ fixed with the existing Notice and secondary Button and a sentence the product a
   (a real failed read, two polls, the screen changing, the connection returning, the screen recovering) is covered by the watcher tests and the source pins, not by a
   browser run. **A session that has really expired was only partly covered:** an expired token makes the read an error (reported), but a read that RLS simply returns empty
   (no session at all) is a `null` row, which the watcher ignored, so that case stayed silent. **SUPERSEDED 22 Nov 2026: it is reported now, see "A row that vanishes, and a sign-in screen that says why".**
-- **NOT fixed, reported (needs Sam): the orphan `pending` source row.** A failed or dropped upload leaves the row `createUpload` inserted (only recordings clean up),
-  and the Library has no status filter, so it shows there. It now also applies to an upload whose job-start failed visibly. A product decision: delete on failure,
-  hide pending rows, or keep them as "unfinished".
+- **The orphan `pending` source row. RULED AND BUILT 22 Nov 2026: see "Upload failures" below.** (It was reported here as needing Sam.)
+
+### Upload failures: one screen, a cause for each, a retry that keeps the file (22 Nov 2026, Sam's rulings)
+
+From the frames "Upload failed — retry" (light `5624:6828`, dark `5644:10987`) and "Upload rejected — too large" (light `5624:7036` with the inline line `5626:7058`, dark
+`5644:11199` / `5644:11372`). **Built; seen on the style guide at 1440, 390 and 360 in both themes, never through a real signed-in upload (no session here).**
+
+**THE PRINCIPLE (Sam): the sentence never narrates the buttons.** "Try again, or pick a different file" says what the two buttons already say. The sentence says what happened; the
+buttons say what to do. **THE STANDING RULE: the raw error text never reaches the user.** It goes to the console (`failWith`, `console.error("[upload] ...")`) and never to the screen.
+
+- **Every failure is sorted into ONE cause (`lib/upload-failure.ts`), and the screen is a function of the cause.** Sam's table, verbatim:
+
+  | Cause | Heading | Sentence | Buttons |
+  |---|---|---|---|
+  | `connection` (no HTTP answer: a thrown fetch, or a storage error with no status) | Upload didn't finish | The connection dropped. Your file is untouched. | Try again, Choose another file |
+  | `refused` (storage answered 400 or another refusal) | Grasp couldn't store that file | That one was refused. Another file should work. | Choose another file |
+  | `signed_out` (the action said "Not signed in.", or storage 401 or 403) | You've been signed out | the sign-in-again screen's own sentence | Sign in again |
+  | `not_started` (file up, the job did not start) | Grasp couldn't start reading it | Your file is uploaded and safe. | Try again, Choose another file |
+  | `unreadable` (the browser can no longer read the file) | That file has moved | Grasp can't open it any more — it may have been renamed, moved or changed. | Choose another file |
+  | `known` (the job failed with one of OUR coded sentences) | Upload didn't finish | that sentence | Choose another file |
+  | `other` (anything else, including every job failure we do not own a sentence for) | Upload didn't finish | Something went wrong on our side. Try again in a moment. | Try again, Choose another file |
+  | too large (413 over OUR limit, or the size check) | no screen: the red line | `<name> is 78 MB. The limit is 50 MB — try a smaller file, or split it in two.` with the limit of the file's kind | none |
+
+  **413 is split by what we know.** On a file over OUR limit for its kind it is the too-large line with the real limit. On a file INSIDE our limit it is `refused`, because storage has a
+  stricter cap of its own that we cannot name, and stating our 50 MB to someone holding a 40 MB file would be false (**Sam's rule was "use the too-large wording with the real limit"; this is the one case
+  where the real limit is not known**). 401 and 403 go to `signed_out`. A "connection" error that was really the browser failing to read the file is told apart by reading one byte of it
+  (`fileIsReadable`).
+- **"Dropped at 62%" is NOT built.** `uploadToSignedUrl` reports no progress, so there is no percentage to quote. Upload progress is a separate piece of work for Sam to decide on its own merits.
+- **Only our own sentences are shown for a failed job.** `KNOWN_FAILURE_CODES` (and any `link_*`) are the codes whose `error_message` we wrote for the reader; the rest (`download_failed`,
+  `extract_failed`, `transcription_failed`, ...) can carry a parser's or a database's own text and are `other`. A test checks every known code is one the functions write.
+- **Try again retries the UPLOAD ITSELF, never the empty picker.** `lib/upload-transfer.ts` (pure, dependencies injected, tested and mutated): the screen holds the file (a `File` is a reference to the
+  file on disk, not a copy), the ticket and, for audio and video, the squeezed copy as a Blob. A retry reuses the SAME row and the SAME token (good for two hours) and sends the bytes; with the file up it
+  restarts the JOB on the same row and uploads nothing (`restartJob`). **The squeezed copy is held and never made twice** (Sam: a failing connection means several retries, and nobody waits a minute each
+  time). Measured size of the held Blob: a two-hour file squeezes to **20.4 MB** (`npm run check:squeeze`, CLAUDE.md "Audio slice two"), which the squeeze had already built in memory; holding it is not a
+  memory risk, so the re-squeeze fallback was not needed. Nothing is held across a reload (the picker comes back). A token that has expired after hours of retries answers 401 or 403 and reads as "signed out",
+  which is Sam's mapping and slightly wrong for that rare case.
+- **THE ORPHAN ROW (Sam's ruling).** The file never reached storage: the row is DELETED (nothing to retry, nothing to show). The file is up and only the job failed: the row is KEPT.
+  When the row is deleted: storage refused it (400, 413), the file moved, and when the person abandons the upload (Choose another file, or leaving the screen while it is failed). It is NOT deleted for a dead
+  session (the delete would fail too) or while a retry is still possible. **A delete that cannot be made is kept and retried** (`lib/orphan-rows.ts`: 5, 10, 20, then 30 seconds, at most 8 tries in a row, and at
+  once on the browser's `online` event), by a queue that lives for the TAB, so leaving the upload screen does not drop it. "Already gone" and "Not signed in." count as done.
+- **THE READ FILTER, not a sweep (Sam).** A row that survives all of that (the tab closed while offline) is hidden at read time (`lib/stale-pending.ts`): `status = 'pending'` AND `created_at` more than **one hour**
+  ago is not returned by the Library, Home's snippet or the sidebar's Recent (`.or("status.neq.pending,created_at.gte.<cutoff>")`). **The predicate** is those two conditions; **the window** is an hour: a row is
+  `pending` only between its insert and the moment the job claims it, which is seconds after the file is up, so a `pending` row that old is not an upload in flight, and an hour is long enough for a slow upload of a large
+  file on mobile data. **What it cannot tell apart:** an orphan (no file) from a row whose file is up and whose job never started; it has no Storage check, so both leave the lists after the hour. No server-side
+  sweep exists or is planned (machinery to own for ever).
+- **The source page offers the retry for the one case that remains (file up, job never started).** A `pending` row older than **two minutes** (`PENDING_RETRY_AFTER_MS`: younger than that an upload may still be
+  arriving) opens `UnfinishedSource`: the same failure screen ("Grasp couldn't start reading it" / "Your file is uploaded and safe.") with Try again, which calls `startPendingSource` (the start its kind uses:
+  `extract-document`, `ingest-text`, `transcribe-source`, `ingest-link`; a row no longer `pending` has nothing to start). No Library marker, no new word, no frame.
+- **Divergences from the frames, all approved by Sam and following rules already set:** the buttons are the dark primary and the grey secondary, not the frame's orange (New source is the one orange button); the
+  sentence is `text/sub-600`, not `soft-400` (2.63:1); the badge's disc and the inline error's ground are `bg/weak-50` with the error carried on `state/error/base`, because `state/error/lighter` inverts to a solid
+  block in dark; the inline error's text is `state/error/text` (4.82:1 light, 5.20:1 dark, measured on its own ground), where the frame's `state/error/base` is 3.35:1.
+- **Scope kept narrow.** Only the too-large line uses the new box; the other inline picker errors (unsupported type, the wrong-pill sentences) keep their plain red line, since only that frame was drawn. The Record
+  tab keeps its own screens and its own copy; the only change there is that no raw error is passed to them.
+- **Existing tests changed on purpose, each a pin on code this moved (a behaviour change carries its tests):** the seven pins that read the upload screen's source (`ConnectionLost`, `DocumentFiles`, `PastedText`,
+  `UploadPills`, `squeeze`, `video`) now name `makeTicket`, `h.blob`, `runAudio`/`sendDoc`, `failWith` and `setTooLarge`; the video rule ("the file a reader chose is never on the wire") is pinned more strongly (the audio path
+  never names the document blob). No assertion about the document path's behaviour was loosened.
+- **Proof.** `lib/upload-failure.test.mjs`, `lib/upload-transfer.test.mjs` (the retry and the orphan rules run for real with fakes), `lib/orphan-rows.test.mjs`, `lib/stale-pending.test.mjs`,
+  `components/UploadFailed.test.mjs` (every cause rendered, plus the wiring pinned as source). **Scratch mutants: 98 of the cause sorting, the transfer and orphan rules, the queue, the read filter, both screens, the upload screen's wiring, the source page and the start action, all caught; 100 were written and the first pass left NINE alive: seven were real test gaps (a test that built its script from the mutated constant, handlers the markup could not show, a rendered condition pinned only by the order of strings) and are closed, and TWO are known equivalents, recorded in the runner and not run (`Number.isFinite(made) &&` before a comparison that is already false for NaN, and clearing the ticket inside `makeTicket`, which is only called when none is held).** Every other style guide block is pixel-identical to a HEAD worktree
+  (direct canvas comparison), apart from the known-animated Quiz and Flashcards sections and the Offline banner block, which sits directly below the new block and differs at a maximum channel delta of 2.
+- **NOT proved:** a real upload through a signed-in session; a real dropped connection mid-upload (the transfer rules are proved with fakes; `context.setOffline` cannot reach a signed-in page here); the real storage
+  errors' `status` values (read from storage-js's source: `StorageApiError` carries one and `StorageUnknownError` does not, not observed against this project); `functions.invoke` failing in the ways assumed;
+  a real orphan row being hidden by the PostgREST `or=` filter (the SQL it means is simple, its syntax is the claim filter's cousin and is not proved against PostgREST); Safari and Firefox; a phone.
 
 ### The three error pages (21 Nov 2026)
 

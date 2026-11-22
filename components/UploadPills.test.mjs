@@ -30,11 +30,11 @@ test("each pill's picker offers only its own kind, and its heading and format li
 test("a file of the other kind is refused before anything is squeezed, in the pill's own words; the document tab is untouched", () => {
   const handle = src.slice(src.indexOf("const handleFile = useCallback"));
   const verdict = handle.indexOf("classifyForPill(file.name, file.type, pill)");
-  const squeeze = handle.indexOf("await handleAudio(file, upload.kind)");
+  const squeeze = handle.indexOf("await runAudio(h)");
   assert.ok(verdict > -1 && verdict < squeeze, "decided first");
   assert.match(handle, /if \(!verdict\.ok && verdict\.reason === "wrong_kind"\) \{\s+setError\(verdict\.actual === "audio" \? PILL_COPY\.video\.gotAudio : PILL_COPY\.audio\.gotVideo\);\s+return;/);
   assert.match(handle, /\} else \{\s+upload = classifyUpload\(file\.name, file\.type\);/, "outside the audio tab the file is asked what it is, as before");
-  assert.match(src, /\}, \[handleAudio, tab, pill\]\);/, "and the handler follows the pressed pill");
+  assert.match(src, /\}, \[runAudio, sendDoc, tab, pill\]\);/, "and the handler follows the pressed pill");
 });
 
 test("pressing a pill clears the last error: a refusal belongs to the pill it was said about", () => {

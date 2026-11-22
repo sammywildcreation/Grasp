@@ -1,3 +1,4 @@
+import { visibleSourcesFilter } from "@/lib/stale-pending";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
@@ -41,6 +42,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const { data: recent } = await supabase
     .from("sources")
     .select("id, title")
+    .or(visibleSourcesFilter())
     .order("created_at", { ascending: false })
     .limit(5);
 

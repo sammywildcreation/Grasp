@@ -31,6 +31,9 @@ import { SourceHistory } from "@/components/SourceHistory";
 import { QuizSetupPreview } from "@/components/QuizSetupPreview";
 import { GeneratingPanel } from "@/components/GeneratingPanel";
 import { ConnectionLost } from "@/components/ConnectionLost";
+import { UploadFailed } from "@/components/UploadFailed";
+import { InlineError } from "@/components/InlineError";
+import { tooLargeMessage } from "@/lib/upload-failure";
 import { OfflinePill } from "@/components/ConnectionBanner";
 import { GetStarted } from "@/components/GetStarted";
 import { ToolHistoryCard } from "@/components/ToolHistoryCard";
@@ -1399,6 +1402,51 @@ State the counterfactual and how confident you are in it.`}
               {s.node}
             </div>
           ))}
+        </div>
+      </Block>
+
+      <Block title="Upload failures — one screen for every cause, and the too-large line">
+        {/* "Upload failed — retry" (5624:6828 / 5644:10987) and "Inline error — file too large" (5626:7058 / 5644:11372), built 22 Nov 2026.
+            Every upload failure that is not "too large" lands on the one screen, and which words it shows is a function of the CAUSE
+            (lib/upload-failure.ts); the raw error never reaches it. Each cause is shown in a box the height of the app's panel. */}
+        <div className="flex flex-wrap gap-4">
+          {(
+            [
+              { name: "the connection dropped (frame; no 'at 62%': there is no progress)", failure: { cause: "connection" } },
+              { name: "storage refused it (400)", failure: { cause: "refused" } },
+              { name: "the file is up, the job did not start", failure: { cause: "not_started" } },
+              { name: "the file moved", failure: { cause: "unreadable" } },
+              { name: "our side / anything else", failure: { cause: "other" } },
+              { name: "signed out (401, 403, 'Not signed in.')", failure: { cause: "signed_out" } },
+              { name: "the job failed with one of our sentences", failure: { cause: "known", sentence: "This audio is longer than two hours. Try a shorter one." } },
+            ] as const
+          ).map((f) => (
+            <div key={f.name} className="flex w-176 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0">
+              <p className="px-5 pt-4 text-micro-label uppercase tracking-wide text-text-sub-600">{f.name}</p>
+              <div data-upload-failure-sample className="flex min-h-96 flex-col">
+                <UploadFailed failure={f.failure} signInHref="/login?next=%2Fupload&session=ended" />
+              </div>
+            </div>
+          ))}
+          <div className="flex w-176 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+            <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">too large: a red line under the picker, not a screen</p>
+            <div className="flex flex-col items-center gap-2 py-6" data-upload-failure-sample>
+              <h2 className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">Drag and drop your document</h2>
+              <p className="text-center text-ui-label text-text-sub-600 sm:text-body">PDF, DOCX or TXT. Up to 20MB, or 5MB for text.</p>
+              <div className="mt-1 flex w-full max-w-150 justify-center">
+                <InlineError>{tooLargeMessage("impact-report.pdf", 78 * 1024 * 1024, 50 * 1024 * 1024)}</InlineError>
+              </div>
+              <Button variant="primary" className="mt-3">Browse files</Button>
+            </div>
+          </div>
+          <div className="flex w-176 max-w-full flex-col rounded-14 border border-stroke-soft-200 bg-bg-white-0 p-5">
+            <p className="mb-3 text-micro-label uppercase tracking-wide text-text-sub-600">too large: a long name on a phone-wide box</p>
+            <div className="flex flex-col items-center gap-2 py-6" data-upload-failure-sample>
+              <div className="flex w-full max-w-90 justify-center">
+                <InlineError>{tooLargeMessage("quarterly-impact-measurement-framework-final-v7-reviewed.docx", 31 * 1024 * 1024, 20 * 1024 * 1024)}</InlineError>
+              </div>
+            </div>
+          </div>
         </div>
       </Block>
 

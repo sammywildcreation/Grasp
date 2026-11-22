@@ -212,9 +212,10 @@ test("the Paste text pill starts ingestion for text, never extraction, and watch
   const du = fs.readFileSync(new URL("./DocumentUpload.tsx", import.meta.url), "utf8");
   assert.match(du, /kind === "text" \? await startTextIngest\(sourceId\)/);
   assert.match(du, /kind !== "document" && kind !== "text"/, "no transcript is watched for a text");
-  assert.match(du, /createTextUpload\(fallbackTitle\(new Date\(\)\), state\.text\.length\)/, "the title is the honest fallback, the count is of the tidied text");
+  // CHANGED ON PURPOSE (22 Nov 2026): the ticket is made by a held `makeTicket` (so Try again reuses the row), from the same title and the same count.
+  assert.match(du, /createTextUpload\(fallbackTitle\(new Date\(\)\), text\.length\)/, "the title is the honest fallback, the count is of the tidied text");
   assert.match(du, /if \(!state\.canAdd \|\| state\.text === null\) return;/, "nothing is added that cannot be");
-  assert.match(du, /setKind\("text"\);\s+setStatus\("uploading"\);/);
+  assert.match(du, /setKind\("text"\);\s+const h: Held = \{/, "the paste is held and sent through the one document path, which sets uploading");
   assert.match(du, /disabled=\{!paste\.canAdd\}|PasteText value=\{pasted\}/);
   const box = fs.readFileSync(new URL("./PasteText.tsx", import.meta.url), "utf8");
   assert.match(box, /disabled=\{!paste\.canAdd\}/, "Add text is off until the text can be added");

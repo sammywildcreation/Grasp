@@ -1,3 +1,4 @@
+import { visibleSourcesFilter } from "@/lib/stale-pending";
 import { Icon } from "@/components/Icon";
 import { LibraryList } from "@/components/LibraryList";
 import { createClient } from "@/lib/supabase/server";
@@ -34,6 +35,8 @@ export default async function LibraryPage() {
     .select(
       "id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind), transcripts(source_id)",
     )
+    // A `pending` row an hour old has no job behind it: an upload that never finished. Hidden at read time, not swept (lib/stale-pending.ts).
+    .or(visibleSourcesFilter())
     .order("created_at", { ascending: false })
     .limit(MAX_ROWS);
 

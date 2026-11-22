@@ -107,12 +107,12 @@ test("the media reader's empty tabs take a slot, used only while pending", () =>
 // --- defect 1: the upload's job-start --------------------------------------------------------------------------------
 
 test("a job-start that rejects fails the upload visibly, the way every other upload failure here does", () => {
-  const m = upload.match(/onStartError: \(e\) => \{([\s\S]*?)\n    \},/);
+  const m = upload.match(/onStartError: \(e\) => ([^\n]*),\n/);
   assert.ok(m, "the source watcher has onStartError");
-  assert.match(m[1], /setStatus\("failed"\)/);
-  assert.match(m[1], /setError\(e instanceof Error \? e\.message : String\(e\)\)/, "the same text the other catch blocks in this file use");
-  // The existing handling of a start that ANSWERS with an error is untouched.
-  assert.match(upload, /if \(!started\.ok\) \{\s*setStatus\("failed"\);\s*setError\(started\.error \?\? "Could not start processing\."\);/);
+  // CHANGED ON PURPOSE (22 Nov 2026, Sam: the raw error never reaches the screen): both ways a start can fail now end in the one `not_started` failure
+  // ("Grasp couldn't start reading it" / "Your file is uploaded and safe."), with the raw error going to the console through `failWith`.
+  assert.match(m[1], /failWith\(\{ cause: "not_started" \}, e\)/);
+  assert.match(upload, /if \(!started\.ok\) failWith\(\{ cause: "not_started" \}, started\.error\);/);
 });
 
 test("the link box's start has the same guard and ends in the failure it already shows", () => {

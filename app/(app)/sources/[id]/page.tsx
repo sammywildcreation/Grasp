@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
+import { UnfinishedSource } from "@/components/UnfinishedSource";
+import { shouldOfferStart } from "@/lib/stale-pending";
 import { OriginalNotice } from "@/components/OriginalNotice";
 import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
 import { MediaReaderLive } from "@/components/MediaReaderLive";
@@ -126,6 +128,16 @@ export default async function SourcePage({
     ]);
 
   if (!source) notFound();
+
+  // The file is up and the job never started (`pending`, and old enough not to be an upload still arriving): the page offers to start it
+  // (22 Nov 2026, Sam). Nothing else on the page can say anything true about a source with no pages and no transcript.
+  if (shouldOfferStart(source.status, source.created_at)) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+        <UnfinishedSource sourceId={source.id} kind={source.kind} hasParts={Boolean(source.has_parts)} />
+      </div>
+    );
+  }
 
   // Both of these depend on the batch above but not on each other, so they go
   // together rather than one after the other.

@@ -1,3 +1,4 @@
+import { visibleSourcesFilter } from "@/lib/stale-pending";
 import Link from "next/link";
 import { LinkBox } from "@/components/LinkBox";
 import { SourceBox } from "@/components/SourceBox";
@@ -54,6 +55,7 @@ export default async function HomePage() {
   const { data: recent } = await supabase
     .from("sources")
     .select("id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind)")
+    .or(visibleSourcesFilter())
     .order("created_at", { ascending: false })
     .limit(SNIPPET_SIZE);
 

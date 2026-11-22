@@ -5,8 +5,14 @@ import { useRouter } from "next/navigation";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Notice } from "./Notice";
+import { InlineError } from "./InlineError";
+import { UploadFailed } from "./UploadFailed";
 import { ConnectionLost } from "./ConnectionLost";
 import { lostFromError, mostSpecific, type LostReason } from "@/lib/lost";
+import { signInAgainHref } from "@/lib/auth/session-ended";
+import { createOrphanQueue } from "@/lib/orphan-rows";
+import { abandon, browserDeps, transfer, type Transfer, type TransferOutcome } from "@/lib/upload-transfer";
+import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/upload-failure";
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
@@ -25,8 +31,8 @@ import { UploadPaneHeader, UploadTabs, type SourceTab } from "./UploadTabs";
 import { LinkBox } from "./LinkBox";
 import { LINK_COPY } from "@/lib/link-box";
 import { extractThumbnail } from "@/lib/video-thumbnail";
-import { DOCUMENT_FAILED_FALLBACK, nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
-import { AUDIO_ACCEPT, DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_UNSUPPORTED, VIDEO_ACCEPT, classifyForPill, classifyUpload, documentHasParts, documentOverSizeMessage, isTimedUpload, maxBytesForUpload, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
+import { nextUploadStatus, readyDestination, workingCopy, type UploadStatus } from "@/lib/upload-status";
+import { AUDIO_ACCEPT, DOCUMENT_ACCEPT, DOCUMENT_FORMATS, DOCUMENT_UNSUPPORTED, VIDEO_ACCEPT, classifyForPill, classifyUpload, documentHasParts, isTimedUpload, maxBytesForUpload, PILL_COPY, type MediaPill, type UploadClass } from "@/lib/upload";
 import {
   formatResumeTime,
   TRANSCRIPTION_PAUSED_TITLE,
@@ -34,6 +40,65 @@ import {
 } from "@/lib/transcription-copy";
 
 type Status = UploadStatus;
+
+/**
+ * Rows whose file never arrived are deleted (22 Nov 2026, Sam), and a delete that cannot be made (the connection is what failed) is kept and tried
+ * again, for the life of the tab: see `lib/orphan-rows.ts`. One queue for the whole tab, so leaving this screen does not drop it.
+ */
+let orphans: ReturnType<typeof createOrphanQueue> | null = null;
+function orphanQueue() {
+  return (orphans ??= createOrphanQueue({
+    remove: async (id) => {
+      try {
+        const r = await deleteSource(id);
+        if (r.ok) return "done";
+        // Already gone, or the session is dead: asking again cannot change either.
+        return r.error === "That source is not yours to delete." || r.error === "Not signed in." ? "done" : "retry";
+      } catch {
+        return "retry";
+      }
+    },
+    setTimer: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimer: (h) => window.clearTimeout(h as number),
+    onOnline: (fn) => {
+      window.addEventListener("online", fn);
+      return () => window.removeEventListener("online", fn);
+    },
+  }));
+}
+
+type AudioTicket = Extract<Awaited<ReturnType<typeof createAudioUpload>>, { ok: true }>;
+type DocTicket = { sourceId: string; path: string; token: string };
+type SqueezedCopy = { blob: Blob; durationMs: number };
+type Picture = Awaited<ReturnType<typeof extractThumbnail>>;
+
+/**
+ * What the screen holds so that Try again retries the UPLOAD ITSELF and not the picker (Sam, 22 Nov 2026). A `File` is a reference to the file on disk, not
+ * a copy, so holding it costs nothing; the squeezed copy of an audio or video file is held as a Blob (about 20MB for two hours, which the squeeze had already
+ * built in memory), so a retry never squeezes again. The ticket is held too: its token is good for two hours, so a retry reuses the same row and the same
+ * token. Nothing is held across a reload; the picker comes back then. The rules for each way a transfer can fail live in `lib/upload-transfer.ts`.
+ */
+type Held =
+  | ({
+      type: "doc";
+      blob: Blob;
+      name: string;
+      limit: number;
+      makeTicket: () => Promise<{ ok: true; sourceId: string; path: string; token: string } | { ok: false; error: string }>;
+      options?: { upsert: boolean; contentType: string };
+    } & Transfer<DocTicket>)
+  | ({
+      type: "audio";
+      file: File;
+      classified: "audio" | "video";
+      squeezed: SqueezedCopy | null;
+      picture: Picture | null | undefined; // undefined: not looked for yet; null: none could be taken
+    } & Transfer<AudioTicket>);
+
+const transferDeps = () => browserDeps((id) => void orphanQueue().add(id));
+function dropRow(h: Held) {
+  abandon(h as Transfer<{ sourceId: string }>, transferDeps());
+}
 
 /**
  * Document upload, from "Document upload — file" (5590:13604).
@@ -55,6 +120,10 @@ type Status = UploadStatus;
 export function DocumentUpload({ initialTab = "document", onTabChange }: { initialTab?: SourceTab; onTabChange?: (tab: SourceTab) => void } = {}) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
+  // Why the upload did not finish, sorted into one cause (`lib/upload-failure.ts`); the raw error never reaches the screen. And the red line under the picker.
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const [tooLarge, setTooLarge] = useState<string | null>(null);
+  const held = useRef<Held | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // How far the browser has got squeezing an audio file, 0 to 100, from real progress (never a guess).
@@ -88,6 +157,26 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
 
+  /** Show a failure. The raw error (if any) goes to the console and never to the screen. */
+  const failWith = useCallback((f: Failure, raw?: unknown) => {
+    if (raw !== undefined) console.error("[upload]", raw);
+    if (held.current) held.current.failed = true;
+    setFailure(f);
+    setError(f.cause === "known" ? (f.sentence ?? null) : null);
+    setStatus("failed");
+  }, []);
+
+  // Leaving the screen while a failed upload still holds a row whose file never arrived: the row is deleted (and retried until it is). Only a FAILED upload:
+  // one still in flight might yet arrive.
+  useEffect(
+    () => () => {
+      // The value at the moment the screen goes, not at the moment this effect ran: deliberately read here.
+      const h = held.current;
+      if (h && h.failed && !h.fileUp) dropRow(h);
+    },
+    [],
+  );
+
   useEffect(() => {
     if (tab === "document") return;
     let current = true;
@@ -104,16 +193,21 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   // extraction before the channel existed, so a fast job finished before
   // anyone was listening and the screen waited forever for an event that had
   // already been emitted.
-  const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null }>({
+  const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null; error_code: string | null }>({
     table: "sources",
-    select: "status, error_message",
+    select: "status, error_message, error_code",
     filter: `id=eq.${sourceId ?? ""}`,
     enabled: Boolean(sourceId),
     isTerminal: (row) => row.status === "ready" || row.status === "failed",
     onRow: (row) => {
       setStatus((current) => nextUploadStatus(current, row.status));
       if (row.status === "failed") {
-        setError(row.error_message ?? DOCUMENT_FAILED_FALLBACK);
+        // Our own sentences are shown as they are; anything else (a parser's or a database's text) is "something went wrong on our side".
+        const f = jobFailure(row.error_code, row.error_message);
+        if (f.cause === "other") console.error("[upload] job failed:", row.error_code, row.error_message);
+        setFailure(f);
+        setError(f.cause === "known" ? (f.sentence ?? null) : null);
+        if (held.current) held.current.failed = true;
       }
       if (row.status === "ready" && sourceId) {
         router.push(readyDestination(sourceId));
@@ -123,18 +217,12 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       if (!sourceId) return;
       const started =
         kind === "text" ? await startTextIngest(sourceId) : kind !== "document" ? await startTranscription(sourceId) : await startExtraction(sourceId);
-      if (!started.ok) {
-        setStatus("failed");
-        setError(started.error ?? "Could not start processing.");
-      }
+      if (!started.ok) failWith({ cause: "not_started" }, started.error);
     },
     // `start` itself rejecting means the request never reached the server, so the job is NOT running. It used to be an unhandled
     // rejection: the source stayed pending and the screen showed the working message for ever. It fails the way every other upload
     // failure here does, with the error's own text.
-    onStartError: (e) => {
-      setStatus("failed");
-      setError(e instanceof Error ? e.message : String(e));
-    },
+    onStartError: (e) => failWith({ cause: "not_started" }, e),
     onError: (error) => setLostSource(lostFromError(error)),
     onRecover: () => setLostSource(null),
   });
@@ -162,90 +250,215 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     setStatus("processing");
     const started = await startTranscription(sourceId);
     if (!started.ok) {
-      setStatus("failed");
-      setError(started.error ?? "Could not start processing.");
+      failWith({ cause: "not_started" }, started.error);
       return;
     }
     refreshTranscript();
     refreshSource();
-  }, [sourceId, refreshTranscript, refreshSource]);
+  }, [sourceId, failWith, refreshTranscript, refreshSource]);
+
+  /**
+   * Try again once the file is up (the job did not start, or it ran and failed): start the job again on the same row. Nothing is uploaded again.
+   * The watcher starts a job only once per row, so this calls the start itself, then asks both watchers to look again.
+   */
+  const restartJob = useCallback(async () => {
+    if (!sourceId) return;
+    setFailure(null);
+    setError(null);
+    setPausedUntil(null);
+    setStatus("processing");
+    if (held.current) held.current.failed = false;
+    try {
+      const started =
+        kind === "text" ? await startTextIngest(sourceId) : kind !== "document" ? await startTranscription(sourceId) : await startExtraction(sourceId);
+      if (!started.ok) {
+        failWith({ cause: "not_started" }, started.error);
+        return;
+      }
+    } catch (e) {
+      failWith({ cause: "not_started" }, e);
+      return;
+    }
+    refreshTranscript();
+    refreshSource();
+  }, [sourceId, kind, failWith, refreshTranscript, refreshSource]);
+
+  /** What a transfer came to, onto the screen. Returns true when the file is up. The raw error (if any) goes to the console and never to the screen. */
+  const applyOutcome = useCallback(
+    (outcome: TransferOutcome, name: string, size: number, limit: number): boolean => {
+      if (outcome.kind === "uploaded") return true;
+      if (outcome.kind === "too_large") {
+        held.current = null;
+        setStatus("idle");
+        setTooLarge(tooLargeMessage(name, size, limit));
+      } else if (outcome.kind === "inline") {
+        held.current = null;
+        setStatus("idle");
+        setError(outcome.message);
+      } else {
+        failWith(outcome.failure, outcome.raw);
+      }
+      return false;
+    },
+    [failWith],
+  );
 
   /**
    * Audio: squeeze in the browser (a real percentage under "Getting your file ready"), upload the squeezed copy, and let transcription
    * start on it. A LISTENING copy follows in the background, made by the browser, for the player (it was the reader's original until
    * 9 Nov 2026); if it never arrives the source still works without playback.
+   *
+   * Runs again for Try again with what is already held: the squeezed copy is NOT made twice (a failing connection means several retries, and nobody
+   * should wait a minute for each), and the same row and token are reused.
    */
-  const handleAudio = useCallback(async (file: File, classified: "audio" | "video") => {
-    setStatus("squeezing");
-    setSqueezePercent(0);
-    let squeezed;
-    try {
-      let last = -1;
-      squeezed = await squeezeAudio(file, {
-        // Whole percents only: the encoder reports many times a second and a state update per report would cost more than the work.
-        onProgress: (f) => {
-          const pct = Math.floor(f * 100);
-          if (pct !== last) {
-            last = pct;
-            setSqueezePercent(pct);
-          }
-        },
-      });
-    } catch (e) {
-      setStatus("idle");
-      setError(squeezeErrorMessage(e, classified) ?? SQUEEZE_COPY.unreadable);
-      return;
-    }
-
-    // A video's one picture, taken from the file here: quick (a frame, not a decode of the film), and never a reason to stop. It is looked for
-    // before the source exists so the server can say what the file turned out to be: a "video" with no picture at all is stored as audio.
-    const picture = classified === "video" ? await extractThumbnail(file) : null;
-
-    setStatus("uploading");
-    try {
-      const ticket = await createAudioUpload(
-        file.name,
-        file.size,
-        file.type,
-        squeezed.durationMs,
-        classified === "video" ? { hasPicture: picture?.hasPicture ?? true, withThumbnail: Boolean(picture?.blob) } : undefined,
-      );
-      if (!ticket.ok) {
-        setStatus("idle");
-        setError(ticket.error);
-        return;
-      }
-      const supabase = createClient();
-      const { error: uploadError } = await supabase.storage
-        .from("sources")
-        .uploadToSignedUrl(ticket.squeezed.path, ticket.squeezed.token, squeezed.blob, { upsert: true, contentType: SQUEEZE.mimeType });
-      if (uploadError) {
-        setStatus("failed");
-        setError(uploadError.message);
-        return;
-      }
-      // THE VIDEO ITSELF IS NEVER UPLOADED. It stays in this tab as the file the reader chose and plays from there; what goes up is the
-      // sound (the two copies, as for audio) and, here, the thumbnail: a few kilobytes, best-effort, and a failure only costs the picture.
-      if (ticket.kind === "video") {
-        rememberLocalFile(ticket.sourceId, file);
-        if (ticket.thumbnail && picture?.blob) {
-          const sent = await supabase.storage
-            .from("sources")
-            .uploadToSignedUrl(ticket.thumbnail.path, ticket.thumbnail.token, picture.blob, { upsert: true, contentType: "image/jpeg" })
-            .catch(() => ({ error: new Error("thumbnail") }));
-          if (!sent.error) await finishThumbnailUpload(ticket.sourceId, picture.blob.size).catch(() => ({ ok: false }));
+  const runAudio = useCallback(
+    async (h: Extract<Held, { type: "audio" }>) => {
+      const { file, classified } = h;
+      h.failed = false;
+      if (!h.squeezed) {
+        setStatus("squeezing");
+        setSqueezePercent(0);
+        try {
+          let last = -1;
+          h.squeezed = await squeezeAudio(file, {
+            // Whole percents only: the encoder reports many times a second and a state update per report would cost more than the work.
+            onProgress: (f) => {
+              const pct = Math.floor(f * 100);
+              if (pct !== last) {
+                last = pct;
+                setSqueezePercent(pct);
+              }
+            },
+          });
+        } catch (e) {
+          held.current = null;
+          setStatus("idle");
+          setError(squeezeErrorMessage(e, classified) ?? SQUEEZE_COPY.unreadable);
+          return;
         }
       }
-      setKind(ticket.kind);
-      // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the listening copy is made
-      // and uploaded behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
-      void prepareListeningCopy(ticket.sourceId, file, ticket.original);
+      const squeezed = h.squeezed;
+
+      // A video's one picture, taken from the file here: quick (a frame, not a decode of the film), and never a reason to stop. It is looked for
+      // before the source exists so the server can say what the file turned out to be: a "video" with no picture at all is stored as audio.
+      if (h.picture === undefined) h.picture = classified === "video" ? await extractThumbnail(file) : null;
+      const picture = h.picture;
+
+      setStatus("uploading");
+      try {
+        const supabase = createClient();
+        const outcome = await transfer(
+          h,
+          {
+            makeTicket: async () => {
+              const made = await createAudioUpload(
+                file.name,
+                file.size,
+                file.type,
+                squeezed.durationMs,
+                classified === "video" ? { hasPicture: picture?.hasPicture ?? true, withThumbnail: Boolean(picture?.blob) } : undefined,
+              );
+              return made.ok ? { ok: true, ticket: made } : { ok: false, error: made.error };
+            },
+            send: (t) =>
+              supabase.storage.from("sources").uploadToSignedUrl(t.squeezed.path, t.squeezed.token, squeezed.blob, { upsert: true, contentType: SQUEEZE.mimeType }),
+            blob: file,
+            limit: Number.POSITIVE_INFINITY,
+          },
+          transferDeps(),
+        );
+        if (!applyOutcome(outcome, file.name, file.size, Number.POSITIVE_INFINITY)) return;
+        const ticket = h.ticket as AudioTicket;
+        // THE VIDEO ITSELF IS NEVER UPLOADED. It stays in this tab as the file the reader chose and plays from there; what goes up is the
+        // sound (the two copies, as for audio) and, here, the thumbnail: a few kilobytes, best-effort, and a failure only costs the picture.
+        if (ticket.kind === "video") {
+          rememberLocalFile(ticket.sourceId, file);
+          if (ticket.thumbnail && picture?.blob) {
+            const sent = await supabase.storage
+              .from("sources")
+              .uploadToSignedUrl(ticket.thumbnail.path, ticket.thumbnail.token, picture.blob, { upsert: true, contentType: "image/jpeg" })
+              .catch(() => ({ error: new Error("thumbnail") }));
+            if (!sent.error) await finishThumbnailUpload(ticket.sourceId, picture.blob.size).catch(() => ({ ok: false }));
+          }
+        }
+        setKind(ticket.kind);
+        // The squeezed copy is up: transcription starts (the watcher starts it once its channel is live), and the listening copy is made
+        // and uploaded behind it. Not awaited, and not tied to this component, which is gone as soon as the reader is taken to the source.
+        void prepareListeningCopy(ticket.sourceId, file, ticket.original);
+        setStatus("processing");
+        setSourceId(ticket.sourceId);
+      } catch (e) {
+        failWith({ cause: "other" }, e);
+      }
+    },
+    [failWith, applyOutcome],
+  );
+
+  /**
+   * A document or pasted text: a ticket, then the bytes to storage. Runs again for Try again with the same ticket (the same row and token), so a
+   * retry sends the file and nothing else.
+   */
+  const sendDoc = useCallback(
+    async (h: Extract<Held, { type: "doc" }>) => {
+      h.failed = false;
+      setStatus("uploading");
+      // Every step can throw, not just return an error (a server action whose module fails to load rejects rather than resolving): `transfer` catches it,
+      // so a failure that took five seconds cannot look like a hang.
+      const supabase = createClient();
+      const outcome = await transfer(
+        h,
+        {
+          makeTicket: async () => {
+            const made = await h.makeTicket();
+            return made.ok ? { ok: true, ticket: { sourceId: made.sourceId, path: made.path, token: made.token } } : { ok: false, error: made.error };
+          },
+          send: (t) => supabase.storage.from("sources").uploadToSignedUrl(t.path, t.token, h.blob, h.options),
+          blob: h.blob,
+          limit: h.limit,
+        },
+        transferDeps(),
+      );
+      if (!applyOutcome(outcome, h.name, h.blob.size, h.limit)) return;
+      // Extraction is started by the watcher once its channel is live, not here. Starting it now would race the subscription.
       setStatus("processing");
-      setSourceId(ticket.sourceId);
-    } catch (e) {
-      setStatus("failed");
-      setError(e instanceof Error ? e.message : String(e));
+      setSourceId((h.ticket as DocTicket).sourceId);
+    },
+    [applyOutcome],
+  );
+
+  /** Try again: the job again on the same row if the file is up, otherwise the upload itself with what is held. Never the empty picker. */
+  const retry = useCallback(() => {
+    const h = held.current;
+    setFailure(null);
+    setError(null);
+    setLostSource(null);
+    setLostTranscript(null);
+    if (sourceId) {
+      void restartJob();
+      return;
     }
+    if (!h) {
+      setStatus("idle");
+      return;
+    }
+    if (h.type === "doc") void sendDoc(h);
+    else void runAudio(h);
+  }, [sourceId, restartJob, sendDoc, runAudio]);
+
+  /** Choose another file: back to the picker. A row whose file never arrived is deleted; a row whose file is up is kept (it is a real source). */
+  const chooseAnother = useCallback(() => {
+    const h = held.current;
+    if (h && !h.fileUp) dropRow(h);
+    held.current = null;
+    setStatus("idle");
+    setError(null);
+    setFailure(null);
+    setTooLarge(null);
+    setSourceId(null);
+    setPausedUntil(null);
+    // A new upload is a new watch: nothing from the last one's connection state carries over.
+    setLostSource(null);
+    setLostTranscript(null);
   }, []);
 
   /**
@@ -287,8 +500,9 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         from: plan.from,
       });
       if (!ticket.ok) {
+        console.error("[upload] recording ticket refused:", ticket.error);
         setStatus("failed");
-        setError(ticket.error);
+        setError(ticketVerdict(ticket.error).kind === "inline" ? ticket.error : null);
         return;
       }
       orphan = ticket.sourceId;
@@ -297,9 +511,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       if (ticket.raw) {
         const { error: rawError } = await send(ticket.raw, rec.blob, rec.blob.type);
         if (rawError) {
+          console.error("[upload] recording storage:", rawError);
           abandon();
           setStatus("failed");
-          setError(rawError.message);
+          setError(null);
           return;
         }
         if (!(await confirmRecordingSaved(ticket.sourceId, rec.blob.size)).ok) {
@@ -330,9 +545,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         setStatus("uploading");
         const { error: copyError } = await send(ticket.transcribe, copy.blob, SQUEEZE.mimeType);
         if (copyError) {
+          console.error("[upload] recording copy storage:", copyError);
           abandon();
           setStatus("failed");
-          setError(copyError.message);
+          setError(null);
           return;
         }
         if (!confirmed) {
@@ -354,9 +570,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       setStatus("processing");
       setSourceId(ticket.sourceId);
     } catch (e) {
+      console.error("[upload] recording:", e);
       abandon();
       setStatus("failed");
-      setError(e instanceof Error ? e.message : String(e));
+      setError(null);
     }
   }, []);
 
@@ -364,39 +581,36 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   useLeaveGuard(unsaved, RECORD_COPY.leaveSaving);
 
   /** Pasted text becomes a source of kind document with `pasted` set: the text goes to Storage as original.txt and `ingest-text` cuts it into parts. */
-  const handlePaste = useCallback(async (raw: string) => {
-    const state = pasteState(raw);
-    if (!state.canAdd || state.text === null) return;
-    setError(null);
-    setKind("text");
-    setStatus("uploading");
-    try {
-      const ticket = await createTextUpload(fallbackTitle(new Date()), state.text.length);
-      if (!ticket.ok) {
-        setStatus("failed");
-        setError(ticket.error);
-        return;
-      }
-      const blob = new Blob([state.text], { type: "text/plain" });
-      const { error: uploadError } = await createClient()
-        .storage.from("sources")
-        .uploadToSignedUrl(ticket.path, ticket.token, blob, { upsert: true, contentType: "text/plain" });
-      if (uploadError) {
-        setStatus("failed");
-        setError(uploadError.message);
-        return;
-      }
-      // The watcher starts ingestion once its channel is live, as it does for a document.
-      setStatus("processing");
-      setSourceId(ticket.sourceId);
-    } catch (e) {
-      setStatus("failed");
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, []);
+  const handlePaste = useCallback(
+    async (raw: string) => {
+      const state = pasteState(raw);
+      if (!state.canAdd || state.text === null) return;
+      const text = state.text;
+      setError(null);
+      setFailure(null);
+      setTooLarge(null);
+      setKind("text");
+      const h: Held = {
+        type: "doc",
+        blob: new Blob([text], { type: "text/plain" }),
+        name: "",
+        limit: Number.POSITIVE_INFINITY,
+        makeTicket: () => createTextUpload(fallbackTitle(new Date()), text.length),
+        options: { upsert: true, contentType: "text/plain" },
+        ticket: null,
+        fileUp: false,
+        failed: false,
+      };
+      held.current = h;
+      await sendDoc(h);
+    },
+    [sendDoc],
+  );
 
   const handleFile = useCallback(async (file: File) => {
     setError(null);
+    setFailure(null);
+    setTooLarge(null);
 
     // In the audio-and-video tab the pressed pill decides what is accepted; the document tab keeps asking the file what it is.
     let upload: UploadClass | null;
@@ -417,53 +631,35 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       setError(tab === "document" ? DOCUMENT_UNSUPPORTED : SQUEEZE_COPY.unreadable);
       return;
     }
-    // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one, by its kind.
+    // Audio has no size limit: it is squeezed here first, and the limit is how long it is. A document has one, by its kind, and over it is a red line
+    // under the picker, not a screen (22 Nov 2026, the frame "Inline error — file too large").
     if (upload.kind === "document" && file.size > maxBytesForUpload(upload)) {
-      setError(documentOverSizeMessage(upload));
+      setTooLarge(tooLargeMessage(file.name, file.size, maxBytesForUpload(upload)));
       return;
     }
     // A Word or text file has PARTS, not pages: it is ingested as text (`ingest-text`), the path pasted text takes, and never goes near the PDF extractor.
     setKind(documentHasParts(upload) ? "text" : upload.kind);
 
     if (isTimedUpload(upload.kind)) {
-      await handleAudio(file, upload.kind);
+      const h: Held = { type: "audio", file, classified: upload.kind, squeezed: null, picture: undefined, ticket: null, fileUp: false, failed: false };
+      held.current = h;
+      await runAudio(h);
       return;
     }
 
-    setStatus("uploading");
-
-    // Every step here can throw, not just return an error. A server action
-    // whose module fails to load rejects rather than resolving, and without
-    // this catch the spinner ran forever on a failure that took five seconds
-    // — which is how a broken import looked like a hang.
-    try {
-      const ticket = await createUpload(file.name, file.size, file.type);
-      if (!ticket.ok) {
-        setStatus("failed");
-        setError(ticket.error);
-        return;
-      }
-
-      const supabase = createClient();
-      const { error: uploadError } = await supabase.storage
-        .from("sources")
-        .uploadToSignedUrl(ticket.path, ticket.token, file);
-
-      if (uploadError) {
-        setStatus("failed");
-        setError(uploadError.message);
-        return;
-      }
-
-      // Extraction is started by the watcher once its channel is live, not
-      // here. Starting it now would race the subscription.
-      setStatus("processing");
-      setSourceId(ticket.sourceId);
-    } catch (e) {
-      setStatus("failed");
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [handleAudio, tab, pill]);
+    const h: Held = {
+      type: "doc",
+      blob: file,
+      name: file.name,
+      limit: maxBytesForUpload(upload),
+      makeTicket: () => createUpload(file.name, file.size, file.type),
+      ticket: null,
+      fileUp: false,
+      failed: false,
+    };
+    held.current = h;
+    await sendDoc(h);
+  }, [runAudio, sendDoc, tab, pill]);
 
   if (status === "squeezing") {
     const copy = workingCopy("squeezing", kind === "video" ? "video" : "audio");
@@ -526,27 +722,12 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
 
   if (status === "failed") {
     return (
-      <div className="mx-auto flex max-w-120 flex-col items-start gap-4 py-24">
-        {/* The message comes from whatever failed — the action, the upload or
-            the extraction job — rather than being flattened into one line. */}
-        <Notice title="That upload did not work">
-          {error ?? "Something went wrong."}
-        </Notice>
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setStatus("idle");
-            setError(null);
-            setSourceId(null);
-            setPausedUntil(null);
-            // A new upload is a new watch: nothing from the last one's connection state carries over.
-            setLostSource(null);
-            setLostTranscript(null);
-          }}
-        >
-          Try again
-        </Button>
-      </div>
+      <UploadFailed
+        failure={failure ?? { cause: "other" }}
+        onRetry={retry}
+        onChoose={chooseAnother}
+        signInHref={signInAgainHref(typeof window === "undefined" ? "/home" : window.location.pathname)}
+      />
     );
   }
 
@@ -681,6 +862,13 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
           {tab === "audio" ? PILL_COPY[pill].formats : DOCUMENT_FORMATS}
         </p>
 
+        {/* Over the limit: a red line between the format line and the button, as the frame draws it. Not a screen. */}
+        {tooLarge ? (
+          <div className="mt-2 flex w-full max-w-150 justify-center sm:mt-1">
+            <InlineError>{tooLarge}</InlineError>
+          </div>
+        ) : null}
+
         <input
           ref={fileInput}
           type="file"
@@ -688,6 +876,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
           className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];
+            // Reset so choosing the same file again (after a red line, say) still fires.
+            e.target.value = "";
             if (file) void handleFile(file);
           }}
         />

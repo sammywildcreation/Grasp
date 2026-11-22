@@ -25,13 +25,18 @@ test("a Word or text file is ingested as TEXT: the screen marks it kind text, wh
   // The PDF extractor is started only for a plain document, as before.
   assert.match(screen, /: await startExtraction\(sourceId\)/);
   // The Word and text file go through the same upload as a PDF (createUpload, one file, the signed token); nothing is read in the browser.
-  assert.match(screen, /await createUpload\(file\.name, file\.size, file\.type\)/);
-  assert.match(screen, /\.uploadToSignedUrl\(ticket\.path, ticket\.token, file\)/);
+  // CHANGED ON PURPOSE (22 Nov 2026): the ticket is made by a held `makeTicket` and the bytes sent from the held blob, so Try again retries the upload with the
+  // same row and token. The call and the file are the same.
+  assert.match(screen, /makeTicket: \(\) => createUpload\(file\.name, file\.size, file\.type\)/);
+  assert.match(screen, /blob: file,/);
+  assert.match(screen, /\.uploadToSignedUrl\(t\.path, t\.token, h\.blob, h\.options\)/);
 });
 
 test("the size ceiling is the document's own, by its kind, and the message names the number enforced", () => {
   assert.match(screen, /upload\.kind === "document" && file\.size > maxBytesForUpload\(upload\)/);
-  assert.match(screen, /setError\(documentOverSizeMessage\(upload\)\)/);
+  // CHANGED ON PURPOSE (22 Nov 2026, the frame "Inline error — file too large"): over the limit is a red line with the file's name, its size and the limit
+  // for its kind, not the old one-line "That file is over 50MB."; the server's own refusal keeps `documentOverSizeMessage`.
+  assert.match(screen, /setTooLarge\(tooLargeMessage\(file\.name, file\.size, maxBytesForUpload\(upload\)\)\)/);
   assert.match(actions, /size > maxBytesForUpload\(upload\)/);
   assert.match(actions, /documentOverSizeMessage\(upload\)/);
 });

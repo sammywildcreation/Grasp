@@ -495,6 +495,22 @@ export async function startTextIngest(sourceId: string): Promise<{ ok: boolean; 
 }
 
 /**
+ * Start the job of a source whose file is up and whose job never began (22 Nov 2026, Sam): the source page offers this for a `pending` row that is
+ * old enough not to be an upload still arriving (`lib/stale-pending.ts`). It reads what the source IS and calls the start that kind uses, the same
+ * ones the upload screen calls; nothing is uploaded. A row that is no longer `pending` (the job started meanwhile) has nothing to start and is not
+ * an error.
+ */
+export async function startPendingSource(sourceId: string): Promise<{ ok: boolean; error?: string }> {
+  const supabase = await createClient();
+  const { data: source } = await supabase.from("sources").select("kind, has_parts, status").eq("id", sourceId).maybeSingle();
+  if (!source) return { ok: false, error: "Source not found." };
+  if (source.status !== "pending") return { ok: true };
+  if (source.kind === "link") return startLinkIngest(sourceId);
+  if (isTimedKind(source.kind)) return startTranscription(sourceId);
+  return source.has_parts ? startTextIngest(sourceId) : startExtraction(sourceId);
+}
+
+/**
  * Links (14 Nov 2026). `previewLink`: ask `ingest-link` to fetch the page and say whether there is enough text to be worth adding. A refusal is a normal outcome, returned as a
  * reason, not thrown; a failure of the CHECK itself (the function could not be reached) is `service`, which the screen does not blame on the link. Writes nothing.
  */
