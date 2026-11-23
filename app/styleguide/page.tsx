@@ -313,6 +313,8 @@ function Gallery() {
           <div className="max-w-[440px]"><ResetFlowPreview stage="code" /></div>
           <div className="max-w-[440px]" data-reset-wrong><ResetFlowPreview stage="wrong" /></div>
           <div className="max-w-[440px]"><ResetFlowPreview stage="password" /></div>
+          <div className="max-w-[440px]" data-resend-counting><ResetFlowPreview stage="counting" /></div>
+          <div className="max-w-[440px]" data-resend-refused><ResetFlowPreview stage="refused" /></div>
         </div>
       </Block>
 

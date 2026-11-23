@@ -48,6 +48,8 @@ export const authCopy = {
       `We sent a 6-digit code to ${email}. It expires in 10 minutes.`,
     resendPrompt: "Didn't get it?",
     resendAction: "Resend code",
+    // The frame's own sentence ("OTP — resend countdown"): shown in place of the resend prompt while the 60-second cooldown runs. `time` is m:ss.
+    resendIn: (time: string) => `You can ask for a new code in ${time}`,
     submit: "Verify",
     back: "Back to login",
 

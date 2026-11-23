@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { AuthSubmit } from "./AuthSubmit";
 import { resendOtp, verifyOtp, type AuthState } from "@/app/(auth)/actions";
+import { RESEND_COOLDOWN_SECONDS, cooldownEnds, formatCountdown, secondsLeft } from "@/lib/auth/resend-cooldown";
 import { authCopy } from "@/lib/auth/messages";
 
 const LENGTH = 6;
@@ -40,6 +41,7 @@ export function OtpForm({
   copy,
   onVerified,
   resendWhenInvalid = false,
+  cooldownSeconds = RESEND_COOLDOWN_SECONDS,
 }: {
   email: string;
   verifyAction?: (prev: AuthState, formData: FormData) => Promise<AuthState>;
@@ -49,6 +51,8 @@ export function OtpForm({
   onVerified?: () => void;
   /** After a wrong code, keep "Resend code" on screen (the reset flow: a wrong, expired or used code all mean "ask for a new one"). */
   resendWhenInvalid?: boolean;
+  /** How long "Resend code" is held back after a code was sent (on arrival, and after every resend that went out). The style guide passes 0 to show the link. */
+  cooldownSeconds?: number;
 }) {
   const [digits, setDigits] = useState<string[]>(Array(LENGTH).fill(""));
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
@@ -60,8 +64,34 @@ export function OtpForm({
     },
     undefined,
   );
+  // The cooldown: held as the instant it ends, and re-read every second and when the tab comes back (a background timer is throttled).
+  const [endsAt, setEndsAt] = useState(() => cooldownEnds(Date.now(), cooldownSeconds));
+  const [now, setNow] = useState(() => Date.now());
+  const left = secondsLeft(endsAt, now);
+  const counting = left > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [counting, endsAt]);
+
   const [resent, resend] = useActionState<AuthState, FormData>(
-    resendAction,
+    async (prev, formData) => {
+      const result = await resendAction(prev, formData);
+      // A code that went out starts the cooldown again. A REFUSAL does not: it is shown as it is (below) and the link stays, because
+      // the server's own answer says what is wrong, and a timer that restarted on a refusal would hide a link the person may need.
+      if (!result?.error) {
+        const t = Date.now();
+        setEndsAt(cooldownEnds(t, cooldownSeconds));
+        setNow(t);
+      }
+      return result;
+    },
     undefined,
   );
 
@@ -161,6 +191,11 @@ export function OtpForm({
         ) : null}
 
         {!expired && (!(invalid || otherError) || resendWhenInvalid) ? (
+          counting ? (
+            <p className="text-small text-text-sub-600" data-resend-countdown>
+              {authCopy.verify.resendIn(formatCountdown(left))}
+            </p>
+          ) : (
           <p className="text-small text-orange-500">
             {authCopy.verify.resendPrompt}{" "}
             <button
@@ -176,6 +211,7 @@ export function OtpForm({
               {authCopy.verify.resendAction}
             </button>
           </p>
+          )
         ) : null}
 
         {resent?.sent && copy?.resent ? (
