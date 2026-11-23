@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./Icon";
 import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
 import { CHIP_LABELS, deletableKinds } from "@/lib/source-delete";
 import type { LibrarySource } from "@/lib/library";
-import { STUCK_LABEL } from "@/lib/stuck-source";
+import { FAILED_LABEL, STUCK_LABEL } from "@/lib/stuck-source";
 
 /**
  * One row of the Library, measured off "Library — history list" (5631:7118):
@@ -79,7 +79,7 @@ export function LibraryRow({
   const date = formatSourceDate(source.created_at);
 
   // A stuck source (`pending` past two minutes) says so in the same neutral chip the made activities use: plain, not red (23 Nov 2026).
-  const labels = source.stuck ? [STUCK_LABEL, ...made] : made;
+  const labels = source.stuck ? [STUCK_LABEL, ...made] : source.failed ? [FAILED_LABEL, ...made] : made;
   const chips =
     labels.length > 0
       ? labels.map((label) => (

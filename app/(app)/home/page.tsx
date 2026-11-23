@@ -1,4 +1,4 @@
-import { isStuck } from "@/lib/stuck-source";
+import { isFailed, isStuck } from "@/lib/stuck-source";
 import Link from "next/link";
 import { LinkBox } from "@/components/LinkBox";
 import { SourceBox } from "@/components/SourceBox";
@@ -134,6 +134,7 @@ export default async function HomePage() {
                   size={formatBytes(source.size_bytes)}
                   date={formatSourceDate(source.created_at)}
                   stuck={isStuck(source.status, source.created_at)}
+                  failed={isFailed(source.status)}
                   activities={(source.activities ?? [])
                     .map((a: { kind: string }) => ACTIVITY_LABELS[a.kind])
                     .filter(Boolean)}

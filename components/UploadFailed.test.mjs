@@ -167,7 +167,7 @@ test("the source page's retry is the same failure screen, starts the job on the 
   assert.match(u, /<UploadFailed failure=\{failure\} onRetry=\{\(\) => void start\(\)\} onChoose=\{\(\) => router\.push\("\/upload"\)\} \/>/);
   assert.match(u, /await startPendingSource\(sourceId\)/);
   assert.doesNotMatch(u, /uploadToSignedUrl|createUpload/);
-  assert.match(u, /useState<Failure>\(\{ cause: "not_started" \}\)/, "the words are the 'not started' ones: 'Your file is uploaded and safe.'");
+  assert.match(u, /useState<Failure>\(notStarted\)/, "the words are the 'not started' ones: 'Your file is uploaded and safe.' (a link's own screen has no body: 23 Nov)");
   assert.match(u, /if \(row\.status === "ready"\) router\.refresh\(\);/);
 });
 
@@ -218,4 +218,12 @@ test("the never-arrived screen has its words and a single button, Choose another
   assert.match(text, /The connection dropped\. Your file is untouched\./);
   assert.match(text, /Choose another file/);
   assert.doesNotMatch(text, /Try again|Delete|Remove|uploaded and safe/);
+});
+
+test("a stuck link renders a heading, no paragraph, and the one button Try again", () => {
+  const html = renderToStaticMarkup(createElement(UploadFailed, { failure: { cause: "link_not_started" }, onRetry() {}, onChoose() {} })).replaceAll("&#x27;", "'");
+  assert.match(html, /Grasp couldn't start reading it/);
+  assert.doesNotMatch(html, /<p[ >]/, "no body at all");
+  assert.match(html, /Try again/);
+  assert.doesNotMatch(html, /Choose another file|uploaded and safe/);
 });

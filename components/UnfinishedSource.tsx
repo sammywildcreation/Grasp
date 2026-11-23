@@ -28,7 +28,9 @@ import type { FileState } from "@/lib/source-file";
 export function UnfinishedSource({ sourceId, kind, hasParts, file = "up" }: { sourceId: string; kind: string; hasParts: boolean; file?: FileState }) {
   const router = useRouter();
   const [phase, setPhase] = useState<"offer" | "starting" | "waiting" | "failed">("offer");
-  const [failure, setFailure] = useState<Failure>({ cause: "not_started" });
+  // A link has no file, so "Your file is uploaded and safe" is not said for it: a heading and Try again, and no claim about what was saved (23 Nov 2026, Sam).
+  const notStarted: Failure = { cause: kind === "link" ? "link_not_started" : "not_started" };
+  const [failure, setFailure] = useState<Failure>(notStarted);
 
   useWatchedRow<{ status: string; error_message: string | null; error_code: string | null }>({
     table: "sources",
@@ -52,13 +54,13 @@ export function UnfinishedSource({ sourceId, kind, hasParts, file = "up" }: { so
       const started = await startPendingSource(sourceId);
       if (!started.ok) {
         console.error("[source] could not start:", started.error);
-        setFailure({ cause: "not_started" });
+        setFailure(notStarted);
         setPhase("failed");
         return;
       }
     } catch (e) {
       console.error("[source] could not start:", e);
-      setFailure({ cause: "not_started" });
+      setFailure(notStarted);
       setPhase("failed");
       return;
     }

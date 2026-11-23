@@ -14,6 +14,14 @@ export const PENDING_RETRY_AFTER_MS = 2 * 60 * 1000;
 /** The label a stuck row carries in the lists. Plain and neutral: a Library full of red rows reads as a broken app, and the explanation is one tap away. */
 export const STUCK_LABEL = "Didn't finish";
 
+/** The label a FAILED source carries in the lists (23 Nov 2026, Sam's words): the same neutral chip as `STUCK_LABEL`, never red. */
+export const FAILED_LABEL = "Couldn't read it";
+
+/** Whether a source's job ended in failure. A stuck row is `pending`, a failed one is `failed`: never both. */
+export function isFailed(status: string | null | undefined): boolean {
+  return status === "failed";
+}
+
 /** Whether a source is stuck: `pending`, and old enough not to be an upload still arriving. */
 export function isStuck(status: string | null | undefined, createdAt: string | null | undefined, now: number = Date.now()): boolean {
   if (status !== "pending" || !createdAt) return false;

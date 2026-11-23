@@ -18,11 +18,12 @@ import { DOCUMENT_UNSUPPORTED } from "./upload";
  * - `signed_out`: the session is dead (the action said "Not signed in.", or storage answered 401 or 403). The existing sign-in-again words.
  * - `unreadable`: the file could not be read from disk any more (renamed, moved, changed).
  * - `not_started`: the file is up and the job did not start. The row is real; Try again starts the job and uploads nothing.
+ * - `link_not_started` (23 Nov 2026): the same moment for a LINK, which has no file. A heading and NO body: nothing is claimed about what was saved (Sam: "I don't know what a link holds at that point"). One button, Try again.
  * - `never_arrived` (23 Nov 2026): a stuck source whose file is NOT in storage, seen on the source page. The words are `connection`'s; there is nothing to retry, so the one button is Choose another file.
  * - `known`: the job ran and failed with one of OUR sentences (`KNOWN_FAILURE_CODES`), shown as it is. The same file would fail the same way: no Try again.
  * - `other`: anything else, including every job failure we do not own a sentence for. "Something went wrong on our side."
  */
-export type FailureCause = "connection" | "refused" | "signed_out" | "unreadable" | "not_started" | "never_arrived" | "known" | "other";
+export type FailureCause = "connection" | "refused" | "signed_out" | "unreadable" | "not_started" | "link_not_started" | "never_arrived" | "known" | "other";
 
 export type Failure = { cause: FailureCause; /** Only for `known`: the sentence our own function wrote. */ sentence?: string };
 
@@ -31,6 +32,7 @@ export type FailureCopy = { title: string; body: string };
 /** The words of Sam's table. Two causes borrow the sign-in-again screen's own words so the two cannot drift. */
 export const FAILURE_COPY: Record<Exclude<FailureCause, "known" | "signed_out">, FailureCopy> & { signed_out: FailureCopy; knownTitle: string } = {
   connection: { title: "Upload didn't finish", body: "The connection dropped. Your file is untouched." },
+  link_not_started: { title: "Grasp couldn't start reading it", body: "" },
   never_arrived: { title: "Upload didn't finish", body: "The connection dropped. Your file is untouched." },
   refused: { title: "Grasp couldn't store that file", body: "That one was refused. Another file should work." },
   unreadable: { title: "That file has moved", body: "Grasp can't open it any more — it may have been renamed, moved or changed." },
@@ -56,6 +58,8 @@ export function failureActions(cause: FailureCause): FailureAction[] {
       return ["retry", "choose"];
     case "signed_out":
       return ["sign_in"];
+    case "link_not_started":
+      return ["retry"];
     case "never_arrived":
     case "refused":
     case "unreadable":

@@ -69,6 +69,21 @@ export function classifyAuthCheck(result: { user: unknown; error: { name?: strin
   }
   return user ? "missing" : "session";
 }
+/**
+ * PostgREST's own codes for a JWT it refused (23 Nov 2026). From its error reference (docs.postgrest.org, "Errors", the JWT group): `PGRST301`, HTTP 401,
+ * "Provided JWT couldn't be decoded or it is invalid", and `PGRST303`, HTTP 401, "JWT claims validation or parsing failed", which is where the time claims
+ * (`exp`, `iat`, `nbf`) are checked. So an EXPIRED token arrives as `PGRST303`. **What the docs do not give: the word "expired" or an example body**, and a
+ * response could not be obtained to confirm (a token with a valid signature and a past `exp` cannot be minted without the project's key), so this
+ * maps on the documented CODE and never on message text. Either code means the token was not accepted: the person has to sign in again.
+ */
+export const JWT_REJECTED_CODES = ["PGRST301", "PGRST303"] as const;
+
+/** Whether a failed read is PostgREST refusing the session's token (the error object supabase-js hands back carries `code`). */
+export function isJwtRejected(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" && (JWT_REJECTED_CODES as readonly string[]).includes(code);
+}
+
 export type RowWatcherDeps<T> = {
   /** The catch-up and poll read. Throws if the read failed. */
   fetchRow: () => Promise<T | null>;

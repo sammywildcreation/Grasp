@@ -7,7 +7,9 @@ const src = readFileSync(new URL("./UnfinishedSource.tsx", import.meta.url), "ut
 
 test("file up (and a link, which has none) shows the 'not started' screen with Try again", () => {
   assert.match(src, /file = "up"/, "the default is the old behaviour");
-  assert.match(src, /useState<Failure>\(\{ cause: "not_started" \}\)/);
+  assert.match(src, /const notStarted: Failure = \{ cause: kind === "link" \? "link_not_started" : "not_started" \};/);
+  assert.match(src, /useState<Failure>\(notStarted\)/);
+  assert.equal(src.split("setFailure(notStarted)").length - 1, 2, "both start failures use the kind's own screen");
   assert.match(src, /<UploadFailed failure=\{failure\} onRetry=\{\(\) => void start\(\)\} onChoose=\{\(\) => router\.push\("\/upload"\)\} \/>/);
 });
 

@@ -42,7 +42,7 @@ export function UploadFailed({
         <h1 role="alert" className="text-cal-md font-display text-text-strong-950 sm:text-cal-2xl">
           {copy.title}
         </h1>
-        <p className="text-body text-text-sub-600">{copy.body}</p>
+        {copy.body ? <p className="text-body text-text-sub-600">{copy.body}</p> : null}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         {actions.map((action) => {

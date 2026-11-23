@@ -1455,9 +1455,11 @@ State the counterfactual and how confident you are in it.`}
             whether the file is there (lib/source-file.ts). File up: the not_started screen. File not there: "never arrived", one button. */}
         <div className="flex flex-col gap-4" data-stuck-sample>
           <LibraryRow source={{ id: "s1", kind: "document", title: "Impact measurement — field guide", size_bytes: 4_200_000, created_at: "2026-11-23T09:00:00Z", activities: [], stuck: true }} />
+          <LibraryRow source={{ id: "s3", kind: "document", title: "Impact measurement — field guide", size_bytes: 4_200_000, created_at: "2026-11-23T09:00:00Z", activities: [], failed: true }} />
           <LibraryRow source={{ id: "s2", kind: "document", title: "Impact measurement — field guide", size_bytes: 4_200_000, created_at: "2026-11-23T09:00:00Z", activities: [{ kind: "summary" }] }} />
           <div className="max-w-xs">
             <SourceCard kind="document" name="Impact measurement — field guide" size="4.2 MB" date="Monday" stuck />
+            <div className="mt-4"><SourceCard kind="document" name="Impact measurement — field guide" size="4.2 MB" date="Monday" failed /></div>
           </div>
         </div>
         <div className="mt-6 flex flex-wrap gap-4">
@@ -1465,6 +1467,7 @@ State the counterfactual and how confident you are in it.`}
             [
               { name: "stuck, the file is up", failure: { cause: "not_started" } },
               { name: "stuck, the file never arrived", failure: { cause: "never_arrived" } },
+              { name: "stuck LINK (no file: a heading and Try again, no body)", failure: { cause: "link_not_started" } },
               { name: "stuck, the check itself failed", failure: { cause: "other" } },
             ] as const
           ).map((f) => (

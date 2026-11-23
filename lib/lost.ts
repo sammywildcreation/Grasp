@@ -1,7 +1,7 @@
 import { authCopy } from "./auth/messages";
 import { signInAgainHref } from "./auth/session-ended";
 import { CONNECTION_LOST_COPY } from "./connection";
-import { RowGoneError } from "./row-watcher";
+import { RowGoneError, isJwtRejected } from "./row-watcher";
 
 /**
  * What a waiting screen says when it can no longer read the row its job is writing to (22 Nov 2026, Sam's ruling).
@@ -16,8 +16,9 @@ import { RowGoneError } from "./row-watcher";
  * - `session`: "You've been signed out." with the action that goes to the sign-in screen built for the redirect (`SessionEnded`), which takes
  *   them back to the page they are on.
  *
- * A read that FAILS (as opposed to reading empty) is `unreachable` even when its real cause was an expired token: nothing has been observed
- * about the error shape PostgREST returns for one, so it is not guessed at here.
+ * A read that FAILS (as opposed to reading empty) is `unreachable`, EXCEPT when PostgREST refused the token: its documented JWT codes (`PGRST301`,
+ * `PGRST303`, see `isJwtRejected`) are the session ending, so they say "You've been signed out." (23 Nov 2026; before this an expired token read as
+ * "couldn't reach the server"). Mapped on the code only. Other failures stay `unreachable`.
  */
 export type LostReason = "unreachable" | "gone" | "session";
 export type LostBack = "library" | "home";
@@ -27,6 +28,8 @@ export function lostFromError(error: unknown): LostReason {
     if (error.kind === "session") return "session";
     if (error.kind === "deleted" || error.kind === "missing") return "gone";
   }
+  // PostgREST refused the token (its documented JWT codes, `isJwtRejected`): the session is over, whatever the network is doing.
+  if (isJwtRejected(error)) return "session";
   return "unreachable";
 }
 

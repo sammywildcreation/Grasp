@@ -3,7 +3,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 import { Chip } from "./Chip";
 import { Icon, type IconName } from "./Icon";
-import { STUCK_LABEL } from "@/lib/stuck-source";
+import { FAILED_LABEL, STUCK_LABEL } from "@/lib/stuck-source";
 
 /**
  * Source card, measured off the Library block on "Dashboard — library reworked".
@@ -45,6 +45,7 @@ export function SourceCard({
   href,
   thumbnail = null,
   stuck = false,
+  failed = false,
 }: {
   kind: SourceKind;
   name: string;
@@ -57,6 +58,8 @@ export function SourceCard({
   thumbnail?: string | null;
   /** `pending` past two minutes (`lib/stuck-source.ts`): the card says so, in the neutral chip (23 Nov 2026). Never red. */
   stuck?: boolean;
+  /** `failed` (`lib/stuck-source.ts`): the card says "Couldn't read it" in the same neutral chip. Never red. */
+  failed?: boolean;
 }) {
   const { icon, label } = kinds[kind];
 
@@ -77,9 +80,10 @@ export function SourceCard({
       </div>
       <p className="-mt-2 text-caption text-text-sub-600">{label}</p>
 
-      {activities.length > 0 || stuck ? (
+      {activities.length > 0 || stuck || failed ? (
         <div className="flex flex-wrap gap-1.5">
           {stuck ? <Chip>{STUCK_LABEL}</Chip> : null}
+          {failed ? <Chip>{FAILED_LABEL}</Chip> : null}
           {activities.map((activity) => (
             <Chip key={activity}>{activity}</Chip>
           ))}

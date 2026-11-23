@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { classifyAuthCheck, createRowWatcher, createStartGate, RowGoneError } from "@/lib/row-watcher";
+import { classifyAuthCheck, createRowWatcher, createStartGate, isJwtRejected, RowGoneError } from "@/lib/row-watcher";
 import { openWatchChannel } from "@/lib/watch-channel";
 import { connectionMonitor } from "@/lib/connection-state";
 import { describeRow, nextInstanceId, trace } from "@/lib/watch-debug";
@@ -137,7 +137,7 @@ export function useWatchedRow<T extends Record<string, unknown>>({
         console.warn(`useWatchedRow: reading ${table} failed —`, error);
         // A row that is gone for a reason we KNOW (a dead session, a deleted row) is not evidence about the network, so it does not
         // ask the monitor to check; an unexplained one still might be.
-        if (!(error instanceof RowGoneError) || error.kind === "unknown") connectionMonitor().readsFailed(connectionKey);
+        if ((!(error instanceof RowGoneError) || error.kind === "unknown") && !isJwtRejected(error)) connectionMonitor().readsFailed(connectionKey);
         onErrorRef.current?.(error);
       },
       onRecover: () => {

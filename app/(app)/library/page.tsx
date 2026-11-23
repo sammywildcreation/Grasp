@@ -1,4 +1,4 @@
-import { isStuck } from "@/lib/stuck-source";
+import { isFailed, isStuck } from "@/lib/stuck-source";
 import { Icon } from "@/components/Icon";
 import { LibraryList } from "@/components/LibraryList";
 import { createClient } from "@/lib/supabase/server";
@@ -46,6 +46,7 @@ export default async function LibraryPage() {
     ...row,
     // `pending` past two minutes: the row says so (lib/stuck-source.ts). Every source shows; nothing is hidden.
     stuck: isStuck(status, row.created_at),
+    failed: isFailed(status),
     thumbnail_url: thumbnail_path ? (thumbnails.get(row.id) ?? null) : null,
     has_transcript: Array.isArray(transcripts)
       ? transcripts.length > 0
