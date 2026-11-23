@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import {
   guardTextLayerSelection,
   setTextLayerScale,
 } from "@/lib/pdf-text-layer";
+import { PDF_LOAD_COPY, isConnectionError, partialBody, partialTitle, viewOf } from "@/lib/pdf-load";
+import { PdfLoadNotice, PdfSkeleton } from "./PdfLoadNotice";
 
 /**
  * The whole document, virtualised, with selectable text.
@@ -22,6 +24,7 @@ import {
  */
 
 type PageSize = { width: number; height: number };
+const NO_SIZES: PageSize[] = [];
 
 /** How far outside the viewport to keep pages drawn, as a fraction of it. */
 const RENDER_MARGIN = "150%";
@@ -164,18 +167,34 @@ export function PdfDocument({
   zoom?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [sizes, setSizes] = useState<PageSize[]>([]);
+  // What the last finished load got: the document, the pages it measured, and whether it stopped early. `attempt` is bumped by the retry buttons;
+  // a result from an older attempt is "still loading", which is derived rather than set in an effect.
+  const [result, setResult] = useState<{
+    attempt: number;
+    doc: PDFDocumentProxy | null;
+    sizes: PageSize[];
+    total: number;
+    failed: boolean;
+    connection: boolean;
+  } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [scale, setScale] = useState(1);
   const [active, setActive] = useState<Set<number>>(new Set([1]));
-  const [error, setError] = useState<string | null>(null);
+  const doc = result?.doc ?? null;
+  const sizes = useMemo(() => result?.sizes ?? NO_SIZES, [result]);
+  const loading = !result || result.attempt !== attempt;
 
   // Load the document and measure every page once, so the scroll height is
-  // right from the first paint rather than growing as pages render.
+  // right from the first paint rather than growing as pages render. A load
+  // that stops part-way keeps the pages it measured (23 Nov 2026): they are
+  // real, and they stay on screen under the notice.
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
+      const measured: PageSize[] = [];
+      let loaded: PDFDocumentProxy | null = null;
+      let total = 0;
       try {
         const pdfjs = await import("pdfjs-dist");
         pdfjs.GlobalWorkerOptions.workerSrc = new URL(
@@ -183,28 +202,36 @@ export function PdfDocument({
           import.meta.url,
         ).toString();
 
-        const loaded = await pdfjs.getDocument({ url }).promise;
+        loaded = await pdfjs.getDocument({ url }).promise;
         if (cancelled) return;
+        total = loaded.numPages;
 
-        const measured: PageSize[] = [];
-        for (let n = 1; n <= loaded.numPages; n++) {
+        for (let n = 1; n <= total; n++) {
           const page = await loaded.getPage(n);
           const { width, height } = page.getViewport({ scale: 1 });
           measured.push({ width, height });
         }
         if (cancelled) return;
-
-        setDoc(loaded);
-        setSizes(measured);
+        setResult({ attempt, doc: loaded, sizes: measured, total, failed: false, connection: false });
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        if (cancelled) return;
+        // The raw error is for the console, never the screen.
+        console.error("[pdf] the document did not load completely:", e);
+        setResult({
+          attempt,
+          doc: loaded,
+          sizes: measured,
+          total,
+          failed: true,
+          connection: isConnectionError(e, typeof navigator === "undefined" ? undefined : navigator.onLine),
+        });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, attempt]);
 
   // Fit the page to the pane, and follow it when the pane changes width.
   const fit = useCallback(() => {
@@ -252,19 +279,19 @@ export function PdfDocument({
     return () => observer.disconnect();
   }, [sizes]);
 
-  if (error) {
+  // A retry in flight keeps what is on screen and holds the button; the first load shows the skeleton.
+  const shown = result ? viewOf({ failed: result.failed, opened: result.sizes.length, total: result.total, connection: result.connection }) : null;
+  const retry = () => setAttempt((n) => n + 1);
+
+  if (shown?.kind === "failed") {
     return (
-      <div className="rounded-14 border-l-[3px] border-state-error-base bg-bg-weak-50 px-5 py-4">
-        <p className="text-ui-label text-text-strong-950">
-          The PDF could not be rendered
-        </p>
-        <p className="mt-1 text-small text-text-sub-600">{error}</p>
-      </div>
+      <PdfLoadNotice title={PDF_LOAD_COPY.failedTitle} action={PDF_LOAD_COPY.tryAgain} busy={loading} onAction={retry} />
     );
   }
 
   return (
-    <div ref={containerRef} className="flex flex-col items-center gap-6">
+    <div ref={containerRef} className="flex flex-col items-center gap-6" aria-busy={loading || undefined}>
+      {!result ? <PdfSkeleton /> : null}
       {doc && sizes.length > 0
         ? sizes.map((size, i) => (
             <PdfPageView
@@ -277,6 +304,15 @@ export function PdfDocument({
             />
           ))
         : null}
+      {shown?.kind === "partial" ? (
+        <PdfLoadNotice
+          title={partialTitle(shown.opened, shown.total)}
+          body={partialBody(shown.connection)}
+          action={PDF_LOAD_COPY.loadRest}
+          busy={loading}
+          onAction={retry}
+        />
+      ) : null}
     </div>
   );
 }

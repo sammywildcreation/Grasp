@@ -297,7 +297,8 @@ test("THE DOCUMENT READER IS UNTOUCHED: nothing about the menu or the range reac
   // the grey is the design system's and not a drift. Colour only; no structure moved.
   // CHANGED ON PURPOSE (13 Nov 2026, pasted text): see MediaReaderPin.test.mjs. The branch's one label is `{numberedParts ? "Part" : "Page"}`; same markup for a document.
   assert.equal(sha(body.slice(a, b)), "fc6c5bf18ce277cfba5ef19fc958635b7340136721a774748b9cbb207938f824");
-  assert.equal(sha(read("./PdfDocument.tsx")), "0abd163444333e2a9f7ab35d2083374a100b23b42a5405cb609509e555870936");
+  // CHANGED ON PURPOSE 23 Nov 2026: PdfDocument gained the load states; see lib/pdf-load.test.mjs.
+  assert.equal(sha(read("./PdfDocument.tsx")), "6f088e7741f9b4ab74369da02e2fe04eed90b47347c2951534596f6f30cb59af");
   assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e");
   const actions = read("../app/(app)/actions.ts");
   assert.match(actions, /const path = `\$\{String\(user\.sub\)\}\/\$\{source\.id\}\/original\.\$\{upload\.ext\}`;/, "a document's upload is as it was");

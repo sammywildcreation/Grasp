@@ -163,7 +163,8 @@ test("the document reader's markup is exactly what it was: pinned by a hash, so 
   // CHANGED ON PURPOSE (13 Nov 2026, pasted text): the one label in this branch reads `{numberedParts ? "Part" : "Page"}` instead of `Page` (the prop was `pasted`, then `numberedParts` when Word and text files joined, 13 Nov 2026). It renders byte-identical markup for a
   // document (`numberedParts` is false), and nothing else in the branch moved: the wrapper that provides the unit is a separate component around the reader.
   assert.equal(sha(body.slice(a, b)), "fc6c5bf18ce277cfba5ef19fc958635b7340136721a774748b9cbb207938f824", "SourceBody's document branch");
-  assert.equal(sha(read("./PdfDocument.tsx")), "0abd163444333e2a9f7ab35d2083374a100b23b42a5405cb609509e555870936", "PdfDocument");
+  // CHANGED ON PURPOSE 23 Nov 2026: PdfDocument gained the load states (skeleton, half loaded, failed with a retry); lib/pdf-load.test.mjs holds that behaviour.
+  assert.equal(sha(read("./PdfDocument.tsx")), "6f088e7741f9b4ab74369da02e2fe04eed90b47347c2951534596f6f30cb59af", "PdfDocument");
   assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e", "DocumentText");
 });
 

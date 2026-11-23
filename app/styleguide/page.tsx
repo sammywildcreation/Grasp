@@ -53,6 +53,8 @@ import { SourceBody } from "@/components/SourceBody";
 import { PasteText } from "@/components/PasteText";
 import { MediaReader } from "@/components/MediaReader";
 import { LibraryRow } from "@/components/LibraryRow";
+import { PdfLoadNotice, PdfSkeleton } from "@/components/PdfLoadNotice";
+import { PDF_LOAD_COPY, partialBody, partialTitle } from "@/lib/pdf-load";
 import { VideoChooser } from "@/components/VideoChooser";
 import { MediaReaderRangePreview } from "@/components/MediaReaderRangePreview";
 import { LateAudioPreview } from "@/components/LateAudioPreview";
@@ -1480,6 +1482,29 @@ State the counterfactual and how confident you are in it.`}
               </div>
             </div>
           ))}
+        </div>
+      </Block>
+
+      <Block title="Document — loading, half loaded and failed">
+        {/* 23 Nov 2026 (Sam; frame "Document — half loaded", 5624:8520 / 5644:12806). Static previews of each state; the live view is /styleguide/pdf?url=.
+            The notice follows the other inline errors (neutral ground, error on the border and mark, text-weight red), not the frame's tinted red. */}
+        <div className="flex max-w-3xl flex-col gap-5" data-pdf-states>
+          <div className="flex flex-col gap-2">
+            <p className="text-caption text-text-sub-600">while it loads (no words)</p>
+            <PdfSkeleton />
+          </div>
+          <div className="flex flex-col gap-2" data-pdf-partial>
+            <p className="text-caption text-text-sub-600">half loaded, the connection dropped (the frame)</p>
+            <PdfLoadNotice title={partialTitle(40, 192)} body={partialBody(true)} action={PDF_LOAD_COPY.loadRest} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <p className="text-caption text-text-sub-600">half loaded, another cause (the cause is not claimed)</p>
+            <PdfLoadNotice title={partialTitle(7, 192)} body={partialBody(false)} action={PDF_LOAD_COPY.loadRest} />
+          </div>
+          <div className="flex flex-col gap-2" data-pdf-failed>
+            <p className="text-caption text-text-sub-600">nothing loaded (heading and Try again, no body)</p>
+            <PdfLoadNotice title={PDF_LOAD_COPY.failedTitle} action={PDF_LOAD_COPY.tryAgain} />
+          </div>
         </div>
       </Block>
 
