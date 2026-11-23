@@ -1450,6 +1450,34 @@ State the counterfactual and how confident you are in it.`}
         </div>
       </Block>
 
+      <Block title="Stuck sources — the label in the lists, and the screen when one is opened">
+        {/* 23 Nov 2026 (Sam). `pending` past two minutes: nothing is hidden, the row says "Didn't finish" in the neutral chip, and opening it asks Storage
+            whether the file is there (lib/source-file.ts). File up: the not_started screen. File not there: "never arrived", one button. */}
+        <div className="flex flex-col gap-4" data-stuck-sample>
+          <LibraryRow source={{ id: "s1", kind: "document", title: "Impact measurement — field guide", size_bytes: 4_200_000, created_at: "2026-11-23T09:00:00Z", activities: [], stuck: true }} />
+          <LibraryRow source={{ id: "s2", kind: "document", title: "Impact measurement — field guide", size_bytes: 4_200_000, created_at: "2026-11-23T09:00:00Z", activities: [{ kind: "summary" }] }} />
+          <div className="max-w-xs">
+            <SourceCard kind="document" name="Impact measurement — field guide" size="4.2 MB" date="Monday" stuck />
+          </div>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-4">
+          {(
+            [
+              { name: "stuck, the file is up", failure: { cause: "not_started" } },
+              { name: "stuck, the file never arrived", failure: { cause: "never_arrived" } },
+              { name: "stuck, the check itself failed", failure: { cause: "other" } },
+            ] as const
+          ).map((f) => (
+            <div key={f.name} className="flex w-full max-w-xl flex-col gap-2">
+              <p className="text-caption text-text-sub-600">{f.name}</p>
+              <div data-stuck-screen={f.failure.cause} className="flex min-h-96 flex-col rounded-18 bg-bg-white-0">
+                <UploadFailed failure={f.failure} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </Block>
+
       <Block title="Offline banner — the pill, and beside a screen that already says it">
         {/* "Offline — dashboard banner" (5624:8194 / 5644:12408). In the app it is a row under the page (top of the content below xl),
             never an overlay; the connection logic decides when it shows (lib/connection-state.ts). Here it is the pill alone, and

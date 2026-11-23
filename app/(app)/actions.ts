@@ -496,7 +496,7 @@ export async function startTextIngest(sourceId: string): Promise<{ ok: boolean; 
 
 /**
  * Start the job of a source whose file is up and whose job never began (22 Nov 2026, Sam): the source page offers this for a `pending` row that is
- * old enough not to be an upload still arriving (`lib/stale-pending.ts`). It reads what the source IS and calls the start that kind uses, the same
+ * old enough not to be an upload still arriving (`lib/stuck-source.ts`). It reads what the source IS and calls the start that kind uses, the same
  * ones the upload screen calls; nothing is uploaded. A row that is no longer `pending` (the job started meanwhile) has nothing to start and is not
  * an error.
  */

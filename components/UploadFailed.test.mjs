@@ -211,3 +211,11 @@ test("the delete queue treats a THROWN delete as 'try again', and 'already gone'
 test("the red line is rendered when there is one, and only then", () => {
   assert.match(screen, /\{tooLarge \? \(\s*<div className="mt-2 flex w-full max-w-150 justify-center sm:mt-1">\s*<InlineError>\{tooLarge\}<\/InlineError>/);
 });
+
+test("the never-arrived screen has its words and a single button, Choose another file, and no second way to delete (23 Nov 2026)", () => {
+  const text = renderToStaticMarkup(createElement(UploadFailed, { failure: { cause: "never_arrived" }, onChoose() {}, onRetry() {} })).replaceAll("&#x27;", "'");
+  assert.match(text, /Upload didn't finish/);
+  assert.match(text, /The connection dropped\. Your file is untouched\./);
+  assert.match(text, /Choose another file/);
+  assert.doesNotMatch(text, /Try again|Delete|Remove|uploaded and safe/);
+});

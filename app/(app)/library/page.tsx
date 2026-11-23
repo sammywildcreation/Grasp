@@ -1,4 +1,4 @@
-import { visibleSourcesFilter } from "@/lib/stale-pending";
+import { isStuck } from "@/lib/stuck-source";
 import { Icon } from "@/components/Icon";
 import { LibraryList } from "@/components/LibraryList";
 import { createClient } from "@/lib/supabase/server";
@@ -33,10 +33,8 @@ export default async function LibraryPage() {
   const { data } = await supabase
     .from("sources")
     .select(
-      "id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind), transcripts(source_id)",
+      "id, kind, title, status, size_bytes, created_at, thumbnail_path, activities(kind), transcripts(source_id)",
     )
-    // A `pending` row an hour old has no job behind it: an upload that never finished. Hidden at read time, not swept (lib/stale-pending.ts).
-    .or(visibleSourcesFilter())
     .order("created_at", { ascending: false })
     .limit(MAX_ROWS);
 
@@ -44,8 +42,10 @@ export default async function LibraryPage() {
   // and which one a 1:1 gives back has moved between versions. Both are
   // handled rather than guessed at.
   const thumbnails = await signThumbnails(supabase, data ?? []);
-  const sources: LibrarySource[] = (data ?? []).map(({ transcripts, thumbnail_path, ...row }) => ({
+  const sources: LibrarySource[] = (data ?? []).map(({ transcripts, thumbnail_path, status, ...row }) => ({
     ...row,
+    // `pending` past two minutes: the row says so (lib/stuck-source.ts). Every source shows; nothing is hidden.
+    stuck: isStuck(status, row.created_at),
     thumbnail_url: thumbnail_path ? (thumbnails.get(row.id) ?? null) : null,
     has_transcript: Array.isArray(transcripts)
       ? transcripts.length > 0

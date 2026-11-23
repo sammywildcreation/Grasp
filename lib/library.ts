@@ -26,6 +26,8 @@ export type LibrarySource = {
    * only by omission.
    */
   has_transcript?: boolean;
+  /** `pending` past two minutes (`lib/stuck-source.ts`): the row carries the neutral "Didn't finish" label. Derived on the server; absent means not stuck. */
+  stuck?: boolean;
 };
 
 /** The tabs, in the order the frame draws them. */

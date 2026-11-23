@@ -3,6 +3,7 @@ import { Button } from "./Button";
 import { Card } from "./Card";
 import { Chip } from "./Chip";
 import { Icon, type IconName } from "./Icon";
+import { STUCK_LABEL } from "@/lib/stuck-source";
 
 /**
  * Source card, measured off the Library block on "Dashboard — library reworked".
@@ -43,6 +44,7 @@ export function SourceCard({
   activities = [],
   href,
   thumbnail = null,
+  stuck = false,
 }: {
   kind: SourceKind;
   name: string;
@@ -53,6 +55,8 @@ export function SourceCard({
   href?: string;
   /** A video's thumbnail: the one frame Grasp kept. Shown where the icon is; a source with none keeps its icon. */
   thumbnail?: string | null;
+  /** `pending` past two minutes (`lib/stuck-source.ts`): the card says so, in the neutral chip (23 Nov 2026). Never red. */
+  stuck?: boolean;
 }) {
   const { icon, label } = kinds[kind];
 
@@ -73,8 +77,9 @@ export function SourceCard({
       </div>
       <p className="-mt-2 text-caption text-text-sub-600">{label}</p>
 
-      {activities.length > 0 ? (
+      {activities.length > 0 || stuck ? (
         <div className="flex flex-wrap gap-1.5">
+          {stuck ? <Chip>{STUCK_LABEL}</Chip> : null}
           {activities.map((activity) => (
             <Chip key={activity}>{activity}</Chip>
           ))}

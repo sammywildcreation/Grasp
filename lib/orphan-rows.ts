@@ -4,7 +4,7 @@
  *
  * Deleting needs the connection that just failed, so a delete that cannot be made is KEPT and tried again: on a backoff, and at once when the browser
  * says the network is back. The queue lives for the tab, not for the screen that asked (leaving the upload page must not drop it). A delete that can
- * never work (the tab is closed while offline) is what the read filter in `lib/stale-pending.ts` is for.
+ * never work (the tab is closed while offline) is why a stuck row SAYS so in the lists and the source page checks its file (`lib/stuck-source.ts`, `lib/source-file.ts`).
  */
 export type RemoveResult = "done" | "retry";
 

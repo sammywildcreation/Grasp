@@ -1,4 +1,4 @@
-import { visibleSourcesFilter } from "@/lib/stale-pending";
+import { isStuck } from "@/lib/stuck-source";
 import Link from "next/link";
 import { LinkBox } from "@/components/LinkBox";
 import { SourceBox } from "@/components/SourceBox";
@@ -54,8 +54,7 @@ export default async function HomePage() {
   // foreign key, so the chips arrive with the cards. RLS scopes both.
   const { data: recent } = await supabase
     .from("sources")
-    .select("id, kind, title, size_bytes, created_at, thumbnail_path, activities(kind)")
-    .or(visibleSourcesFilter())
+    .select("id, kind, title, status, size_bytes, created_at, thumbnail_path, activities(kind)")
     .order("created_at", { ascending: false })
     .limit(SNIPPET_SIZE);
 
@@ -134,6 +133,7 @@ export default async function HomePage() {
                   thumbnail={thumbnails.get(source.id) ?? null}
                   size={formatBytes(source.size_bytes)}
                   date={formatSourceDate(source.created_at)}
+                  stuck={isStuck(source.status, source.created_at)}
                   activities={(source.activities ?? [])
                     .map((a: { kind: string }) => ACTIVITY_LABELS[a.kind])
                     .filter(Boolean)}

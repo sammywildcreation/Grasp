@@ -2,7 +2,8 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
 import { UnfinishedSource } from "@/components/UnfinishedSource";
-import { shouldOfferStart } from "@/lib/stale-pending";
+import { isStuck } from "@/lib/stuck-source";
+import { sourceFileState } from "@/lib/source-file";
 import { OriginalNotice } from "@/components/OriginalNotice";
 import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
 import { MediaReaderLive } from "@/components/MediaReaderLive";
@@ -75,7 +76,7 @@ export default async function SourcePage({
         supabase
           .from("sources")
           .select(
-            "id, kind, title, status, page_count, error_message, updated_at, storage_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, thumbnail_path, created_at, has_parts",
+            "id, kind, title, status, page_count, error_message, updated_at, storage_path, transcribe_path, outline, duration_ms, size_bytes, original_state, original_state_at, range_start_ms, range_end_ms, thumbnail_path, created_at, has_parts",
           )
           .eq("id", id)
           .single(),
@@ -129,12 +130,17 @@ export default async function SourcePage({
 
   if (!source) notFound();
 
-  // The file is up and the job never started (`pending`, and old enough not to be an upload still arriving): the page offers to start it
-  // (22 Nov 2026, Sam). Nothing else on the page can say anything true about a source with no pages and no transcript.
-  if (shouldOfferStart(source.status, source.created_at)) {
+  // A stuck source: `pending` past two minutes, so not an upload still arriving (23 Nov 2026, Sam). ONLY here, and only for the source somebody opened, is the
+  // question "is the file in storage?" asked (one Storage list, `lib/source-file.ts`): it is never asked for a normal source or for a row in a list. The answer
+  // decides which sentence is true: "Your file is uploaded and safe" if it is up, "The connection dropped" if it never arrived.
+  if (isStuck(source.status, source.created_at)) {
+    const file = await sourceFileState(source, async (folder, name) => {
+      const { data, error } = await supabase.storage.from("sources").list(folder, { search: name, limit: 10 });
+      return { data, error };
+    });
     return (
       <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
-        <UnfinishedSource sourceId={source.id} kind={source.kind} hasParts={Boolean(source.has_parts)} />
+        <UnfinishedSource sourceId={source.id} kind={source.kind} hasParts={Boolean(source.has_parts)} file={file} />
       </div>
     );
   }
