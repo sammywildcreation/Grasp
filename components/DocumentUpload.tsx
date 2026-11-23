@@ -16,7 +16,8 @@ import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/
 import { ProcessingState } from "./ProcessingState";
 import { createClient } from "@/lib/supabase/client";
 import { useWatchedRow } from "@/lib/use-watched-row";
-import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createTextUpload, createUpload, deleteSource, finishThumbnailUpload, startExtraction, startTextIngest, startTranscription } from "@/app/(app)/actions";
+import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createTextUpload, createUpload, deleteSource, finishThumbnailUpload, refreshRecent, startExtraction, startTextIngest, startTranscription } from "@/app/(app)/actions";
+import { refreshThenGo } from "@/lib/refresh-then-go";
 import { canOpenAudioHere, squeezeAudio, squeezeErrorMessage, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import { prepareListeningCopy } from "@/lib/listening-copy";
 import { rememberLocalFile } from "@/lib/local-media";
@@ -193,6 +194,7 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   // extraction before the channel existed, so a fast job finished before
   // anyone was listening and the screen waited forever for an event that had
   // already been emitted.
+  const leaving = useRef<string | null>(null);
   const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null; error_code: string | null }>({
     table: "sources",
     select: "status, error_message, error_code",
@@ -209,8 +211,15 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         setError(f.cause === "known" ? (f.sentence ?? null) : null);
         if (held.current) held.current.failed = true;
       }
-      if (row.status === "ready" && sourceId) {
-        router.push(readyDestination(sourceId));
+      if (row.status === "ready" && sourceId && leaving.current !== sourceId) {
+        // An event and a poll can both deliver the same ready row: the refresh and the navigation happen once PER SOURCE (a second upload on this screen has its own).
+        leaving.current = sourceId;
+        // The sidebar's Recent list first (the job may have named the source), then the source: see `lib/refresh-then-go.ts`.
+        void refreshThenGo({
+          refresh: refreshRecent,
+          go: () => router.push(readyDestination(sourceId)),
+          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
       }
     },
     start: async () => {

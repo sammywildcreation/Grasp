@@ -32,6 +32,25 @@ export type UploadTicket =
   | { ok: false; error: string };
 
 /**
+ * The sidebar's Recent list is fetched by the app LAYOUT, and a layout is not re-rendered when you navigate (measured on this Next: a push leaves it as it
+ * was). So a new or deleted source did not reach it until a reload. Revalidating the layout from a server action re-renders it inside that action's own
+ * response: no extra request (measured), the page stays where it is. Called wherever a source is created or removed (23 Nov 2026).
+ */
+function revalidateRecent() {
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Called when a source becomes ready, just before the screen navigates to it: the job may have written a better title (audio, text, Word and text
+ * files are named from their content, seconds after the row was made), and the sidebar should say it by the time the source opens. Done as an
+ * action BEFORE the navigation, not a `router.refresh()` after it, because push-then-refresh fetches the source page twice and swaps the sidebar's
+ * title a moment after the page appears (measured).
+ */
+export async function refreshRecent(): Promise<void> {
+  revalidateRecent();
+}
+
+/**
  * Creates the source row and a signed upload URL. The file itself never comes
  * through here — serverless bodies cap around 4.5MB and a real document is
  * bigger, so the client uploads straight to Storage with this token.
@@ -102,6 +121,7 @@ export async function createUpload(
 
   await supabase.from("sources").update({ storage_path: path }).eq("id", source.id);
 
+  revalidateRecent();
   return { ok: true, sourceId: source.id, path, token: signed.token };
 }
 
@@ -182,6 +202,7 @@ export async function createAudioUpload(
   }
   await supabase.from("sources").update({ storage_path: originalPath, transcribe_path: squeezedPath }).eq("id", source.id);
 
+  revalidateRecent();
   return {
     ok: true,
     sourceId: source.id,
@@ -278,6 +299,7 @@ export async function createRecordingUpload(input: {
     .from("sources")
     .update({ storage_path: listenPath, transcribe_path: transcribePath, raw_path: from === "squeezed" ? rawPath : null })
     .eq("id", source.id);
+  revalidateRecent();
   return {
     ok: true,
     sourceId: source.id,
@@ -484,6 +506,7 @@ export async function createTextUpload(title: string, chars: number): Promise<Te
     return { ok: false, error: signError?.message ?? "Could not sign upload." };
   }
   await supabase.from("sources").update({ storage_path: path }).eq("id", source.id);
+  revalidateRecent();
   return { ok: true, sourceId: source.id, path, token: signed.token };
 }
 
@@ -556,6 +579,7 @@ export async function createLinkSource(url: string, title: string): Promise<Link
     .select("id")
     .single();
   if (error || !source) return { ok: false, error: error?.message ?? "Could not create source." };
+  revalidateRecent();
   return { ok: true, sourceId: source.id };
 }
 
@@ -992,6 +1016,8 @@ export async function deleteSource(
 
   revalidatePath("/library");
   revalidatePath("/home");
+  // The sidebar's Recent list is the app layout's, which a navigation does not re-render: without this a deleted source sits there until it 404s.
+  revalidateRecent();
   return { ok: true };
 }
 
