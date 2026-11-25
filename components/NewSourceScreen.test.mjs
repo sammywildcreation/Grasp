@@ -150,6 +150,8 @@ const LEFT_ON_PURPOSE = {
   "components/ReadAloudBar.tsx": 2, // the muted state, and the `|` separators (aria-hidden)
   "components/Recorder.tsx": 4, // two status dots, the disabled Stop, the placeholder
   "components/Select.tsx": 1, // disabled
+  "components/SettingsChrome.tsx": 1, // the Settings tab with nothing behind it (a disabled tab, not a link)
+  "components/SettingsList.tsx": 1, // the phone list's row with nothing behind it (a disabled row, and its "Not available yet")
   "components/SocialButtons.tsx": 1, // disabled while the round trip starts
   "components/SourceBody.tsx": 2, // read aloud with no speech engine: the desktop button and the phone bar's copy of it
   "components/SourceBox.tsx": 3, // the "not available yet" tile

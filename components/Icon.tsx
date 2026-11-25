@@ -41,7 +41,8 @@ export type IconName =
   | "summary"
   | "arrow-right-02"
   | "scissor"
-  | "delete-02";
+  | "delete-02"
+  | "settings";
 
 export function Icon({
   name,

@@ -34,6 +34,8 @@ import type { NavItem } from "./SidebarNav";
  */
 const TITLES: Record<string, string> = {
   "/upload": "New source",
+  "/settings": "Settings",
+  "/settings/general": "Settings",
 };
 
 /**
