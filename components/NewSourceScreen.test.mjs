@@ -189,7 +189,8 @@ test("the supporting lines that moved are on text/sub-600 now (the ones Sam name
     ["components/EmptyState.tsx", /text-body-large font-sans text-text-sub-600/],
     ["components/SourceCard.tsx", /text-caption text-text-sub-600">\{label\}/],
     ["components/SourceIndex.tsx", /text-caption text-text-sub-600">\{note\}/],
-    ["components/Sidebar.tsx", /truncate text-caption text-text-sub-600/],
+    ["components/AccountMenu.tsx", /truncate text-caption text-text-sub-600/], // the account email, moved here from Sidebar.tsx with the row (25 Nov 2026)
+    ["components/Sidebar.tsx", /text-caption font-light text-text-sub-600/], // the "Recent" caption
     ["components/LibraryRow.tsx", /bg-bg-weak-50 px-2 py-0\.5 text-caption text-text-sub-600/],
     ["components/LibraryList.tsx", /text-caption text-text-sub-600">\{group\.label\}/],
     ["components/SidebarNav.tsx", /: "text-text-sub-600 hover:bg-hover-weak"/],

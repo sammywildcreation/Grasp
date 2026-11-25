@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Icon } from "./Icon";
+import { AccountMenu } from "./AccountMenu";
 import { Logo } from "./Logo";
 import { SidebarNav, type NavItem } from "./SidebarNav";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -51,9 +51,8 @@ export function Sidebar({
   recent?: { id: string; title: string }[];
   user?: { name: string; email: string };
   /**
-   * The design has a proper account menu (5635:8258) that Phase 1 does not
-   * build. Until it exists this is the only way out of the app, so the row
-   * signs out and says so rather than being a dead control.
+   * Signing out. It lives in the account menu (`AccountMenu`, 25 Nov 2026), which the account row opens, and nowhere else: the row used
+   * to sign out directly, as a stand-in until the menu existed.
    */
   onSignOut?: () => void;
 }) {
@@ -115,30 +114,7 @@ export function Sidebar({
       <div className="flex flex-col gap-2 p-3">
         <ThemeSwitch />
 
-        <form action={onSignOut}>
-          <button
-            type="submit"
-            title="Sign out"
-            aria-label={`${user.name} — sign out`}
-            className="flex w-full items-center gap-2 rounded-14 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-weak"
-          >
-            <span
-              aria-hidden="true"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-purple-200 text-ui-label text-text-strong-950"
-            >
-              {initials}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-ui-label text-text-strong-950">
-                {user.name}
-              </span>
-              <span className="block truncate text-caption text-text-sub-600">
-                {user.email}
-              </span>
-            </span>
-            <Icon name="arrow-down-double" className="size-5 text-text-sub-600" />
-          </button>
-        </form>
+        <AccountMenu user={user} initials={initials} onSignOut={onSignOut} />
       </div>
     </nav>
   );
