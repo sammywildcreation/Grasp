@@ -9,6 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountMenuView, ACCOUNT_MENU_COPY } from "./AccountMenu.tsx";
+import { FEEDBACK_ADDRESS, FEEDBACK_SUBJECT, copyText, feedbackHref } from "../lib/feedback.ts";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const src = read("./AccountMenu.tsx");
@@ -45,7 +46,7 @@ test("Sign out is wired to the server action it is given", () => {
 
 test("the three the frame draws and Sam dropped are gone, in the markup and in the source", () => {
   const html = view(true);
-  for (const re of [/Keyboard shortcuts/i, /Help and feedback/i, /Appearance/i, /\bshortcut/i, /feedback/i]) {
+  for (const re of [/Keyboard shortcuts/i, /Help and feedback/i, /Appearance/i, /\bshortcut/i, /\bhelp\b/i]) {
     assert.doesNotMatch(html, re);
     assert.doesNotMatch(src.replace(/\/\*\*[\s\S]*?\*\//, ""), re);
   }
@@ -70,7 +71,15 @@ test("Sign out is inside the menu and NOWHERE ELSE: the sidebar row no longer si
 });
 
 test("the words and the colours", () => {
-  assert.deepEqual(ACCOUNT_MENU_COPY, { settings: "Settings", signOut: "Sign out", menuName: "Account menu" });
+  assert.deepEqual(ACCOUNT_MENU_COPY, {
+    settings: "Settings",
+    signOut: "Sign out",
+    menuName: "Account menu",
+    feedback: "Send feedback",
+    noMailApp: "If no mail app opened, send it to",
+    copy: "Copy address",
+    copied: "Copied",
+  });
   const html = view(true);
   assert.match(html, /text-state-error-text/); // Sign out: the text-weight red, not state/error/base (3.35:1)
   assert.doesNotMatch(html, /text-state-error-base/);
@@ -117,4 +126,139 @@ test("Settings is a real section: General is built, so the link leads somewhere"
   const { SETTINGS_SECTIONS } = await import("../lib/settings.ts");
   assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "general").built, true);
   assert.equal(SETTINGS_SECTIONS.filter((s) => s.built).length, 1);
+});
+
+// ---- Send feedback (25 Nov 2026)
+
+const ADDRESS = "feedback@grasp.test";
+const withFeedback = (open = true, extra = {}) => view(open, { feedbackAddress: ADDRESS, ...extra });
+const itemsOf = (html) => [...html.matchAll(/<(a|button)[^>]*role="menuitem"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
+
+test("the constant ships empty, so the item is NOT shown until Sam sets it: no item that opens nothing", () => {
+  assert.equal(FEEDBACK_ADDRESS, "");
+  for (const a of [undefined, "", "   ", "not an address", "a@b", "a b@c.d"]) {
+    const html = view(true, a === undefined ? {} : { feedbackAddress: a });
+    assert.doesNotMatch(html, /Send feedback|mailto:/, JSON.stringify(a));
+  }
+});
+
+test("with an address: Settings, Send feedback, Sign out, in the frame's order, two separators", () => {
+  const html = withFeedback();
+  assert.deepEqual(itemsOf(html), [["a", "Settings"], ["a", "Send feedback"], ["button", "Sign out"]]);
+  assert.equal((html.match(/<hr/g) ?? []).length, 2);
+  assert.ok(html.indexOf("Send feedback") > html.indexOf("Settings") && html.indexOf("Send feedback") < html.indexOf("Sign out"));
+});
+
+test("Send feedback is a mailto link to the address with the subject, address trimmed", () => {
+  assert.match(withFeedback(), new RegExp(`<a [^>]*href="mailto:${ADDRESS}\\?subject=Grasp%20feedback"[^>]*>Send feedback`));
+  assert.equal(feedbackHref(`  ${ADDRESS} `), `mailto:${ADDRESS}?subject=Grasp%20feedback`);
+  assert.equal(FEEDBACK_SUBJECT, "Grasp feedback");
+});
+
+test("before it is pressed no address is shown; after, the address and a Copy address menu item are", () => {
+  assert.doesNotMatch(withFeedback(), /data-feedback-fallback|Copy address/);
+  const asked = withFeedback(true, { asked: true });
+  assert.match(asked, /data-feedback-fallback/);
+  assert.match(asked, new RegExp(`data-feedback-address[^>]*>${ADDRESS}<`));
+  assert.match(asked, /If no mail app opened, send it to/);
+  assert.match(asked, /<button type="button" role="menuitem"[^>]*>Copy address</);
+  assert.match(asked, /select-all/); // the address can be selected in one press
+});
+
+test("Copied is said only when told the copy happened", () => {
+  assert.match(withFeedback(true, { asked: true, copied: true }), />Copied</);
+  assert.doesNotMatch(withFeedback(true, { asked: true, copied: true }), />Copy address</);
+  assert.match(withFeedback(true, { asked: true, copied: false }), />Copy address</);
+});
+
+test("pressing Send feedback does not close the menu (the fallback needs it open); Settings still does", () => {
+  const link = src.slice(src.indexOf("href={feedbackHref(feedbackAddress)}"), src.indexOf("{ACCOUNT_MENU_COPY.feedback}"));
+  assert.match(link, /onClick=\{onFeedback\}/);
+  assert.doesNotMatch(link, /onChoose/);
+  assert.match(src, /onFeedback=\{\(\) => setAsked\(true\)\}/);
+});
+
+test("every way the menu closes forgets the address line and the Copied state", () => {
+  assert.match(src, /const shut = \(\) => \{\s*setOpenedAt\(null\);\s*setAsked\(false\);\s*setCopied\(false\);/);
+  assert.match(src, /!root\.current\.contains\(e\.target as Node\)\) shut\(\)/); // an outside press
+  assert.match(src, /e\.key === "Escape"[\s\S]*?shut\(\);/);
+  assert.match(src, /const close = \(\) => shut\(\);/);
+});
+
+test("a failed copy never claims Copied and leaves the address selected for copying by hand", () => {
+  assert.match(src, /const ok = await copyText\(feedbackAddress\.trim\(\)\);\s*setCopied\(ok\);/);
+  assert.match(src, /if \(!ok\) \{[\s\S]*?selectNodeContents\(el\)[\s\S]*?addRange\(range\)/);
+});
+
+test("the address is written in ONE place: nothing else in the app has a mailto or a feedback address", () => {
+  const offenders = [];
+  const walk = (dir) => { for (const e of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {
+    if (e.name.startsWith(".") || e.name === "node_modules") continue;
+    const p = `${dir}${e.name}`;
+    if (e.isDirectory()) walk(`${p}/`);
+    else if (/\.(tsx?|css)$/.test(e.name) && !/\.test\./.test(e.name) && /mailto:/.test(read(p))) offenders.push(p);
+  } };
+  walk("../components/"); walk("../app/"); walk("../lib/");
+  assert.deepEqual(offenders, ["../lib/feedback.ts"]);
+  assert.match(src, /import \{[^}]*FEEDBACK_ADDRESS[^}]*\} from "@\/lib\/feedback";/);
+  assert.match(src, /feedbackAddress = FEEDBACK_ADDRESS,/);
+});
+
+test("copyText: the clipboard API first, then execCommand, and false when neither worked", async () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const hadDoc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const setNav = (v) => Object.defineProperty(globalThis, "navigator", { value: v, configurable: true });
+  const field = () => ({ value: "", style: {}, setAttribute() {}, select() {}, remove() {} });
+  const setDoc = (ok) => Object.defineProperty(globalThis, "document", {
+    value: { createElement: field, body: { appendChild() {} }, execCommand: () => { if (ok === "throw") throw new Error("x"); return ok; } },
+    configurable: true,
+  });
+  try {
+    const written = [];
+    setNav({ clipboard: { writeText: async (t) => { written.push(t); } } });
+    assert.equal(await copyText("a@b.co"), true);
+    assert.deepEqual(written, ["a@b.co"]);
+    setNav({ clipboard: { writeText: async () => { throw new Error("denied"); } } });
+    setDoc(true);
+    assert.equal(await copyText("a@b.co"), true);
+    setDoc(false);
+    assert.equal(await copyText("a@b.co"), false);
+    setDoc("throw");
+    assert.equal(await copyText("a@b.co"), false);
+    setNav({});
+    setDoc(true);
+    assert.equal(await copyText("a@b.co"), true);
+  } finally {
+    if (had) Object.defineProperty(globalThis, "navigator", had); else delete globalThis.navigator;
+    if (hadDoc) Object.defineProperty(globalThis, "document", hadDoc); else delete globalThis.document;
+  }
+});
+
+test("the touch size holds for the new items too: the copy button is 44px below lg", () => {
+  assert.match(withFeedback(true, { asked: true }), /<button type="button" role="menuitem"[^>]*h-11[^>]*lg:h-\[37px\]/);
+  assert.match(withFeedback(), /<a [^>]*role="menuitem"[^>]*h-11 w-full[^>]*lg:h-\[37px\]/);
+});
+
+function walkTree(node, out = []) {
+  if (!node || typeof node !== "object") return out;
+  if (Array.isArray(node)) { node.forEach((n) => walkTree(n, out)); return out; }
+  out.push(node);
+  if (node.props) walkTree(node.props.children, out);
+  return out;
+}
+
+test("the pressing is wired: the feedback link reports a press and Copy address reports a copy (walked through the element tree)", () => {
+  const calls = [];
+  const tree = AccountMenuView({ user: USER, initials: "SB", open: true, feedbackAddress: ADDRESS, asked: true,
+    onFeedback: () => calls.push("feedback"), onCopy: () => calls.push("copy") });
+  const nodes = walkTree(tree);
+  const link = nodes.find((n) => n.type === "a" && n.props.role === "menuitem");
+  const copy = nodes.find((n) => n.type === "button" && n.props.type === "button" && n.props.role === "menuitem");
+  assert.ok(link && copy);
+  link.props.onClick(); copy.props.onClick();
+  assert.deepEqual(calls, ["feedback", "copy"]);
+});
+
+test("no soft-400 ink in the menu: its supporting lines are readable", () => {
+  assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\//g, ""), /soft-400/); // the comments may name it; the classes may not
 });

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
+import { FEEDBACK_ADDRESS, copyText, feedbackHref, isFeedbackAddress } from "@/lib/feedback";
 
 /**
  * The account menu ("Account menu — open", light `5635:8258`, dark `5644:17393`; the menu itself `5637:7361` / `5644:17787`), opened from the
@@ -38,30 +39,46 @@ export const ACCOUNT_MENU_COPY = {
   settings: "Settings",
   signOut: "Sign out",
   menuName: "Account menu",
+  feedback: "Send feedback",
+  /** Under the item once it has been pressed: a mail app may or may not have opened, and the page cannot tell which. Mine, flagged. */
+  noMailApp: "If no mail app opened, send it to",
+  copy: "Copy address",
+  copied: "Copied",
 } as const;
 
 export function AccountMenu({
   user,
   initials,
   onSignOut,
+  feedbackAddress = FEEDBACK_ADDRESS,
 }: {
   user: { name: string; email: string };
   initials: string;
   onSignOut?: () => void;
+  /** Injectable for tests; the app uses the one constant. */
+  feedbackAddress?: string;
 }) {
   const pathname = usePathname();
   const [openedAt, setOpenedAt] = useState<string | null>(null);
+  const [asked, setAsked] = useState(false);
+  const [copied, setCopied] = useState(false);
   const open = openedAt === pathname;
   const root = useRef<HTMLDivElement>(null);
 
-  const close = () => setOpenedAt(null);
+  // Every way the menu closes also forgets the feedback line, so it never greets the next opening.
+  const shut = () => {
+    setOpenedAt(null);
+    setAsked(false);
+    setCopied(false);
+  };
+  const close = () => shut();
 
   useEffect(() => {
     if (!open) return;
     const items = () => [...(root.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
     items()[0]?.focus();
     const onPointer = (e: PointerEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) setOpenedAt(null);
+      if (root.current && !root.current.contains(e.target as Node)) shut();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -69,7 +86,7 @@ export function AccountMenu({
         // registered in the capture phase, so it runs first and the drawer never hears it).
         e.preventDefault();
         e.stopPropagation();
-        setOpenedAt(null);
+        shut();
         root.current?.querySelector<HTMLElement>("[data-account-trigger]")?.focus();
         return;
       }
@@ -97,6 +114,25 @@ export function AccountMenu({
       onToggle={() => (open ? close() : setOpenedAt(pathname))}
       onSignOut={onSignOut}
       onChoose={() => close()}
+      feedbackAddress={feedbackAddress}
+      asked={asked}
+      onFeedback={() => setAsked(true)}
+      copied={copied}
+      onCopy={async () => {
+        const ok = await copyText(feedbackAddress.trim());
+        setCopied(ok);
+        if (!ok) {
+          // Nothing reached the clipboard: leave the address selected so it can be copied by hand.
+          const el = root.current?.querySelector<HTMLElement>("[data-feedback-address]");
+          const sel = window.getSelection();
+          if (el && sel) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            sel.removeAllRanges();
+            sel.addRange(range);
+          }
+        }
+      }}
       rootRef={root}
     />
   );
@@ -110,6 +146,11 @@ export function AccountMenuView({
   onToggle,
   onSignOut,
   onChoose,
+  feedbackAddress = "",
+  asked = false,
+  onFeedback,
+  copied = false,
+  onCopy,
   rootRef,
 }: {
   user: { name: string; email: string };
@@ -118,6 +159,11 @@ export function AccountMenuView({
   onToggle?: () => void;
   onSignOut?: () => void;
   onChoose?: () => void;
+  feedbackAddress?: string;
+  asked?: boolean;
+  onFeedback?: () => void;
+  copied?: boolean;
+  onCopy?: () => void;
   rootRef?: RefObject<HTMLDivElement | null>;
 }) {
   const item =
@@ -143,6 +189,34 @@ export function AccountMenuView({
           >
             {ACCOUNT_MENU_COPY.settings}
           </Link>
+          {isFeedbackAddress(feedbackAddress) ? (
+            <>
+              <a
+                role="menuitem"
+                href={feedbackHref(feedbackAddress)}
+                onClick={onFeedback}
+                className={`${item} text-text-strong-950 hover:bg-hover-weak`}
+              >
+                {ACCOUNT_MENU_COPY.feedback}
+              </a>
+              {asked ? (
+                <div role="none" data-feedback-fallback className="flex flex-col gap-1.5 px-2.5 pb-2 pt-1">
+                  <span className="text-caption text-text-sub-600">{ACCOUNT_MENU_COPY.noMailApp}</span>
+                  <span data-feedback-address className="break-all text-ui-label text-text-strong-950 select-all">
+                    {feedbackAddress.trim()}
+                  </span>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={onCopy}
+                    className="flex h-11 w-full items-center justify-center rounded-10 bg-bg-weak-50 text-onest-medium-xs text-text-strong-950 hover:bg-hover-weak lg:h-[37px]"
+                  >
+                    {copied ? ACCOUNT_MENU_COPY.copied : ACCOUNT_MENU_COPY.copy}
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
           <hr role="separator" className="border-stroke-soft-200" />
           <form action={onSignOut} role="none">
             <button type="submit" role="menuitem" className={`${item} text-state-error-text hover:bg-hover-weak`}>
