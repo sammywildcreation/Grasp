@@ -103,8 +103,8 @@ test("the nav is three items; two are not links and say so; no Notifications or 
   const html = chrome("/settings/general");
   const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
   assert.match(nav, /Profile Settings[\s\S]*General Settings[\s\S]*Privacy &amp; Security/);
-  assert.equal((nav.match(/<a /g) ?? []).length, 1); // General is the only link
-  assert.equal((nav.match(/aria-disabled="true"/g) ?? []).length, 2);
+  assert.equal((nav.match(/<a /g) ?? []).length, 2); // Profile and General are links (slices two and one)
+  assert.equal((nav.match(/aria-disabled="true"/g) ?? []).length, 1); // Privacy is not yet
   assert.match(nav, /<a [^>]*href="\/settings\/general"[^>]*aria-current="page"/);
   assert.doesNotMatch(html, /Notifications|Subscription/);
   assert.match(nav, /title="Not available yet"/);
@@ -132,13 +132,14 @@ test("a phone section has a back control to the list; the list itself has none",
   assert.doesNotMatch(chrome("/settings"), /<a [^>]*href="\/settings"/);
 });
 
-test("the phone list: three rows, only General opens, the other two say they are not available", () => {
+test("the phone list: three rows, Profile and General open, only Privacy says it is not available", () => {
   const html = renderToStaticMarkup(createElement(SettingsList));
   assert.equal((html.match(/<li/g) ?? []).length, 3);
-  assert.equal((html.match(/<a /g) ?? []).length, 1);
+  assert.equal((html.match(/<a /g) ?? []).length, 2);
   assert.match(html, /<a [^>]*href="\/settings\/general"/);
-  assert.equal((html.match(/Not available yet/g) ?? []).length, 2);
-  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 2);
+  assert.match(html, /<a [^>]*href="\/settings\/profile"/);
+  assert.equal((html.match(/Not available yet/g) ?? []).length, 1);
+  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 1);
   assert.match(html, /arrow-right-02\.svg/);
   assert.doesNotMatch(html, /Notifications|Subscription/);
 });
@@ -160,10 +161,10 @@ test("the chrome reads the route once, in a thin wrapper, and the view takes it 
   assert.equal((chromeSrc.match(/usePathname\(\)/g) ?? []).length, 1);
 });
 
-test("no settings route outside the three the slice builds", () => {
+test("only Privacy is still unbuilt", () => {
   // /settings and /settings/general are pages; profile and privacy are not (their `built` is false)
   const sec = read("../lib/settings.ts");
-  assert.match(sec, /id: "profile"[^}]*built: false/);
+  assert.match(sec, /id: "profile"[^}]*built: true/);
   assert.match(sec, /id: "privacy"[^}]*built: false/);
 });
 

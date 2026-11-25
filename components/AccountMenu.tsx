@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Avatar } from "./Avatar";
 import { Icon } from "./Icon";
 import { FEEDBACK_ADDRESS, copyText, feedbackHref, isFeedbackAddress } from "@/lib/feedback";
 
@@ -52,7 +53,7 @@ export function AccountMenu({
   onSignOut,
   feedbackAddress = FEEDBACK_ADDRESS,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; avatarUrl?: string | null };
   initials: string;
   onSignOut?: () => void;
   /** Injectable for tests; the app uses the one constant. */
@@ -153,7 +154,7 @@ export function AccountMenuView({
   onCopy,
   rootRef,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; avatarUrl?: string | null };
   initials: string;
   open: boolean;
   onToggle?: () => void;
@@ -235,12 +236,7 @@ export function AccountMenuView({
         aria-label={`${user.name} — account menu`}
         className="flex w-full items-center gap-2 rounded-14 border border-stroke-soft-200 bg-bg-soft-200 py-2.5 pl-3 pr-2.5 text-left hover:bg-hover-weak"
       >
-        <span
-          aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-purple-200 text-ui-label text-text-strong-950"
-        >
-          {initials}
-        </span>
+        <Avatar initials={initials} url={user.avatarUrl} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-ui-label text-text-strong-950">{user.name}</span>
           <span className="block truncate text-caption text-text-sub-600">{user.email}</span>

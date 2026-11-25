@@ -49,7 +49,7 @@ export function Sidebar({
    * with no sources at all.
    */
   recent?: { id: string; title: string }[];
-  user?: { name: string; email: string };
+  user?: { name: string; email: string; avatarUrl?: string | null };
   /**
    * Signing out. It lives in the account menu (`AccountMenu`, 25 Nov 2026), which the account row opens, and nowhere else: the row used
    * to sign out directly, as a stand-in until the menu existed.

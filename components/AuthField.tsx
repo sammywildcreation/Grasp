@@ -27,6 +27,7 @@ export function AuthField({
   required = true,
   autoComplete,
   defaultValue,
+  maxLength,
 }: {
   label: string;
   name: string;
@@ -36,6 +37,8 @@ export function AuthField({
   required?: boolean;
   autoComplete?: string;
   defaultValue?: string;
+  /** Longest value the box takes (the register form caps the name at `NAME_MAX`). */
+  maxLength?: number;
 }) {
   const id = useId();
   const [revealed, setRevealed] = useState(false);
@@ -65,6 +68,7 @@ export function AuthField({
           required={required}
           autoComplete={autoComplete}
           defaultValue={defaultValue}
+          maxLength={maxLength}
           placeholder={placeholder}
           className="min-w-0 flex-1 bg-transparent text-ui-label text-text-strong-950 outline-none placeholder:text-text-soft-400"
         />

@@ -30,7 +30,7 @@ export function AppShell({
   onSignOut,
   children,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; avatarUrl?: string | null };
   recent: { id: string; title: string }[];
   onSignOut: () => void;
   children: ReactNode;

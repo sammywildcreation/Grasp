@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { signOut } from "@/app/(auth)/actions";
 import { createClient } from "@/lib/supabase/server";
+import { AVATAR_BUCKET, AVATAR_URL_SECONDS } from "@/lib/profile";
 
 /** Nothing behind the session is ever prerendered. */
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // carries it through signUp to the trigger that creates the row.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name")
+    .select("full_name, avatar_url")
     .eq("id", user.sub)
     .single();
 
@@ -44,7 +45,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     .order("created_at", { ascending: false })
     .limit(5);
 
-  const account = { name: fullName, email: String(user.email ?? "") };
+  // The picture is in a private bucket, so it is a signed URL: one in-region call, made only for someone who has uploaded one. A URL that cannot be
+  // signed is no picture (the initials disc shows), never a failed page.
+  let avatarUrl: string | null = null;
+  if (profile?.avatar_url) {
+    const { data: signed } = await supabase.storage.from(AVATAR_BUCKET).createSignedUrl(profile.avatar_url, AVATAR_URL_SECONDS);
+    avatarUrl = signed?.signedUrl ?? null;
+  }
+
+  const account = { name: fullName, email: String(user.email ?? ""), avatarUrl };
 
   return (
     <AppShell user={account} recent={recent ?? []} onSignOut={signOut}>

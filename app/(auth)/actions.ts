@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { callbackUrl, cleanFrom, originFromHeaders, safeNext, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
+import { clipName } from "@/lib/profile";
 import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
@@ -47,7 +48,8 @@ export async function signUp(
   _prev: AuthState,
   formData: FormData,
 ): Promise<AuthState> {
-  const fullName = String(formData.get("fullName") ?? "").trim();
+  // Cut to the name cap rather than refused: a signup must never fail over a name (the box already stops typing at the cap; this is for a form posted by hand).
+  const fullName = clipName(formData.get("fullName"));
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirmPassword") ?? "");

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { Avatar } from "./Avatar";
 import { Logo } from "./Logo";
 import { Sidebar } from "./Sidebar";
 import type { NavItem } from "./SidebarNav";
@@ -36,6 +37,7 @@ const TITLES: Record<string, string> = {
   "/upload": "New source",
   "/settings": "Settings",
   "/settings/general": "Settings",
+  "/settings/profile": "Settings",
 };
 
 /**
@@ -51,7 +53,7 @@ export function MobileNav({
   onSignOut,
   items,
 }: {
-  user: { name: string; email: string };
+  user: { name: string; email: string; avatarUrl?: string | null };
   recent: { id: string; title: string }[];
   onSignOut?: () => void;
   items?: NavItem[];
@@ -122,12 +124,7 @@ export function MobileNav({
           </div>
         )}
 
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-purple-200 text-caption text-text-strong-950"
-        >
-          {initials}
-        </span>
+        <Avatar initials={initials} url={user.avatarUrl} className="size-8" textClass="text-caption" />
       </header>
 
       {/* Kept mounted so it can slide, and inert while closed so it is out of

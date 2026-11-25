@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { AuthField } from "./AuthField";
+import { NAME_MAX } from "@/lib/profile";
 import { AuthSubmit } from "./AuthSubmit";
 import { SocialButtons } from "./SocialButtons";
 import { signIn, signUp, type AuthState } from "@/app/(auth)/actions";
@@ -65,6 +66,7 @@ export function AuthForm({
                 icon="mail-02"
                 placeholder={authCopy.register.namePlaceholder}
                 autoComplete="name"
+                maxLength={NAME_MAX}
               />
             )}
 

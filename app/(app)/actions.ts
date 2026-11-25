@@ -6,6 +6,7 @@ import { classifyUpload, documentHasParts, documentOverSizeMessage, isTimedKind,
 import { LISTEN, MAX_AUDIO_DURATION_MS, SQUEEZE, SQUEEZE_COPY } from "@/lib/squeeze";
 import type { OriginalState } from "@/lib/original-state";
 import { checkRange } from "@/lib/media-range";
+import { AVATAR_BUCKET, AVATAR_MAX_BYTES, AVATAR_URL_SECONDS, checkName, isAvatarPath } from "@/lib/profile";
 import { MAX_TEXT_CHARS, MIN_TEXT_CHARS, refusalFor } from "../../supabase/functions/_shared/text-parts";
 import { cleanSubject, extensionForMime, RECORDING_MAX_MS } from "@/lib/recording";
 import {
@@ -1197,4 +1198,82 @@ export async function listFlashcardDeck(
     };
   });
   return { ok: true, cards };
+}
+
+
+/**
+ * The Profile section (Settings slice 2, 25 Nov 2026). Two actions: a ticket to upload the picture, and the save.
+ *
+ * The picture goes browser to Storage like every other file (the 512 square the browser prepared, tens of kilobytes), to a path that is new every
+ * time (`{user}/{time}.jpg`), so a replaced picture can never be served from a cache of the old one. `profiles.avatar_url` holds the object PATH, never
+ * a URL: the bucket is private and a URL would expire.
+ */
+export type AvatarTicket = { ok: true; path: string; token: string } | { ok: false; error: string };
+
+export async function createAvatarTicket(): Promise<AvatarTicket> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return { ok: false, error: "Not signed in." };
+  const path = `${userId}/${Date.now()}.jpg`;
+  const { data: signed, error } = await supabase.storage.from(AVATAR_BUCKET).createSignedUploadUrl(path);
+  if (error || !signed) return { ok: false, error: error?.message ?? "Could not sign upload." };
+  return { ok: true, path, token: signed.token };
+}
+
+export type SaveProfileInput = {
+  fullName: string;
+  /** A picture just uploaded (its path and exact size), `"remove"` to clear it, or null to leave it as it is. */
+  avatar: { path: string; bytes: number } | "remove" | null;
+};
+export type SaveProfileResult =
+  | { ok: true; fullName: string; avatarUrl: string | null }
+  | { ok: false; error: "signed_out" | "name" | "picture" | "failed" };
+
+/**
+ * Save the name and, if it changed, the picture. The name is checked HERE as well as in the form (a form can be bypassed): trimmed, not empty, at
+ * most `NAME_MAX`. A new picture is accepted only if its object is really in the bucket under this user's own folder at exactly the size the browser says
+ * it sent (the same check the thumbnail and the listening copy get), so the row never points at nothing. The previous picture's object is then deleted
+ * (best effort: a leftover file is a little storage, a failed save is a person told "couldn't save" for no reason). The layout is revalidated so the
+ * sidebar and the account menu show the change at once, inside this action's own response.
+ */
+export async function saveProfile(input: SaveProfileInput): Promise<SaveProfileResult> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const userId = claims?.claims?.sub;
+  if (!userId) return { ok: false, error: "signed_out" };
+  const name = checkName(input?.fullName);
+  if (!name.ok) return { ok: false, error: "name" };
+
+  const { data: current } = await supabase.from("profiles").select("avatar_url").eq("id", userId).maybeSingle();
+  const before = (current?.avatar_url as string | null | undefined) ?? null;
+  const update: { full_name: string; avatar_url?: string | null } = { full_name: name.ok ? name.name : "" };
+
+  if (input.avatar && input.avatar !== "remove") {
+    const { path, bytes } = input.avatar;
+    if (!isAvatarPath(path, userId) || !Number.isFinite(bytes) || bytes <= 0 || bytes > AVATAR_MAX_BYTES) return { ok: false, error: "picture" };
+    const slash = path.lastIndexOf("/");
+    const file = path.slice(slash + 1);
+    const { data: listed } = await supabase.storage.from(AVATAR_BUCKET).list(path.slice(0, slash), { search: file });
+    const object = listed?.find((o) => o.name === file);
+    const size = (object?.metadata as { size?: number } | null | undefined)?.size;
+    if (!object || size !== bytes) return { ok: false, error: "picture" };
+    update.avatar_url = path;
+  } else if (input.avatar === "remove") {
+    update.avatar_url = null;
+  }
+
+  const { data: saved, error } = await supabase.from("profiles").update(update).eq("id", userId).select("full_name, avatar_url");
+  if (error || !saved || saved.length === 0) return { ok: false, error: "failed" };
+
+  const after = (saved[0].avatar_url as string | null) ?? null;
+  if (before && before !== after) await supabase.storage.from(AVATAR_BUCKET).remove([before]).catch(() => undefined);
+  revalidateRecent();
+
+  let avatarUrl: string | null = null;
+  if (after) {
+    const { data: signed } = await supabase.storage.from(AVATAR_BUCKET).createSignedUrl(after, AVATAR_URL_SECONDS);
+    avatarUrl = signed?.signedUrl ?? null;
+  }
+  return { ok: true, fullName: (saved[0].full_name as string | null) ?? name.name, avatarUrl };
 }

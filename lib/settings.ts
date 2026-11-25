@@ -5,7 +5,7 @@
  * Subscription are ruled out of v1** (there is no notification system, no storage quota and no pricing, so those tabs would be toggles and a
  * meter that do nothing) and must not appear. A test fails if either word reaches the list.
  *
- * `built` is the one switch a slice flips. Slice one builds General only; an unbuilt section is listed (the nav has its three items) but
+ * `built` is the one switch a slice flips. Slice one built General; slice two built Profile; an unbuilt section is listed (the nav has its three items) but
  * is not a link and has no route, so there is no empty shell to look broken. Slices two and three set `built: true` and add the page.
  */
 export type SettingsSection = {
@@ -16,7 +16,7 @@ export type SettingsSection = {
 };
 
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
-  { id: "profile", label: "Profile Settings", href: "/settings/profile", built: false },
+  { id: "profile", label: "Profile Settings", href: "/settings/profile", built: true },
   { id: "general", label: "General Settings", href: "/settings/general", built: true },
   { id: "privacy", label: "Privacy & Security", href: "/settings/privacy", built: false },
 ];

@@ -1,29 +1,44 @@
 import { AppShell } from "@/components/AppShell";
 import { GeneralSettings } from "@/components/GeneralSettings";
+import { ProfileSettings } from "@/components/ProfileSettings";
 import { SettingsChromeView } from "@/components/SettingsChrome";
 import { SettingsList } from "@/components/SettingsList";
 
 export const metadata = { title: "Settings — style guide" };
 
+/** A stand-in picture for the sidebar and the Profile section: a drawn gradient, so no image file is needed and nothing is fetched. */
+const PICTURE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#6ea8fe'/><stop offset='1' stop-color='#c77dff'/></linearGradient></defs><rect width='512' height='512' fill='url(#g)'/><circle cx='256' cy='210' r='90' fill='#fff' fill-opacity='.85'/><rect x='96' y='330' width='320' height='200' rx='160' fill='#fff' fill-opacity='.85'/></svg>",
+  );
+
+type Path = "/settings" | "/settings/general" | "/settings/profile";
+
 /**
  * The real Settings frame inside the real app shell, with made-up data and no session, so the page can be seen and measured where the
- * app needs a sign-in. `?at=/settings` (the list on a phone, General on a desktop) or `?at=/settings/general`. Closed on a deployed site
- * with the rest of /styleguide.
+ * app needs a sign-in. `?at=/settings` (the list on a phone, General on a desktop), `?at=/settings/general` or `?at=/settings/profile`;
+ * `&name=` sets the signed-in name (to see a very long one in the sidebar, the account menu and the form) and `&avatar=1` gives them a picture.
+ * Profile is a fixture: nothing is sent. Closed on a deployed site with the rest of /styleguide.
  */
-export default async function SettingsGuide({ searchParams }: { searchParams: Promise<{ at?: string }> }) {
-  const { at } = await searchParams;
-  const path = at === "/settings/general" ? "/settings/general" : "/settings";
+export default async function SettingsGuide({ searchParams }: { searchParams: Promise<{ at?: string; name?: string; avatar?: string }> }) {
+  const { at, name, avatar } = await searchParams;
+  const path: Path = at === "/settings/general" || at === "/settings/profile" ? at : "/settings";
+  const fullName = name ?? "Samuel Balogun";
+  const avatarUrl = avatar === "1" ? PICTURE : avatar === "broken" ? "/this-picture-does-not-exist.jpg" : null;
   async function signOut() {
     "use server";
   }
   return (
     <AppShell
-      user={{ name: "Samuel Balogun", email: "sam@gmail.com" }}
+      user={{ name: fullName, email: "sam@gmail.com", avatarUrl }}
       recent={[{ id: "x", title: "Measuring Social Impact: A Practical Guide" }]}
       onSignOut={signOut}
     >
       <SettingsChromeView pathname={path}>
-        {path === "/settings" ? (
+        {path === "/settings/profile" ? (
+          <ProfileSettings fixture initial={{ fullName, avatarUrl, email: "sam@gmail.com" }} />
+        ) : path === "/settings" ? (
           <>
             <div className="lg:hidden">
               <SettingsList />
