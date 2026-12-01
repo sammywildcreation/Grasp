@@ -36,7 +36,8 @@ test("the warning panel: the frame's heading in the error treatment, Sam's body,
   const p = panel(h);
   assert.match(p, /<h3[^>]*>Delete Account<\/h3>/);
   assert.match(p, /data-inline-error[^>]*>[\s\S]*This action cannot be undone\./);
-  assert.match(p, /data-delete-body[^>]*>Everything in your account goes with it — every source you&#x27;ve uploaded, and every summary, quiz and set of flashcards made from them\. This cannot be undone\./);
+  assert.match(p, /data-delete-body[^>]*>Everything in your account goes with it — every source you&#x27;ve uploaded, and every summary, quiz and set of flashcards made from them\.<\/p>/);
+  assert.equal((p.match(/cannot be undone/gi) ?? []).length, 1, "said once, in the heading"); 
   assert.match(p, />Discard<\/button>/);
   assert.match(p, /bg-fill-error[^>]*>Delete Account<\/button>/, "the destructive button");
   assert.doesNotMatch(p, />Delete<\/button>/, "the row's own button gives way to the panel");

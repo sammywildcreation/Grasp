@@ -7,17 +7,18 @@ import { createClient } from "@/lib/supabase/server";
 import { callbackUrl, cleanFrom, originFromHeaders, safeNext, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
 import { clipName } from "@/lib/profile";
 import { PASSWORD_SENTENCE, passwordOk } from "@/lib/password-rules";
+import { authErrorMessage, logAuthError, type AuthContext, type AuthFailure } from "@/lib/auth/auth-errors";
 import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
 
 /**
- * Supabase's error strings are not design copy, and the frames only supply
- * copy for the two OTP failures. Anything else is surfaced as Supabase wrote
- * it rather than paraphrased into microcopy nobody approved.
+ * A refusal from Supabase Auth, as a sentence of OURS. The raw text never reaches the screen (the standing rule from the upload work); the original goes to the
+ * server's console. `lib/auth/auth-errors.ts` holds the sorting and every sentence.
  */
-function message(error: { message: string }) {
-  return error.message;
+function failure(context: AuthContext, error: AuthFailure): string {
+  logAuthError(context, error);
+  return authErrorMessage(context, error);
 }
 
 export async function signIn(
@@ -38,7 +39,7 @@ export async function signIn(
     if (error.code === "email_not_confirmed") {
       redirect(`/verify?email=${encodeURIComponent(email)}`);
     }
-    return { error: message(error) };
+    return { error: failure("signIn", error) };
   }
 
   revalidatePath("/", "layout");
@@ -71,7 +72,7 @@ export async function signUp(
     options: { data: { full_name: fullName } },
   });
 
-  if (error) return { error: message(error) };
+  if (error) return { error: failure("signUp", error) };
 
   redirect(`/verify?email=${encodeURIComponent(email)}`);
 }
@@ -122,7 +123,7 @@ export async function resendOtp(
   const supabase = await createClient();
   const { error } = await supabase.auth.resend({ type: "signup", email });
 
-  if (error) return { error: message(error) };
+  if (error) return { error: failure("resend", error) };
   return { error: undefined };
 }
 
@@ -200,7 +201,7 @@ export async function setNewPassword(
   if (!data.user) return { error: "timed_out" };
 
   const { error } = await supabase.auth.updateUser({ password });
-  if (error) return { error: message(error) };
+  if (error) return { error: failure("newPassword", error) };
 
   await supabase.auth.signOut({ scope: "others" });
   revalidatePath("/", "layout");
