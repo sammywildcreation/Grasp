@@ -15,6 +15,7 @@ import { abandon, browserDeps, transfer, type Transfer, type TransferOutcome } f
 import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/upload-failure";
 import { ProcessingState } from "./ProcessingState";
 import { uploadWithProgress } from "@/lib/upload-progress-client";
+import { SAMPLE_COPY, fetchSampleFile } from "@/lib/sample";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createTextUpload, createUpload, deleteSource, finishThumbnailUpload, refreshRecent, startExtraction, startTextIngest, startTranscription } from "@/app/(app)/actions";
 import { refreshThenGo } from "@/lib/refresh-then-go";
@@ -118,7 +119,7 @@ function dropRow(h: Held) {
  * no drag and drop on a phone, so promising it would be a lie — and the drop
  * handlers stay because they cost nothing and never fire on touch.
  */
-export function DocumentUpload({ initialTab = "document", onTabChange }: { initialTab?: SourceTab; onTabChange?: (tab: SourceTab) => void } = {}) {
+export function DocumentUpload({ initialTab = "document", onTabChange, sample = false }: { initialTab?: SourceTab; onTabChange?: (tab: SourceTab) => void; sample?: boolean } = {}) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   // Why the upload did not finish, sorted into one cause (`lib/upload-failure.ts`); the raw error never reaches the screen. And the red line under the picker.
@@ -675,6 +676,25 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     held.current = h;
     await sendDoc(h);
   }, [runAudio, sendDoc, tab, pill]);
+
+  // THE SAMPLE DOCUMENT (`lib/sample.ts`). `?sample=1` (only ever for someone with no sources: the page decides) fetches the shipped PDF and gives it to `handleFile`, the function every dropped file
+  // goes to. From there it is the ordinary upload: the same row, ticket, progress, retry, orphan deletion and job start. Nothing is special-cased after this hand-off. Started once, however many times
+  // the effect runs. If the file cannot be fetched the picker comes back with one line and nothing was created.
+  const sampleStarted = useRef(false);
+  useEffect(() => {
+    if (!sample || sampleStarted.current) return;
+    sampleStarted.current = true;
+    void (async () => {
+      setStatus("uploading");
+      setUploadPercent(0);
+      try {
+        await handleFile(await fetchSampleFile());
+      } catch {
+        setStatus("idle");
+        setError(SAMPLE_COPY.loadFailed);
+      }
+    })();
+  }, [sample, handleFile]);
 
   if (status === "squeezing") {
     const copy = workingCopy("squeezing", kind === "video" ? "video" : "audio");

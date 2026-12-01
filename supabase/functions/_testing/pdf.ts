@@ -33,7 +33,9 @@ export function buildPdf(opts: { pages: string[]; outline?: OutlineNode[] }): Ui
       pageObj(i),
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentObj(i)} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
     );
-    streams.set(contentObj(i), text ? `BT /F1 14 Tf 72 700 Td (${esc(text)}) Tj ET` : "");
+    // One text line per page, as before. A page whose text contains newlines (the sample document's stand-in, which needs more than the ~80 characters one line holds) is set as several lines.
+    const lines = text.split("\n");
+    streams.set(contentObj(i), !text ? "" : lines.length === 1 ? `BT /F1 14 Tf 72 700 Td (${esc(text)}) Tj ET` : `BT /F1 12 Tf 72 740 Td 16 TL ${lines.map((l) => `(${esc(l)}) Tj T*`).join(" ")} ET`);
   });
 
   if (opts.outline) {

@@ -123,7 +123,7 @@ test("the upload screen puts the pane header and the tabs ABOVE the body in ever
   assert.equal((up.match(/\{chrome\}/g) ?? []).length, 4, "document, paste, audio, record and link each carry the chrome");
   assert.match(up, /onTabChange\?\.\(next\)/);
   assert.match(read("components/UploadShell.tsx"), /<UploadPanel tab=\{tab\} \/>/);
-  assert.match(read("app/(app)/upload/page.tsx"), /<UploadShell initialTab=\{initialTab\} \/>/);
+  assert.match(read("app/(app)/upload/page.tsx"), /<UploadShell initialTab=\{initialTab\} sample=\{sample\} \/>/); // CHANGED ON PURPOSE (1 Dec 2026): `sample`, see lib/sample.ts
 });
 
 /* -------------------------------------------------------------------- the supporting-text colour, everywhere */

@@ -1,10 +1,12 @@
 import { isFailed, isStuck } from "@/lib/stuck-source";
 import Link from "next/link";
 import { LinkBox } from "@/components/LinkBox";
+import { SampleNudge } from "@/components/SampleNudge";
 import { SourceBox } from "@/components/SourceBox";
 import { SourceCard, type Activity } from "@/components/SourceCard";
 import { cardKind, formatBytes, formatSourceDate } from "@/lib/source-format";
 import { createClient } from "@/lib/supabase/server";
+import { shouldOfferSample } from "@/lib/sample";
 import { signThumbnails } from "@/lib/thumbnails";
 
 export const metadata = { title: "Home — Grasp" };
@@ -106,6 +108,13 @@ export default async function HomePage() {
       <div className="mt-3 flex w-full justify-center sm:mt-4">
         <LinkBox />
       </div>
+
+        {/* WHILE THE PERSON HAS NO SOURCES AT ALL (`lib/sample.ts`): the offer of the sample, under a hairline where the Library goes once there is one. Delete everything and it is back. */}
+        {shouldOfferSample(sources.length) ? (
+          <div className="mt-10 flex w-full max-w-[1080px] flex-col items-center border-t border-stroke-soft-200 pt-10 sm:mt-16 sm:pt-16">
+            <SampleNudge />
+          </div>
+        ) : null}
 
         {sources.length > 0 ? (
           <section className="mt-10 w-full max-w-[1080px] sm:mt-16">
