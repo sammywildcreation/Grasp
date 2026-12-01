@@ -14,7 +14,7 @@ import { createOrphanQueue } from "@/lib/orphan-rows";
 import { abandon, browserDeps, transfer, type Transfer, type TransferOutcome } from "@/lib/upload-transfer";
 import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/upload-failure";
 import { ProcessingState } from "./ProcessingState";
-import { createClient } from "@/lib/supabase/client";
+import { uploadWithProgress } from "@/lib/upload-progress-client";
 import { useWatchedRow } from "@/lib/use-watched-row";
 import { confirmRecordingSaved, createAudioUpload, createRecordingUpload, createTextUpload, createUpload, deleteSource, finishThumbnailUpload, refreshRecent, startExtraction, startTextIngest, startTranscription } from "@/app/(app)/actions";
 import { refreshThenGo } from "@/lib/refresh-then-go";
@@ -127,6 +127,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
   const held = useRef<Held | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // How far the bytes have got to storage, 0 to 100 (capped at 99 until the request has really finished: `lib/upload-progress.ts`). Real progress, never a guess.
+  const [uploadPercent, setUploadPercent] = useState(0);
   // How far the browser has got squeezing an audio file, 0 to 100, from real progress (never a guess).
   const [squeezePercent, setSqueezePercent] = useState(0);
   // Which picker is showing, and what the file in flight turned out to be. The server decides the kind from the file;
@@ -355,7 +357,6 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
 
       setStatus("uploading");
       try {
-        const supabase = createClient();
         const outcome = await transfer(
           h,
           {
@@ -369,8 +370,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
               );
               return made.ok ? { ok: true, ticket: made } : { ok: false, error: made.error };
             },
-            send: (t) =>
-              supabase.storage.from("sources").uploadToSignedUrl(t.squeezed.path, t.squeezed.token, squeezed.blob, { upsert: true, contentType: SQUEEZE.mimeType }),
+            send: (t) => {
+              setUploadPercent(0);
+              return uploadWithProgress(t.squeezed.path, t.squeezed.token, squeezed.blob, { upsert: true, contentType: SQUEEZE.mimeType, onProgress: setUploadPercent });
+            },
             blob: file,
             limit: Number.POSITIVE_INFINITY,
           },
@@ -383,10 +386,9 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
         if (ticket.kind === "video") {
           rememberLocalFile(ticket.sourceId, file);
           if (ticket.thumbnail && picture?.blob) {
-            const sent = await supabase.storage
-              .from("sources")
-              .uploadToSignedUrl(ticket.thumbnail.path, ticket.thumbnail.token, picture.blob, { upsert: true, contentType: "image/jpeg" })
-              .catch(() => ({ error: new Error("thumbnail") }));
+            const sent = await uploadWithProgress(ticket.thumbnail.path, ticket.thumbnail.token, picture.blob, { upsert: true, contentType: "image/jpeg" }).catch(
+              () => ({ error: new Error("thumbnail") }),
+            );
             if (!sent.error) await finishThumbnailUpload(ticket.sourceId, picture.blob.size).catch(() => ({ ok: false }));
           }
         }
@@ -413,7 +415,6 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       setStatus("uploading");
       // Every step can throw, not just return an error (a server action whose module fails to load rejects rather than resolving): `transfer` catches it,
       // so a failure that took five seconds cannot look like a hang.
-      const supabase = createClient();
       const outcome = await transfer(
         h,
         {
@@ -421,7 +422,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
             const made = await h.makeTicket();
             return made.ok ? { ok: true, ticket: { sourceId: made.sourceId, path: made.path, token: made.token } } : { ok: false, error: made.error };
           },
-          send: (t) => supabase.storage.from("sources").uploadToSignedUrl(t.path, t.token, h.blob, h.options),
+          send: (t) => {
+            setUploadPercent(0);
+            return uploadWithProgress(t.path, t.token, h.blob, { ...h.options, onProgress: setUploadPercent });
+          },
           blob: h.blob,
           limit: h.limit,
         },
@@ -496,8 +500,10 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
       // The source row exists but its recording never arrived: take it out again so a retry does not leave a ghost in the Library. Only before it is saved.
       if (orphan && !confirmed) void deleteSource(orphan).catch(() => {});
     };
-    const send = (target: { path: string; token: string }, blob: Blob, contentType: string) =>
-      createClient().storage.from("sources").uploadToSignedUrl(target.path, target.token, blob, { upsert: true, contentType });
+    const send = (target: { path: string; token: string }, blob: Blob, contentType: string) => {
+      setUploadPercent(0);
+      return uploadWithProgress(target.path, target.token, blob, { upsert: true, contentType, onProgress: setUploadPercent });
+    };
     try {
       setStatus("uploading");
       const ticket = await createRecordingUpload({
@@ -722,11 +728,14 @@ export function DocumentUpload({ initialTab = "document", onTabChange }: { initi
     );
   }
 
-  if (status === "uploading" || status === "processing") {
+  // Uploading: a real percentage under the title and nothing else (no sentence: "this part is quick" was untrue on a bad connection). Reading, listening and
+  // transcribing have no honest number, so they keep their words and show an indeterminate bar, which reads as "working" and not as nought per cent.
+  if (status === "uploading") {
+    return <ProcessingState title={workingCopy("uploading", kind).title} value={uploadPercent} showPercent />;
+  }
+  if (status === "processing") {
     const copy = workingCopy(status, kind);
-    return (
-      <ProcessingState title={copy.title} status={copy.line} />
-    );
+    return <ProcessingState title={copy.title} status={copy.line} />;
   }
 
   if (status === "failed") {

@@ -15,7 +15,7 @@
  * now describes the playback file). If the reader leaves before it ends, the row still says 'uploading' and the source page offers to
  * make it again (`lib/original-state.ts`): recoverable, not broken. It should now almost never fire the failed path; it stays as the net.
  */
-import { createClient } from "@/lib/supabase/client";
+import { uploadWithProgress } from "@/lib/upload-progress-client";
 import { finishOriginalUpload } from "@/app/(app)/actions";
 import { LISTEN, makeListeningCopy } from "@/lib/squeeze";
 
@@ -56,9 +56,7 @@ export async function prepareListeningCopy(sourceId: string, file: Blob, ticket:
   try {
     const copy = await makeListeningCopy(file);
     bytes = copy.blob.size;
-    const { error } = await createClient()
-      .storage.from("sources")
-      .uploadToSignedUrl(ticket.path, ticket.token, copy.blob, { upsert: true, contentType: LISTEN.mimeType });
+    const { error } = await uploadWithProgress(ticket.path, ticket.token, copy.blob, { upsert: true, contentType: LISTEN.mimeType });
     ok = !error;
   } catch {
     ok = false;

@@ -593,3 +593,24 @@
     opacity: 0;
   }
 }
+
+/* ProcessingState's indeterminate track: a segment travelling along it. With reduced motion it does not travel; the fill sits across the whole track at a
+   low strength, which reads as "working" and not as a percentage. */
+@keyframes processing-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+.processing-indeterminate {
+  animation: processing-indeterminate 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .processing-indeterminate {
+    animation: none;
+    width: 100%;
+    opacity: 0.35;
+  }
+}

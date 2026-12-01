@@ -29,7 +29,7 @@ test("a Word or text file is ingested as TEXT: the screen marks it kind text, wh
   // same row and token. The call and the file are the same.
   assert.match(screen, /makeTicket: \(\) => createUpload\(file\.name, file\.size, file\.type\)/);
   assert.match(screen, /blob: file,/);
-  assert.match(screen, /\.uploadToSignedUrl\(t\.path, t\.token, h\.blob, h\.options\)/);
+  assert.match(screen, /uploadWithProgress\(t\.path, t\.token, h\.blob, \{ \.\.\.h\.options/);
 });
 
 test("the size ceiling is the document's own, by its kind, and the message names the number enforced", () => {

@@ -17,7 +17,7 @@ const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
 test("NOTHING IS SENT WHILE RECORDING: the recorder imports no server, no storage, no network, and calls no fetch (the reassurance line is true because of this)", () => {
   const c = code(recorder);
-  for (const bad of ["@/app/", "actions", "supabase", "createClient", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "uploadToSignedUrl", "EventSource"]) {
+  for (const bad of ["@/app/", "actions", "supabase", "createClient", "fetch(", "XMLHttpRequest", "sendBeacon", "WebSocket", "uploadToSignedUrl", "uploadWithProgress", "EventSource"]) {
     assert.ok(!c.includes(bad), `Recorder.tsx must not contain ${bad}`);
   }
   // The only things it hands on are the blob and the facts about it, to its owner, and only on Stop.

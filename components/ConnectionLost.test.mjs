@@ -92,7 +92,7 @@ test("quiz and flashcards put it in place of the generating screen only", () => 
 test("the upload screen shows it before any working screen, and starting over forgets the last watch", () => {
   const lostAt = upload.indexOf("if (lost && sourceId && status === \"processing\")");
   const recordingAt = upload.indexOf('if (kind === "recording" && recorded');
-  const workingAt = upload.indexOf('if (status === "uploading" || status === "processing")');
+  const workingAt = upload.indexOf('if (status === "uploading") {');
   assert.ok(lostAt > 0 && lostAt < recordingAt && recordingAt < workingAt);
   assert.match(upload, /setLostSource\(null\);\s*setLostTranscript\(null\);/, "Try again clears both flags");
   assert.match(upload, /refreshSource\(\);\s*refreshTranscript\(\);/, "its Try again reads both rows now");

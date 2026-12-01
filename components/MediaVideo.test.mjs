@@ -120,7 +120,7 @@ test("the chooser says the ruled sentence, offers the ruled button, and never up
   assert.match(c, /VIDEO_COPY\.chooseAgain/);
   assert.match(c, /sameVideo\(file, \{ sizeBytes, durationMs \}, await readVideoDurationMs\(file\)\)/, "checked against the one that was brought");
   assert.match(c, /rememberLocalFile\(sourceId, file\)/, "restoring playback is remembering the file");
-  assert.ok(!/uploadToSignedUrl/.test(c), "the video file itself is never uploaded from here");
+  assert.ok(!/uploadWithProgress/.test(c), "the video file itself is never uploaded from here");
   // The ONLY upload is the listening copy, the browser's own small copy, and only when it never arrived.
   assert.match(c, /copyState !== null && copyState !== "ready"/);
   assert.match(c, /prepareListeningCopy\(sourceId, file, /);

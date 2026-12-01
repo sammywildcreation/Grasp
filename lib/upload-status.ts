@@ -25,7 +25,8 @@ export function readyDestination(sourceId: string): string {
 export function workingCopy(status: "squeezing" | "uploading" | "processing", kind: "document" | "text" | MediaNoun): { title: string; line: string } {
   // Ruled copy (7 Nov 2026): a real percentage runs under it, because a silent minute is how people close the tab.
   if (status === "squeezing") return { title: "Getting your file ready", line: "Squeezing it down so it uploads quickly." };
-  if (status === "uploading") return { title: "Uploading", line: "Getting your file across. This part is quick." };
+  // No supporting line (Sam, 1 Dec 2026): "this part is quick" was untrue on a bad connection, and the percentage under the title says everything.
+  if (status === "uploading") return { title: "Uploading", line: "" };
   // Pasted text (12 Nov 2026). Nothing here says "page": a pasted text has parts. MINE, flagged.
   if (kind === "text") return { title: "Reading your text", line: "Grasp is reading it through and giving it a name." };
   if (kind !== "document") {

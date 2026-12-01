@@ -113,7 +113,7 @@ test("a retry never squeezes again: the squeezed copy is held and made only when
 
 test("the ticket is made by the transfer only when none is held: both paths hand it the transfer, so a retry reuses the row", () => {
   assert.equal([...screen.matchAll(/await transfer\(/g)].length, 2, "documents and audio use the one rule");
-  assert.doesNotMatch(screen, /await createUpload\(|await createAudioUpload\(.*\n[^]*?uploadToSignedUrl\(ticket\.squeezed/);
+  assert.doesNotMatch(screen, /await createUpload\(|await createAudioUpload\(.*\n[^]*?uploadWithProgress\(ticket\.squeezed/);
 });
 
 test("Choose another file deletes a row whose file never arrived and keeps one whose file is up", () => {
@@ -166,7 +166,7 @@ test("the source page's retry is the same failure screen, starts the job on the 
   const u = strip(read("./UnfinishedSource.tsx"));
   assert.match(u, /<UploadFailed failure=\{failure\} onRetry=\{\(\) => void start\(\)\} onChoose=\{\(\) => router\.push\("\/upload"\)\} \/>/);
   assert.match(u, /await startPendingSource\(sourceId\)/);
-  assert.doesNotMatch(u, /uploadToSignedUrl|createUpload/);
+  assert.doesNotMatch(u, /uploadWithProgress|createUpload/);
   assert.match(u, /useState<Failure>\(notStarted\)/, "the words are the 'not started' ones: 'Your file is uploaded and safe.' (a link's own screen has no body: 23 Nov)");
   assert.match(u, /if \(row\.status === "ready"\) router\.refresh\(\);/);
 });
