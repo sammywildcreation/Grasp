@@ -14,7 +14,7 @@
  * `SAMPLE_READY` says the PDF is in the repo. **A test fails unless the flag and the file agree**, so the offer can never ship pointing at a file that is not there (a dead tap), and the
  * file can never ship without the offer turned on by someone who meant to.
  */
-export const SAMPLE_READY = false;
+export const SAMPLE_READY = true;
 
 /** Where the shipped PDF is served from. The source markdown it was made from is kept at `content/sample/measuring-social-impact.md`, so the wording can be changed later. */
 export const SAMPLE_PATH = "/sample/measuring-social-impact.pdf";
