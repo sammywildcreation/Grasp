@@ -38,6 +38,7 @@ const TITLES: Record<string, string> = {
   "/settings": "Settings",
   "/settings/general": "Settings",
   "/settings/profile": "Settings",
+  "/settings/privacy": "Settings",
 };
 
 /**

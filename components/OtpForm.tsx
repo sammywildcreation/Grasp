@@ -147,6 +147,10 @@ export function OtpForm({
         <p className="text-body-large text-text-sub-600">
           {expired ? authCopy.verify.expiredBody : (copy?.body ?? authCopy.verify.body(email))}
         </p>
+        {/* Every screen that waits for a code says where it may be hiding (one component serves signup and the reset's code step). */}
+        <p className="text-small text-text-sub-600" data-spam-note>
+          {authCopy.verify.spam}
+        </p>
       </div>
 
       <form action={action} className="flex flex-col gap-4">

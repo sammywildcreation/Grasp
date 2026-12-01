@@ -22,6 +22,7 @@ import type { QuestionTypeChoice, LevelChoice } from "@/lib/quiz-setup";
 import { parseLinkUrl } from "../../supabase/functions/_shared/link-guard";
 import type { LinkReason } from "../../supabase/functions/_shared/link-copy";
 import type { LinkPreview } from "@/lib/link-box";
+import { changePassword, type ChangeOutcome } from "@/lib/change-password";
 import type { DeckSummary } from "@/lib/flashcard-deck";
 import { applyTimes, idsNeedingTimes, lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
@@ -1276,4 +1277,23 @@ export async function saveProfile(input: SaveProfileInput): Promise<SaveProfileR
     avatarUrl = signed?.signedUrl ?? null;
   }
   return { ok: true, fullName: (saved[0].full_name as string | null) ?? name.name, avatarUrl };
+}
+
+
+/**
+ * Change Password (Settings, 1 Dec 2026). `lib/change-password.ts` decides; this only supplies the signed-in person's email (from the verified token,
+ * never from the form) and the auth client. The current password is verified with a real sign-in there, the new one must follow the one rule, and every
+ * other session is ended. The layout is revalidated because the sign-in inside it refreshes the session.
+ */
+export async function changeMyPassword(input: { current: string; next: string; confirm: string }): Promise<ChangeOutcome> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  const email = typeof claims?.claims?.email === "string" ? claims.claims.email : null;
+  const result = await changePassword(
+    supabase,
+    { email, current: String(input?.current ?? ""), next: String(input?.next ?? ""), confirm: String(input?.confirm ?? "") },
+    (line) => console.warn(`[password] ${line}`),
+  );
+  if (result.ok) revalidatePath("/", "layout");
+  return result;
 }

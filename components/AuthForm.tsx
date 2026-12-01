@@ -1,5 +1,6 @@
 "use client";
 
+import { PASSWORD_MAX } from "@/lib/password-rules";
 import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -85,6 +86,7 @@ export function AuthForm({
               type="password"
               icon="square-lock-02"
               autoComplete={isLogin ? "current-password" : "new-password"}
+              maxLength={isLogin ? undefined : PASSWORD_MAX}
             />
 
             {!isLogin && (
@@ -94,6 +96,7 @@ export function AuthForm({
                 type="password"
                 icon="square-lock-02"
                 autoComplete="new-password"
+                maxLength={PASSWORD_MAX}
               />
             )}
 

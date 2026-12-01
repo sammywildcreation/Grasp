@@ -6,6 +6,7 @@ import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { callbackUrl, cleanFrom, originFromHeaders, safeNext, FAILED_PARAM, FAILED_VALUE } from "@/lib/auth/oauth";
 import { clipName } from "@/lib/profile";
+import { PASSWORD_SENTENCE, passwordOk } from "@/lib/password-rules";
 import { checkResetCode, requestPasswordReset, resetCopy } from "@/lib/auth/reset";
 
 export type AuthState = { error?: string; verified?: true; sent?: true } | undefined;
@@ -57,6 +58,8 @@ export async function signUp(
   if (password !== confirm) {
     return { error: "Passwords do not match." };
   }
+  // The one password rule (`lib/password-rules.ts`), the same as the server's own setting and the other two places that take a new password.
+  if (!passwordOk(password)) return { error: PASSWORD_SENTENCE };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({
@@ -190,6 +193,7 @@ export async function setNewPassword(
   const confirm = String(formData.get("confirmPassword") ?? "");
 
   if (password !== confirm) return { error: "mismatch" };
+  if (!passwordOk(password)) return { error: PASSWORD_SENTENCE };
 
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();

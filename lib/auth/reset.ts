@@ -11,6 +11,8 @@
  * The alternative leaks which addresses are registered, which is worse.
  */
 
+import { PASSWORD_SENTENCE } from "../password-rules";
+
 export type ResetOutcome = "sent" | "unreachable";
 
 /**
@@ -96,9 +98,11 @@ export const resetCopy = {
   unreachable: "We couldn't reach the server. Check your connection and try again.",
   // Create new password, 380:11112.
   newTitle: "Create New Password",
-  newBody: "Please enter a new password by combining letters and numbers",
+  // The rule, as the three-to-four lines Change Password shows (`lib/password-rules.ts`), so the reset screen and the form cannot say different things.
+  newBody: PASSWORD_SENTENCE,
   newSubmit: "Submit",
   mismatch: "Passwords do not match.",
+  rule: PASSWORD_SENTENCE,
   // The session that the code opened is gone before the new password was saved (MINE).
   timedOut: "This reset took too long and has to start again. Ask for a new code and we will email it straight away.",
   timedOutAction: "Send a new code",

@@ -99,15 +99,16 @@ test("General Settings is Theme only: no Save, no Discard, no regional settings,
   assert.doesNotMatch(read("./GeneralSettings.tsx"), /<button|type="submit"|<form/);
 });
 
-test("the nav is three items; two are not links and say so; no Notifications or Subscription", () => {
+test("the nav is three items, all links now (slice three); no Notifications or Subscription", () => {
   const html = chrome("/settings/general");
   const nav = html.slice(html.indexOf("<nav"), html.indexOf("</nav>"));
   assert.match(nav, /Profile Settings[\s\S]*General Settings[\s\S]*Privacy &amp; Security/);
-  assert.equal((nav.match(/<a /g) ?? []).length, 2); // Profile and General are links (slices two and one)
-  assert.equal((nav.match(/aria-disabled="true"/g) ?? []).length, 1); // Privacy is not yet
+  assert.equal((nav.match(/<a /g) ?? []).length, 3); // Profile, General and Privacy & Security are links (slices two, one and three)
+  assert.equal((nav.match(/aria-disabled="true"/g) ?? []).length, 0);
+  assert.match(nav, /<a [^>]*href="\/settings\/privacy"/);
   assert.match(nav, /<a [^>]*href="\/settings\/general"[^>]*aria-current="page"/);
   assert.doesNotMatch(html, /Notifications|Subscription/);
-  assert.match(nav, /title="Not available yet"/);
+  assert.doesNotMatch(nav, /Not available yet/, "nothing is unbuilt any more");
   assert.match(nav, /class="hidden shrink-0 [^"]*lg:flex"/); // desktop only
 });
 
@@ -132,14 +133,15 @@ test("a phone section has a back control to the list; the list itself has none",
   assert.doesNotMatch(chrome("/settings"), /<a [^>]*href="\/settings"/);
 });
 
-test("the phone list: three rows, Profile and General open, only Privacy says it is not available", () => {
+test("the phone list: three rows, all open (slice three built Privacy & Security), none says it is not available", () => {
   const html = renderToStaticMarkup(createElement(SettingsList));
   assert.equal((html.match(/<li/g) ?? []).length, 3);
-  assert.equal((html.match(/<a /g) ?? []).length, 2);
+  assert.equal((html.match(/<a /g) ?? []).length, 3);
+  assert.match(html, /<a [^>]*href="\/settings\/privacy"/);
   assert.match(html, /<a [^>]*href="\/settings\/general"/);
   assert.match(html, /<a [^>]*href="\/settings\/profile"/);
-  assert.equal((html.match(/Not available yet/g) ?? []).length, 1);
-  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 1);
+  assert.equal((html.match(/Not available yet/g) ?? []).length, 0);
+  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 0);
   assert.match(html, /arrow-right-02\.svg/);
   assert.doesNotMatch(html, /Notifications|Subscription/);
 });
@@ -147,6 +149,7 @@ test("the phone list: three rows, Profile and General open, only Privacy says it
 test("the phone's top bar names the page", () => {
   assert.match(mobileNav, /"\/settings": "Settings"/);
   assert.match(mobileNav, /"\/settings\/general": "Settings"/);
+  assert.match(mobileNav, /"\/settings\/privacy": "Settings"/);
 });
 
 test("the sidebar's lock holds: Home and Library, and no Settings item was slipped in", () => {
@@ -161,11 +164,10 @@ test("the chrome reads the route once, in a thin wrapper, and the view takes it 
   assert.equal((chromeSrc.match(/usePathname\(\)/g) ?? []).length, 1);
 });
 
-test("only Privacy is still unbuilt", () => {
-  // /settings and /settings/general are pages; profile and privacy are not (their `built` is false)
+test("every section is built (slice three: Privacy & Security)", () => {
   const sec = read("../lib/settings.ts");
   assert.match(sec, /id: "profile"[^}]*built: true/);
-  assert.match(sec, /id: "privacy"[^}]*built: false/);
+  assert.match(sec, /id: "privacy"[^}]*built: true/);
 });
 
 // ---- closing the first mutation pass's gaps

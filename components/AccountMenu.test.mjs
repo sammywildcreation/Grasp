@@ -122,10 +122,10 @@ test("choosing Settings closes the menu; the row toggles it", () => {
   assert.match(src, /onToggle=\{\(\) => \(open \? close\(\) : setOpenedAt\(pathname\)\)\}/);
 });
 
-test("Settings is a real section: General and Profile are built, so the link leads somewhere", async () => {
+test("Settings is a real section: General, Profile and Privacy & Security are built, so the link leads somewhere", async () => {
   const { SETTINGS_SECTIONS } = await import("../lib/settings.ts");
   assert.equal(SETTINGS_SECTIONS.find((s) => s.id === "general").built, true);
-  assert.equal(SETTINGS_SECTIONS.filter((s) => s.built).length, 2);
+  assert.equal(SETTINGS_SECTIONS.filter((s) => s.built).length, 3, "CHANGED ON PURPOSE (1 Dec 2026, slice three): all three sections are built");
 });
 
 // ---- Send feedback (25 Nov 2026)

@@ -28,6 +28,11 @@ export function AuthField({
   autoComplete,
   defaultValue,
   maxLength,
+  value,
+  onChange,
+  invalid = false,
+  variant = "auth",
+  id: idProp,
 }: {
   label: string;
   name: string;
@@ -39,8 +44,20 @@ export function AuthField({
   defaultValue?: string;
   /** Longest value the box takes (the register form caps the name at `NAME_MAX`). */
   maxLength?: number;
+  /** Controlled use (Settings > Change Password reads the value to show its rules live). Without `value` the field is uncontrolled, as it always was. */
+  value?: string;
+  onChange?: (value: string) => void;
+  /** A refused value: the 2px error border (the Input's error treatment). */
+  invalid?: boolean;
+  /**
+   * `auth` is the frame's field (white ground, hairline, radius 10). `settings` is the product field (`bg/weak-50`, radius 12, no visible border: the 7 Oct
+   * ruling, as Input and Profile do), so Settings' password boxes match its other fields and still share THIS component's show/hide control.
+   */
+  variant?: "auth" | "settings";
+  id?: string;
 }) {
-  const id = useId();
+  const generated = useId();
+  const id = idProp ?? generated;
   const [revealed, setRevealed] = useState(false);
   const isPassword = type === "password";
   const inputType = isPassword && revealed ? "text" : type;
@@ -59,7 +76,13 @@ export function AuthField({
         ) : null}
       </label>
 
-      <div className="flex w-full items-center gap-2 rounded-10 border border-stroke-soft-200 bg-bg-white-0 py-2.5 pl-3 pr-2.5 focus-within:border-orange-500">
+      <div
+        className={
+          variant === "settings"
+            ? `flex w-full items-center gap-2 rounded-12 border-2 bg-bg-weak-50 py-1.5 pl-3 pr-2.5 ${invalid ? "border-state-error-base" : "border-transparent focus-within:border-orange-500"}`
+            : "flex w-full items-center gap-2 rounded-10 border border-stroke-soft-200 bg-bg-white-0 py-2.5 pl-3 pr-2.5 focus-within:border-orange-500"
+        }
+      >
         <Icon name={icon} className="size-5 text-text-soft-400" />
         <input
           id={id}
@@ -67,7 +90,8 @@ export function AuthField({
           type={inputType}
           required={required}
           autoComplete={autoComplete}
-          defaultValue={defaultValue}
+          {...(value !== undefined ? { value, onChange: (e: React.ChangeEvent<HTMLInputElement>) => onChange?.(e.target.value) } : { defaultValue })}
+          aria-invalid={invalid || undefined}
           maxLength={maxLength}
           placeholder={placeholder}
           className="min-w-0 flex-1 bg-transparent text-ui-label text-text-strong-950 outline-none placeholder:text-text-soft-400"

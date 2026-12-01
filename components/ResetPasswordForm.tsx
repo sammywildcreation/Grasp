@@ -6,6 +6,7 @@ import { AuthSubmit } from "./AuthSubmit";
 import { setNewPassword, type NewPasswordState } from "@/app/(auth)/actions";
 import { authCopy } from "@/lib/auth/messages";
 import { resetCopy } from "@/lib/auth/reset";
+import { PASSWORD_MAX } from "@/lib/password-rules";
 
 /**
  * "Create new password" (380:11112), shown once the code has been accepted. If the session the code opened is gone before the password is
@@ -52,6 +53,7 @@ export function ResetPasswordForm({ onRestart }: { onRestart: () => void }) {
           type="password"
           icon="square-lock-02"
           autoComplete="new-password"
+          maxLength={PASSWORD_MAX}
         />
         <AuthField
           label={authCopy.register.confirmLabel}
@@ -59,6 +61,7 @@ export function ResetPasswordForm({ onRestart }: { onRestart: () => void }) {
           type="password"
           icon="square-lock-02"
           autoComplete="new-password"
+          maxLength={PASSWORD_MAX}
         />
       </div>
 

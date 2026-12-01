@@ -46,6 +46,8 @@ export const authCopy = {
     // The email address is interpolated; the sentence is the design's.
     body: (email: string) =>
       `We sent a 6-digit code to ${email}. It expires in 10 minutes.`,
+    // Under the body on every screen that waits for a six-digit code (1 Dec 2026, Sam). MINE.
+    spam: "Check your spam folder if it hasn't arrived.",
     resendPrompt: "Didn't get it?",
     resendAction: "Resend code",
     // The frame's own sentence ("OTP — resend countdown"): shown in place of the resend prompt while the 60-second cooldown runs. `time` is m:ss.
