@@ -106,9 +106,12 @@ export const CHANGE_PASSWORD_COPY = {
   unreachable: "We couldn't reach the server. Check your connection and try again.",
   failed: "Couldn't change your password. Try again.",
   /** Where the Edit row would be for an account with no password. */
-  googleOnlyBefore: "You signed in with Google, so this account has no password. To set one, use ",
+  // Sam's sentence (1 Dec 2026). It does not say "forgot" in its own words about someone who never had a password: the link is the name of the page's button.
+  googleOnlyBefore: "You sign in with Google, so there's no password to change. You can set one from the sign-in page using ",
   googleOnlyLink: "Forgot password",
-  googleOnlyAfter: " on the sign-in page.",
+  googleOnlyAfter: ".",
+  /** The database could not say whether there is a password: the section says so and shows no form, rather than guess. Mine, flagged. */
+  cannotTell: "Couldn't check how you sign in. Reload the page to try again.",
 } as const;
 
 export function changeMessage(error: Extract<ChangeOutcome, { ok: false }>["error"]): string {

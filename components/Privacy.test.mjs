@@ -35,13 +35,28 @@ test("DELETE ACCOUNT IS NOT BUILT, not even disabled: no such word, no delete co
   assert.doesNotMatch(render(filled), /Delete/);
 });
 
-test("a Google-only account sees ONE sentence where the Edit row would be, pointing at Forgot password, and no form to set a password", () => {
+test("an account with NO password sees ONE sentence where the row would be, with the link, and no form and no Current Password field", () => {
   const h = render({}, { hasPassword: false });
   assert.match(h, /data-google-only/);
-  assert.match(h, /You signed in with Google, so this account has no password\. To set one, use <a [^>]*href="\/forgot-password"[^>]*>Forgot password<\/a> on the sign-in page\./);
-  assert.doesNotMatch(h, />Edit<\/button>|data-password-dots|<form|<input|Set a password/);
-  // and no second form exists anywhere in the code
+  assert.match(h, /You sign in with Google, so there&#x27;s no password to change\. You can set one from the sign-in page using <a [^>]*href="\/forgot-password"[^>]*>Forgot password<\/a>\./);
+  assert.doesNotMatch(h, />Edit<\/button>|data-password-dots|<form|<input|Current Password|Set a password/);
+  // "forgot" appears only as the name of the button being pointed at, never in the sentence's own words
+  assert.equal((h.match(/forgot/gi) ?? []).length, 2, "the link's address and its label, nothing else");
   assert.doesNotMatch(read("./PrivacySettings.tsx").replace(/\/\*[\s\S]*?\*\//g, ""), /Set a password|setPassword/i);
+});
+
+test("when the database cannot say, the section says so and shows NO form and no sentence about Google: it never guesses", () => {
+  const h = render({}, { hasPassword: null });
+  assert.match(h, /data-password-unknown/);
+  assert.match(h, /Couldn&#x27;t check how you sign in\. Reload the page to try again\./);
+  assert.match(h, /data-inline-error/);
+  assert.doesNotMatch(h, /<form|<input|Current Password|>Edit<\/button>|data-password-dots|Google|data-google-only/);
+});
+
+test("an account WITH a password is the row as built, whatever else is true", () => {
+  const h = render({}, { hasPassword: true });
+  assert.match(h, />Edit<\/button>/);
+  assert.doesNotMatch(h, /data-google-only|data-password-unknown/);
 });
 
 test("the form: Current, New and Confirm, each a password field with the show/hide control auth uses, then the rules, Discard and Save Changes", () => {
@@ -170,11 +185,15 @@ test("THE SERVER ACTION: the email is the verified token's, never the form's; th
   assert.match(fn, /if \(result\.ok\) revalidatePath\("\/", "layout"\)/);
 });
 
-test("the page decides 'has a password' from the verified token, and sends a signed-out visitor to sign in", () => {
-  const p = read("../app/(app)/settings/privacy/page.tsx");
-  assert.match(p, /getClaims\(\)/);
-  assert.match(p, /hasPasswordLogin\(user\.app_metadata\)/);
-  assert.match(p, /redirect\("\/login"\)/);
+test("the page asks the DATABASE whether there is a password, on every visit, and sends a signed-out visitor to sign in", () => {
+  const p = read("../app/(app)/settings/privacy/page.tsx").replace(/\/\*[\s\S]*?\*\//g, "");
+  assert.match(p, /supabase\.rpc\("current_user_has_password"\)/);
+  assert.match(p, /passwordState\(data, error\)/);
+  assert.match(p, /hasPassword=\{state === "unknown" \? null : state === "yes"\}/);
+  assert.match(p, /if \(!claims\?\.claims\) redirect\("\/login"\);/);
+  assert.ok(p.indexOf("redirect(") < p.indexOf(".rpc("), "a signed-out visitor is sent away before the question is asked");
+  // Nothing caches the answer: the page reads cookies (so it is rendered per request) and exports no revalidate or static flag.
+  assert.doesNotMatch(p, /export const (revalidate|dynamic)|unstable_cache|"use cache"/);
 });
 
 test("the six-digit-code screen says to check spam, on the signup code AND the reset code (one component serves both)", () => {
@@ -231,4 +250,15 @@ test("the bar: filled segments carry the tone, empty ones the soft ground; a met
 
 test("a zero counts as a number", () => {
   assert.equal(passwordOk("Abcdefg0"), true);
+});
+
+test("the name the page calls is the name the migration creates, and the migration is the exact boolean, empty path, signed-in only", () => {
+  const sql = read("../supabase/migrations/20261201155207_current_user_has_password.sql");
+  assert.match(sql, /create or replace function public\.current_user_has_password\(\)\s+returns boolean/);
+  assert.match(sql, /security definer/);
+  assert.match(sql, /set search_path = ''/);
+  assert.match(sql, /from auth\.users u where u\.id = auth\.uid\(\)/);
+  assert.match(sql, /coalesce\(\(select u\.encrypted_password <> ''/);
+  assert.match(sql, /to authenticated;/);
+  assert.match(read("../app/(app)/settings/privacy/page.tsx"), /current_user_has_password/);
 });

@@ -40,7 +40,7 @@ export default async function SettingsGuide({ searchParams }: { searchParams: Pr
         {path === "/settings/privacy" ? (
           <PrivacySettings
             fixture
-            hasPassword={google !== "1"}
+            hasPassword={state === "unknown" ? null : google !== "1"}
             preview={{
               open: open === "1" || (Boolean(state) && state !== "saved"),
               // `state=filled`: a valid new password typed; `state=wrong`: the wrong current password refused; `state=partial`: some rules met.

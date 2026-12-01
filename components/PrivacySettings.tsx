@@ -20,9 +20,10 @@ import { PASSWORD_MAX, passwordOk } from "@/lib/password-rules";
  * Confirm, each with the show/hide control auth uses (`AuthField`, the same component), the strength bar and live rules (`PasswordChecklist`, which
  * reads the one rule in `lib/password-rules.ts`), Discard and Save Changes.
  *
- * **A Google-only account** (signed up with Google, no email identity) has no password to change, and the reset flow already lets it set one by
- * code (Sam ran it, 1 Dec 2026), so there is NO second "Set a password" form: where the Edit row would be there is one sentence pointing at Forgot
- * password on the sign-in page, with a link.
+ * **An account with no password** (a Google sign-up that never set one) has nothing to change, and the reset flow already lets it set one by code (Sam ran it,
+ * 1 Dec 2026), so there is NO second "Set a password" form and no Current Password field: where the Edit row would be there is one sentence with a link to
+ * Forgot password on the sign-in page. Whether a password exists is the DATABASE's answer (`lib/account-password.ts`); when it cannot be asked, the section says
+ * so and shows nothing to fill in.
  *
  * **Save** is off until the current password is typed, the new one meets every rule and the confirmation matches. The current password is verified with
  * a real sign-in on the server; a wrong one reads "That isn't your current password." in the error treatment of the error frame, and the field takes
@@ -42,7 +43,8 @@ export function PrivacySettings({
   fixture = false,
   preview,
 }: {
-  hasPassword: boolean;
+  /** `null` means the database could not say: the section shows that and no form (never a guess). */
+  hasPassword: boolean | null;
   fixture?: boolean;
   preview?: PrivacyPreview;
 }) {
@@ -106,7 +108,12 @@ export function PrivacySettings({
       </h2>
 
       <div className="flex flex-col gap-4" data-change-password>
-        {!hasPassword ? (
+        {hasPassword === null ? (
+          <div className="flex flex-col gap-3" data-password-unknown>
+            <h3 className="text-onest-medium-xs text-text-strong-950">{C.title}</h3>
+            <InlineError>{C.cannotTell}</InlineError>
+          </div>
+        ) : !hasPassword ? (
           <div className="flex flex-col gap-1" data-google-only>
             <h3 className="text-onest-medium-xs text-text-strong-950">{C.title}</h3>
             <p className="text-ui-label text-text-sub-600">
