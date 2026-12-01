@@ -110,6 +110,25 @@ scenario("it is deletable like any source: the row goes with everything made fro
   assert.equal(await n(`select 1 from public.summaries`), 0);
 });
 
+/** The facts about the SHIPPED file that a tester's first minute depends on (1 Dec 2026): a real outline (so Topics and the Index have sections), and a capacity of at least 10 (so "10 questions" is selectable on the first try). Skipped, loudly, if the file is absent. */
+if (real) {
+  scenario("THE SHIPPED PDF, what a first-time tester meets: a real outline with every bookmark on a real page, and room for 10 questions and 10 cards", async ({ w }) => {
+    const sid = await createdLikeAnyUpload(w);
+    await call(w, "extract-document", { sourceId: sid });
+    await settle();
+    const src = await one<{ page_count: number; outline: Array<{ title: string; page: number; level: number }> }>(`select page_count, outline from public.sources where id = $1`, [sid]);
+    assert.ok(Array.isArray(src.outline) && src.outline.length >= 2, "the PDF carries bookmarks, so the Index says 'Contents' and the Topics list has sections");
+    for (const e of src.outline) {
+      assert.ok(e.title.trim().length > 0);
+      assert.ok(Number.isInteger(e.page) && e.page >= 1 && e.page <= src.page_count, `${e.title} is on page ${e.page} of ${src.page_count}`);
+    }
+    for (const fn of ["generate-quiz", "generate-flashcards"] as const) {
+      const r = await call(w, fn, { sourceId: sid, action: "capacity" });
+      assert.ok(Number(r.json.capacity) >= 10, `${fn}: capacity ${r.json.capacity}: a tester who picks 10 must not meet the disabled state`);
+    }
+  });
+}
+
 Deno.test({
   name: "THE SHIPPED PDF: a real PDF of a few hundred KB or less, several pages of readable text, a markdown source beside it (SKIPPED WHILE THE FILE IS NOT IN THE REPO)",
   ignore: real === null,

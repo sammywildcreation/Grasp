@@ -127,6 +127,40 @@ A modest, well-evidenced claim survives scrutiny. An ambitious one that cannot b
 
 ---
 
+## Working with a funder's framework
+
+Many funders arrive with a measurement framework of their own and ask you to report against it. Theory of change, logic model, results chain, outcome star — the names differ and the underlying idea rarely does. Each asks you to state what you do, what you expect to change, and how you will know.
+
+Two practical points.
+
+The first is that you should not run a separate measurement system for each funder. An organisation with four funders and four frameworks spends more time reporting than delivering, and the numbers start to disagree with each other because they were collected slightly differently. Measure what matters to the work, once, and map it onto each framework afterwards. Mapping is a translation job and takes an afternoon. Parallel systems take forever and produce contradictions.
+
+The second is that a framework is not evidence. Filling in every box of a logic model proves you can fill in boxes. The evidence is what you collected and what it showed. A beautifully completed framework with no data behind it is a common sight and an experienced reader spots it immediately.
+
+If a funder's framework asks for something you genuinely cannot measure, say so in the box rather than estimating. "We do not have a reliable measure for this and here is why" is a stronger answer than a number you made up, and it tells the funder something true about the size of your organisation.
+
+---
+
+## A short glossary
+
+**Attribution.** The claim that a change was caused by your work rather than by something else. Attribution is what the counterfactual is for.
+
+**Baseline.** A measurement taken before the programme starts, so there is something to compare against afterwards. Collected late, it is worth very little.
+
+**Comparison group.** People similar to your participants who did not receive the programme, used to estimate what would have happened anyway.
+
+**Contribution.** A weaker and often more honest claim than attribution: that your work was one of several causes. Most small organisations are contributing rather than attributing, and saying so costs nothing.
+
+**Indicator.** The specific thing you count or measure as a stand-in for the change you care about. Reading score is an indicator; literacy is the change.
+
+**Proxy.** An indicator used because the real thing cannot be measured directly. School attendance as a proxy for engagement, for instance. Proxies are fine as long as you say they are proxies.
+
+**Selection effect.** When the people who take part, or who stay to the end, differ from the people who do not — which makes the results describe a group that was always more likely to do well.
+
+**Theory of change.** A written account of how your activities are supposed to lead to the change you want, step by step. Useful mainly because writing it down exposes the steps nobody can explain.
+
+---
+
 ## A checklist before you report
 
 Before any impact claim leaves the organisation, someone who did not write it should be able to answer these.
