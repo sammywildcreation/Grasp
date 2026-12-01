@@ -22,7 +22,7 @@ import { CARDS, QUIZ } from "../_shared/run-rig.mjs";
 import { GROQ_URL } from "../_shared/transcription.ts";
 
 export const SUPABASE_URL = "http://supabase.test";
-export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source", "ingest-text", "ingest-link"] as const;
+export const FUNCTIONS = ["generate-quiz", "generate-flashcards", "generate-summary", "extract-document", "transcribe-source", "ingest-text", "ingest-link", "delete-account"] as const;
 export type FnName = (typeof FUNCTIONS)[number];
 
 /* --------------------------------------------------------------------------------------- tokens */
@@ -222,8 +222,14 @@ export class World {
   beforeRequest: ((r: { method: string; table: string; query: string; body: string }) => Promise<void> | void) | null = null;
   /** Make the next matching write fail with this error (SQLSTATE and message). */
   failNext: { method: string; table: string; code: string; message: string } | null = null;
-  /** Files in Storage, keyed "bucket/path". The only Storage call the glue makes is a download. */
+  /** Files in Storage, keyed "bucket/path". The glue downloads them, and (delete-account) lists and removes them. */
   files = new Map<string, Uint8Array>();
+  /** What the delete-account function did, in order: "storage-list:<bucket>", "storage-remove:<bucket>:<n>", "auth-delete:<id>". */
+  events: string[] = [];
+  /** Lets a test make a Storage call fail or misbehave. Return a Response to answer instead; return null to let the call through. */
+  storageHook: ((op: "list" | "remove", bucket: string, detail: { prefix?: string; paths?: string[] }) => Response | null | Promise<Response | null>) | null = null;
+  /** Lets a test make the Auth user delete fail, or do something at that moment (a late upload). */
+  authDeleteHook: ((id: string) => Response | null | Promise<Response | null>) | null = null;
   /**
    * The open web, scripted (links, 14 Nov 2026): a page by its exact URL, or a function of the request. Anything not listed is a harness violation, so a function that
    * fetched somewhere it should not have is caught by every scenario. `outbound` records every page request actually made, in order, which is how a test proves a
@@ -308,6 +314,7 @@ export class World {
     if (url.origin === new URL(SUPABASE_URL).origin) {
       if (url.pathname.startsWith("/rest/v1/")) return await this.rest(req, url);
       if (url.pathname.startsWith("/storage/v1/object/")) return await this.storage(req, url);
+      if (url.pathname.startsWith("/auth/v1/")) return await this.auth(req, url);
       const m = url.pathname.match(/^\/functions\/v1\/([a-z-]+)$/);
       if (m) {
         const h = this.handlers.get(m[1]);
@@ -339,6 +346,39 @@ export class World {
 
   /** A download, as supabase-js's storage.download sends it: GET /storage/v1/object/<bucket>/<path>. */
   private async storage(req: Request, url: URL): Promise<Response> {
+    const rest = url.pathname.slice("/storage/v1/object/".length);
+    // List, as storage-js sends it: POST /object/list/<bucket> { prefix, limit, offset }. Storage lists ONE level: a name with more path under it is a folder (no id).
+    if (req.method === "POST" && rest.startsWith("list/")) {
+      const bucket = decodeURIComponent(rest.slice("list/".length));
+      const body = JSON.parse(await req.text()) as { prefix?: string; limit?: number; offset?: number };
+      const prefix = body.prefix ?? "";
+      this.events.push(`storage-list:${bucket}`);
+      const hooked = this.storageHook ? await this.storageHook("list", bucket, { prefix }) : null;
+      if (hooked) return hooked;
+      const base = `${bucket}/${prefix ? prefix + "/" : ""}`;
+      const seen = new Map<string, string | null>();
+      for (const key of this.files.keys()) {
+        if (!key.startsWith(base)) continue;
+        const [first, ...more] = key.slice(base.length).split("/");
+        if (more.length) seen.set(first, null);
+        else seen.set(first, crypto.randomUUID());
+      }
+      const names = [...seen.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, id]) => ({ name, id }));
+      const page = names.slice(body.offset ?? 0, (body.offset ?? 0) + (body.limit ?? 100));
+      return new Response(JSON.stringify(page), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    // Remove, as storage-js sends it: DELETE /object/<bucket> { prefixes: [paths] }.
+    if (req.method === "DELETE") {
+      const bucket = decodeURIComponent(rest);
+      const body = JSON.parse(await req.text()) as { prefixes?: string[] };
+      const paths = body.prefixes ?? [];
+      this.events.push(`storage-remove:${bucket}:${paths.length}`);
+      const hooked = this.storageHook ? await this.storageHook("remove", bucket, { paths }) : null;
+      if (hooked) return hooked;
+      const gone: Array<{ name: string }> = [];
+      for (const p of paths) if (this.files.delete(`${bucket}/${p}`)) gone.push({ name: p });
+      return new Response(JSON.stringify(gone), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     if (req.method !== "GET") return this.refuse(`storage ${req.method} ${url.pathname}`);
     if (this.downloadGate) await this.downloadGate;
     const key = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
@@ -350,6 +390,33 @@ export class World {
       });
     }
     return new Response(bytes as unknown as BodyInit, { status: 200, headers: { "Content-Type": "application/pdf" } });
+  }
+
+  /** Auth: who a token belongs to (GET /user), and an admin deleting a user (DELETE /admin/users/<id>, service role only). */
+  private async auth(req: Request, url: URL): Promise<Response> {
+    const token = req.headers.get("authorization")?.replace(/^Bearer /i, "") ?? "";
+    let claims: { role?: string; sub?: string } = {};
+    try {
+      claims = JSON.parse(atob(token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/")));
+    } catch {
+      return new Response(JSON.stringify({ code: 401, msg: "invalid JWT" }), { status: 401 });
+    }
+    if (req.method === "GET" && url.pathname === "/auth/v1/user") {
+      if (claims.role !== "authenticated" || !claims.sub) return new Response(JSON.stringify({ code: 403, error_code: "bad_jwt", msg: "missing sub claim" }), { status: 403 });
+      const { rows } = await this.db.query<{ id: string; email: string }>(`select id, email from auth.users where id = $1`, [claims.sub]);
+      if (rows.length === 0) return new Response(JSON.stringify({ code: 403, error_code: "user_not_found", msg: "User from sub claim in JWT does not exist" }), { status: 403 });
+      return new Response(JSON.stringify({ id: rows[0].id, email: rows[0].email, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    const m = url.pathname.match(/^\/auth\/v1\/admin\/users\/([0-9a-f-]+)$/);
+    if (req.method === "DELETE" && m) {
+      if (claims.role !== "service_role") return new Response(JSON.stringify({ code: 403, msg: "User not allowed" }), { status: 403 });
+      this.events.push(`auth-delete:${m[1]}`);
+      const hooked = this.authDeleteHook ? await this.authDeleteHook(m[1]) : null;
+      if (hooked) return hooked;
+      await this.db.query(`delete from auth.users where id = $1`, [m[1]]);
+      return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return this.refuse(`auth ${req.method} ${url.pathname}`);
   }
 
   private async groqRoute(req: Request): Promise<Response> {

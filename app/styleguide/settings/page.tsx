@@ -22,8 +22,8 @@ type Path = "/settings" | "/settings/general" | "/settings/profile" | "/settings
  * `&name=` sets the signed-in name (to see a very long one in the sidebar, the account menu and the form) and `&avatar=1` gives them a picture.
  * Profile is a fixture: nothing is sent. Closed on a deployed site with the rest of /styleguide.
  */
-export default async function SettingsGuide({ searchParams }: { searchParams: Promise<{ at?: string; name?: string; avatar?: string; open?: string; google?: string; state?: string }> }) {
-  const { at, name, avatar, open, google, state } = await searchParams;
+export default async function SettingsGuide({ searchParams }: { searchParams: Promise<{ at?: string; name?: string; avatar?: string; open?: string; google?: string; state?: string; del?: string }> }) {
+  const { at, name, avatar, open, google, state, del } = await searchParams;
   const path: Path = at === "/settings/general" || at === "/settings/profile" || at === "/settings/privacy" ? at : "/settings";
   const fullName = name ?? "Samuel Balogun";
   const avatarUrl = avatar === "1" ? PICTURE : avatar === "broken" ? "/this-picture-does-not-exist.jpg" : null;
@@ -49,6 +49,14 @@ export default async function SettingsGuide({ searchParams }: { searchParams: Pr
               confirm: state === "filled" || state === "wrong" ? "Newpass123" : "",
               failure: state === "wrong" ? "That isn't your current password." : null,
               saved: state === "saved",
+              // `del=1`: the Delete Account warning open. `del=storage|account|unreachable`: it open with that failure after a press. `del=ok`: a press succeeds (the preview shows the line, nothing is sent).
+              deleteOpen: del === "1" || del === "storage" || del === "account" || del === "unreachable",
+              deleteFailure:
+                del === "storage" ? "We couldn't finish deleting your account. It's still here, though some of your files may already be gone. Try again."
+                : del === "account" ? "Your files are gone, but we couldn't remove the account itself. Try again."
+                : del === "unreachable" ? "We couldn't reach the server. Check your connection and try again."
+                : null,
+              deleteOutcome: del === "ok" ? { ok: true } : { ok: false, error: "storage_failed" },
             }}
           />
         ) : path === "/settings/profile" ? (

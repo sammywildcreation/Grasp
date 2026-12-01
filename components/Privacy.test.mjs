@@ -16,7 +16,7 @@ const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8");
 const render = (preview, extra = {}) => renderToStaticMarkup(createElement(PrivacySettings, { fixture: true, hasPassword: true, preview, ...extra }));
 const filled = { open: true, current: "Current1", next: "Newpass123", confirm: "Newpass123" };
 
-test("the landing is the Change Password row as drawn: title, line, masked dots and an Edit button, and nothing else", () => {
+test("the landing is the Change Password row as drawn (title, line, masked dots, an Edit button), then a hairline, then the Delete Account row", () => {
   const h = render();
   assert.match(h, /<h2[^>]*>Privacy &amp; Security<\/h2>/);
   assert.match(h, /<h3[^>]*>Change Password<\/h3>/);
@@ -24,15 +24,8 @@ test("the landing is the Change Password row as drawn: title, line, masked dots 
   assert.match(h, /data-password-dots[^>]*>••••••••••</);
   assert.match(h, />Edit<\/button>/);
   assert.doesNotMatch(h, /<form|<input/);
-  assert.equal((h.match(/<h3/g) ?? []).length, 1, "ONE row: Delete Account is slice four");
-});
-
-test("DELETE ACCOUNT IS NOT BUILT, not even disabled: no such word, no delete control, in the section or its page", () => {
-  for (const f of ["./PrivacySettings.tsx", "../app/(app)/settings/privacy/page.tsx", "./PasswordChecklist.tsx"]) {
-    assert.doesNotMatch(read(f).replace(/\/\*[\s\S]*?\*\//g, ""), /Delete Account|deleteAccount|delete-02|trash/i, f);
-  }
-  assert.doesNotMatch(render(), /Delete/);
-  assert.doesNotMatch(render(filled), /Delete/);
+  assert.equal((h.match(/<h3/g) ?? []).length, 2, "two rows: Change Password and Delete Account");
+  assert.ok(h.indexOf("Change Password") < h.indexOf("<hr") && h.indexOf("<hr") < h.indexOf("Delete Account"));
 });
 
 test("an account with NO password sees ONE sentence where the row would be, with the link, and no form and no Current Password field", () => {

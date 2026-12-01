@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AuthField } from "./AuthField";
+import { Icon } from "./Icon";
 import { Button } from "./Button";
 import { InlineError } from "./InlineError";
 import { PasswordChecklist } from "./PasswordChecklist";
 import { Toast } from "./Toast";
-import { changeMyPassword } from "@/app/(app)/actions";
+import { changeMyPassword, deleteMyAccount } from "@/app/(app)/actions";
 import { CHANGE_PASSWORD_COPY as C, changeMessage, type ChangeOutcome } from "@/lib/change-password";
+import { DELETE_ACCOUNT_COPY as D, deleteMessage, type DeleteResult } from "@/lib/delete-account";
 import { PASSWORD_MAX, passwordOk } from "@/lib/password-rules";
 
 /**
  * Privacy & Security (frames `Settings- Privacy & security` `393:27191`, `Change Password` `393:27381`, and the error frame `393:27616`, whose red inline
- * notice is the error treatment here; its Delete panel is slice 4). **Only the Change Password row is built** (Sam, 1 Dec 2026): Delete Account is the
- * next slice and is NOT drawn, not even disabled, because a dead control is worse than an absent one.
+ * notice is the error treatment for a wrong password, and its Delete panel is the design for Delete Account). Change Password was slice three; Delete Account is slice four.
+ *
+ * **Delete Account (slice four)** sits below, under a hairline: the title and line, and a red Delete button. It opens a warning IN PLACE (the frame's red notice "This action cannot be undone.", Sam's body
+ * copy, Discard and a red Delete Account): **NO PASSWORD is asked for, for anyone** (a Google account has none), and the panel is the confirmation. Focus opens on Discard. It is independent of
+ * whether the account has a password. The work is the `delete-account` function; on success the page does a full load to the sign-in page, which says the account is gone.
  *
  * **The row:** the title and its line, the masked dots and an Edit button. Edit opens the form in place (the frame's second state): Current, New and
  * Confirm, each with the show/hide control auth uses (`AuthField`, the same component), the strength bar and live rules (`PasswordChecklist`, which
@@ -36,7 +41,13 @@ import { PASSWORD_MAX, passwordOk } from "@/lib/password-rules";
  *
  * `fixture` is for the style guide only: nothing is sent, and the current password "wrong" is refused so the error can be seen.
  */
-export type PrivacyPreview = { open?: boolean; current?: string; next?: string; confirm?: string; failure?: string | null; saved?: boolean };
+export type PrivacyPreview = {
+  open?: boolean; current?: string; next?: string; confirm?: string; failure?: string | null; saved?: boolean;
+  /** Delete Account: the warning panel open, a failure already showing, and what a press of "Delete Account" does in the style guide (nothing is ever sent). */
+  deleteOpen?: boolean;
+  deleteFailure?: string | null;
+  deleteOutcome?: DeleteResult;
+};
 
 export function PrivacySettings({
   hasPassword,
@@ -56,6 +67,16 @@ export function PrivacySettings({
   const [wrongCurrent, setWrongCurrent] = useState(Boolean(preview?.failure && preview.failure === C.wrongCurrent));
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<string | null>(preview?.saved ? C.done : null);
+  // Delete Account. Nothing is typed (no password: Sam's ruling); the panel is the confirmation.
+  const [confirming, setConfirming] = useState(preview?.deleteOpen ?? false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteFailure, setDeleteFailure] = useState<string | null>(preview?.deleteFailure ?? null);
+  const [deletedFixture, setDeletedFixture] = useState(false);
+  const deleteButtons = useRef<HTMLDivElement>(null);
+  // Opening the warning puts focus on the SAFE button, as the source delete's confirm does ("Keep it"): the key already under a finger must not be the destructive one.
+  useEffect(() => {
+    if (confirming) deleteButtons.current?.querySelector<HTMLButtonElement>("button")?.focus(); // the first button is Discard
+  }, [confirming]);
 
   useEffect(() => {
     if (!done) return;
@@ -98,6 +119,38 @@ export function PrivacySettings({
       setFailure(C.unreachable);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function closeDelete() {
+    setConfirming(false);
+    setDeleteFailure(null);
+  }
+
+  async function deleteAccount() {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteFailure(null);
+    try {
+      const result: DeleteResult = fixture
+        ? await new Promise<DeleteResult>((r) => setTimeout(() => r(preview?.deleteOutcome ?? { ok: true }), 300))
+        : await deleteMyAccount();
+      if (result.ok) {
+        // The account is gone. A full page load to the sign-in page (not a client navigation): nothing of the signed-in app stays in memory, and the page says it happened.
+        if (fixture) {
+          setDeletedFixture(true);
+          setConfirming(false);
+        } else {
+          window.location.assign(D.after);
+        }
+        return;
+      }
+      setDeleteFailure(deleteMessage(result.error));
+    } catch {
+      // The raw error is never shown (the standing rule).
+      setDeleteFailure(D.unreachable);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -221,6 +274,52 @@ export function PrivacySettings({
           <Toast message={done} />
         </span>
       ) : null}
+
+      <hr className="border-stroke-soft-200" />
+
+      <div className="flex flex-col gap-4" data-delete-account>
+        {!confirming ? (
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h3 className="text-onest-medium-xs text-text-strong-950">{D.title}</h3>
+              <p className="text-caption text-text-sub-600">{D.line}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-8 px-2 text-onest-medium-xs text-state-error-text hover:bg-hover-weak lg:min-h-8"
+            >
+              <Icon name="delete-02" className="size-4" />
+              {D.open}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4" data-delete-panel>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-onest-medium-xs text-text-strong-950">{D.title}</h3>
+              <p className="text-caption text-text-sub-600">{D.line}</p>
+            </div>
+            <InlineError>{D.heading}</InlineError>
+            <p className="text-ui-label text-text-sub-600" data-delete-body>
+              {D.body}
+            </p>
+            {deleteFailure ? <InlineError>{deleteFailure}</InlineError> : null}
+            <div ref={deleteButtons} className="grid grid-cols-2 items-center gap-3 sm:flex sm:flex-wrap sm:justify-end">
+              <Button type="button" variant="ghost" onClick={closeDelete} disabled={deleting} className="sm:min-w-32">
+                {D.discard}
+              </Button>
+              <Button type="button" variant="destructive" onClick={() => void deleteAccount()} disabled={deleting} aria-busy={deleting || undefined} className="sm:min-w-40">
+                {deleting ? D.deleting : D.confirm}
+              </Button>
+            </div>
+          </div>
+        )}
+        {deletedFixture ? (
+          <span role="status" data-delete-fixture-done className="self-start">
+            <Toast message={D.deleted} />
+          </span>
+        ) : null}
+      </div>
     </section>
   );
 }

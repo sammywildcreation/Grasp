@@ -23,6 +23,7 @@ import { parseLinkUrl } from "../../supabase/functions/_shared/link-guard";
 import type { LinkReason } from "../../supabase/functions/_shared/link-copy";
 import type { LinkPreview } from "@/lib/link-box";
 import { changePassword, type ChangeOutcome } from "@/lib/change-password";
+import { deleteResultFrom, type DeleteResult } from "@/lib/delete-account";
 import type { DeckSummary } from "@/lib/flashcard-deck";
 import { applyTimes, idsNeedingTimes, lastRatings, parseQueue, parseSummary, type ReviewCard } from "@/lib/flashcard-review";
 
@@ -1295,5 +1296,41 @@ export async function changeMyPassword(input: { current: string; next: string; c
     (line) => console.warn(`[password] ${line}`),
   );
   if (result.ok) revalidatePath("/", "layout");
+  return result;
+}
+
+
+/**
+ * Delete the signed-in person's account (Settings slice four, 1 Dec 2026). The work is in the `delete-account` function (it needs the service role, which never reaches the
+ * browser): their files first, then the auth user, which takes every row. No password is asked for, by ruling. This only asks it, turns its answer into a result, and on success ends this
+ * browser's session (the session is already invalid once the user is gone; clearing the cookies is what makes the next page load a signed-out one). It does NOT redirect: the screen
+ * does a full page load to the sign-in page, so nothing of the signed-in app is left in memory, and a failure is returned as a failure.
+ */
+export async function deleteMyAccount(): Promise<DeleteResult> {
+  const supabase = await createClient();
+  const { data: claims } = await supabase.auth.getClaims();
+  if (!claims?.claims) return { ok: false, error: "signed_out" };
+  const { error } = await supabase.functions.invoke("delete-account", { body: {} });
+  let result: DeleteResult;
+  if (!error) {
+    result = { ok: true };
+  } else {
+    const response = (error as { context?: Response }).context;
+    if (response && typeof response.status === "number") {
+      result = deleteResultFrom(response.status, await response.json().catch(() => null));
+    } else {
+      // No HTTP answer at all (the function could not be reached), or the relay failed before it ran.
+      result = deleteResultFrom((error as { name?: string }).name === "FunctionsFetchError" ? null : 500, null);
+    }
+  }
+  if (result.ok) {
+    try {
+      // Ends the session cookies here. The user is gone, so the server may answer that the session does not exist: the cookies are cleared either way.
+      await supabase.auth.signOut();
+    } catch {
+      // nothing to do: the account is deleted and the next load is signed out
+    }
+    revalidatePath("/", "layout");
+  }
   return result;
 }

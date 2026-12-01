@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check:functions": "cd supabase/functions && \"$(command -v deno || echo $HOME/.deno/bin/deno)\" check extract-document/index.ts generate-summary/index.ts generate-quiz/index.ts generate-flashcards/index.ts transcribe-source/index.ts ingest-text/index.ts ingest-link/index.ts",
+    "check:functions": "cd supabase/functions && \"$(command -v deno || echo $HOME/.deno/bin/deno)\" check extract-document/index.ts generate-summary/index.ts generate-quiz/index.ts generate-flashcards/index.ts transcribe-source/index.ts ingest-text/index.ts ingest-link/index.ts delete-account/index.ts",
     "check:actions": "node scripts/check-server-actions.mjs",
     "test:glue": "cd supabase/functions && \"$(command -v deno || echo $HOME/.deno/bin/deno)\" test --allow-all _testing/",
     "mutate:glue": "node supabase/diagnostics/mutate-glue.mjs",
