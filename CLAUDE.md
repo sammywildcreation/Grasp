@@ -778,6 +778,16 @@ Frames `First run — dashboard` (`5629:8817` / `5644:14224`), `First run — sa
 - **Reader and Index:** `page.tsx` selects `headings` and parses it (`parseHeadings`: only a list of non-negative whole numbers is a judgement); `inferHeadings`/`buildIndex` and `DocumentText` take it. A real PDF outline still wins over everything. Two document-reader hash pins (`MediaReaderPin`, `MediaRange`) moved on purpose (DocumentText takes `headings`; the branch hands it `p.headings`).
 - **DEPLOY ORDER:** (1) apply `20261202082706_source_pages_headings.sql` in the SQL Editor and insert its `schema_migrations` row (version `20261202082706`, name `source_pages_headings`): **the source page selects `headings`, and a column that does not exist is a PostgREST 42703 that 404s every source page**; (2) `npx supabase functions deploy extract-document --project-ref <ref>`; (3) the app. Until (2), uploads extract as before.
 
+### The theme switch is icons (2 Dec 2026, Sam)
+
+The sidebar's Light / Dark / System (desktop and the phone drawer) is three icons. Settings > General's three picture cards are unchanged. **Built; driven in a real Chrome at 1440, 390 and 360, light and dark separately (136 checks, real clicks on desktop and real taps on the phone); never on a handset.**
+
+- **The glyphs came from the design system, found by searching Figma, not drawn:** MY DS `sun-line`, `sun-fill`, `moon-line`, `moon-fill`, `computer-line`, `computer-fill` (the same library the `eye-off` came from), exported as SVG with `fill` swapped for `currentColor` and nothing else touched (`public/icons/`). System is the computer: "follow this machine".
+- **Selected is not colour alone and not hover:** the selected button has a raised ground, a 1px ring around it, AND its glyph changes from the line form to the fill form; the others are line glyphs with no ring. `aria-pressed` carries it for a screen reader.
+- **Names:** every button keeps its WORD as `aria-label` and as a `title` tooltip (desktop, an addition, never the only cue); the group is "Theme". No visible words.
+- **Targets:** 44px tall below `lg` (and 44px wide or more at 360 and 390, three sharing the track), 32px from `lg`; a visible keyboard focus ring. Same control, same position, same store (`useTheme`); `SegmentedControl` (Library, the reader's toggle) is untouched.
+- **Proved:** `components/ThemeSwitchIcons.test.mjs` (names, glyph map, each selected state, targets, focus, the six files, the handlers walked through the element tree); 19 scratch mutants, all caught (two survived at first: the handler wiring and the icon size, both now pinned). **Not proved:** a handset, Safari and Firefox, a screen reader.
+
 ### The three error pages (21 Nov 2026)
 
 Before this there was no `error.tsx`, `global-error.tsx` or `not-found.tsx` anywhere in `app/`: a crashed render or a bad URL showed Next's default
@@ -1285,8 +1295,7 @@ Light, Dark or System, chosen in the sidebar's account block and remembered in
   over `lib/theme.ts`, because the sidebar can be on screen more than once —
   the style guide renders three — and six switches each holding their own copy
   would disagree the moment one was clicked.
-- **No icons.** The icon set is exported from the frames and has no sun, moon
-  or monitor, and icons are never hand-drawn here. Three words.
+- **SUPERSEDED 2 Dec 2026: the sidebar switch is three ICONS, see "The theme switch is icons" below.** (It was: no icons, because the set had no sun, moon or monitor; three words.)
 
 ### Document and Text are two views of one source (24 Sep 2026)
 
