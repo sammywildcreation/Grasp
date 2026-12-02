@@ -29,7 +29,7 @@ for (const [value, i, fill] of [["light", 0, "sun-fill"], ["dark", 1, "moon-fill
   test(`${value} selected: ONE button pressed, and it is visibly different without colour (ring, ground and a filled glyph)`, () => {
     const b = buttons(view(value));
     assert.deepEqual(b.map((x) => /aria-pressed="true"/.test(x)), [0, 1, 2].map((k) => k === i));
-    assert.match(b[i], /ring-1 ring-inset ring-text-strong-950/, "a ring");
+    assert.match(b[i], /ring-1 ring-inset ring-stroke-sub-300/, "a ring");
     assert.match(b[i], /bg-bg-white-0/, "a raised ground");
     assert.ok(b[i].includes(fill), "the filled form of its glyph");
     for (const k of [0, 1, 2].filter((k) => k !== i)) {
@@ -44,7 +44,7 @@ test("nothing selected renders nothing pressed (the one frame before the stored 
 });
 
 test("phone targets are 44px tall (min-h-11) and tighten only from lg; they share the track's width", () => {
-  for (const x of buttons(view("dark"))) assert.match(x, /min-h-11 flex-1[^"]*lg:min-h-8/);
+  for (const x of buttons(view("dark"))) assert.match(x, /min-h-11 flex-1[^"]*lg:min-h-7/);
 });
 
 test("a visible keyboard focus ring", () => {
@@ -85,6 +85,6 @@ test("pressing each button asks for ITS theme (the element tree is walked and th
   assert.deepEqual(asked, ["light", "dark", "system"]);
 });
 
-test("the icon is 20px (size-5), the size every other row icon in the sidebar uses", () => {
-  for (const x of buttons(view("dark"))) assert.match(x, /class="size-5 shrink-0 bg-current"/);
+test("the icon is 16px (size-4)", () => {
+  for (const x of buttons(view("dark"))) assert.match(x, /class="size-4 shrink-0 bg-current"/);
 });
