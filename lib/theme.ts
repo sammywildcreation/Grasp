@@ -15,6 +15,9 @@ export type Theme = "light" | "dark" | "system";
 
 export const THEME_STORAGE_KEY = "grasp-theme";
 
+/** What a device that has never chosen sees (2 Dec 2026). Light, whatever the operating system says; "system" is a choice, not the default. */
+export const DEFAULT_THEME: Theme = "light";
+
 export const themeOptions: { value: Theme; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
@@ -27,14 +30,15 @@ export const themeOptions: { value: Theme; label: string }[] = [
  * rule as `resolve` below and reads the same key — built from the constant so
  * the two cannot drift apart.
  *
- * Anything unrecognised, including a missing value, falls through to the
- * system preference. localStorage throws outright in some privacy modes, so
- * the whole thing sits in a try/catch and does nothing rather than breaking
- * the page.
+ * **A device that has never chosen gets LIGHT** (2 Dec 2026, Sam), not the system setting: anything that is not exactly "dark" or
+ * "system", including a missing or unrecognised value, is light. Only a stored "system" follows the operating system, and it keeps
+ * following it: the script itself keeps a listener for that case (re-reading the stored choice each time, so a later pick of Light or Dark is never
+ * overwritten), because a signed-out page has no theme control mounted to do it (`useTheme` does the same where one is). localStorage throws outright in some privacy modes, so the whole thing sits in a try/catch and does nothing (the page
+ * stays light, which is what the stylesheet's default is) rather than breaking the page.
  */
-export const themeScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(
+export const themeScript = `(function(){try{var k=${JSON.stringify(
   THEME_STORAGE_KEY,
-)});var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)}catch(e){}})()`;
+)};var q="(prefers-color-scheme: dark)";var t=localStorage.getItem(k);var h=document.documentElement.classList;h.toggle("dark",t==="dark"||(t==="system"&&matchMedia(q).matches));if(t==="system"){matchMedia(q).addEventListener("change",function(e){try{if(localStorage.getItem(k)==="system")h.toggle("dark",e.matches)}catch(x){}})}}catch(e){}})()`;
 
 let current: Theme | null = null;
 const listeners = new Set<() => void>();
@@ -46,9 +50,9 @@ function read(): Theme {
       return stored;
     }
   } catch {
-    // Storage disabled. System is the honest answer.
+    // Storage disabled: nothing was ever chosen that we can read, and the default is light.
   }
-  return "system";
+  return DEFAULT_THEME;
 }
 
 export function prefersDark() {

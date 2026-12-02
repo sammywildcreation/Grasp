@@ -1273,7 +1273,7 @@ Practical consequences:
 ### Theme (23 Sep 2026)
 
 Light, Dark or System, chosen in the sidebar's account block and remembered in
-`localStorage` under `grasp-theme`. Default is System.
+`localStorage` under `grasp-theme`. **Default is LIGHT** (2 Dec 2026, Sam; it was System): a device that has never chosen sees light whatever its operating system says. System is still a choice, and a stored "system" keeps following the OS live.
 
 - **The class is still the only thing the stylesheet sees.** "System" is a
   stored *choice* that resolves to `dark` on `<html>`; it is not a third mode
@@ -1285,6 +1285,7 @@ Light, Dark or System, chosen in the sidebar's account block and remembered in
   cannot drift from the store beside it. In an effect this would be a visible
   flash of the wrong theme on every load. That script writes to `<html>` before
   React hydrates, which is why `<html>` carries `suppressHydrationWarning`.
+- **The default is LIGHT, resolved in the same inline script (2 Dec 2026, Sam).** With nothing stored, or anything that is not exactly `dark` or `system`, the script puts no `dark` on `<html>`: a first-time visitor on a dark phone sees light, signed-out pages included. Only a stored `system` follows the OS, and **the script itself now keeps the change listener for that case** (it re-reads the stored choice each time, so a later Light or Dark is never overwritten): before this, nothing listened on a signed-out page, because only a mounted theme control attached one. Nobody who has chosen anything sees a change. **Someone who never touched the switch and had been following a dark OS now sees light** (that is the point, and the one visible change for existing users). Proved in a real Chrome at 1440, 390 and 360 with the OS light and dark separately, for nothing stored, system, dark and light: the class and the painted background, no theme change after first paint (mutation observer against the paint timing), nothing stored by a visit, and a live OS flip (122 checks); `lib/theme-default.test.mjs` runs the real script in a fake page; 11 scratch mutants all caught.
 - **`.light` is an escape hatch for the style guide, and nowhere else.** The
   page puts light and dark side by side, and once `<html>` carries `.dark` the
   left column is a descendant of it. `.light` re-declares the raw token values,
