@@ -82,8 +82,10 @@ for (const path of Deno.args) {
 
   out.push(`  layout: ${describeLayout(r)}; body height ${r.bodyHeight?.toFixed(1)}; pages that lost a line: ${leftPages.join(",") || "none"}`);
   out.push(`  time: old ${oldMs.toFixed(0)} ms, new ${newMs.toFixed(0)} ms (new includes weight lookup)`);
-  const shown = laid.pages.flatMap((p, i) => (p.headings ?? []).map((li) => `p${i + 1}: ${p.text.split("\n")[li].slice(0, 70)}`));
-  out.push(`  headings (${shown.length}):${shown.length ? "\n    " + shown.slice(0, 40).join("\n    ") : " none"}${shown.length > 40 ? `\n    … ${shown.length - 40} more` : ""}`);
+  // The headings' TEXT is printed only on request (SHOW_HEADINGS=1): the files compared are often confidential, and a report should describe what the extractor did, not what the document says.
+  const shown = laid.pages.flatMap((p, i) => (p.headings ?? []).map((li) => ({ page: i + 1, text: p.text.split("\n")[li] })));
+  if (Deno.env.get("SHOW_HEADINGS") === "1") out.push(`  headings (${shown.length}):${shown.length ? "\n    " + shown.slice(0, 40).map((h) => `p${h.page}: ${h.text.slice(0, 70)}`).join("\n    ") : " none"}`);
+  else out.push(`  headings (${shown.length}), by words per heading: ${shown.length ? shown.slice(0, 40).map((h) => `p${h.page}:${h.text.split(/\s+/).length}w`).join(" ") : "none"}  (SHOW_HEADINGS=1 prints the text)`);
   console.log(out.join("\n"));
 }
 if (failed) Deno.exit(1);

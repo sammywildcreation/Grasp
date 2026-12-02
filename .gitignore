@@ -47,3 +47,6 @@ next-env.d.ts
 
 # local agent tooling, not part of the product
 /.claude/skills/
+
+# Real PDFs used to compare extractors: confidential, never committed
+test-pdfs/
