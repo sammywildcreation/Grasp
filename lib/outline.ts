@@ -56,8 +56,8 @@ export function parseStoredOutline(value: unknown): IndexEntry[] {
  */
 export function inferHeadings(pages: PageText[]): IndexEntry[] {
   const entries: IndexEntry[] = [];
-  for (const { page, text } of [...pages].sort((a, b) => a.page - b.page)) {
-    for (const block of parsePageText(text)) {
+  for (const { page, text, headings } of [...pages].sort((a, b) => a.page - b.page)) {
+    for (const block of parsePageText(text, headings)) {
       if (block.type === "heading") {
         entries.push({ title: block.text, page, level: 0 });
       }

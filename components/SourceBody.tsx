@@ -674,7 +674,7 @@ function SourceBodyInner({
                     >
                       {numberedParts ? "Part" : "Page"} {p.page}
                     </p>
-                    <DocumentText text={p.text} />
+                    <DocumentText text={p.text} headings={p.headings} />
                   </div>
                 ))}
               </div>

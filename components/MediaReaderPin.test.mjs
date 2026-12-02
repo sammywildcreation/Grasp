@@ -162,10 +162,11 @@ test("the document reader's markup is exactly what it was: pinned by a hash, so 
   // the grey is the design system's and not a drift. Colour only; no structure moved.
   // CHANGED ON PURPOSE (13 Nov 2026, pasted text): the one label in this branch reads `{numberedParts ? "Part" : "Page"}` instead of `Page` (the prop was `pasted`, then `numberedParts` when Word and text files joined, 13 Nov 2026). It renders byte-identical markup for a
   // document (`numberedParts` is false), and nothing else in the branch moved: the wrapper that provides the unit is a separate component around the reader.
-  assert.equal(sha(body.slice(a, b)), "fc6c5bf18ce277cfba5ef19fc958635b7340136721a774748b9cbb207938f824", "SourceBody's document branch");
+  // CHANGED ON PURPOSE (2 Dec 2026, the position-aware extractor): DocumentText takes the extractor's `headings` (the lines it judged to be headings) and the branch hands it `p.headings`; with none given both behave exactly as before.
+  assert.equal(sha(body.slice(a, b)), "fe0dc3455500c31396ee168d5ba4fc45649b150bf15dcd0e69a5662c660aa446", "SourceBody's document branch");
   // CHANGED ON PURPOSE 23 Nov 2026: PdfDocument gained the load states (skeleton, half loaded, failed with a retry); lib/pdf-load.test.mjs holds that behaviour.
   assert.equal(sha(read("./PdfDocument.tsx")), "6f088e7741f9b4ab74369da02e2fe04eed90b47347c2951534596f6f30cb59af", "PdfDocument");
-  assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e", "DocumentText");
+  assert.equal(sha(read("./DocumentText.tsx")), "12e4cfe4db876a7188bd65059ffed9149675802a38010828e3ec3337ae0def33", "DocumentText");
 });
 
 test("nothing about the pin reaches the document reader or the shared pane", () => {

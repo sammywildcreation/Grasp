@@ -26,6 +26,7 @@ import { mediaNoun } from "@/lib/source-noun";
 import { showsFlashcardsInHistory, type FlashcardRowState } from "@/lib/flashcard-view";
 import { showsInHistory, type QuizRowState } from "@/lib/quiz-view";
 import { parseQuestion, type QuizTakeData } from "@/lib/quiz-take";
+import { parseHeadings } from "@/lib/document-text";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +86,7 @@ export default async function SourcePage({
         "source_pages",
         supabase
           .from("source_pages")
-          .select("page, text")
+          .select("page, text, headings")
           .eq("source_id", id)
           .order("page"),
       ),
@@ -304,7 +305,7 @@ export default async function SourcePage({
   // reader shows. Computed here, where the pages already are, and sent as data.
   const indexEntries = buildIndex(
     source.outline,
-    (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" })),
+    (pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "", headings: parseHeadings(p.headings) })),
   ).entries;
   // Timed media is quizzed as a whole, named in its own noun: no pages, no headings, no chapters as scope (not ruled).
   const noun = mediaNoun(source.kind);
@@ -388,7 +389,7 @@ export default async function SourcePage({
             ...(showsFlashcardsInHistory(flashcardsInitial) ? ["flashcards" as const] : []),
           ]}
           initialView={view}
-      pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "" }))}
+      pages={(pages ?? []).map((p) => ({ page: p.page, text: p.text ?? "", headings: parseHeadings(p.headings) }))}
       outline={source.outline}
       /* Rendered once and placed by breakpoint — the right panel at xl and
          up, a sheet over the document below. Two instances would be two

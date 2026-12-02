@@ -18,7 +18,11 @@ export type OutlineNode = {
 
 const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 
-export function buildPdf(opts: { pages: string[]; outline?: OutlineNode[] }): Uint8Array {
+/** A page drawn line by line, for the layout tests: where each line sits, how big it is, and whether it is bold. `y` is the baseline from the bottom of a 792-high page. */
+export type DrawnLine = { text: string; size: number; y: number; bold?: boolean; x?: number };
+export type DrawnPage = { lines: DrawnLine[] };
+
+export function buildPdf(opts: { pages: (string | DrawnPage)[]; outline?: OutlineNode[] }): Uint8Array {
   const n = opts.pages.length;
   const bodies = new Map<number, string>();
   const pageObj = (i: number) => 4 + 2 * i;
@@ -27,19 +31,27 @@ export function buildPdf(opts: { pages: string[]; outline?: OutlineNode[] }): Ui
   let catalogExtra = "";
   bodies.set(2, `<< /Type /Pages /Kids [${opts.pages.map((_, i) => `${pageObj(i)} 0 R`).join(" ")}] /Count ${n} >>`);
   bodies.set(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  const boldId = 4 + 2 * n;
+  bodies.set(boldId, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
   const streams = new Map<number, string>();
-  opts.pages.forEach((text, i) => {
+  opts.pages.forEach((entry, i) => {
+    const drawn = typeof entry === "string" ? null : entry;
+    const text = typeof entry === "string" ? entry : "";
     bodies.set(
       pageObj(i),
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentObj(i)} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${contentObj(i)} 0 R /Resources << /Font << /F1 3 0 R /F2 ${boldId} 0 R >> >> >>`,
     );
     // One text line per page, as before. A page whose text contains newlines (the sample document's stand-in, which needs more than the ~80 characters one line holds) is set as several lines.
     const lines = text.split("\n");
+    if (drawn) {
+      streams.set(contentObj(i), drawn.lines.map((l) => `BT /${l.bold ? "F2" : "F1"} ${l.size} Tf ${l.x ?? 72} ${l.y} Td (${esc(l.text)}) Tj ET`).join("\n"));
+      return;
+    }
     streams.set(contentObj(i), !text ? "" : lines.length === 1 ? `BT /F1 14 Tf 72 700 Td (${esc(text)}) Tj ET` : `BT /F1 12 Tf 72 740 Td 16 TL ${lines.map((l) => `(${esc(l)}) Tj T*`).join(" ")} ET`);
   });
 
   if (opts.outline) {
-    const rootId = 4 + 2 * n;
+    const rootId = 5 + 2 * n;
     let next = rootId + 1;
     type Placed = { id: number; node: OutlineNode; children: Placed[] };
     const place = (nodes: OutlineNode[]): Placed[] => nodes.map((node) => {

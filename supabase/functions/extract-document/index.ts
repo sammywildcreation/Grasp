@@ -13,6 +13,45 @@
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { flattenOutline } from "../_shared/outline.ts";
+import { applyLayout, type LayoutPage } from "../_shared/pdf-layout.ts";
+
+const BOLD_FONT = /bold|black|heavy|demi/i;
+
+/**
+ * Each page's items with position, height and weight, for the layout pass. Weight needs the page's operator list (that is when pdf.js
+ * resolves a font's real name), which costs time on a big PDF, so a page where that fails is read by size alone and counted.
+ */
+async function readLayout(pdf: Awaited<ReturnType<typeof getDocumentProxy>>): Promise<{ pages: LayoutPage[]; weightlessPages: number }> {
+  const pages: LayoutPage[] = [];
+  let weightlessPages = 0;
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const tc = await page.getTextContent();
+    let boldOf = (_font: string): boolean => false;
+    try {
+      await page.getOperatorList();
+      const cache = new Map<string, boolean>();
+      boldOf = (font: string) => {
+        if (!cache.has(font)) {
+          let bold = false;
+          try {
+            const f = page.commonObjs.get(font) as { name?: string; bold?: boolean } | undefined;
+            bold = f?.bold === true || BOLD_FONT.test(f?.name ?? "");
+          } catch { /* a font that cannot be read is not bold */ }
+          cache.set(font, bold);
+        }
+        return cache.get(font)!;
+      };
+    } catch {
+      weightlessPages++;
+    }
+    const items = (tc.items as { str?: string; transform?: number[]; height?: number; hasEOL?: boolean; fontName?: string }[])
+      .filter((i) => typeof i.str === "string")
+      .map((i) => ({ str: i.str as string, y: i.transform?.[5] ?? 0, height: i.height ?? 0, hasEOL: !!i.hasEOL, bold: i.fontName ? boldOf(i.fontName) : false }));
+    pages.push({ items, view: page.view as [number, number, number, number] });
+  }
+  return { pages, weightlessPages };
+}
 
 async function extract(sourceId: string, storagePath: string) {
   const db = serviceClient();
@@ -54,8 +93,14 @@ async function extract(sourceId: string, storagePath: string) {
       );
     }
 
-    const rows = pages
-      .map((t, i) => ({ source_id: sourceId, page: i + 1, text: (t ?? "").trim() }))
+    // The layout pass: paragraph breaks, headings and page-number furniture, read from position and font. It must never cost the document: if it fails, the plain text goes in as it always did and the log says so.
+    const laid = await applyLayout(pages.map((t) => (t ?? "").trim()), () => readLayout(pdf));
+    const texts = laid.texts;
+    const headings = laid.headings;
+    const layoutNote = laid.note;
+
+    const rows = texts
+      .map((t, i) => ({ source_id: sourceId, page: i + 1, text: t, headings: headings[i] }))
       .filter((r) => r.text.length > 0);
 
     // Replace rather than append, so a retry after a partial run cannot leave
@@ -114,7 +159,7 @@ async function extract(sourceId: string, storagePath: string) {
       .eq("id", sourceId);
     if (readyError) return fail("extract_failed", `Could not save the document: ${readyError.message}`);
     // One line a person can read in the dashboard to know WHICH extractor ran and what it found. (A function two months stale would have printed no such line.)
-    console.log(`extract-document: ready (${rows.length} pages with text of ${totalPages}, outline: ${outlineNote})`);
+    console.log(`extract-document: ready (${rows.length} pages with text of ${totalPages}, outline: ${outlineNote}; ${layoutNote})`);
   } catch (e) {
     if (e instanceof Error) console.error(`extract-document: threw ${e.name}`);
     await fail("extract_failed", e instanceof Error ? e.message : String(e));

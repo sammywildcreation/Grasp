@@ -88,6 +88,11 @@ const M = [
   ["extract: a finished source is not marked ready", 'status: "ready",', 'status: "processing",', EXTRACT],
   ["extract: a failure is not marked failed", '.update({ status: "failed", error_code: code, error_message: message })', '.update({ status: "processing", error_code: code, error_message: message })', EXTRACT],
   ["extract: a failure loses its code", '.update({ status: "failed", error_code: code, error_message: message })', '.update({ status: "failed", error_message: message })', EXTRACT],
+  ["extract: layout: the layout text is never used", "const texts = laid.texts;", "const texts = pages.map((t) => (t ?? \"\").trim());", EXTRACT],
+  ["extract: layout: the headings are not stored", "const headings = laid.headings;", "const headings = pages.map(() => null);", EXTRACT],
+  ["extract: layout: the headings column is not written", "headings: headings[i] }))", "headings: null }))", EXTRACT],
+  ["extract: layout: the layout is not in the ready line", "outline: ${outlineNote}; ${layoutNote})`", "outline: ${outlineNote})`", EXTRACT],
+  ["extract: layout: bold is never looked up", "bold = f?.bold === true || BOLD_FONT.test(f?.name ?? \"\");", "bold = false;", EXTRACT],
   /* --------------------------------------------------------------------------------- the summary only */
   ["summary: a missing API key is not noticed", 'if (!apiKey) return fail("no_api_key", "ANTHROPIC_API_KEY is not set");', "", SUMMARY],
   ["summary: the run id is not linked to the activity", 'await db.from("activities").update({ run_id: runRow.id }).eq("id", activityId);', "", SUMMARY],

@@ -296,10 +296,11 @@ test("THE DOCUMENT READER IS UNTOUCHED: nothing about the menu or the range reac
   // CHANGED ON PURPOSE (14 Nov 2026, supporting text colour): the "Page N" label in this branch moved from text/soft-400 (2.63:1) to text/sub-600 (7.13:1), Sam's ruling that
   // the grey is the design system's and not a drift. Colour only; no structure moved.
   // CHANGED ON PURPOSE (13 Nov 2026, pasted text): see MediaReaderPin.test.mjs. The branch's one label is `{numberedParts ? "Part" : "Page"}`; same markup for a document.
-  assert.equal(sha(body.slice(a, b)), "fc6c5bf18ce277cfba5ef19fc958635b7340136721a774748b9cbb207938f824");
+  // CHANGED ON PURPOSE (2 Dec 2026, the position-aware extractor): DocumentText takes the extractor's `headings` (the lines it judged to be headings) and the branch hands it `p.headings`; with none given both behave exactly as before.
+  assert.equal(sha(body.slice(a, b)), "fe0dc3455500c31396ee168d5ba4fc45649b150bf15dcd0e69a5662c660aa446");
   // CHANGED ON PURPOSE 23 Nov 2026: PdfDocument gained the load states; see lib/pdf-load.test.mjs.
   assert.equal(sha(read("./PdfDocument.tsx")), "6f088e7741f9b4ab74369da02e2fe04eed90b47347c2951534596f6f30cb59af");
-  assert.equal(sha(read("./DocumentText.tsx")), "761e997c4379180d7fb523f122d5ef51f8ba893293b5088359e9494a427bd97e");
+  assert.equal(sha(read("./DocumentText.tsx")), "12e4cfe4db876a7188bd65059ffed9149675802a38010828e3ec3337ae0def33");
   const actions = read("../app/(app)/actions.ts");
   assert.match(actions, /const path = `\$\{String\(user\.sub\)\}\/\$\{source\.id\}\/original\.\$\{upload\.ext\}`;/, "a document's upload is as it was");
 });

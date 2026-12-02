@@ -112,9 +112,16 @@ function wrapWidthOf(lines: string[]): number | null {
   return Math.max(...lengths);
 }
 
-export function parsePageText(raw: string): Block[] {
+/**
+ * `headings` is what the PDF extractor judged, from font size and weight: the 0-based line numbers of `raw` that are headings
+ * (`source_pages.headings`, 2 Dec 2026). When it is an array it is the whole truth for this page: those lines are headings and no other
+ * line is promoted by the rule below. When it is null or absent nobody judged this page (older rows, pasted text, Word and text parts,
+ * a PDF whose fonts gave nothing to judge by) and the inference below runs exactly as it always did, so those sources are unchanged.
+ */
+export function parsePageText(raw: string, headings?: readonly number[] | null): Block[] {
   const blocks: Block[] = [];
   const lines = (raw ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const judged = Array.isArray(headings) ? new Set(headings) : null;
   const wrapWidth = wrapWidthOf(lines);
 
   let paragraph: string[] = [];
@@ -157,6 +164,14 @@ export function parsePageText(raw: string): Block[] {
       continue;
     }
 
+    // The extractor's judgement comes before everything but a blank line and a rule: "1. CONTENT" in a bold larger face is a heading, not item 1.
+    if (judged?.has(i)) {
+      flushAll();
+      blocks.push({ type: "heading", text: line });
+      atBlockStart = true;
+      continue;
+    }
+
     const bullet = line.match(BULLET);
     if (bullet) {
       flushParagraph();
@@ -167,7 +182,7 @@ export function parsePageText(raw: string): Block[] {
 
     flushBullets();
 
-    if (looksLikeHeading(line, atBlockStart, nextLine, wrapWidth)) {
+    if (!judged && looksLikeHeading(line, atBlockStart, nextLine, wrapWidth)) {
       flushParagraph();
       blocks.push({ type: "heading", text: line });
       // Not a block start: two short lines in a row are far more often a
@@ -200,4 +215,18 @@ function tidyRules(blocks: Block[]): Block[] {
   while (collapsed[0]?.type === "rule") collapsed.shift();
   while (collapsed[collapsed.length - 1]?.type === "rule") collapsed.pop();
   return collapsed;
+}
+
+/**
+ * `source_pages.headings` is jsonb, so it arrives as `unknown`. null (or anything that is not a list of non-negative whole numbers)
+ * means "nobody judged this page", which is the safe reading: the old inference runs. An empty list is a real answer: judged, none.
+ */
+export function parseHeadings(value: unknown): number[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: number[] = [];
+  for (const v of value) {
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0) return null;
+    out.push(v);
+  }
+  return out;
 }

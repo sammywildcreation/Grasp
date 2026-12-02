@@ -8,8 +8,8 @@ import { parsePageText } from "@/lib/document-text";
  * biases towards paragraph, so a missed heading is far likelier than a
  * sentence wrongly promoted into one.
  */
-export function DocumentText({ text }: { text: string }) {
-  const blocks = parsePageText(text);
+export function DocumentText({ text, headings }: { text: string; headings?: number[] | null }) {
+  const blocks = parsePageText(text, headings);
 
   if (blocks.length === 0) return null;
 

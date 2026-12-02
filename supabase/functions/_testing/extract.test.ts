@@ -10,7 +10,8 @@
  */
 import assert from "node:assert/strict";
 import { bootDb, call, callRaw, seedDocument, seedSource, settle, until, userToken, USER_A, USER_B, seedUser } from "./harness.ts";
-import { buildPdf, type OutlineNode } from "./pdf.ts";
+import { buildPdf, type DrawnLine, type OutlineNode } from "./pdf.ts";
+import { chunkPages } from "../_shared/citations.ts";
 import { support } from "./support.ts";
 
 const db = await bootDb();
@@ -300,10 +301,10 @@ scenario("extract: a malformed outline is LOGGED (it used to say nothing), with 
 
 scenario("extract: a document that works says WHICH extractor ran and what it found: pages, and the outline kept of the bookmarks present", async ({ w }) => {
   const a = await runOn(w, buildPdf({ pages: FIVE, outline: [{ title: "One", page: 1 }, { title: "Two", page: 3 }, { title: "Dangling", page: "none" }] }));
-  assert.ok(a.lines.some((l) => l === "extract-document: ready (5 pages with text of 5, outline: 2 entries kept of 3 top-level bookmarks)"), a.lines.join(" | "));
+  assert.ok(a.lines.some((l) => l.startsWith("extract-document: ready (5 pages with text of 5, outline: 2 entries kept of 3 top-level bookmarks;")), a.lines.join(" | "));
   assert.ok(!a.lines.some((l) => /could not|failed|UNREADABLE/.test(l)));
   const b = await runOn(w, buildPdf({ pages: FIVE }));
-  assert.ok(b.lines.some((l) => l === "extract-document: ready (5 pages with text of 5, outline: the PDF has no bookmarks)"), b.lines.join(" | "));
+  assert.ok(b.lines.some((l) => l.startsWith("extract-document: ready (5 pages with text of 5, outline: the PDF has no bookmarks;")), b.lines.join(" | "));
 });
 
 scenario("extract: a page with no text is counted: 'pages with text of N' names what was skipped", async ({ w }) => {
@@ -381,4 +382,82 @@ scenario("extract: no log line carries a page's text, a title or a file name (a 
   const text = lines.join("\n");
   assert.ok(lines.length > 0);
   assert.doesNotMatch(text, /Falcon|Confidential|secret|doc\.pdf/);
+});
+
+
+/* ------------------------------------------------------------------------- the position-aware layout (2 Dec 2026) */
+
+const LONG = "This sentence carries real words about measuring impact and it keeps going so a page holds enough text to chunk.";
+/** A page the way a word processor lays one out: a bold 16pt heading, two paragraphs a line-and-a-half apart, and the page number alone in the bottom margin. */
+const drawn = (n: number, opts: { numbered?: boolean; heading?: boolean } = {}) => {
+  const lines: DrawnLine[] = [];
+  if (opts.heading !== false) lines.push({ text: n === 1 ? "Introduction" : `Section ${n}`, size: 16, y: 740, bold: true });
+  for (let i = 0; i < 4; i++) lines.push({ text: `${LONG} ${n}.${i}`, size: 10, y: 700 - i * 14 });
+  for (let i = 0; i < 4; i++) lines.push({ text: `${LONG} ${n}.${i + 4}`, size: 10, y: 700 - 3 * 14 - 30 - i * 14 });
+  if (opts.numbered !== false) lines.push({ text: String(n), size: 8, y: 40 });
+  return { lines };
+};
+
+scenario("extract: layout: a laid-out PDF gets paragraph breaks, headings recorded as line numbers, and its page numbers dropped (counted in the log)", async ({ w }) => {
+  const { sid, lines } = await runOn(w, buildPdf({ pages: [1, 2, 3, 4].map((n) => drawn(n)) }));
+  assert.equal((await source(sid)).status, "ready");
+  const rows = (await db.query<{ page: number; text: string; headings: number[] | null }>(`select page, text, headings from public.source_pages where source_id = $1 order by page`, [sid])).rows;
+  assert.equal(rows.length, 4);
+  for (const r of rows) {
+    const l = r.text.split("\n");
+    assert.deepEqual(r.headings, [0], "the heading is line 0, recorded where it was judged");
+    assert.equal(l[1], "", "a blank line isolates the heading");
+    assert.ok(l.filter((x) => x === "").length >= 2, "and the paragraph gap is a blank line too");
+    assert.ok(!new RegExp(`(^|\\n)${r.page}\\s*$`).test(r.text), "the page number is gone");
+  }
+  assert.ok(rows[0].text.startsWith("Introduction\n\n"), "one-word heading");
+  const ready = lines.find((l) => l.includes("ready ("))!;
+  assert.match(ready, /page numbers: 4 lines dropped \(page number = page \+ 0\)/);
+  assert.match(ready, /headings: 4 on 4 pages/);
+  assert.match(ready, /blank lines added/);
+});
+
+scenario("extract: layout: a PDF where nothing stands out is NOT JUDGED: headings stay null, and the log says why", async ({ w }) => {
+  const { sid, lines } = await runOn(w, buildPdf({ pages: [1, 2, 3].map((n) => drawn(n, { numbered: false, heading: false })) }));
+  const rows = (await db.query<{ headings: number[] | null }>(`select headings from public.source_pages where source_id = $1`, [sid])).rows;
+  assert.ok(rows.every((r) => r.headings === null));
+  const ready = lines.find((l) => l.includes("ready ("))!;
+  assert.match(ready, /headings: not judged \(no line stood out/);
+  assert.match(ready, /page numbers: none found/);
+});
+
+scenario("extract: layout: every other source writes no marker: the old stand-in pages (one line each) have headings null", async ({ w }) => {
+  const sid = await extracted(w, buildPdf({ pages: FIVE }));
+  const rows = (await db.query<{ headings: number[] | null }>(`select headings from public.source_pages where source_id = $1`, [sid])).rows;
+  assert.equal(rows.length, 5);
+  assert.ok(rows.every((r) => r.headings === null));
+});
+
+scenario("extract: layout: CITATIONS DO NOT MOVE: same pages, same words minus the page numbers, and each chunk lands on the same page as before", async ({ w }) => {
+  const pdf = buildPdf({ pages: [1, 2, 3, 4].map((n) => drawn(n)) });
+  const sid = await extracted(w, pdf);
+  const now = await pages(sid);
+  // The OLD extraction of the same file, by the same parser, exactly as the function used to write it.
+  const { extractText, getDocumentProxy } = await import("npm:unpdf@0.12.1");
+  const { text } = await extractText(await getDocumentProxy(pdf), { mergePages: false });
+  const old = (text as string[]).map((t, i) => ({ page: i + 1, text: t.trim() }));
+  assert.deepEqual(now.map((r) => r.page), old.map((r) => r.page), "the same pages have rows");
+  const words = (t: string) => t.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < old.length; i++) {
+    const ow = words(old[i].text), nw = words(now[i].text);
+    assert.equal(ow[ow.length - 1], String(i + 1), "the old text ended with the printed number");
+    assert.deepEqual(ow.slice(0, -1), nw, `page ${i + 1}: the same words, in the same order, minus the printed page number`);
+  }
+  const co = chunkPages(old), cn = chunkPages(now);
+  assert.deepEqual(cn.map((c) => c.page), co.map((c) => c.page), "every chunk is on the same page, in the same order");
+  assert.equal(cn.length, co.length);
+});
+
+scenario("extract: layout: a heading can be told by WEIGHT alone, read through the real pdf.js from the font's own name", async ({ w }) => {
+  const plain = (n: number): DrawnLine[] => Array.from({ length: 4 }, (_, i) => ({ text: `${LONG} ${n}.${i}`, size: 10, y: 700 - i * 14 }));
+  const page = (n: number) => ({ lines: [{ text: "Scope", size: 10, y: 740, bold: true }, ...plain(n), { text: "Other matters", size: 10, y: 700 - 3 * 14 - 34, bold: true }, ...plain(n).map((l, i) => ({ ...l, y: 700 - 3 * 14 - 34 - 34 + 14 - i * 14 }))] });
+  const { sid, lines } = await runOn(w, buildPdf({ pages: [page(1), page(2)] }));
+  const rows = (await db.query<{ text: string; headings: number[] | null }>(`select text, headings from public.source_pages where source_id = $1 order by page`, [sid])).rows;
+  assert.ok(rows[0].headings && rows[0].headings.length >= 1, `weight alone should have found a heading: ${lines.join(" | ")}`);
+  assert.equal(rows[0].text.split("\n")[rows[0].headings![0]], "Scope");
 });

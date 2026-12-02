@@ -24,7 +24,8 @@
  * guessing at headings, so it is left alone and written down.
  */
 
-export type PageText = { page: number; text: string };
+/** `headings` is the extractor's judgement for this page (see `parsePageText`); absent or null means nobody judged it. */
+export type PageText = { page: number; text: string; headings?: number[] | null };
 
 /** A hit: which page, and where in that page's original text. */
 export type Match = {
