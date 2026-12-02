@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AccountMenuView, ACCOUNT_MENU_COPY } from "./AccountMenu.tsx";
-import { FEEDBACK_ADDRESS, FEEDBACK_SUBJECT, copyText, feedbackHref } from "../lib/feedback.ts";
+import { FEEDBACK_ADDRESS, FEEDBACK_SUBJECT, copyText, feedbackHref, isFeedbackAddress } from "../lib/feedback.ts";
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const src = read("./AccountMenu.tsx");
@@ -134,10 +134,15 @@ const ADDRESS = "feedback@grasp.test";
 const withFeedback = (open = true, extra = {}) => view(open, { feedbackAddress: ADDRESS, ...extra });
 const itemsOf = (html) => [...html.matchAll(/<(a|button)[^>]*role="menuitem"[^>]*>([^<]*)</g)].map((m) => [m[1], m[2]]);
 
-test("the constant ships empty, so the item is NOT shown until Sam sets it: no item that opens nothing", () => {
-  assert.equal(FEEDBACK_ADDRESS, "");
-  for (const a of [undefined, "", "   ", "not an address", "a@b", "a b@c.d"]) {
-    const html = view(true, a === undefined ? {} : { feedbackAddress: a });
+// CHANGED ON PURPOSE (2 Dec 2026): Sam set FEEDBACK_ADDRESS, so the menu now ships WITH Send feedback. The rule it protected is unchanged and still tested: an address that is empty or not an address shows no item.
+test("the constant is a real address, so the shipped menu has Send feedback; an empty or invalid address still shows no item that opens nothing", () => {
+  assert.equal(FEEDBACK_ADDRESS, "balosammy@gmail.com");
+  const wrapper = readFileSync(new URL("./AccountMenu.tsx", import.meta.url), "utf8");
+  assert.match(wrapper, /feedbackAddress = FEEDBACK_ADDRESS,/, "the real menu defaults to the constant, so it shows the item");
+  assert.ok(isFeedbackAddress(FEEDBACK_ADDRESS), "and the constant is a valid address");
+  assert.match(withFeedback(true, { feedbackAddress: FEEDBACK_ADDRESS }), /Send feedback/);
+  for (const a of ["", "   ", "not an address", "a@b", "a b@c.d"]) {
+    const html = view(true, { feedbackAddress: a });
     assert.doesNotMatch(html, /Send feedback|mailto:/, JSON.stringify(a));
   }
 });

@@ -6,7 +6,7 @@
  * inventing one would send real mail to a stranger.** While it is empty (or not an address) the "Send feedback" item is NOT SHOWN, because a menu
  * item that opens nothing is what Grasp has spent weeks taking out. Setting the constant is all it takes to turn the item on.
  */
-export const FEEDBACK_ADDRESS = "";
+export const FEEDBACK_ADDRESS = "balosammy@gmail.com";
 
 /** The subject the mail opens with, so feedback is recognisable in an inbox. */
 export const FEEDBACK_SUBJECT = "Grasp feedback";

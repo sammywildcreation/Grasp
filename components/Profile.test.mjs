@@ -33,7 +33,7 @@ test("three things: the picture, Full Name and Email Address, under the frame's 
 });
 
 test("Gender, Phone Number and Address are not in the section at all", () => {
-  const html = form();
+  const html = form({}, { feedbackAddress: "" }); // CHANGED ON PURPOSE (2 Dec 2026): the shipped address is set now, so the "no address" wording is tested with an explicit empty one
   assert.doesNotMatch(html.replace(/Email Address/g, "").replace(/To change your email address, get in touch\./, ""), /Gender|Phone|Address|billing|receipt/i);
   assert.doesNotMatch(strip(profileSrc), /gender|phone|billing|textarea/i);
 });
@@ -60,8 +60,10 @@ test("Email is READ-ONLY for everyone, shows the address, has no Change button a
 });
 
 test("under the address one line says to get in touch: no address yet, then pointing at the feedback address once it is set", () => {
-  assert.match(form(), /data-email-contact[^>]*>To change your email address, get in touch\.</);
-  assert.doesNotMatch(form(), /mailto:/);
+  // CHANGED ON PURPOSE (2 Dec 2026): the shipped constant is set, so "no address" is an explicit empty one; the default now points at the real address.
+  assert.match(form({}, { feedbackAddress: "" }), /data-email-contact[^>]*>To change your email address, get in touch\.</);
+  assert.doesNotMatch(form({}, { feedbackAddress: "" }), /mailto:/);
+  assert.match(form(), /To change your email address, write to/);
   const set = form({}, { feedbackAddress: "feedback@grasp.test" });
   assert.match(set, /To change your email address, write to/);
   assert.match(set, /<a href="mailto:feedback@grasp\.test\?subject=Grasp%20feedback"[^>]*>feedback@grasp\.test<\/a>/);
