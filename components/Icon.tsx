@@ -42,7 +42,13 @@ export type IconName =
   | "arrow-right-02"
   | "scissor"
   | "delete-02"
-  | "settings";
+  | "settings"
+  | "sun-line"
+  | "sun-fill"
+  | "moon-line"
+  | "moon-fill"
+  | "computer-line"
+  | "computer-fill";
 
 export function Icon({
   name,
