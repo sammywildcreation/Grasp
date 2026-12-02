@@ -82,7 +82,7 @@ const M = [
   ["extract: an insert failure is ignored", 'if (insertError) return fail("extract_failed", insertError.message);', "", EXTRACT],
   ["extract: a bookmark by bare page index is not understood", 'return typeof ref === "number" ? ref + 1 : null;', "return null;", EXTRACT],
   ["extract: a named destination is not looked up", 'typeof dest === "string" ? await pdf.getDestination(dest) : dest', "dest", EXTRACT],
-  ["extract: a malformed outline fails the extraction", "      outline = [];\n    }", "      throw new Error('outline');\n    }", EXTRACT],
+  ["extract: a malformed outline fails the extraction", "      console.error(`extract-document: the outline could not be read: ${outlineNote}`);\n    }", "      throw new Error('outline');\n    }", EXTRACT],
   ["extract: the page count is not stored", "page_count: totalPages,", "page_count: null,", EXTRACT],
   ["extract: the outline is not stored", "        outline,\n", "", EXTRACT],
   ["extract: a finished source is not marked ready", 'status: "ready",', 'status: "processing",', EXTRACT],

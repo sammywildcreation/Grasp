@@ -17,11 +17,15 @@ import { flattenOutline } from "../_shared/outline.ts";
 async function extract(sourceId: string, storagePath: string) {
   const db = serviceClient();
 
+  // A failure is written to the row AND logged. The write's own result is read: if it cannot be made, the source stays "processing" for ever and the screen waits, so that is said in the log
+  // (the one place anyone can look) rather than dropped. The reason is logged too: the row's message is for the screen, the log is for whoever has to find out why.
   const fail = async (code: string, message: string) => {
-    await db
+    console.error(`extract-document: failed (${code}): ${message}`);
+    const { error } = await db
       .from("sources")
       .update({ status: "failed", error_code: code, error_message: message })
       .eq("id", sourceId);
+    if (error) console.error(`extract-document: COULD NOT RECORD THE FAILURE, the source will stay processing (${error.code ?? "error"}: ${error.message})`);
   };
 
   try {
@@ -56,7 +60,8 @@ async function extract(sourceId: string, storagePath: string) {
 
     // Replace rather than append, so a retry after a partial run cannot leave
     // two copies of a page behind.
-    await db.from("source_pages").delete().eq("source_id", sourceId);
+    const { error: clearError } = await db.from("source_pages").delete().eq("source_id", sourceId);
+    if (clearError) console.error(`extract-document: could not clear the old pages before writing the new ones (${clearError.code ?? "error"}: ${clearError.message})`);
 
     const { error: insertError } = await db.from("source_pages").insert(rows);
     if (insertError) return fail("extract_failed", insertError.message);
@@ -68,6 +73,7 @@ async function extract(sourceId: string, storagePath: string) {
     // a guessed one in Text view, for the same document. [] is a real answer
     // meaning "this PDF has no outline"; it is not the same as null.
     let outline: Awaited<ReturnType<typeof flattenOutline>> = [];
+    let outlineNote = "none";
     try {
       const raw = await pdf.getOutline();
       outline = await flattenOutline(raw, async (dest) => {
@@ -82,14 +88,21 @@ async function extract(sourceId: string, storagePath: string) {
         }
         return typeof ref === "number" ? ref + 1 : null;
       });
-    } catch {
+      // What was found, not just what was kept: a PDF with bookmarks that all fail to resolve is a different thing from one with none, and the log is where it shows.
+      outlineNote = Array.isArray(raw) && raw.length > 0 ? `${outline.length} entries kept of ${raw.length} top-level bookmarks` : "the PDF has no bookmarks";
+    } catch (e) {
       // A malformed outline is not a failed extraction. The pages are already
       // written and the index falls back to headings, which is the same place
-      // a document with no outline at all ends up.
+      // a document with no outline at all ends up. BUT IT IS LOGGED: this catch used to say nothing,
+      // and a stale or failing outline step was invisible for two months (1 Dec 2026).
       outline = [];
+      outlineNote = `UNREADABLE (${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}), stored none`;
+      console.error(`extract-document: the outline could not be read: ${outlineNote}`);
     }
 
-    await db
+    // The write that makes the source READY. Its result is read: if it fails (a column the deployed schema lacks, a dropped connection) the source would stay "processing" for ever with the
+    // pages already written and nothing said, so it ends as a visible failure and the log says why.
+    const { error: readyError } = await db
       .from("sources")
       .update({
         status: "ready",
@@ -99,7 +112,11 @@ async function extract(sourceId: string, storagePath: string) {
         error_message: null,
       })
       .eq("id", sourceId);
+    if (readyError) return fail("extract_failed", `Could not save the document: ${readyError.message}`);
+    // One line a person can read in the dashboard to know WHICH extractor ran and what it found. (A function two months stale would have printed no such line.)
+    console.log(`extract-document: ready (${rows.length} pages with text of ${totalPages}, outline: ${outlineNote})`);
   } catch (e) {
+    if (e instanceof Error) console.error(`extract-document: threw ${e.name}`);
     await fail("extract_failed", e instanceof Error ? e.message : String(e));
   }
 }
@@ -133,10 +150,11 @@ Deno.serve(async (req) => {
   }
   if (!source.storage_path) return json({ error: "Source has no file" }, 400);
 
-  await serviceClient()
+  const { error: startError } = await serviceClient()
     .from("sources")
     .update({ status: "processing", error_code: null, error_message: null })
     .eq("id", sourceId);
+  if (startError) console.error(`extract-document: could not mark the source as processing (${startError.code ?? "error"}: ${startError.message})`);
 
   // Hand the work to the runtime and answer now.
   EdgeRuntime.waitUntil(extract(sourceId, source.storage_path));

@@ -257,3 +257,128 @@ scenario("extract: [pinned] a failed insert after the delete leaves the source w
   assert.equal((await source(sid)).status, "failed");
   assert.equal(await n(`select 1 from public.source_pages where source_id = $1`, [sid]), 0);
 });
+
+/* ------------------------------------------------------------------------------------------------ NOTHING IS SWALLOWED (1 Dec 2026)
+ * The outline step caught every error and stored [] with no log line, and a function two months stale was invisible for exactly that reason. Every error in this path now leaves a line in the
+ * function's log (the one place anyone can look), and every write that makes the source READY or FAILED has its result read. */
+
+/** Runs `fn` and returns every line the function logged meanwhile. */
+async function logged(fn: () => Promise<void>): Promise<string[]> {
+  const lines: string[] = [];
+  const { log, warn, error } = console;
+  console.log = (...a) => void lines.push(a.join(" "));
+  console.warn = (...a) => void lines.push(a.join(" "));
+  console.error = (...a) => void lines.push(a.join(" "));
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, { log, warn, error });
+  }
+  return lines;
+}
+const mine = (lines: string[]) => lines.filter((l) => l.startsWith("extract-document:"));
+async function runOn(w: Parameters<Parameters<typeof scenario>[1]>[0]["w"], pdf: Uint8Array | null) {
+  const sid = await seedDocument(db, USER_A);
+  if (pdf) w.files.set(`sources/${PATH}`, pdf);
+  let out: string[] = [];
+  out = await logged(async () => {
+    await call(w, FN, { sourceId: sid });
+    await settle();
+  });
+  return { sid, lines: mine(out) };
+}
+
+scenario("extract: a malformed outline is LOGGED (it used to say nothing), with what went wrong, and the extraction still succeeds", async ({ w }) => {
+  const { sid, lines } = await runOn(w, buildPdf({ pages: FIVE, outline: [{ title: "Fine", page: 1 }, { title: "Broken", page: 2, how: "notapage" }] }));
+  assert.equal((await source(sid)).status, "ready");
+  const warning = lines.find((l) => /the outline could not be read/.test(l));
+  assert.ok(warning, lines.join(" | "));
+  assert.match(warning, /UNREADABLE \(/);
+  assert.match(warning, /stored none/);
+  assert.ok(lines.some((l) => /ready \(5 pages with text of 5, outline: UNREADABLE/.test(l)), "and the closing line says so too");
+});
+
+scenario("extract: a document that works says WHICH extractor ran and what it found: pages, and the outline kept of the bookmarks present", async ({ w }) => {
+  const a = await runOn(w, buildPdf({ pages: FIVE, outline: [{ title: "One", page: 1 }, { title: "Two", page: 3 }, { title: "Dangling", page: "none" }] }));
+  assert.ok(a.lines.some((l) => l === "extract-document: ready (5 pages with text of 5, outline: 2 entries kept of 3 top-level bookmarks)"), a.lines.join(" | "));
+  assert.ok(!a.lines.some((l) => /could not|failed|UNREADABLE/.test(l)));
+  const b = await runOn(w, buildPdf({ pages: FIVE }));
+  assert.ok(b.lines.some((l) => l === "extract-document: ready (5 pages with text of 5, outline: the PDF has no bookmarks)"), b.lines.join(" | "));
+});
+
+scenario("extract: a page with no text is counted: 'pages with text of N' names what was skipped", async ({ w }) => {
+  const { lines } = await runOn(w, buildPdf({ pages: ["has words here", "", "more words"] }));
+  assert.ok(lines.some((l) => /ready \(2 pages with text of 3,/.test(l)), lines.join(" | "));
+});
+
+scenario("extract: EVERY failure is logged with its code and reason, and the row says the same", async ({ w }) => {
+  const a = await runOn(w, null);
+  assert.ok(a.lines.some((l) => /failed \(download_failed\): .*not found/i.test(l)), a.lines.join(" | "));
+  const b = await runOn(w, new TextEncoder().encode("this is not a pdf at all"));
+  assert.ok(b.lines.some((l) => /threw /.test(l)) && b.lines.some((l) => /failed \(extract_failed\)/.test(l)), b.lines.join(" | "));
+  const c = await runOn(w, buildPdf({ pages: ["", ""] }));
+  assert.ok(c.lines.some((l) => /failed \(no_text_layer\)/.test(l)), c.lines.join(" | "));
+});
+
+scenario("extract: if the write that makes the source READY fails, it ends as a visible FAILURE (not an eternal 'processing'), and both the cause and the failure are logged", async ({ w }) => {
+  const sid = await seedDocument(db, USER_A);
+  w.files.set(`sources/${PATH}`, buildPdf({ pages: FIVE }));
+  w.beforeRequest = ({ method, table, body }) => {
+    if (method === "PATCH" && table === "sources" && body.includes('"status":"ready"')) {
+      w.failNext = { method: "PATCH", table: "sources", code: "42703", message: 'column "outline" of relation "sources" does not exist' };
+    }
+  };
+  const out = mine(await logged(async () => {
+    await call(w, FN, { sourceId: sid });
+    await settle();
+  }));
+  const s = await source(sid);
+  assert.equal(s.status, "failed", "never left processing for ever");
+  assert.equal(s.error_code, "extract_failed");
+  assert.match(String(s.error_message), /Could not save the document: column "outline"/);
+  assert.ok(out.some((l) => /failed \(extract_failed\): Could not save the document/.test(l)), out.join(" | "));
+  assert.ok(!out.some((l) => /ready \(/.test(l)), "no 'ready' line for a document that was not made ready");
+});
+
+scenario("extract: if even the FAILURE cannot be written, the log says the source will stay processing (it is the one place left to say it)", async ({ w }) => {
+  const sid = await seedDocument(db, USER_A);
+  w.beforeRequest = ({ method, table, body }) => {
+    if (method === "PATCH" && table === "sources" && body.includes('"status":"failed"')) {
+      w.failNext = { method: "PATCH", table: "sources", code: "08006", message: "connection failure" };
+    }
+  };
+  const out = mine(await logged(async () => {
+    await call(w, FN, { sourceId: sid }); // no file in storage: a download failure, whose record then fails
+    await settle();
+  }));
+  assert.ok(out.some((l) => /COULD NOT RECORD THE FAILURE, the source will stay processing \(08006: connection failure\)/.test(l)), out.join(" | "));
+});
+
+scenario("extract: failing to clear the old pages first is logged (a retry's duplicate pages are then explained by it)", async ({ w }) => {
+  const sid = await seedDocument(db, USER_A);
+  w.files.set(`sources/${PATH}`, buildPdf({ pages: FIVE }));
+  w.failNext = { method: "DELETE", table: "source_pages", code: "XX000", message: "scripted delete failure" };
+  const out = mine(await logged(async () => {
+    await call(w, FN, { sourceId: sid });
+    await settle();
+  }));
+  assert.ok(out.some((l) => /could not clear the old pages .*scripted delete failure/.test(l)), out.join(" | "));
+});
+
+scenario("extract: the very first write (marking it processing) is checked and logged too", async ({ w }) => {
+  const sid = await seedDocument(db, USER_A);
+  w.files.set(`sources/${PATH}`, buildPdf({ pages: FIVE }));
+  w.failNext = { method: "PATCH", table: "sources", code: "XX000", message: "scripted start failure" };
+  const out = mine(await logged(async () => {
+    await call(w, FN, { sourceId: sid });
+    await settle();
+  }));
+  assert.ok(out.some((l) => /could not mark the source as processing .*scripted start failure/.test(l)), out.join(" | "));
+});
+
+scenario("extract: no log line carries a page's text, a title or a file name (a document can be private)", async ({ w }) => {
+  const { lines } = await runOn(w, buildPdf({ pages: ["Confidential words about Project Falcon", "more secret text"], outline: [{ title: "Falcon plan", page: 1 }, { title: "Broken", page: 2, how: "notapage" }] }));
+  const text = lines.join("\n");
+  assert.ok(lines.length > 0);
+  assert.doesNotMatch(text, /Falcon|Confidential|secret|doc\.pdf/);
+});
