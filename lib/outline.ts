@@ -74,6 +74,27 @@ export function inferHeadings(pages: PageText[]): IndexEntry[] {
  * through — they mean "no outline to show", and which of the two it was is a
  * fact about extraction, not about what the reader can be given.
  */
+/**
+ * A title that repeats is a LABEL, not a section (5 Dec 2026, Sam). One real book had 349 inferred headings, 309 of them five labels repeating ("Interpretation" 108
+ * times); an Index cannot offer a choice between 108 identical entries. Only the INDEX drops them: those lines are genuinely headings in the running text and keep
+ * their heading treatment there (the extractor is untouched).
+ *
+ * `REPEATED_TITLE_MIN` is 3: a title seen three or more times (case and spacing aside, nothing else folded) is dropped, EVERY occurrence of it, not all-but-the-first.
+ * Chosen against five real books, not the one that raised it: at 2, real sections go ("Introduction", "Dark Mode", "Flat UI" each appear twice in a book whose
+ * contents page names them); at 3 the entries removed from the other four books were all annotation labels or a promotional line ("Keep clear", "Our ebooks and
+ * courses"), and no book had a real section title three times. Only INFERRED headings are filtered: a PDF's own bookmarks are the author's structure and are left alone.
+ * Trailing numbers are NOT folded ("Chapter 1", "Chapter 2" are different sections).
+ */
+export const REPEATED_TITLE_MIN = 3;
+
+const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
+
+export function dropRepeatedTitles(entries: IndexEntry[], min = REPEATED_TITLE_MIN): IndexEntry[] {
+  const seen = new Map<string, number>();
+  for (const e of entries) seen.set(titleKey(e.title), (seen.get(titleKey(e.title)) ?? 0) + 1);
+  return entries.filter((e) => (seen.get(titleKey(e.title)) ?? 0) < min);
+}
+
 export function buildIndex(
   storedOutline: unknown,
   pages: PageText[],
@@ -85,7 +106,7 @@ export function buildIndex(
   const useful = outline.length > 0 && judgeOutline(outline, rowPages, Math.max(0, ...rowPages)).ok;
   if (useful) return { kind: "outline", entries: outline };
 
-  const headings = inferHeadings(pages);
+  const headings = dropRepeatedTitles(inferHeadings(pages));
   if (headings.length > 0) return { kind: "headings", entries: headings };
 
   return { kind: "none", entries: [] };

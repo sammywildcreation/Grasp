@@ -45,7 +45,7 @@ test("no rows at all is no evidence, so nothing is rejected on it", () => {
 
 test("buildIndex drops a degenerate stored outline and falls back to inferred headings (so an already-extracted source needs no re-upload)", () => {
   const stored = Array.from({ length: 6 }, (_, i) => ({ title: `Chapter ${i}`, page: 2, level: 0 }));
-  const pages = Array.from({ length: 8 }, (_, i) => ({ page: i + 3, text: "Outputs and outcomes\n\nAn output is what you produce." }));
+  const pages = Array.from({ length: 8 }, (_, i) => ({ page: i + 3, text: `Section number ${"abcdefgh"[i]} heading\n\nAn output is what you produce.` }));
   const index = buildIndex(stored, pages);
   assert.equal(index.kind, "headings");
   assert.ok(index.entries.length > 0);
