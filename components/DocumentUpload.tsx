@@ -12,6 +12,8 @@ import { lostFromError, mostSpecific, type LostReason } from "@/lib/lost";
 import { signInAgainHref } from "@/lib/auth/session-ended";
 import { createOrphanQueue } from "@/lib/orphan-rows";
 import { abandon, browserDeps, transfer, type Transfer, type TransferOutcome } from "@/lib/upload-transfer";
+import { countPdfPages } from "@/lib/pdf-page-count";
+import { overPageLimit, tooManyPagesMessage } from "@/lib/pdf-page-limit";
 import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/upload-failure";
 import { ProcessingState } from "./ProcessingState";
 import { uploadWithProgress } from "@/lib/upload-progress-client";
@@ -652,6 +654,15 @@ export function DocumentUpload({ initialTab = "document", onTabChange, sample = 
     if (upload.kind === "document" && file.size > maxBytesForUpload(upload)) {
       setTooLarge(tooLargeMessage(file.name, file.size, maxBytesForUpload(upload)));
       return;
+    }
+    // TEMPORARY page limit, PDFs only (`lib/pdf-page-limit.ts`, comes out with the extraction handover): counted here, before anything uploads. Word, text and timed media go another way.
+    // Shown in the same red line as "too large"; no retry, nothing to retry. A count that cannot be made lets the upload go on.
+    if (upload.kind === "document" && !documentHasParts(upload)) {
+      const pages = await countPdfPages(file);
+      if (pages !== null && overPageLimit(pages)) {
+        setTooLarge(tooManyPagesMessage(pages));
+        return;
+      }
     }
     // A Word or text file has PARTS, not pages: it is ingested as text (`ingest-text`), the path pasted text takes, and never goes near the PDF extractor.
     setKind(documentHasParts(upload) ? "text" : upload.kind);
