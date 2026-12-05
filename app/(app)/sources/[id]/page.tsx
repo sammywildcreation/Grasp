@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { SourceBody } from "@/components/SourceBody";
 import { UnfinishedSource } from "@/components/UnfinishedSource";
 import { isStuck } from "@/lib/stuck-source";
+import { isStalled } from "@/lib/stall";
 import { sourceFileState } from "@/lib/source-file";
 import { OriginalNotice } from "@/components/OriginalNotice";
 import type { MediaChapter, MediaSegment } from "@/components/MediaReader";
@@ -142,6 +143,16 @@ export default async function SourcePage({
     return (
       <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
         <UnfinishedSource sourceId={source.id} kind={source.kind} hasParts={Boolean(source.has_parts)} file={file} />
+      </div>
+    );
+  }
+
+  // A document whose extraction went silent for four minutes (5 Dec 2026): it is `processing`, so the pending check above does not see it. All that is known is that it stopped,
+  // so the screen says that and offers Try again, which resumes from the page it reached (the function refuses it if a run is really going).
+  if (source.kind === "document" && !source.has_parts && isStalled(source.status, source.updated_at)) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto rounded-18 bg-bg-white-0">
+        <UnfinishedSource sourceId={source.id} kind={source.kind} hasParts={false} stopped />
       </div>
     );
   }

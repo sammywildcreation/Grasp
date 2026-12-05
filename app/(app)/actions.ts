@@ -530,7 +530,10 @@ export async function startPendingSource(sourceId: string): Promise<{ ok: boolea
   const supabase = await createClient();
   const { data: source } = await supabase.from("sources").select("kind, has_parts, status").eq("id", sourceId).maybeSingle();
   if (!source) return { ok: false, error: "Source not found." };
-  if (source.status !== "pending") return { ok: true };
+  // A document read in batches can die between them and sit on "processing" for good (5 Dec 2026): its retry is the same start, which the function refuses if a run is
+  // really going and otherwise resumes from the page it reached. Nothing else is restarted from here.
+  const diedMidExtraction = source.status === "processing" && source.kind === "document" && !source.has_parts;
+  if (source.status !== "pending" && !diedMidExtraction) return { ok: true };
   if (source.kind === "link") return startLinkIngest(sourceId);
   if (isTimedKind(source.kind)) return startTranscription(sourceId);
   return source.has_parts ? startTextIngest(sourceId) : startExtraction(sourceId);

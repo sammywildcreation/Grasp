@@ -7,7 +7,7 @@ const src = readFileSync(new URL("./UnfinishedSource.tsx", import.meta.url), "ut
 
 test("file up (and a link, which has none) shows the 'not started' screen with Try again", () => {
   assert.match(src, /file = "up"/, "the default is the old behaviour");
-  assert.match(src, /const notStarted: Failure = \{ cause: kind === "link" \? "link_not_started" : "not_started" \};/);
+  assert.match(src, /const notStarted: Failure = \{ cause: stopped \? "stopped" : kind === "link" \? "link_not_started" : "not_started" \};/);
   assert.match(src, /useState<Failure>\(notStarted\)/);
   assert.equal(src.split("setFailure(notStarted)").length - 1, 2, "both start failures use the kind's own screen");
   assert.match(src, /<UploadFailed failure=\{failure\} onRetry=\{\(\) => void start\(\)\} onChoose=\{\(\) => router\.push\("\/upload"\)\} \/>/);
@@ -26,7 +26,7 @@ test("the row is watched from the first frame, so the screen clears by itself wh
   assert.match(src, /enabled: phase === "offer" \|\| phase === "waiting"/);
   assert.match(src, /if \(row\.status === "ready"\) router\.refresh\(\);/);
   assert.match(src, /else if \(row\.status === "failed"\) \{/);
-  assert.match(src, /else if \(row\.status !== "pending"\) setPhase\("waiting"\);/);
+  assert.match(src, /else if \(row\.status !== "pending" && !stopped\) setPhase\("waiting"\);/);
 });
 
 test("the offer screens are only shown while the phase is the offer: a started or failed run is not overridden by the file state", () => {

@@ -1481,6 +1481,7 @@ State the counterfactual and how confident you are in it.`}
               { name: "stuck, the file is up", failure: { cause: "not_started" } },
               { name: "stuck, the file never arrived", failure: { cause: "never_arrived" } },
               { name: "stuck LINK (no file: a heading and Try again, no body)", failure: { cause: "link_not_started" } },
+              { name: "a document whose extraction went silent (processing, past four minutes)", failure: { cause: "stopped" } },
               { name: "stuck, the check itself failed", failure: { cause: "other" } },
             ] as const
           ).map((f) => (

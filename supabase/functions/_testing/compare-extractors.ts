@@ -9,6 +9,7 @@
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
 import { chunkPages } from "../_shared/citations.ts";
 import { describeLayout, layoutPages, type LayoutPage } from "../_shared/pdf-layout.ts";
+import { plainTextOf } from "../_shared/extract-job.ts";
 
 const BOLD = /bold|black|heavy|demi/i;
 const words = (t: string) => t.split(/\s+/).filter(Boolean);
@@ -25,6 +26,7 @@ for (const path of Deno.args) {
 
   const t1 = performance.now();
   const pages: LayoutPage[] = [];
+  const rawNew: string[] = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
     const tc: any = await page.getTextContent();
@@ -33,6 +35,7 @@ for (const path of Deno.args) {
       await page.getOperatorList();
       bold = (f: string) => { try { const o: any = page.commonObjs.get(f); return o?.bold === true || BOLD.test(o?.name ?? ""); } catch { return false; } };
     } catch { /* size only */ }
+    rawNew.push(plainTextOf(tc.items.filter((i: any) => typeof i.str === "string")));
     pages.push({ view: page.view as any, items: tc.items.filter((i: any) => typeof i.str === "string").map((i: any) => ({ str: i.str, y: i.transform?.[5] ?? 0, height: i.height ?? 0, hasEOL: !!i.hasEOL, bold: i.fontName ? bold(i.fontName) : false })) });
   }
   const laid = layoutPages(pages);
@@ -45,6 +48,10 @@ for (const path of Deno.args) {
 
   out.push(`\n=== ${name} — ${pdf.numPages} pages ===`);
   check("1 page count", newPages.length === oldPages.length, `${oldPages.length} / ${newPages.length}`);
+  // 5: the text the handover builds from the layout items is, byte for byte, what extractText wrote (so the separate extractText pass can go).
+  const rawOld = text as string[];
+  const mismatched = rawOld.map((t, i) => (t ?? "") === rawNew[i] ? 0 : i + 1).filter(Boolean);
+  check("5 plain text from the items is exactly extractText's, every page, untrimmed", mismatched.length === 0 && rawOld.length === rawNew.length, mismatched.length ? `differs on pages ${mismatched.slice(0, 10).join(",")}` : `${rawNew.length} pages identical`);
   const nz = (ps: string[]) => ps.map((t, i) => (t ? i + 1 : 0)).filter(Boolean);
   const a = nz(oldPages), b = nz(newPages);
   check("2 same non-empty pages", a.join() === b.join(), `old ${a.length}, new ${b.length}${a.join() === b.join() ? "" : `; only in old: ${a.filter((x) => !b.includes(x))}; only in new: ${b.filter((x) => !a.includes(x))}`}`);

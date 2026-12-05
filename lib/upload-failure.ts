@@ -1,3 +1,4 @@
+import { summaryStalled } from "./summary-copy";
 import { authCopy } from "./auth/messages";
 import { SQUEEZE_COPY } from "./squeeze";
 import { DOCUMENT_UNSUPPORTED } from "./upload";
@@ -23,7 +24,7 @@ import { DOCUMENT_UNSUPPORTED } from "./upload";
  * - `known`: the job ran and failed with one of OUR sentences (`KNOWN_FAILURE_CODES`), shown as it is. The same file would fail the same way: no Try again.
  * - `other`: anything else, including every job failure we do not own a sentence for. "Something went wrong on our side."
  */
-export type FailureCause = "connection" | "refused" | "signed_out" | "unreadable" | "not_started" | "link_not_started" | "never_arrived" | "known" | "other";
+export type FailureCause = "connection" | "refused" | "signed_out" | "unreadable" | "not_started" | "link_not_started" | "never_arrived" | "stopped" | "known" | "other";
 
 export type Failure = { cause: FailureCause; /** Only for `known`: the sentence our own function wrote. */ sentence?: string };
 
@@ -34,6 +35,8 @@ export const FAILURE_COPY: Record<Exclude<FailureCause, "known" | "signed_out">,
   connection: { title: "Upload didn't finish", body: "The connection dropped. Your file is untouched." },
   link_not_started: { title: "Grasp couldn't start reading it", body: "" },
   never_arrived: { title: "Upload didn't finish", body: "The connection dropped. Your file is untouched." },
+  // A document whose extraction went silent for four minutes (5 Dec 2026): all that is known is that it stopped, so the words say that and name no cause.
+  stopped: { title: "This stopped part-way", body: summaryStalled("reading", null) },
   refused: { title: "Grasp couldn't store that file", body: "That one was refused. Another file should work." },
   unreadable: { title: "That file has moved", body: "Grasp can't open it any more — it may have been renamed, moved or changed." },
   not_started: { title: "Grasp couldn't start reading it", body: "Your file is uploaded and safe." },
@@ -54,6 +57,7 @@ export function failureActions(cause: FailureCause): FailureAction[] {
   switch (cause) {
     case "connection":
     case "not_started":
+    case "stopped":
     case "other":
       return ["retry", "choose"];
     case "signed_out":

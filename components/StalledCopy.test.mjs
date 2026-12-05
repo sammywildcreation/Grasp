@@ -26,9 +26,10 @@ test("no copy in the stalled path claims a time limit or a size cause", () => {
 
 test("extract-document releases each page after reading it (the worker died of memory without this)", () => {
   const src = readFileSync(new URL("../supabase/functions/extract-document/index.ts", import.meta.url), "utf8");
-  const read = src.slice(src.indexOf("async function readLayout"), src.indexOf("async function extract("));
-  const push = read.indexOf("pages.push({ items");
+  const read = src.slice(src.indexOf("async function readPage"), src.indexOf("const short = "));
+  const items = read.indexOf("const items = ");
+  const view = read.indexOf("const view = page.view");
   const cleanup = read.indexOf("page.cleanup()");
-  assert.ok(push > 0 && cleanup > push, "cleanup comes after the page's items are copied out");
-  assert.ok(cleanup < read.indexOf("return { pages, weightlessPages }"), "inside the loop");
+  assert.ok(items > 0 && view > items && cleanup > view, "cleanup comes after everything is copied out of the page");
+  assert.ok(cleanup < read.indexOf("return { items, view, weightless }"), "before the page is returned");
 });

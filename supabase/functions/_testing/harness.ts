@@ -246,6 +246,8 @@ export class World {
   /** Runs at the moment a function hands over, before the fresh worker starts: lets a test read the state the handover left. */
   onHandover: (() => Promise<void> | void) | null = null;
   /** Every self-invoke the functions made, in order. */
+  /** When true a hand-over is answered 202 and never run: the next invocation "dies" before it starts. */
+  dropHandovers = false;
   handovers: Array<{ fn: string; authorization: string; body: Record<string, unknown> }> = [];
   get handlers() { return HANDLERS; }
   private realFetch = globalThis.fetch;
@@ -320,8 +322,12 @@ export class World {
         const h = this.handlers.get(m[1]);
         if (!h) return this.refuse(`no handler loaded for function ${m[1]}`);
         const text = await req.text();
+        // A hand-over loop that never ends (a cursor that does not move) must fail a test, not hang it.
+        if (this.handovers.length >= 200) return this.refuse("runaway hand-over: more than 200 invocations in one test");
         this.handovers.push({ fn: m[1], authorization: req.headers.get("authorization") ?? "", body: JSON.parse(text) });
         if (this.onHandover) await this.onHandover();
+        // A worker that died before it could start: the hand-over is accepted by nobody (a test of what a retry then does).
+        if (this.dropHandovers) return new Response(JSON.stringify({ status: "dropped" }), { status: 202, headers: { "Content-Type": "application/json" } });
         return await h(new Request(`http://function.test/${m[1]}`, { method: req.method, headers: req.headers, body: text }));
       }
       return this.refuse(`unrouted Supabase path ${url.pathname}`);
@@ -382,6 +388,7 @@ export class World {
     if (req.method !== "GET") return this.refuse(`storage ${req.method} ${url.pathname}`);
     if (this.downloadGate) await this.downloadGate;
     const key = decodeURIComponent(url.pathname.slice("/storage/v1/object/".length));
+    this.events.push(`storage-download:${key}`);
     const bytes = this.files.get(key);
     if (!bytes) {
       return new Response(JSON.stringify({ statusCode: "404", error: "not_found", message: "Object not found" }), {

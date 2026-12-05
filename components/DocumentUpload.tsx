@@ -12,6 +12,7 @@ import { lostFromError, mostSpecific, type LostReason } from "@/lib/lost";
 import { signInAgainHref } from "@/lib/auth/session-ended";
 import { createOrphanQueue } from "@/lib/orphan-rows";
 import { abandon, browserDeps, transfer, type Transfer, type TransferOutcome } from "@/lib/upload-transfer";
+import { percentRead } from "@/lib/extract-progress";
 import { countPdfPages } from "@/lib/pdf-page-count";
 import { overPageLimit, tooManyPagesMessage } from "@/lib/pdf-page-limit";
 import { jobFailure, ticketVerdict, tooLargeMessage, type Failure } from "@/lib/upload-failure";
@@ -126,6 +127,7 @@ export function DocumentUpload({ initialTab = "document", onTabChange, sample = 
   const [error, setError] = useState<string | null>(null);
   // Why the upload did not finish, sorted into one cause (`lib/upload-failure.ts`); the raw error never reaches the screen. And the red line under the picker.
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [extractPercent, setExtractPercent] = useState<number | null>(null);
   const [tooLarge, setTooLarge] = useState<string | null>(null);
   const held = useRef<Held | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -200,14 +202,16 @@ export function DocumentUpload({ initialTab = "document", onTabChange, sample = 
   // anyone was listening and the screen waited forever for an event that had
   // already been emitted.
   const leaving = useRef<string | null>(null);
-  const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null; error_code: string | null }>({
+  const { refresh: refreshSource } = useWatchedRow<{ status: Status; error_message: string | null; error_code: string | null; extract_cursor: number | null; page_count: number | null }>({
     table: "sources",
-    select: "status, error_message, error_code",
+    select: "status, error_message, error_code, extract_cursor, page_count",
     filter: `id=eq.${sourceId ?? ""}`,
     enabled: Boolean(sourceId),
     isTerminal: (row) => row.status === "ready" || row.status === "failed",
     onRow: (row) => {
       setStatus((current) => nextUploadStatus(current, row.status));
+      // A long PDF is read in batches and the row says how far (pages read over total): the bar becomes a real number. Null until the first batch has the total.
+      setExtractPercent(row.status === "processing" ? percentRead(row.extract_cursor, row.page_count) : null);
       if (row.status === "failed") {
         // Our own sentences are shown as they are; anything else (a parser's or a database's text) is "something went wrong on our side".
         const f = jobFailure(row.error_code, row.error_message);
@@ -766,6 +770,8 @@ export function DocumentUpload({ initialTab = "document", onTabChange, sample = 
   }
   if (status === "processing") {
     const copy = workingCopy(status, kind);
+    // A document read in batches shows the number and nothing else (no new sentence), like the upload does; everything else keeps its words and an indeterminate bar.
+    if (kind === "document" && extractPercent !== null) return <ProcessingState title={copy.title} value={extractPercent} showPercent />;
     return <ProcessingState title={copy.title} status={copy.line} />;
   }
 

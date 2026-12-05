@@ -148,7 +148,7 @@ test("choosing the same file again after a red line still fires: the input is re
 
 test("a job that failed after the file was up shows our own sentence or 'our side', and retries the JOB on the same row", () => {
   assert.match(screen, /const f = jobFailure\(row\.error_code, row\.error_message\);/);
-  assert.match(screen, /select: "status, error_message, error_code"/);
+  assert.match(screen, /select: "status, error_message, error_code, extract_cursor, page_count"/);
   const restart = screen.slice(screen.indexOf("const restartJob = useCallback"), screen.indexOf("const ticketFailed") > 0 ? screen.indexOf("const ticketFailed") : screen.indexOf("const applyOutcome"));
   assert.match(restart, /startTextIngest\(sourceId\)[\s\S]*startTranscription\(sourceId\)[\s\S]*startExtraction\(sourceId\)/);
   assert.match(restart, /refreshTranscript\(\);\s*refreshSource\(\);/);

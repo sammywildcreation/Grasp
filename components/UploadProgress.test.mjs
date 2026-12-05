@@ -84,7 +84,7 @@ test("THE SCREEN: every upload goes through uploadWithProgress, starts the numbe
   assert.match(s, /uploadWithProgress\(ticket\.thumbnail\.path, ticket\.thumbnail\.token, picture\.blob, \{ upsert: true, contentType: "image\/jpeg" \}\)/);
   // The screens: uploading is the number under the title; processing keeps its words and is indeterminate.
   assert.match(s, /if \(status === "uploading"\) \{\s*return <ProcessingState title=\{workingCopy\("uploading", kind\)\.title\} value=\{uploadPercent\} showPercent \/>;/);
-  assert.match(s, /if \(status === "processing"\) \{\s*const copy = workingCopy\(status, kind\);\s*return <ProcessingState title=\{copy\.title\} status=\{copy\.line\} \/>;/);
+  assert.match(s, /if \(status === "processing"\) \{\s*const copy = workingCopy\(status, kind\);[^]*?return <ProcessingState title=\{copy\.title\} status=\{copy\.line\} \/>;/);
   assert.doesNotMatch(s, /<ProcessingState[^>]*value=\{[^}]*\}[^>]*status=\{workingCopy\("uploading"/);
 });
 
