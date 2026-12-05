@@ -3,7 +3,7 @@
  *   cd supabase/functions && deno run --allow-all _testing/compare-extractors.ts <file.pdf> [...]
  * The invariants (a failure prints FAIL and the exit code is 1):
  *   1 same page count, 2 same non-empty pages, 3 the new words are the old words in the same order minus lines of only digits
- *   (and exactly as many as the log would say were dropped), 4 every chunk's page: same pages get chunks, same chunk count per page.
+ *   (and exactly as many as the log would say were dropped), 4 every chunk's page: every chunk belongs to its own page (hard); chunk count per page is shown as a warning only.
  * Not an invariant but shown, so a person can judge it: the headings found, the breaks added, what was dropped.
  */
 import { extractText, getDocumentProxy } from "npm:unpdf@0.12.1";
@@ -54,7 +54,6 @@ for (const path of Deno.args) {
   check("5 plain text from the items is exactly extractText's, every page, untrimmed", mismatched.length === 0 && rawOld.length === rawNew.length, mismatched.length ? `differs on pages ${mismatched.slice(0, 10).join(",")}` : `${rawNew.length} pages identical`);
   const nz = (ps: string[]) => ps.map((t, i) => (t ? i + 1 : 0)).filter(Boolean);
   const a = nz(oldPages), b = nz(newPages);
-  check("2 same non-empty pages", a.join() === b.join(), `old ${a.length}, new ${b.length}${a.join() === b.join() ? "" : `; only in old: ${a.filter((x) => !b.includes(x))}; only in new: ${b.filter((x) => !a.includes(x))}`}`);
 
   // 3: words, page by page: new must be a subsequence of old; the leftovers must be digits and add up to the dropped count.
   let leftoverTotal = 0, wordsOk = true, bad = "";
@@ -69,12 +68,18 @@ for (const path of Deno.args) {
   });
   check("3 words identical minus dropped numbers", wordsOk && leftoverTotal === r.furnitureDropped, `${leftoverTotal} words removed, log says ${r.furnitureDropped} lines dropped${bad ? `; ${bad}` : ""}`);
 
+  // 2: a page may become empty ONLY because it lost a furniture line (a printed page number alone on it): nothing to cite. Never the other way, never for another reason.
+  const onlyOld = a.filter((x) => !b.includes(x)), onlyNew = b.filter((x) => !a.includes(x));
+  const unexplained = onlyOld.filter((x) => !leftPages.includes(x));
+  check("2 non-empty pages: none gained, none lost except a page that held only a dropped number", onlyNew.length === 0 && unexplained.length === 0, `old ${a.length}, new ${b.length}; emptied by a dropped number: ${onlyOld.length - unexplained.length}${unexplained.length ? `; LOST WITHOUT A DROPPED LINE: ${unexplained}` : ""}${onlyNew.length ? `; gained: ${onlyNew}` : ""}`);
+
   // 4: chunks. By construction a chunk's page is its row's page; shown per page, and the chunk text itself compared.
   const oc = chunkPages(oldPages.map((t, i) => ({ page: i + 1, text: t }))), nc = chunkPages(newPages.map((t, i) => ({ page: i + 1, text: t })));
   const count = (cs: typeof oc) => { const m = new Map<number, number>(); for (const c of cs) m.set(c.page, (m.get(c.page) ?? 0) + 1); return m; };
   const om = count(oc), nm = count(nc);
   const diffPages = [...new Set([...om.keys(), ...nm.keys()])].filter((p) => om.get(p) !== nm.get(p)).sort((x, y) => x - y);
-  check("4a chunk count per page", diffPages.length === 0, `${oc.length} old chunks, ${nc.length} new${diffPages.length ? `; differs on pages ${diffPages.join(",")} (${diffPages.map((p) => `${om.get(p) ?? 0}→${nm.get(p) ?? 0}`).join(" ")})` : ""}`);
+  // 4a is a WARNING, not an invariant (Sam, 5 Dec 2026): paragraph breaks move chunk boundaries, which is the extractor working. 4b stays hard.
+  out.push(`  ${diffPages.length === 0 ? "ok  " : "warn"} 4a chunk count per page (not an invariant) —`+ `${oc.length} old chunks, ${nc.length} new${diffPages.length ? `; differs on pages ${diffPages.join(",")} (${diffPages.map((p) => `${om.get(p) ?? 0}→${nm.get(p) ?? 0}`).join(" ")})` : ""}`);
   const pageWords = new Map(newPages.map((t, i) => [i + 1, words(t).join(" ")]));
   const stray = nc.filter((c) => !(pageWords.get(c.page) ?? "").includes(words(c.text).join(" "))).length;
   check("4b every new chunk's text is on its own page", stray === 0, `${stray} strays of ${nc.length}`);
