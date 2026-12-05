@@ -126,8 +126,8 @@ test("a document keeps every word it had: the strings the sweep moved are unchan
   assert.equal(f.all_citations_rejected.body, "Every section came back citing a part of the document that does not exist, so none of it could be checked. Rather than show you a summary whose page numbers might be wrong, Grasp threw it away.");
   assert.equal(f.no_text.body, "This source has no extracted text yet.");
   assert.equal(summaryGenericFailure(null).body, "The summary could not be generated. Your document is safe.");
-  assert.equal(summaryStalled("reading", null), "Reading this document took longer than the processing job is allowed to run, so it was cut off. Larger documents are the usual cause.");
-  assert.equal(summaryStalled("writing", null), "Writing the summary took longer than the generation job is allowed to run, so it was cut off. Larger documents are the usual cause.");
+  assert.equal(summaryStalled("reading", null), "Grasp stopped partway through this document and didn't finish.");
+  assert.equal(summaryStalled("writing", null), "Grasp stopped partway through the summary and didn't finish.");
   assert.equal(summaryUnreadable(null), "This document could not be read");
   assert.equal(summaryStillWriting(null), "Still reading the document…");
   assert.equal(summaryOverviewHeading(null), "Document Overview");

@@ -11,6 +11,7 @@ import { Icon } from "@/components/Icon";
 import { Input } from "@/components/Input";
 import { MobileNav } from "@/components/MobileNav";
 import { Notice } from "@/components/Notice";
+import { summaryStalled } from "@/lib/summary-copy";
 import { PageChip } from "@/components/PageChip";
 import { ProcessingState } from "@/components/ProcessingState";
 import { ActivityPills, type Activity } from "@/components/ActivityPills";
@@ -533,6 +534,14 @@ State the counterfactual and how confident you are in it.`}
           this document and never offers other documents. There is no Title field: a quiz
           is named after its scope and the date, like a deck.
         </p>
+      </Block>
+
+      <Block title="Summary — stopped partway (no cause named)">
+        <div className="flex max-w-[640px] flex-col gap-4">
+          <Notice title="This stopped part-way">{summaryStalled("reading", null)}</Notice>
+          <Notice title="This stopped part-way">{summaryStalled("writing", null)}</Notice>
+          <Notice title="This stopped part-way">{summaryStalled("reading", "audio")}</Notice>
+        </div>
       </Block>
 
       <Block title="Quiz — generating, stalled and failed">

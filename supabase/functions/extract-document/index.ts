@@ -49,6 +49,10 @@ async function readLayout(pdf: Awaited<ReturnType<typeof getDocumentProxy>>): Pr
       .filter((i) => typeof i.str === "string")
       .map((i) => ({ str: i.str as string, y: i.transform?.[5] ?? 0, height: i.height ?? 0, hasEOL: !!i.hasEOL, bold: i.fontName ? boldOf(i.fontName) : false }));
     pages.push({ items, view: page.view as [number, number, number, number] });
+    // RELEASE THE PAGE. getOperatorList keeps every page's operator list (and its decoded resources) alive until cleanup, and nothing else lets go of them: on a 454-page book
+    // the heap reached ~330 MB and the worker was killed for memory, leaving the source "processing" for ever (5 Dec 2026). With this the heap stays flat (~100 MB). Everything
+    // read from the page is already copied into `items`/`view` above, and `boldOf` is not used after this point.
+    page.cleanup();
   }
   return { pages, weightlessPages };
 }

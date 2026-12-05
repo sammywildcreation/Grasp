@@ -51,14 +51,18 @@ export function summaryGenericFailure(media: MediaNoun | null): Failure {
   return { title: "That did not work", body: `The summary could not be generated. Your ${thingOf(media)} is safe.`, retry: true };
 }
 
-/** A job that outlived any worker that could still be running it. */
+/**
+ * A job that went silent past the point a worker could still be running it.
+ *
+ * ALL WE KNOW IS THAT IT STOPPED (Sam, 5 Dec 2026). The row has not changed for four minutes; nothing says why. A 454-page PDF once showed a time-limit sentence here when
+ * the worker had really been killed for memory: a cause we invented and a real user believed. So this names no cause
+ * (not time, not size, not memory) and no advice that assumes one. If a screen ever learns the real reason it says so from the row, not from here.
+ */
 export function summaryStalled(stage: "reading" | "writing", media: MediaNoun | null): string {
   const thing = thingOf(media);
-  // "Larger documents" has no plural for media that reads right ("audios"), so media says files. FLAGGED.
-  const cause = media ? "Longer files are the usual cause." : "Larger documents are the usual cause.";
   return stage === "reading"
-    ? `Reading this ${thing} took longer than the processing job is allowed to run, so it was cut off. ${cause}`
-    : `Writing the summary took longer than the generation job is allowed to run, so it was cut off. ${cause}`;
+    ? `Grasp stopped partway through this ${thing} and didn't finish.`
+    : "Grasp stopped partway through the summary and didn't finish.";
 }
 
 export const summaryUnreadable = (media: MediaNoun | null): string => `This ${thingOf(media)} could not be read`;
