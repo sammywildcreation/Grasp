@@ -45,6 +45,7 @@ export function SourceIndex({
 }) {
   const index = useMemo(() => buildIndex(outline, pages), [outline, pages]);
   const active = activeEntry(index.entries, currentPage);
+  const openable = useMemo(() => new Set(pages.map((p) => p.page)), [pages]);
   const list = useRef<HTMLUListElement>(null);
 
   // Bring the entry the reader is inside into view, inside the list only —
@@ -72,7 +73,20 @@ export function SourceIndex({
 
       {index.entries.length === 0 ? null : (
       <ul ref={list} className="min-h-0 flex-1 overflow-y-auto p-1">
-        {index.entries.map((entry, i) => (
+        {index.entries.map((entry, i) => {
+          const indent = { paddingInlineStart: `${0.625 + entry.level * 0.875}rem` };
+          // An entry whose page has no row has nothing to open (an empty page). It is shown, because it is the author's structure, but NOT as a control: a tappable
+          // line that does nothing is the silence this product keeps removing.
+          if (!openable.has(entry.page)) {
+            return (
+              <li key={`${entry.page}-${entry.title}-${i}`} data-entry={i}>
+                <p style={indent} className="flex w-full items-baseline gap-3 py-1.5 pe-2.5 text-ui-label text-text-sub-600">
+                  <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+                </p>
+              </li>
+            );
+          }
+          return (
           <li key={`${entry.page}-${entry.title}-${i}`} data-entry={i}>
             <button
               type="button"
@@ -83,7 +97,7 @@ export function SourceIndex({
               }}
               // Nested entries are indented, never given a different weight:
               // depth in a contents list is position, not emphasis.
-              style={{ paddingInlineStart: `${0.625 + entry.level * 0.875}rem` }}
+              style={indent}
               className={`flex w-full items-baseline gap-3 rounded-6 py-1.5 pe-2.5 text-left transition-colors hover:bg-hover-weak ${
                 i === active
                   ? "bg-bg-weak-50 text-text-strong-950"
@@ -95,7 +109,8 @@ export function SourceIndex({
               </span>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       )}
     </div>

@@ -22,6 +22,7 @@
  */
 import { parsePageText } from "./document-text";
 import type { PageText } from "./search";
+import { judgeOutline } from "../supabase/functions/_shared/outline";
 
 export type IndexEntry = { title: string; page: number; level: number };
 
@@ -78,7 +79,11 @@ export function buildIndex(
   pages: PageText[],
 ): SourceIndex {
   const outline = parseStoredOutline(storedOutline);
-  if (outline.length > 0) return { kind: "outline", entries: outline };
+  // A degenerate outline (every bookmark on one page, most on pages with no text) is dropped here too, by the same rule `extract-document` uses when it stores one,
+  // so a source extracted before that rule existed gets it without a re-upload. Falls through to inferred headings.
+  const rowPages = pages.map((p) => p.page);
+  const useful = outline.length > 0 && judgeOutline(outline, rowPages, Math.max(0, ...rowPages)).ok;
+  if (useful) return { kind: "outline", entries: outline };
 
   const headings = inferHeadings(pages);
   if (headings.length > 0) return { kind: "headings", entries: headings };

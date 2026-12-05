@@ -461,3 +461,24 @@ scenario("extract: layout: a heading can be told by WEIGHT alone, read through t
   assert.ok(rows[0].headings && rows[0].headings.length >= 1, `weight alone should have found a heading: ${lines.join(" | ")}`);
   assert.equal(rows[0].text.split("\n")[rows[0].headings![0]], "Scope");
 });
+
+/* ---------------------------------------------------------------------------------------------- a degenerate outline (5 Dec 2026) */
+
+scenario("extract: bookmarks that ALL point at one page are rejected, stored as none, and the reason and counts are logged (no titles)", async ({ w }) => {
+  const { sid, lines } = await runOn(w, buildPdf({ pages: FIVE, outline: [{ title: "Secret chapter one", page: 2 }, { title: "Secret chapter two", page: 2 }, { title: "Secret chapter three", page: 2 }] }));
+  const s = await source(sid);
+  assert.equal(s.status, "ready", "the document is fine, only its outline was useless");
+  assert.deepEqual(s.outline, [], "stored as none: we looked, and there is nothing worth showing");
+  assert.ok(lines.some((l) => /the outline was rejected: all 3 entries point at page 2, in a 5-page document/.test(l)), lines.join(" | "));
+  assert.ok(lines.some((l) => /ready \(5 pages with text of 5, outline: REJECTED \(one_page: .*3 entries resolved of 3 top-level bookmarks\), stored none/.test(l)), lines.join(" | "));
+  assert.ok(!lines.some((l) => l.includes("Secret chapter")), "no bookmark title reaches a log");
+});
+
+scenario("extract: bookmarks onto pages with no text are rejected when most are dead; a small concentrated outline is kept", async ({ w }) => {
+  const SPARSE = ["one text", "", "", "", "five text"];
+  const a = await runOn(w, buildPdf({ pages: SPARSE, outline: [{ title: "A", page: 2 }, { title: "B", page: 3 }, { title: "C", page: 4 }, { title: "D", page: 5 }] }));
+  assert.deepEqual((await source(a.sid)).outline, []);
+  assert.ok(a.lines.some((l) => /REJECTED \(no_row: 3 of 4 entries point at pages with no text/.test(l)), a.lines.join(" | "));
+  const b = await runOn(w, buildPdf({ pages: FIVE, outline: [{ title: "A", page: 1 }, { title: "B", page: 1 }, { title: "C", page: 2 }] }));
+  assert.equal(((await source(b.sid)).outline as unknown[]).length, 3, "three entries on two pages is a legitimate outline");
+});

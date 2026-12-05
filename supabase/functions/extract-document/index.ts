@@ -16,7 +16,7 @@ import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { callerClient, serviceClient, CORS, json } from "../_shared/clients.ts";
 import { RUNNING_WINDOW_MS } from "../_shared/claim.ts";
 import { selfInvoke } from "../_shared/generation.ts";
-import { flattenOutline } from "../_shared/outline.ts";
+import { flattenOutline, judgeOutline } from "../_shared/outline.ts";
 import { applyLayout, type LayoutItem, type LayoutPage } from "../_shared/pdf-layout.ts";
 import { BATCH_BUDGET_MS, BATCH_MAX_PAGES, WRITE_CHUNK, batchShouldStop, claimFilter, plainTextOf, planStart } from "../_shared/extract-job.ts";
 
@@ -209,6 +209,13 @@ async function finish(job: Job, db: ReturnType<typeof serviceClient>, pdf: Pdf, 
     });
     // What was found, not just what was kept: a PDF with bookmarks that all fail to resolve is a different thing from one with none, and the log is where it shows.
     outlineNote = Array.isArray(raw) && raw.length > 0 ? `${outline.length} entries kept of ${raw.length} top-level bookmarks` : "the PDF has no bookmarks";
+    // A degenerate outline (every bookmark on one page, or most on pages with no text) is rejected, not stored: an Index that opens nothing looks like a working feature until it is tapped.
+    const verdict = judgeOutline(outline, rows.map((r) => r.page), totalPages);
+    if (!verdict.ok) {
+      outlineNote = `REJECTED (${verdict.reason}: ${verdict.detail}; ${outline.length} entries resolved of ${Array.isArray(raw) ? raw.length : 0} top-level bookmarks), stored none`;
+      console.warn(`extract-document: the outline was rejected: ${verdict.detail}`);
+      outline = [];
+    }
   } catch (e) {
     // A malformed outline is not a failed extraction. The pages are already written and the index falls back to headings. BUT IT IS LOGGED (a stale outline step was
     // invisible for two months, 1 Dec 2026).
