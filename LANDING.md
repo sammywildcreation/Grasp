@@ -52,9 +52,16 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 
 ## The walkthrough
 
-**Recorded 7 Dec 2026 and switched on** (`WALKTHROUGH_READY` is `true`). 1 minute 51 seconds, six chapters, narrated, with
-captions. Files in `public/landing/`: `walkthrough.webm` (6.8 MB, VP9 and Opus), `walkthrough.mp4` (7.9 MB, H.264 and AAC),
-`walkthrough-poster.jpg`, `walkthrough.vtt`. The picture is 1728 by 1080.
+**Recorded 7 Dec 2026 and switched on** (`WALKTHROUGH_READY` is `true`). Six chapters, narrated, with captions, in **two cuts**:
+- **desktop**, 1 minute 51 seconds, 1728 by 1080: `walkthrough.webm` (6.8 MB), `walkthrough.mp4` (7.9 MB),
+  `walkthrough-poster.jpg`, `walkthrough.vtt`;
+- **phone**, 1 minute 54 seconds, 780 by 1688, recorded on the app's phone layout at 390 wide: `walkthrough-phone.webm`
+  (5.6 MB), `walkthrough-phone.mp4` (6.5 MB), `walkthrough-phone-poster.jpg`, `walkthrough-phone.vtt`.
+
+A screen narrower than 640px plays the phone cut in an upright box (74 per cent of the screen's height at most); anything wider
+plays the desktop cut. Both have the same six chapters and the same narration; each has its own chapter times
+(`WALKTHROUGH.desktop.starts`, `WALKTHROUGH.phone.starts`). Nothing but the still and the small captions file is fetched before
+someone presses play.
 
 **What is real.** It was recorded on the live app (`graspapp.vercel.app`) signed in as a demo account made for it
 (`balosammy+graspdemo@gmail.com`, shown name Samuel Balogun), on the shipped sample PDF. Every result on screen is the product's
@@ -74,16 +81,23 @@ transcribed and divided into chapters.
 
 **The player** never starts by itself (it has a voice), shows the browser's own controls once started, and the chapter list
 follows the film and jumps on a press. Seen working in Chrome at 1440 and 390: it plays, the captions load (20 cues), a chapter
-press lands on its time. **Not seen:** Safari or Firefox, a real phone, a slow connection.
+press lands on its time, a 360 or 390 screen gets the phone cut and 768 or 1440 the desktop one. **Not seen:** Safari or
+Firefox, a real phone, a slow connection.
 
 **The gate was changed for it.** `proxy.ts` now leaves `landing/` alone. Before, a signed-out visitor was redirected to `/login`
 for the `.webm`, the `.mp4` and the `.vtt` (only image extensions were let through), so the film would never have loaded for
 the people the page is for. A test holds it, and checks pages are still gated. **This is the one change outside the landing
 page's own files; mind it when merging.**
 
-**Not built:** a second cut at phone size (on a phone the desktop recording is small, though it can go full screen), starting
-by itself when the section comes into view, and stills per chapter. To cut it again: the chapter starts and `length` in
-`lib/landing-walkthrough.ts` have to follow the new film, and the captions file with them.
+**A bug this found, and its rule:** the scroll reveal watches the elements that exist when the page starts. The player is swapped
+for the phone cut after that, so with `data-reveal` on the player's own box a phone's player stayed invisible for ever. The
+reveal is on a wrapper outside the swapped part now, and a test pins that there is one `data-reveal` and it comes first.
+
+**Not built:** starting by itself when the section comes into view, and stills per chapter. To cut one again: its `starts` and
+`length` in `lib/landing-walkthrough.ts` have to follow the new film, and its captions file with them.
+
+**The voice is being replaced with Sam's own** (asked 7 Dec 2026). He has the 20-line script; when his recording arrives each
+line is cut from it and both cuts are re-timed to it. Until then the synthetic voice stays.
 
 ## Where the build departs from the frame, and why
 
@@ -127,7 +141,7 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 
 ## Still open
 
-- **The narrator's voice.** Four samples went to Sam; the film uses the first until he says which.
+- **The narrator's voice.** Sam is recording his own; the film uses a synthetic one until it arrives.
 - **The demo account** (`balosammy+graspdemo@gmail.com`) is still on the live project with the sample PDF and one recording in it.
 - There is no v4 frame at phone width: the phone layout is the build's own.
 - Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
