@@ -37,7 +37,7 @@ export const WALKTHROUGH: { desktop: WalkthroughCut; phone: WalkthroughCut } = {
     poster: "/landing/walkthrough-poster.jpg",
     captions: "/landing/walkthrough.vtt",
     length: 115,
-    starts: [0, 14.9, 33.5, 50.8, 68.83, 85.4],
+    starts: [0, 15.23, 33.7, 51, 69.03, 85.6],
   },
   phone: {
     webm: "/landing/walkthrough-phone.webm",
@@ -45,7 +45,7 @@ export const WALKTHROUGH: { desktop: WalkthroughCut; phone: WalkthroughCut } = {
     poster: "/landing/walkthrough-phone-poster.jpg",
     captions: "/landing/walkthrough-phone.vtt",
     length: 120,
-    starts: [0, 14.9, 33.5, 53.53, 74.8, 89.47],
+    starts: [0, 15.23, 33.77, 53.73, 75, 89.67],
   },
 };
 

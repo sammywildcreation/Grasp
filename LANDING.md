@@ -85,7 +85,10 @@ transcribed and divided into chapters.
   where his line outlasts the picture, a fast-forwarded wait runs longer or the chapter's last frame is held (3 seconds at
   most). The finished voice track was transcribed back and compared with the script: 187 of 187 words. **Two captions follow
   what he says and not the script:** "a six-page guide to measure social impact" and "it saves to your library".
-  **Nobody has listened to the result yet: it was checked by transcription, level and peaks, not by ear.**
+  **The takes in the films are the ones Sam ran through a speech enhancer himself** (he sent "clean" versions of both the same
+  evening): the background is gone and the sharp range is tamed, so nothing here denoises or equalises them any more. They are
+  cut the same way, at 48 kHz, and levelled once for the whole track (about -16.6 LUFS, peaks at -1 dB).
+  **Checked by transcription, level and peaks, not by ear: Sam is the one who listens.**
 
 **The player** never starts by itself (it has a voice), shows the browser's own controls once started, and the chapter list
 follows the film and jumps on a press. Seen working in Chrome at 1440 and 390: it plays, the captions load (20 cues), a chapter
