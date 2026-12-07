@@ -6,7 +6,7 @@ reviewers' proposals applied. It was first built from v2 (`6421:3839`); see "v4"
 **Built; seen in a real Chrome at eleven widths from 360 to 1440. The page is LIGHT ONLY (below). Never opened on a handset,
 never in Safari or Firefox, never deployed. The walkthrough is recorded and switched on (see "The walkthrough").**
 
-This file is the record for the landing page so that `CLAUDE.md` did not have to change on a side branch.
+This file is the detailed record for the landing page. `CLAUDE.md` carries the short version.
 
 ## Where it lives
 
@@ -16,8 +16,8 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 - **There is no `/welcome`.** The page was built there first, while the root was undecided, and moved. A test fails if the proxy
   grows a second public address for it.
 - The page is static. It reads no session and no data.
-- **`CLAUDE.md` still says the root has no screen** (the proxy and scope sections). This file is the newer record; `CLAUDE.md`
-  was left alone on this branch to keep it from conflicting with the main line, and should be brought up to date when this merges.
+- **`CLAUDE.md` has a section for this page** ("The landing page", near the top) since the merge of 7 Dec 2026. This file stays
+  the detailed record.
 
 ## Files
 
