@@ -1,4 +1,4 @@
-/* The landing page (/welcome). Built from the Figma frame "Grasp — One-page landing v2" (6421:3839).
+/* The landing page (/). Built from the Figma frame "Grasp — One-page landing v4" (6451:3935).
 
    Every colour is a token from globals.css. Two things here are NOT on the product's scales, on purpose and for Sam to rule on:
    the display sizes above the ramp's top step (the hero), and the big-surface radii (32 and 24), which the frame draws and the
@@ -25,10 +25,14 @@
   border-radius: var(--landing-radius-card);
 }
 
-/* The hero line. The ramp's top step is 72; the frame draws 104. */
+/* The hero line. The ramp's top step is 72; the frame draws 104.
+
+   WEIGHT. Figma has Cal Sans in one cut, and that cut is heavier than this font file's 400: the frame's headline measures between
+   the file's 500 and 600. So every Cal Sans heading on this page is 600 (Sam asked for the bolder line, 7 Dec 2026). The product's
+   own screens keep the ramp's 400; this is the landing page's. */
 .landing-hero-title {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 600;
   font-size: clamp(44px, 9.2vw, 104px);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -37,7 +41,7 @@
 
 .landing-title {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
@@ -52,41 +56,98 @@
 }
 
 /* ---------------------------------------------------------------------------
-   The fanned source cards. Each card's resting place is its own --x, --y and --r;
-   the fan narrows with the screen through --fan.
+   The fanned cards under the headline (v4). Each card is placed by its CENTRE: --x and --y are measured from the centre card's
+   and --r is its tilt, all read off the frame. The fan narrows with the screen through --fan (how far apart the cards sit) and
+   --k (how big a card's picture is); --base is where the centre card's middle sits.
 --------------------------------------------------------------------------- */
 .landing-fan {
   --fan: 1;
+  --k: 1;
+  --base: 132px;
+  --text-max: 999px;
+  height: 400px;
+}
+.landing-fan-card {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: calc(180px * var(--k) + 24px);
+  transform: translate(calc(-50% + var(--x) * var(--fan)), calc(var(--base) + var(--y) * var(--fan) - 50%)) rotate(var(--r));
+}
+/* The picture: a 180 by 84 well, drawn at that size and scaled as one piece, so a drawing keeps its place in it. */
+.landing-fan-pic {
+  position: relative;
+  display: block;
+  width: calc(180px * var(--k));
+  height: calc(84px * var(--k));
+  overflow: hidden;
+  border-radius: 14px;
+}
+.landing-fan-pic > span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 180px;
+  height: 84px;
+  transform: scale(var(--k));
+  transform-origin: 0 0;
+}
+/* The text stops short of the next card, which lies over this one's right edge. */
+.landing-fan-text {
+  width: min(var(--tw), var(--text-max));
+}
+.landing-fan-short {
+  display: none;
 }
 @media (max-width: 1100px) {
+  /* Five cards: seven at this width overlap until none can be read. */
   .landing-fan {
-    --fan: 0.74;
+    --fan: 0.9;
+    height: 320px;
   }
-}
-@media (max-width: 760px) {
-  .landing-fan {
-    --fan: 0.56;
-  }
-}
-@media (max-width: 480px) {
-  .landing-fan {
-    --fan: 0.62;
-  }
-  /* Five cards on a phone: seven at this width overlap until none can be read. */
   .landing-fan-card:first-child,
   .landing-fan-card:last-child {
     display: none;
   }
 }
-.landing-fan-card {
-  transform: translate(calc(var(--x) * var(--fan)), calc(var(--y) * var(--fan))) rotate(var(--r));
+@media (max-width: 900px) {
+  .landing-fan {
+    --fan: 0.8;
+    --text-max: 118px;
+  }
 }
-.landing-fan-card > div {
-  transition: transform 0.35s var(--landing-ease);
+@media (max-width: 820px) {
+  .landing-fan {
+    --fan: 0.72;
+    --text-max: 104px;
+  }
 }
-@media (hover: hover) {
-  .landing-fan-card:hover > div {
-    transform: translateY(-18px);
+@media (max-width: 760px) {
+  .landing-fan {
+    --fan: 0.66;
+    --k: 0.7;
+    --base: 96px;
+    --text-max: 94px;
+    height: 240px;
+  }
+  .landing-fan-long {
+    display: none;
+  }
+  .landing-fan-short {
+    display: inline;
+  }
+}
+@media (max-width: 480px) {
+  .landing-fan {
+    --fan: 0.62;
+    --text-max: 90px;
+    height: 232px;
+  }
+}
+@media (max-width: 1100px) {
+  /* The last card showing has nothing over it. */
+  .landing-fan-card:nth-last-child(2) .landing-fan-text {
+    width: auto;
   }
 }
 
@@ -121,11 +182,11 @@
   @keyframes landing-fan-out {
     from {
       opacity: 0;
-      transform: translate(0, 90px) rotate(0deg);
+      transform: translate(-50%, calc(var(--base) + 90px - 50%)) rotate(0deg);
     }
     to {
       opacity: 1;
-      transform: translate(calc(var(--x) * var(--fan)), calc(var(--y) * var(--fan))) rotate(var(--r));
+      transform: translate(calc(-50% + var(--x) * var(--fan)), calc(var(--base) + var(--y) * var(--fan) - 50%)) rotate(var(--r));
     }
   }
   @keyframes landing-wave {
@@ -177,34 +238,6 @@
       box-shadow: 0 0 0 9px color-mix(in srgb, var(--state-error-base) 0%, transparent);
     }
   }
-  @keyframes landing-scrub {
-    from {
-      transform: scaleX(0);
-    }
-    to {
-      transform: scaleX(1);
-    }
-  }
-  @keyframes landing-chapter {
-    0%,
-    30% {
-      background-color: var(--bg-white-0);
-    }
-    33.4%,
-    100% {
-      background-color: transparent;
-    }
-  }
-  @keyframes landing-scroll {
-    0%,
-    12% {
-      transform: translateY(0);
-    }
-    88%,
-    100% {
-      transform: translateY(-26%);
-    }
-  }
   @keyframes landing-drift {
     from {
       translate: 0 var(--drift, 40px);
@@ -221,19 +254,15 @@
   .landing-fan-card > div {
     animation: landing-float 5s ease-in-out infinite alternate;
     animation-delay: calc(var(--i, 0) * -0.8s);
+    transition: transform 0.35s var(--landing-ease);
+  }
+  @media (hover: hover) {
+    .landing-fan-card:hover > div {
+      transform: translateY(-18px);
+    }
   }
   .landing-pulse {
     animation: landing-pulse 1.5s ease-out infinite;
-  }
-  .landing-scrub {
-    animation: landing-scrub 9s linear infinite;
-  }
-  .landing-chapter {
-    animation: landing-chapter 9s linear infinite;
-    animation-delay: calc(var(--i, 0) * 3s);
-  }
-  .landing-scroll {
-    animation: landing-scroll 9s ease-in-out infinite alternate;
   }
   /* The two photographs behind the device drift against the scroll, where the browser can tie an animation to it. */
   @supports (animation-timeline: view()) {
@@ -322,18 +351,12 @@
     transition: transform 0.3s ease;
   }
   .landing-nav[data-hidden="true"] {
-    transform: translateY(-120%);
+    transform: translateY(calc(-100% - 40px));
   }
 
   .landing-faq > div {
     transition: grid-template-rows 0.35s var(--landing-ease);
   }
-}
-
-/* The player's progress, at rest. It travels only when motion is allowed (below). */
-.landing-scrub {
-  transform: scaleX(0.35);
-  transform-origin: left;
 }
 
 /* The FAQ answer opens by height. */

@@ -1,9 +1,11 @@
 # The landing page
 
-Built 7 Dec 2026 on the `landing-page` branch, from the Figma frame "Grasp — One-page landing v2"
-(file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review", node `6421:3839`).
-**Built; seen in a real Chrome at 360, 390, 768, 1024, 1280 and 1440 in light, and at 1440 in dark. Never opened on a handset,
-never in Safari or Firefox, never deployed.**
+Built 7 Dec 2026 on the `landing-page` branch. **It now follows the Figma frame "Grasp — One-page landing v4"**
+(file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review", node `6451:3935`): Sam's own edit of v3, which was v2 with two
+reviewers' proposals applied. It was first built from v2 (`6421:3839`); see "v4" below for what changed.
+**Built; seen in a real Chrome at eleven widths from 360 to 1440 in light, and at 1440 in dark. Never opened on a handset,
+never in Safari or Firefox, never deployed. THE WALKTHROUGH RECORDING DOES NOT EXIST YET: do not merge this to production until it
+does (see "The walkthrough").**
 
 This file is the record for the landing page so that `CLAUDE.md` did not have to change on a side branch.
 
@@ -23,17 +25,53 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 - `app/page.tsx`, `app/landing.css`
 - `components/LandingSections.tsx` (the sections), `LandingMocks.tsx` (pictures of the product, in markup),
   `LandingDemos.tsx` (the quiz question, the flashcard and the FAQ rows: the only client components besides the next one),
-  `LandingMotion.tsx` (scroll reveals and the nav hiding on scroll)
-- `public/landing/*.jpg`: eight photographs, 56 to 128 KB each, 750 KB in all. **They were generated with Figma's image tool;
-  the people in them are not real.**
+  `LandingMotion.tsx` (scroll reveals and the nav hiding on scroll), `LandingWalkthrough.tsx` (the player and its chapters)
+- `lib/landing-walkthrough.ts` (the recording's switch, paths and chapters) and its test
+- `public/landing/*.jpg`: six photographs. **They were generated with Figma's image tool; the people in them are not real.**
+  (The hand-held phone and the lecturer went with the sections that used them.)
+- `public/landing/cards/*.svg`: the seven drawings in the hero cards, **exported from the v4 frame as Sam drew them**. They are
+  files with their own colours, so they do not change with the theme: a white page stays white on the dark well.
+
+## v4: what changed from the first build (7 Dec 2026)
+
+- **Order:** hero, showcase, audience, **How it works**, Features, phones, Trust, FAQ, closing. The menu is How it works,
+  Features, FAQ. "On your phone" is a section and no longer a menu item.
+- **The hero cards** say what each thing is: a drawing, the name, one line (12/18). Link, Video, Audio, PDF (centre), Read aloud,
+  Record, Paste. Each card is placed by its centre, from the frame's own positions and tilts (14, 9, 4 and 0 degrees). Below
+  1100px the two outer cards go; below 760px the notes are the short ones (a phone has about 90px of clear text per card).
+- **How it works** is a dark section with the walkthrough and six chapters. It replaced the three written steps.
+- **Features** is the four tiles (summary, quiz, flashcards, record) under "Try a question and a card", then four smaller
+  ones ("Also in Grasp") and a Get started button. The mock video player is gone: the walkthrough is the page's one player.
+- **Trust** is dark, three numbered columns on hairlines; the third is now "Keeps going if you close the tab".
+- **The FAQ** has five questions on hairlines. "Is there an app?" is new; three that repeated sections above are gone.
+- **Every Cal Sans heading on the page is weight 600.** Figma has one cut of Cal Sans and it is heavier than this font file's
+  400: the frame's headline is 865px wide, the file gives 849 at 500 and 876 at 600. The product's screens keep 400.
+- **Fixed on the way:** the hidden nav left a sliver showing (it now leaves by its own height plus 40px); the card hover still
+  animated under reduced motion; a page chip stretched to the width of its column; the quiz, the flashcard and the FAQ rows had
+  no pointer.
+
+## The walkthrough
+
+`WALKTHROUGH_READY` in `lib/landing-walkthrough.ts` is `false`: **there is no recording.** Until there is, the section shows the
+app picture under a scrim, the play control is drawn as designed but DISABLED, and the chapters are a list, not buttons. To turn
+it on: put `walkthrough.webm`, `walkthrough.mp4` and `walkthrough-poster.jpg` in `public/landing/`, set the chapter start times
+to the real cut, and set the flag. A test fails if the flag is on with a file missing, or a recording is in the repo with the
+flag off. The recording is meant to be silent (the element is `muted`); its captions are the chapter sentences on the page.
+**Not built:** autoplay when the section comes into view, a second recording at phone size (a desktop recording at 326px wide
+is unreadable), and stills per chapter. **Never played: the player has not run with a real file.**
 
 ## Where the build departs from the frame, and why
 
 Each one follows a rule this repo already has. The frame should catch up, or Sam should rule otherwise.
 
-- **"Get started" is `fill/primary` with dark ink (`text/on-primary`).** The frame draws white on orange (3.16:1).
-- **The examples are the sample document's ("Measuring Social Impact") and other professional subjects.** The frame still
-  shows a biology chapter in places; demo content is never school science.
+- **The examples are the sample document's ("Measuring Social Impact") and other professional subjects.** v4's Features
+  tiles were pasted back from v2 and still show a biology chapter ("Cell Biology, Chapter 4"), "A quiz written from your file"
+  and an economics flashcard; the build keeps the sample document, "source", and the two tiles a visitor can press. The section's
+  own line says "Both come from the sample document". **Sam to say if the frame's text was meant.**
+- **The closing "Get started" is white too.** v4 has it dark while the other three are white; one button differing reads as
+  an oversight, so all four match.
+- **The recorder tile's status line** is "We can hear you clearly" on the neutral ground, as the product says it. v4 draws
+  "Recording · we can hear you clearly" on a green ground.
 - **A link is "a link", read as a web page.** Nothing says YouTube. The FAQ says a video page usually has too little text.
 - **Nothing offers to answer questions about a source** (the ask box is ruled out), **and nothing says a transcript can be
   edited** (`MediaReader`: "Nothing is editable").
@@ -53,12 +91,16 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 4. **This page replaces the parked attempt of 1 Dec.** The `landing-page` branch now holds this work; the parked commit
    (`7a24ebb`) is kept on `landing-page-parked` so nothing is lost.
 
+5. **"Get started" is white on orange on this page** (v4, 7 Dec: Sam changed it back from the dark ink v3 had). It is 3.16:1,
+   below the 4.5:1 the product holds its text to. It is this page's ruling only: the product's buttons keep `text/on-primary`.
+
 ## Still open
 
-- The orange "Get started" button. In the app, New source is the one orange button; the landing page is outside the app.
+- **The walkthrough recording** (above). Who records it is not settled.
+- **A phone header has no "Sign in"**, and there is no v4 frame at phone width: the phone layout is the build's own.
 - Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
 - "Grasp runs in your phone's browser" is said on the page.
-- The Figma frame still says "file" and draws the older examples; it has not been brought in line with the build.
+- Inside the showcase and phone mocks, the frame still draws the older app screens (Search, Projects, the ask box). The build's mocks do not.
 
 ## Motion
 
@@ -75,10 +117,8 @@ On scroll, by asset:
   drift against the scroll. **The summary inside it writes itself**, point by point.
 - **Photographs** settle from 107%; the product card on each arrives 200ms later.
 - **A recording** (twice on the page): the red dot pulses, the level moves, and the clock counts up.
-- **The player**: the progress line travels and the chapter being played is marked, in step, every nine seconds.
-- **The hand-held phone**: its summary scrolls slowly up and back.
 - **The three phones** rise left to right; the summary sheet then comes up over the document on the second, and the bar on the third.
-- **Hairlines** (the steps, "Also in Grasp") draw from the left, and the text under each follows.
+- **The walkthrough** rises with its section. Nothing in it plays by itself.
 - **The nav** hides while scrolling down and returns on the way up. Buttons change colour on hover and move 1px when pressed.
 - By hand: a quiz answer is marked right or wrong, the flashcard turns, an FAQ answer opens by height.
 
@@ -88,7 +128,12 @@ its frame) never reports that it has come into view, so it must not be watched i
 
 ## Proved, and not
 
-- `npm test` (1,732 pass), `tsc --noEmit`, `eslint` on the new files and `next build` are clean. `/welcome` prerenders as static.
-- No sideways overflow at 360, 390, 768, 1024, 1280 or 1440. No console errors.
-- **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); a handset; Safari and Firefox (container units on the hand-held phone mock, `inert`); the reveals under a real
+- `npm test` (1,737 pass), `tsc --noEmit`, `eslint .` (one warning, in `DocumentUpload.tsx`, not this work) and `next build` are
+  clean. `/` prerenders as static.
+- No sideways overflow at 360, 390, 480, 640, 768, 820, 900, 1024, 1100, 1280 or 1440. No console errors.
+- Measured against v4 at 1440: the seven cards sit within 2px of the frame's positions; "How it works" is 904px tall (frame 904),
+  Features 1714 (1727), Trust 485 (476), the FAQ 661 (659). The quiz, the flashcard and an FAQ row were pressed and answered.
+  Under reduced motion nothing animates and nothing is hidden. The dark theme was looked at for the hero, How it works, Features,
+  Trust and the FAQ.
+- **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); a handset; Safari and Firefox (`inert`, `animation-timeline`); the reveals under a real
   slow connection; a deployed build; a screen reader. There are no tests of the landing components themselves.

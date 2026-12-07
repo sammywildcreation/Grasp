@@ -6,17 +6,17 @@ import {
   LandingFaq,
   LandingFooter,
   LandingHero,
+  LandingHow,
   LandingNav,
   LandingPhones,
   LandingShowcase,
-  LandingSteps,
   LandingTools,
   LandingTrust,
 } from "@/components/LandingSections";
 import "./landing.css";
 
 /**
- * `/` is the landing page (Sam, 7 Dec 2026), from the Figma frame "Grasp — One-page landing v2". The proxy sends a signed-in
+ * `/` is the landing page (Sam, 7 Dec 2026), from the Figma frame "Grasp — One-page landing v4". The proxy sends a signed-in
  * visitor to Home before this renders (`rootDestination`), so what reaches here is a visitor with no session, and the page asks
  * nothing of one: it reads no cookies and no headers, so it is prerendered as a static page.
  */
@@ -35,8 +35,8 @@ export default function Root() {
         <LandingHero />
         <LandingShowcase />
         <LandingAudience />
+        <LandingHow />
         <LandingTools />
-        <LandingSteps />
         <LandingPhones />
         <LandingTrust />
         <LandingFaq />

@@ -34,7 +34,7 @@ export function LandingQuizDemo() {
               onClick={() => setPicked(i)}
               aria-pressed={picked === i}
               className={
-                "flex items-center justify-between gap-3 rounded-12 border px-4 py-3 text-left text-ui-label transition-colors " +
+                "flex cursor-pointer items-center justify-between gap-3 rounded-12 border px-4 py-3 text-left text-ui-label transition-colors " +
                 (showRight
                   ? "border-state-success-base bg-bg-weak-50 text-text-strong-950"
                   : showWrong
@@ -74,11 +74,11 @@ export function LandingFlashcardDemo() {
       type="button"
       onClick={() => setFace(turned ? "front" : "back")}
       aria-label={turned ? "Show the question" : "Show the answer"}
-      className="flip-scene landing-card block min-h-[240px] w-full flex-1 text-left"
+      className="flip-scene landing-card block min-h-[240px] w-full flex-1 cursor-pointer text-left"
     >
       <span className="flip-inner grid h-full" data-face={face}>
         <span className="flip-face flip-face-front landing-card col-start-1 row-start-1 flex flex-col overflow-hidden bg-bg-white-0">
-          <span className="bg-bg-weak-50 px-4 py-2 text-center text-caption font-medium text-text-sub-600">
+          <span className="bg-orange-50 px-4 py-2.5 text-center text-caption font-medium text-orange-600">
             Try to answer, then check
           </span>
           <span className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -92,7 +92,7 @@ export function LandingFlashcardDemo() {
           className="flip-face flip-face-back landing-card col-start-1 row-start-1 flex flex-col overflow-hidden bg-bg-white-0"
           aria-hidden={!turned}
         >
-          <span className="bg-bg-weak-50 px-4 py-2 text-center text-caption font-medium text-text-sub-600">
+          <span className="bg-orange-50 px-4 py-2.5 text-center text-caption font-medium text-orange-600">
             Answer
           </span>
           <span className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
@@ -130,21 +130,21 @@ export function LandingFaqItem({
   return (
     <div
       data-reveal="write"
-      className="landing-faq landing-card bg-bg-weak-50 px-5 py-1 sm:px-7"
+      className="landing-faq border-b border-stroke-sub-300"
       data-open={open ? "true" : "false"}
     >
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-5 py-4 text-left"
+        className="flex w-full cursor-pointer items-center justify-between gap-5 py-6 text-left"
       >
         <span className="text-onest-semibold-md text-text-strong-950">{question}</span>
         <span
           aria-hidden="true"
           className={
             "grid size-9 shrink-0 place-items-center rounded-full text-onest-medium-md transition-colors " +
-            (open ? "bg-bg-strong-950 text-text-white-0" : "bg-bg-white-0 text-text-strong-950")
+            (open ? "bg-fill-primary text-surface-inverse-text" : "bg-bg-weak-50 text-text-strong-950")
           }
         >
           {open ? "–" : "+"}
@@ -152,7 +152,7 @@ export function LandingFaqItem({
       </button>
       <div>
         <div inert={!open}>
-          <p className="max-w-[640px] pb-5 text-body text-text-sub-600">{children}</p>
+          <p className="max-w-[640px] pb-6 text-body text-text-sub-600">{children}</p>
         </div>
       </div>
     </div>

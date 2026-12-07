@@ -24,7 +24,7 @@ export function LandingWave({ className = "h-12" }: { className?: string }) {
 /** A citation, as the product draws it under a paragraph: "Page 3". */
 export function LandingPageChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex shrink-0 items-center rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-0.5 text-caption font-medium text-text-strong-950">
+    <span className="inline-flex shrink-0 items-center self-start rounded-6 border border-stroke-soft-200 bg-bg-white-0 px-2 py-0.5 text-caption font-medium text-text-strong-950">
       {children}
     </span>
   );
@@ -301,38 +301,5 @@ export function LandingPhonePage() {
         </span>
       </div>
     </Phone>
-  );
-}
-
-/**
- * A small phone screen laid on the photograph of a hand holding a phone. Its box is a size container, and every size inside is in
- * container units, so the screen scales with the photograph: 4.1cqw is 16px on a 390px phone.
- */
-export function LandingHandScreen() {
-  const heading = "mt-[6cqw] text-[length:4.3cqw] font-semibold leading-[1.3] text-text-strong-950";
-  const body = "mt-[2cqw] text-[length:3.8cqw] leading-[1.45] text-text-sub-600";
-  const chip =
-    "mt-[2.5cqw] self-start rounded-[1.4cqw] border border-stroke-soft-200 px-[2.2cqw] py-[0.6cqw] text-[length:3.2cqw] font-medium leading-[1.4] text-text-strong-950";
-  return (
-    <div className="h-full overflow-hidden bg-bg-white-0 [container-type:inline-size]">
-      <div className="landing-scroll flex flex-col p-[6cqw] text-left">
-      <span className="text-[length:5.2cqw] font-semibold leading-[1.3] text-text-strong-950">Summary</span>
-      <span className={heading}>Document overview</span>
-      <span className={body}>A practical guide to proving social impact: outputs versus outcomes, and the evidence funders weigh.</span>
-      <span className={chip}>Page 1</span>
-      <span className={heading}>Outputs, outcomes and impact</span>
-      <span className={body}>An output is what you produce. An outcome is what changes for the people you produced it for.</span>
-      <span className={chip}>Page 1</span>
-      <span className={heading}>The counterfactual</span>
-      <span className={body}>Impact is the share of the change you can claim once you allow for what would have happened anyway.</span>
-      <span className={chip}>Page 2</span>
-      <span className={heading}>Reporting honestly</span>
-      <span className={body}>State the counterfactual and how confident you are in it. A modest claim with a method behind it carries more weight.</span>
-      <span className={chip}>Page 4</span>
-      <span className={heading}>A checklist before you report</span>
-      <span className={body}>Say what you produced, what changed, and how much of that change you can claim.</span>
-      <span className={chip}>Page 6</span>
-      </div>
-    </div>
   );
 }
