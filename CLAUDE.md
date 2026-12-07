@@ -141,6 +141,9 @@ was and was not proved). This section is what anyone touching the rest of the pr
 - **`/` is the landing page for a visitor with no session.** A signed-in visitor still goes straight to Home
   (`rootDestination` in `lib/route-gate.ts`; the proxy redirects only when it answers `/home`). The page reads no cookies and no
   headers, so it is prerendered as static. There is no `/welcome`.
+- **The logo and the name on the auth screens are a link to `/`** (`AuthShell`, Sam, 7 Dec 2026): everyone there is signed out,
+  so it is the way back to the landing page. The mark and the name did not move (measured against the live site at 1440, 390
+  and 360); `components/AuthShell.test.mjs` holds the link.
 - **Built from the Figma frame "Grasp — One-page landing v4"** (file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review",
   node `6451:3935`), Sam's own edit of a reviewed v3. Order: hero, showcase, audience, How it works (the walkthrough), Features,
   phones, Trust, FAQ, closing.
