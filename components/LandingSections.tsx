@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
 import { Icon, type IconName } from "./Icon";
 import { Logo } from "./Logo";
-import { LandingFaqItem, LandingFlashcardDemo, LandingQuizDemo } from "./LandingDemos";
+import { LandingFaqItem, LandingFlashcardDemo, LandingQuizDemo, LandingTimer } from "./LandingDemos";
 import {
   LandingAppMock,
   LandingGlass,
@@ -132,7 +132,7 @@ export function LandingHero() {
           <div
             key={card.kind}
             className="landing-fan-card absolute left-1/2 top-0 -ml-[75px] w-[150px] sm:-ml-[95px] sm:w-[190px] lg:-ml-[106px] lg:w-[212px]"
-            style={{ "--x": `${card.x}px`, "--y": `${card.y}px`, "--r": `${card.r}deg`, "--d": `${520 + Math.abs(i - 3) * 70}ms` } as CSSProperties}
+            style={{ "--x": `${card.x}px`, "--y": `${card.y}px`, "--r": `${card.r}deg`, "--d": `${520 + Math.abs(i - 3) * 70}ms`, "--i": i } as CSSProperties}
           >
             <div className="landing-card flex flex-col gap-3 border border-stroke-soft-200 bg-bg-white-0 p-3 text-left shadow-[0_24px_48px_-16px_rgba(0,0,0,0.18)] sm:p-4">
               <span className="self-start rounded-6 bg-bg-weak-50 px-2 py-0.5 text-[11px] font-bold leading-4 tracking-wider text-text-sub-600">
@@ -153,7 +153,7 @@ export function LandingShowcase() {
   return (
     <section className="landing-section overflow-hidden bg-surface-inverse px-4 py-16 text-surface-inverse-text sm:px-12 sm:py-24">
       <div className="mx-auto flex max-w-[760px] flex-col items-center gap-5 text-center">
-        <h2 className="landing-title text-cal-4xl sm:text-cal-5xl lg:text-cal-7xl">Grasp works beside the file you&apos;re reading</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl sm:text-cal-5xl lg:text-cal-7xl">Grasp works beside the file you&apos;re reading</h2>
         <p className="max-w-[560px] text-body text-surface-inverse-text/75 sm:text-onest-regular-md">
           Ask for a summary, a quiz or flashcards from the panel next to your document. Grasp keeps writing while you read.
         </p>
@@ -161,16 +161,16 @@ export function LandingShowcase() {
       <div className="relative mx-auto mt-12 max-w-[1296px] sm:mt-14">
         <div
           data-reveal="left"
-          style={d(250)}
-          className="landing-card absolute left-0 top-[90px] hidden h-[380px] w-[290px] -rotate-[7deg] overflow-hidden border-[6px] border-bg-white-0 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.4)] xl:block"
+          style={{ "--d": "250ms", "--drift": "46px" } as CSSProperties}
+          className="landing-drift landing-card absolute left-0 top-[90px] hidden h-[380px] w-[290px] -rotate-[7deg] overflow-hidden border-[6px] border-bg-white-0 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.4)] xl:block"
         >
           <Photo src="/landing/student.jpg" alt="A student reading a textbook in a library" reveal={false} />
           <span className="absolute left-4 top-4 rounded-full bg-bg-white-0 px-3 py-1.5 text-caption font-semibold text-text-strong-950">Research methods, week 4</span>
         </div>
         <div
           data-reveal="right"
-          style={d(250)}
-          className="landing-card absolute right-0 top-[56px] hidden h-[380px] w-[290px] rotate-[7deg] overflow-hidden border-[6px] border-bg-white-0 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.4)] xl:block"
+          style={{ "--d": "250ms", "--drift": "28px" } as CSSProperties}
+          className="landing-drift landing-card absolute right-0 top-[56px] hidden h-[380px] w-[290px] rotate-[7deg] overflow-hidden border-[6px] border-bg-white-0 shadow-[0_24px_48px_-16px_rgba(0,0,0,0.4)] xl:block"
         >
           <Photo src="/landing/professional.jpg" alt="A woman reading a printed report at her desk" reveal={false} />
           <span className="absolute right-4 top-4 rounded-full bg-bg-white-0 px-3 py-1.5 text-caption font-semibold text-text-strong-950">Q3 market report.pdf</span>
@@ -191,7 +191,7 @@ export function LandingShowcase() {
 function SectionHead({ title, children, id }: { title: string; children?: ReactNode; id?: string }) {
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
-      <h2 id={id} className="landing-title max-w-[720px] text-cal-4xl text-text-strong-950 sm:text-cal-5xl">
+      <h2 id={id} data-reveal="head" className="landing-title max-w-[720px] text-cal-4xl text-text-strong-950 sm:text-cal-5xl">
         {title}
       </h2>
       {children ? <p className="max-w-[420px] text-body text-text-sub-600 sm:text-onest-regular-md">{children}</p> : null}
@@ -232,9 +232,9 @@ export function LandingAudience() {
         >
           <LandingGlass className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              <span className="size-2.5 rounded-full bg-state-error-base" />
+              <span className="landing-pulse size-2.5 rounded-full bg-state-error-base" />
               <span className="min-w-0 flex-1 truncate text-ui-label font-semibold text-text-strong-950">Impact measurement, week 3</span>
-              <span className="text-small text-text-sub-600">12:48</span>
+              <LandingTimer from={768} className="text-small text-text-sub-600" />
             </div>
             <LandingWave />
             <span className="rounded-10 bg-bg-weak-50 px-3 py-2 text-small font-medium text-state-success-text">We can hear you clearly</span>
@@ -297,7 +297,7 @@ export function LandingAudience() {
 
 function Tile({ title, body, children, className = "" }: { title: string; body: string; children: ReactNode; className?: string }) {
   return (
-    <article className={`landing-card flex min-w-0 flex-col gap-5 bg-bg-weak-50 p-5 sm:p-8 ${className}`}>
+    <article data-reveal="rise" className={`landing-card flex min-w-0 flex-col gap-5 bg-bg-weak-50 p-5 sm:p-8 ${className}`}>
       <div className="flex flex-col gap-2">
         <h3 className="landing-title text-cal-2xl text-text-strong-950">{title}</h3>
         <p className="max-w-[460px] text-body text-text-sub-600">{body}</p>
@@ -318,7 +318,7 @@ export function LandingTools() {
   return (
     <section id="features" className={`${section} flex scroll-mt-24 flex-col gap-10 sm:gap-14`}>
       <SectionHead title="Four ways to work through a file">Two of them you can try here: pick an answer, turn the card.</SectionHead>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <div className="landing-stagger grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Tile
           className="lg:col-span-7"
           title="A summary you can check"
@@ -346,9 +346,9 @@ export function LandingTools() {
         >
           <div className="landing-card flex flex-1 flex-col justify-center gap-4 bg-bg-white-0 p-5">
             <div className="flex items-center gap-2.5">
-              <span className="size-2.5 rounded-full bg-state-error-base" />
+              <span className="landing-pulse size-2.5 rounded-full bg-state-error-base" />
               <span className="min-w-0 flex-1 truncate text-onest-semibold-sm text-text-strong-950">Quarterly planning meeting</span>
-              <span className="text-ui-label text-text-sub-600">12:48</span>
+              <LandingTimer from={768} className="text-ui-label text-text-sub-600" />
             </div>
             <LandingWave className="h-16" />
             <span className="rounded-12 bg-bg-weak-50 px-4 py-2.5 text-small font-medium text-state-success-text">We can hear you clearly</span>
@@ -358,7 +358,7 @@ export function LandingTools() {
 
       <div className="grid grid-cols-1 items-center gap-8 pt-6 lg:grid-cols-2 lg:gap-16">
         <div className="flex flex-col gap-5">
-          <h3 className="landing-title text-cal-3xl text-text-strong-950 sm:text-cal-5xl">Chapters for long video and audio</h3>
+          <h3 data-reveal="head" className="landing-title text-cal-3xl text-text-strong-950 sm:text-cal-5xl">Chapters for long video and audio</h3>
           <p className="text-body text-text-sub-600 sm:text-onest-regular-md">
             Upload an audio or video file. Grasp divides it into chapters with a full transcript, and the same summary, quiz and
             flashcards work on top.
@@ -378,6 +378,9 @@ export function LandingTools() {
               <Icon name="play" className="size-5" />
             </span>
           </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-bg-white-0" aria-hidden="true">
+            <i className="landing-scrub block h-full rounded-full bg-orange-500" />
+          </div>
           <div className="flex self-start rounded-12 bg-bg-white-0 p-1">
             <span className="rounded-10 bg-bg-weak-50 px-3.5 py-1.5 text-ui-label text-text-strong-950">Chapters</span>
             <span className="px-3.5 py-1.5 text-ui-label text-text-sub-600">Transcripts</span>
@@ -386,8 +389,8 @@ export function LandingTools() {
             ["0:00", "Why proof matters", "What a funder wants to see before they believe a claim."],
             ["6:40", "Outputs and outcomes", "The difference between what was done and what changed."],
             ["14:00", "The counterfactual", "What would have happened without you."],
-          ].map(([time, title, line]) => (
-            <div key={time} className="flex flex-col items-start gap-1 px-1">
+          ].map(([time, title, line], i) => (
+            <div key={time} style={{ "--i": i } as CSSProperties} className="landing-chapter flex flex-col items-start gap-1 rounded-12 px-3 py-2">
               <span className="rounded-6 bg-bg-white-0 px-2 py-0.5 text-caption font-medium text-text-sub-600">{time}</span>
               <span className="text-onest-semibold-sm text-text-strong-950">{title}</span>
               <span className="text-small text-text-sub-600">{line}</span>
@@ -402,9 +405,11 @@ export function LandingTools() {
           {MORE.map((item, i) => (
             <div key={item.title} className="flex flex-col gap-3">
               <span data-reveal="line" style={d(i * 70)} className="block h-px bg-stroke-sub-300" />
-              <Icon name={item.icon} className="mt-2 size-6 text-orange-500" />
-              <h4 className="text-onest-semibold-md text-text-strong-950">{item.title}</h4>
-              <p className="text-body text-text-sub-600">{item.body}</p>
+              <div data-reveal="write" style={d(i * 70 + 150)} className="flex flex-col gap-3">
+                <Icon name={item.icon} className="mt-2 size-6 text-orange-500" />
+                <h4 className="text-onest-semibold-md text-text-strong-950">{item.title}</h4>
+                <p className="text-body text-text-sub-600">{item.body}</p>
+              </div>
             </div>
           ))}
         </div>
@@ -423,7 +428,7 @@ export function LandingSteps() {
   return (
     <section id="how" className={`${section} grid scroll-mt-24 grid-cols-1 gap-10 lg:grid-cols-[420px_1fr] lg:gap-16`}>
       <div className="flex flex-col gap-6">
-        <h2 className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">How it works</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">How it works</h2>
         <p className="text-body text-text-sub-600 sm:text-onest-regular-md">
           Most of the work happens once, when you add a file. After that it&apos;s a few minutes with your cards.
         </p>
@@ -438,7 +443,7 @@ export function LandingSteps() {
         {STEPS.map((step, i) => (
           <li key={step.title} className="flex flex-col">
             <span data-reveal="line" style={d(i * 90)} className="block h-px bg-stroke-sub-300" />
-            <div className="flex gap-5 py-8 sm:gap-8 sm:py-10">
+            <div data-reveal="write" style={d(i * 90 + 150)} className="flex gap-5 py-8 sm:gap-8 sm:py-10">
               <span className="landing-title text-cal-5xl text-orange-500 sm:text-cal-8xl" aria-hidden="true">
                 {i + 1}
               </span>
@@ -458,7 +463,7 @@ export function LandingPhones() {
   return (
     <section id="phone" className={`${section} flex scroll-mt-24 flex-col items-center gap-10 sm:gap-14`}>
       <div className="flex max-w-[640px] flex-col items-center gap-4 text-center">
-        <h2 className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">It&apos;s on your phone too</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">It&apos;s on your phone too</h2>
         <p className="text-body text-text-sub-600 sm:text-onest-regular-md">
           Grasp runs in your phone&apos;s browser. The summary opens as a sheet over the document, and tapping a page number takes
           you to that page.
@@ -492,10 +497,10 @@ const TRUST = [
 export function LandingTrust() {
   return (
     <section className={`${section} flex flex-col gap-10`}>
-      <h2 className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">Nothing you upload gets lost</h2>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">Nothing you upload gets lost</h2>
+      <div className="landing-stagger grid grid-cols-1 gap-4 md:grid-cols-3">
         {TRUST.map((item) => (
-          <div key={item.title} className="landing-card flex flex-col gap-2.5 bg-bg-weak-50 p-6 sm:p-7">
+          <div key={item.title} data-reveal="rise" className="landing-card flex flex-col gap-2.5 bg-bg-weak-50 p-6 sm:p-7">
             <h3 className="landing-title text-cal-xl text-text-strong-950">{item.title}</h3>
             <p className="text-body text-text-sub-600">{item.body}</p>
           </div>
@@ -509,10 +514,10 @@ export function LandingFaq() {
   return (
     <section id="faq" className={`${section} grid scroll-mt-24 grid-cols-1 gap-8 lg:grid-cols-[420px_1fr] lg:gap-16`}>
       <div className="flex flex-col gap-4">
-        <h2 className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">Common questions</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">Common questions</h2>
         <p className="text-body text-text-sub-600 sm:text-onest-regular-md">Short answers about files, accuracy and flashcards.</p>
       </div>
-      <div className="flex flex-col gap-3">
+      <div className="landing-stagger flex flex-col gap-3">
         <LandingFaqItem question="What can I add?" defaultOpen>
           PDF, DOCX or TXT files up to 20MB, and audio or video files. You can also paste text, paste a link to a web page, or
           record live in your browser.
@@ -547,7 +552,7 @@ export function LandingClosing() {
   return (
     <section className="landing-section grid grid-cols-1 items-center gap-8 bg-bg-white-0 p-4 lg:grid-cols-2 lg:gap-0">
       <div className="flex flex-col gap-6 px-2 pt-8 sm:px-8 lg:px-12 lg:py-10">
-        <h2 className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl lg:text-cal-7xl">What do you need to know by Friday?</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl lg:text-cal-7xl">What do you need to know by Friday?</h2>
         <p className="max-w-[440px] text-body text-text-sub-600 sm:text-onest-regular-md">
           Add the file and have a summary, a quiz or a deck to work from today.
         </p>

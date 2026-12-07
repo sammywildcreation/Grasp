@@ -51,10 +51,29 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 
 ## Motion
 
-CSS and one small script, no library. A load sequence in the hero (the lines rise, then the source cards fan out); on scroll,
-the device rises and its two photographs slide out from behind it, photographs settle from 107%, the cards on them arrive 200ms
-later, the phones rise in order, and the hairlines draw from the left. The nav hides while scrolling down. **Nothing is hidden
-unless the script is running, and none of it runs under `prefers-reduced-motion`.**
+CSS and one small script (`LandingMotion`), no library. **Nothing is hidden unless the script is running, and none of it runs
+under `prefers-reduced-motion`** (measured: 0 running animations, 0 hidden elements, and the clocks stand still).
+
+On load, in the hero: the two headline lines rise, then the paragraph, the buttons and the file line; the source cards fan out
+from a stack, centre first, and then float a few pixels each; the orange light breathes.
+
+On scroll, by asset:
+
+- **Headings** rise 24px. **Cards** (the four tools, the three trust cards) rise in order. **FAQ rows** arrive one after another.
+- **The device** rises; the two photographs slide out from behind it and, where the browser supports scroll-tied animation,
+  drift against the scroll. **The summary inside it writes itself**, point by point.
+- **Photographs** settle from 107%; the product card on each arrives 200ms later.
+- **A recording** (twice on the page): the red dot pulses, the level moves, and the clock counts up.
+- **The player**: the progress line travels and the chapter being played is marked, in step, every nine seconds.
+- **The hand-held phone**: its summary scrolls slowly up and back.
+- **The three phones** rise left to right; the summary sheet then comes up over the document on the second, and the bar on the third.
+- **Hairlines** (the steps, "Also in Grasp") draw from the left, and the text under each follows.
+- **The nav** hides while scrolling down and returns on the way up. Buttons change colour on hover and move 1px when pressed.
+- By hand: a quiz answer is marked right or wrong, the flashcard turns, an FAQ answer opens by height.
+
+**A trap found while measuring, and its rule:** an element that starts hidden INSIDE a clipping parent (the phone's sheet, below
+its frame) never reports that it has come into view, so it must not be watched itself. It follows its parent's reveal
+(`data-follow`), and a test in the browser counted it: before the fix both sheets stayed down for ever.
 
 ## Proved, and not
 

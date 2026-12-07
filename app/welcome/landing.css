@@ -150,6 +150,120 @@
     animation-delay: calc(var(--i) * -70ms);
   }
 
+  /* Ambient motion: small, slow, and only on things that are alive in the product (a recording, a player, a card in the hand). */
+  @keyframes landing-breathe {
+    from {
+      opacity: 0.75;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+  @keyframes landing-float {
+    from {
+      translate: 0 0;
+    }
+    to {
+      translate: 0 -7px;
+    }
+  }
+  @keyframes landing-pulse {
+    from {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--state-error-base) 55%, transparent);
+    }
+    to {
+      box-shadow: 0 0 0 9px color-mix(in srgb, var(--state-error-base) 0%, transparent);
+    }
+  }
+  @keyframes landing-scrub {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @keyframes landing-chapter {
+    0%,
+    30% {
+      background-color: var(--bg-white-0);
+    }
+    33.4%,
+    100% {
+      background-color: transparent;
+    }
+  }
+  @keyframes landing-scroll {
+    0%,
+    12% {
+      transform: translateY(0);
+    }
+    88%,
+    100% {
+      transform: translateY(-26%);
+    }
+  }
+  @keyframes landing-drift {
+    from {
+      translate: 0 var(--drift, 40px);
+    }
+    to {
+      translate: 0 calc(var(--drift, 40px) * -1);
+    }
+  }
+
+  .landing-glow {
+    transform-origin: 50% 0%;
+    animation: landing-breathe 7s ease-in-out infinite alternate;
+  }
+  .landing-fan-card > div {
+    animation: landing-float 5s ease-in-out infinite alternate;
+    animation-delay: calc(var(--i, 0) * -0.8s);
+  }
+  .landing-pulse {
+    animation: landing-pulse 1.5s ease-out infinite;
+  }
+  .landing-scrub {
+    animation: landing-scrub 9s linear infinite;
+  }
+  .landing-chapter {
+    animation: landing-chapter 9s linear infinite;
+    animation-delay: calc(var(--i, 0) * 3s);
+  }
+  .landing-scroll {
+    animation: landing-scroll 9s ease-in-out infinite alternate;
+  }
+  /* The two photographs behind the device drift against the scroll, where the browser can tie an animation to it. */
+  @supports (animation-timeline: view()) {
+    .landing-drift {
+      animation: landing-drift linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+  }
+
+  /* Children of a staggered group arrive one after another. An inline --d still wins. */
+  .landing-stagger > :nth-child(2) {
+    --d: 90ms;
+  }
+  .landing-stagger > :nth-child(3) {
+    --d: 180ms;
+  }
+  .landing-stagger > :nth-child(4) {
+    --d: 270ms;
+  }
+  .landing-stagger > :nth-child(5) {
+    --d: 360ms;
+  }
+  .landing-stagger > :nth-child(6) {
+    --d: 450ms;
+  }
+  .landing-stagger > :nth-child(7) {
+    --d: 540ms;
+  }
+
   /* Revealed on scroll. */
   .landing-motion [data-reveal] {
     transition:
@@ -177,6 +291,23 @@
     opacity: 0;
     transform: translateY(20px);
   }
+  .landing-motion [data-reveal="head"]:not(.is-in) {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  /* A line of text arriving, as if it had just been written. */
+  .landing-motion [data-reveal="write"]:not(.is-in) {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  /* The phone's sheet coming up over the document. It FOLLOWS the phone it is in and is not watched itself: while it is down it
+     is clipped by the phone's frame, and a clipped element never reports that it has come into view. */
+  .landing-motion [data-follow="sheet"] {
+    transition: transform 0.7s var(--landing-ease) 0.5s;
+  }
+  .landing-motion [data-reveal]:not(.is-in) [data-follow="sheet"] {
+    transform: translateY(105%);
+  }
   /* A hairline that draws itself from the left. */
   .landing-motion [data-reveal="line"] {
     transform-origin: left;
@@ -197,6 +328,12 @@
   .landing-faq > div {
     transition: grid-template-rows 0.35s var(--landing-ease);
   }
+}
+
+/* The player's progress, at rest. It travels only when motion is allowed (below). */
+.landing-scrub {
+  transform: scaleX(0.35);
+  transform-origin: left;
 }
 
 /* The FAQ answer opens by height. */

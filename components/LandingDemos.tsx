@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * The two things a visitor can try on the landing page: answer one quiz question and turn one flashcard. Both are
@@ -129,6 +129,7 @@ export function LandingFaqItem({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div
+      data-reveal="write"
       className="landing-faq landing-card bg-bg-weak-50 px-5 py-1 sm:px-7"
       data-open={open ? "true" : "false"}
     >
@@ -156,4 +157,20 @@ export function LandingFaqItem({
       </div>
     </div>
   );
+}
+
+/**
+ * A recording's clock, counting up from where the picture starts. It is a picture of a recording, so it only ticks; it stands still
+ * for someone who has asked for reduced motion.
+ */
+export function LandingTimer({ from, className = "" }: { from: number; className?: string }) {
+  const [seconds, setSeconds] = useState(from);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const ss = String(seconds % 60).padStart(2, "0");
+  return <span className={`tabular-nums ${className}`}>{`${mm}:${ss}`}</span>;
 }

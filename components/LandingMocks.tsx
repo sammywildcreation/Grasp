@@ -40,8 +40,8 @@ const POINTS = [
 export function LandingSummaryPoints({ count = 3 }: { count?: number }) {
   return (
     <ul className="flex flex-col gap-3">
-      {POINTS.slice(0, count).map((p) => (
-        <li key={p.page} className="flex flex-col items-start gap-1.5">
+      {POINTS.slice(0, count).map((p, i) => (
+        <li key={p.page} data-reveal="write" style={{ "--d": `${500 + i * 260}ms` } as CSSProperties} className="flex flex-col items-start gap-1.5">
           <span className="text-small text-text-strong-950">{p.text}</span>
           <LandingPageChip>{p.page}</LandingPageChip>
         </li>
@@ -259,7 +259,10 @@ export function LandingPhoneSummary({ className = "" }: { className?: string }) 
       <PhonePills held="summary" />
       <PhoneDocument />
       <div className="absolute inset-0 bg-bg-overlay" aria-hidden="true" />
-      <div className="absolute inset-x-0 bottom-0 top-[112px] flex flex-col rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]">
+      <div
+        data-follow="sheet"
+        className="absolute inset-x-0 bottom-0 top-[112px] flex flex-col rounded-t-18 bg-bg-white-0 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
+      >
         <span className="mx-auto mt-2 h-1 w-9 rounded-full bg-stroke-sub-300" />
         <div className="flex items-center justify-between border-b border-stroke-soft-200 px-4 py-3">
           <span className="landing-title text-cal-lg text-text-strong-950">Summary</span>
@@ -287,7 +290,10 @@ export function LandingPhonePage() {
       <PhoneBar title="Measuring Social Impact: A Practical Guide" />
       <PhonePills held="summary" />
       <PhoneDocument />
-      <div className="flex items-center justify-between rounded-t-18 bg-bg-white-0 px-4 py-4 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]">
+      <div
+        data-follow="sheet"
+        className="flex items-center justify-between rounded-t-18 bg-bg-white-0 px-4 py-4 shadow-[0_-8px_24px_rgba(0,0,0,0.12)]"
+      >
         <span className="text-ui-label font-semibold text-text-strong-950">Summary · Document</span>
         <span className="flex items-center gap-3 text-text-strong-950">
           <Icon name="chevron-down-small" className="size-5 rotate-180" />
@@ -308,8 +314,8 @@ export function LandingHandScreen() {
   const chip =
     "mt-[2.5cqw] self-start rounded-[1.4cqw] border border-stroke-soft-200 px-[2.2cqw] py-[0.6cqw] text-[length:3.2cqw] font-medium leading-[1.4] text-text-strong-950";
   return (
-    <div className="h-full bg-bg-white-0 [container-type:inline-size]">
-      <div className="flex h-full flex-col p-[6cqw] text-left">
+    <div className="h-full overflow-hidden bg-bg-white-0 [container-type:inline-size]">
+      <div className="landing-scroll flex flex-col p-[6cqw] text-left">
       <span className="text-[length:5.2cqw] font-semibold leading-[1.3] text-text-strong-950">Summary</span>
       <span className={heading}>Document overview</span>
       <span className={body}>A practical guide to proving social impact: outputs versus outcomes, and the evidence funders weigh.</span>
@@ -320,6 +326,12 @@ export function LandingHandScreen() {
       <span className={heading}>The counterfactual</span>
       <span className={body}>Impact is the share of the change you can claim once you allow for what would have happened anyway.</span>
       <span className={chip}>Page 2</span>
+      <span className={heading}>Reporting honestly</span>
+      <span className={body}>State the counterfactual and how confident you are in it. A modest claim with a method behind it carries more weight.</span>
+      <span className={chip}>Page 4</span>
+      <span className={heading}>A checklist before you report</span>
+      <span className={body}>Say what you produced, what changed, and how much of that change you can claim.</span>
+      <span className={chip}>Page 6</span>
       </div>
     </div>
   );
