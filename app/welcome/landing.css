@@ -1,0 +1,212 @@
+/* The landing page (/welcome). Built from the Figma frame "Grasp — One-page landing v2" (6421:3839).
+
+   Every colour is a token from globals.css. Two things here are NOT on the product's scales, on purpose and for Sam to rule on:
+   the display sizes above the ramp's top step (the hero), and the big-surface radii (32 and 24), which the frame draws and the
+   radius scale stops short of at 18. They are declared once, below, so one edit moves all of them. */
+
+.landing {
+  --landing-radius-section: 32px;
+  --landing-radius-card: 24px;
+  --landing-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (max-width: 639px) {
+  .landing {
+    --landing-radius-section: 24px;
+    --landing-radius-card: 20px;
+  }
+}
+
+.landing-section {
+  border-radius: var(--landing-radius-section);
+}
+
+.landing-card {
+  border-radius: var(--landing-radius-card);
+}
+
+/* The hero line. The ramp's top step is 72; the frame draws 104. */
+.landing-hero-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(44px, 9.2vw, 104px);
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.landing-title {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+/* The soft orange light at the top of the hero. */
+.landing-glow {
+  background: radial-gradient(
+    46% 60% at 50% 0%,
+    color-mix(in srgb, var(--orange-500) 22%, transparent),
+    transparent 72%
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   The fanned source cards. Each card's resting place is its own --x, --y and --r;
+   the fan narrows with the screen through --fan.
+--------------------------------------------------------------------------- */
+.landing-fan {
+  --fan: 1;
+}
+@media (max-width: 1100px) {
+  .landing-fan {
+    --fan: 0.74;
+  }
+}
+@media (max-width: 760px) {
+  .landing-fan {
+    --fan: 0.56;
+  }
+}
+@media (max-width: 480px) {
+  .landing-fan {
+    --fan: 0.62;
+  }
+  /* Five cards on a phone: seven at this width overlap until none can be read. */
+  .landing-fan-card:first-child,
+  .landing-fan-card:last-child {
+    display: none;
+  }
+}
+.landing-fan-card {
+  transform: translate(calc(var(--x) * var(--fan)), calc(var(--y) * var(--fan))) rotate(var(--r));
+}
+.landing-fan-card > div {
+  transition: transform 0.35s var(--landing-ease);
+}
+@media (hover: hover) {
+  .landing-fan-card:hover > div {
+    transform: translateY(-18px);
+  }
+}
+
+/* The waveform in the recording mocks. */
+.landing-wave i {
+  display: block;
+  width: 4px;
+  border-radius: 3px;
+  height: var(--h);
+  background: var(--orange-500);
+}
+.landing-wave i:nth-child(n + 26) {
+  background: var(--stroke-sub-300);
+}
+
+/* ---------------------------------------------------------------------------
+   Motion. One sequence when the page loads, then a few moments that answer the scroll.
+   None of it runs for someone who has asked for reduced motion, and nothing is hidden
+   unless the script that reveals it is running (.landing-motion is set by LandingMotion).
+--------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes landing-rise {
+    from {
+      opacity: 0;
+      transform: translateY(32px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes landing-fan-out {
+    from {
+      opacity: 0;
+      transform: translate(0, 90px) rotate(0deg);
+    }
+    to {
+      opacity: 1;
+      transform: translate(calc(var(--x) * var(--fan)), calc(var(--y) * var(--fan))) rotate(var(--r));
+    }
+  }
+  @keyframes landing-wave {
+    from {
+      transform: scaleY(0.45);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  .landing-in {
+    animation: landing-rise 0.9s var(--landing-ease) both;
+    animation-delay: var(--d, 0ms);
+  }
+  .landing-fan-card {
+    animation: landing-fan-out 1.2s var(--landing-ease) both;
+    animation-delay: var(--d, 0ms);
+  }
+  .landing-wave i {
+    animation: landing-wave 0.9s ease-in-out infinite alternate;
+    animation-delay: calc(var(--i) * -70ms);
+  }
+
+  /* Revealed on scroll. */
+  .landing-motion [data-reveal] {
+    transition:
+      opacity 0.9s var(--landing-ease),
+      transform 0.9s var(--landing-ease),
+      scale 1.1s var(--landing-ease);
+    transition-delay: var(--d, 0ms);
+  }
+  .landing-motion [data-reveal="rise"]:not(.is-in) {
+    opacity: 0;
+    transform: translateY(56px);
+  }
+  .landing-motion [data-reveal="left"]:not(.is-in) {
+    opacity: 0;
+    transform: translate(120px, 30px) rotate(0deg);
+  }
+  .landing-motion [data-reveal="right"]:not(.is-in) {
+    opacity: 0;
+    transform: translate(-120px, 30px) rotate(0deg);
+  }
+  .landing-motion [data-reveal="settle"]:not(.is-in) {
+    scale: 1.07;
+  }
+  .landing-motion [data-reveal="glass"]:not(.is-in) {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  /* A hairline that draws itself from the left. */
+  .landing-motion [data-reveal="line"] {
+    transform-origin: left;
+    transition: transform 0.7s var(--landing-ease);
+    transition-delay: var(--d, 0ms);
+  }
+  .landing-motion [data-reveal="line"]:not(.is-in) {
+    transform: scaleX(0);
+  }
+
+  .landing-nav {
+    transition: transform 0.3s ease;
+  }
+  .landing-nav[data-hidden="true"] {
+    transform: translateY(-120%);
+  }
+
+  .landing-faq > div {
+    transition: grid-template-rows 0.35s var(--landing-ease);
+  }
+}
+
+/* The FAQ answer opens by height. */
+.landing-faq > div {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+.landing-faq[data-open="true"] > div {
+  grid-template-rows: 1fr;
+}
+.landing-faq > div > div {
+  overflow: hidden;
+}

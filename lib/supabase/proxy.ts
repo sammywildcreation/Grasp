@@ -36,7 +36,7 @@ async function verifyClaims(supabase: SupabaseClient) {
 }
 
 /** Routes a signed-out visitor may see. Everything else needs a session. */
-const PUBLIC_PATHS = ["/", "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth/callback", "/styleguide"];
+const PUBLIC_PATHS = ["/", "/welcome", "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth/callback", "/styleguide"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(
