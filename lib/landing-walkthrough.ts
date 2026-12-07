@@ -6,8 +6,8 @@
  * agree, as it does for the sample document.
  *
  * THE RECORDING (7 Dec 2026) was made on the live app with a demo account and the sample PDF: every screen in it is the product
- * doing the real thing (a real upload, summary, quiz, deck and transcription). It is narrated by a synthetic voice (Kokoro), and
- * `walkthrough.vtt` carries the same words as captions. LANDING.md says how it was made and what in it was helped along.
+ * doing the real thing (a real upload, summary, quiz, deck and transcription). It is narrated by Sam himself, and each cut's
+ * `.vtt` carries the words he says as captions. LANDING.md says how it was made and what in it was helped along.
  * If a cut is made again, its `starts` and `length` below have to follow it, and its captions file with them.
  */
 export const WALKTHROUGH_READY = true;
@@ -36,16 +36,16 @@ export const WALKTHROUGH: { desktop: WalkthroughCut; phone: WalkthroughCut } = {
     mp4: "/landing/walkthrough.mp4",
     poster: "/landing/walkthrough-poster.jpg",
     captions: "/landing/walkthrough.vtt",
-    length: 111,
-    starts: [0, 12.53, 30.5, 47.8, 65.83, 82.4],
+    length: 115,
+    starts: [0, 14.9, 33.5, 50.8, 68.83, 85.4],
   },
   phone: {
     webm: "/landing/walkthrough-phone.webm",
     mp4: "/landing/walkthrough-phone.mp4",
     poster: "/landing/walkthrough-phone-poster.jpg",
     captions: "/landing/walkthrough-phone.vtt",
-    length: 114,
-    starts: [0, 11.8, 28.73, 48.33, 69.6, 84.27],
+    length: 120,
+    starts: [0, 14.9, 33.5, 53.53, 74.8, 89.47],
   },
 };
 

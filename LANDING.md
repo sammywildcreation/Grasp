@@ -53,10 +53,10 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 ## The walkthrough
 
 **Recorded 7 Dec 2026 and switched on** (`WALKTHROUGH_READY` is `true`). Six chapters, narrated, with captions, in **two cuts**:
-- **desktop**, 1 minute 51 seconds, 1728 by 1080: `walkthrough.webm` (6.8 MB), `walkthrough.mp4` (7.9 MB),
+- **desktop**, 1 minute 56 seconds, 1728 by 1080: `walkthrough.webm` (7.0 MB), `walkthrough.mp4` (8.5 MB),
   `walkthrough-poster.jpg`, `walkthrough.vtt`;
-- **phone**, 1 minute 54 seconds, 780 by 1688, recorded on the app's phone layout at 390 wide: `walkthrough-phone.webm`
-  (5.6 MB), `walkthrough-phone.mp4` (6.5 MB), `walkthrough-phone-poster.jpg`, `walkthrough-phone.vtt`.
+- **phone**, 2 minutes, 780 by 1688, recorded on the app's phone layout at 390 wide: `walkthrough-phone.webm`
+  (6.0 MB), `walkthrough-phone.mp4` (7.0 MB), `walkthrough-phone-poster.jpg`, `walkthrough-phone.vtt`.
 
 A screen narrower than 640px plays the phone cut in an upright box (74 per cent of the screen's height at most); anything wider
 plays the desktop cut. Both have the same six chapters and the same narration; each has its own chapter times
@@ -77,7 +77,15 @@ transcribed and divided into chapters.
 - **Read aloud:** the recording browser has no speech voices, so the app's read-aloud was fed the word timings a voice would
   send. The highlighting is the app's own; no reading voice is heard in the film.
 - **The microphone** was fed a 29-second two-voice "planning meeting" generated for this, which the app really transcribed.
-- **The narration** is a synthetic voice (Kokoro, the "af_heart" voice). Sam had not picked one of the four samples when it was cut.
+- **The narration is Sam's own voice** (7 Dec 2026). He sent two takes of the 20-line script. Take 2 is the base (a quieter
+  room and a steadier pace); two lines come from take 1 because take 2 stumbled on them ("…the page behind the right one"
+  and "…divides it into chapters"). Where he said a line twice, the later take is used. The recordings were cleaned (rumble
+  and steady background noise down, level evened), each line was cut out by its words, pauses longer than half a second
+  inside a line were shortened, and every line was brought to the same loudness. Both films were then re-timed to his pace:
+  where his line outlasts the picture, a fast-forwarded wait runs longer or the chapter's last frame is held (3 seconds at
+  most). The finished voice track was transcribed back and compared with the script: 187 of 187 words. **Two captions follow
+  what he says and not the script:** "a six-page guide to measure social impact" and "it saves to your library".
+  **Nobody has listened to the result yet: it was checked by transcription, level and peaks, not by ear.**
 
 **The player** never starts by itself (it has a voice), shows the browser's own controls once started, and the chapter list
 follows the film and jumps on a press. Seen working in Chrome at 1440 and 390: it plays, the captions load (20 cues), a chapter
@@ -96,8 +104,8 @@ reveal is on a wrapper outside the swapped part now, and a test pins that there 
 **Not built:** starting by itself when the section comes into view, and stills per chapter. To cut one again: its `starts` and
 `length` in `lib/landing-walkthrough.ts` have to follow the new film, and its captions file with them.
 
-**The voice is being replaced with Sam's own** (asked 7 Dec 2026). He has the 20-line script; when his recording arrives each
-line is cut from it and both cuts are re-timed to it. Until then the synthetic voice stays.
+To change a line of the narration: Sam records that line again, it replaces the line's file, and both films are cut and
+encoded again from the same takes (the pictures do not need recording again).
 
 ## Where the build departs from the frame, and why
 
@@ -141,7 +149,7 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 
 ## Still open
 
-- **The narrator's voice.** Sam is recording his own; the film uses a synthetic one until it arrives.
+- **The narration has not been listened to** (above). Sam to play both films once.
 - **The demo account** (`balosammy+graspdemo@gmail.com`) is still on the live project with the sample PDF and one recording in it.
 - There is no v4 frame at phone width: the phone layout is the build's own.
 - Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
