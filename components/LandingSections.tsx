@@ -61,7 +61,7 @@ const NAV = [
 export function LandingNav() {
   return (
     <header className="landing-nav sticky top-3 z-40 mx-auto w-full max-w-[1120px] px-1 sm:top-5">
-      <div className="flex items-center justify-between gap-3 rounded-full border border-stroke-soft-200 bg-bg-white-0/90 py-2 pl-4 pr-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] backdrop-blur">
+      <div className="flex items-center justify-between gap-2 rounded-full border border-stroke-soft-200 bg-bg-white-0/90 py-2 pl-3 pr-2 sm:gap-3 sm:pl-4 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] backdrop-blur">
         <Link href="/" className="flex items-center gap-2" aria-label="Grasp">
           <Logo className="size-8" />
           <span className="landing-title text-cal-xl text-text-strong-950">Grasp</span>
@@ -77,11 +77,11 @@ export function LandingNav() {
             </a>
           ))}
         </nav>
-        <div className="flex items-center gap-1.5">
-          <Link href="/login" className="hidden rounded-full px-4 py-2.5 text-ui-label text-text-strong-950 transition-colors hover:bg-hover-weak sm:block">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+          <Link href="/login" className="flex min-h-11 items-center rounded-full px-2.5 text-ui-label text-text-strong-950 transition-colors hover:bg-hover-weak sm:px-4">
             Sign in
           </Link>
-          <Link href="/register" className={`${primary} min-h-11 px-5 text-ui-label`}>
+          <Link href="/register" className={`${primary} min-h-11 px-4 text-ui-label sm:px-5`}>
             Get started
           </Link>
         </div>

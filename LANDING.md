@@ -3,7 +3,7 @@
 Built 7 Dec 2026 on the `landing-page` branch. **It now follows the Figma frame "Grasp — One-page landing v4"**
 (file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review", node `6451:3935`): Sam's own edit of v3, which was v2 with two
 reviewers' proposals applied. It was first built from v2 (`6421:3839`); see "v4" below for what changed.
-**Built; seen in a real Chrome at eleven widths from 360 to 1440 in light, and at 1440 in dark. Never opened on a handset,
+**Built; seen in a real Chrome at eleven widths from 360 to 1440. The page is LIGHT ONLY (below). Never opened on a handset,
 never in Safari or Firefox, never deployed. THE WALKTHROUGH RECORDING DOES NOT EXIST YET: do not merge this to production until it
 does (see "The walkthrough").**
 
@@ -30,7 +30,7 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 - `public/landing/*.jpg`: six photographs. **They were generated with Figma's image tool; the people in them are not real.**
   (The hand-held phone and the lecturer went with the sections that used them.)
 - `public/landing/cards/*.svg`: the seven drawings in the hero cards, **exported from the v4 frame as Sam drew them**. They are
-  files with their own colours, so they do not change with the theme: a white page stays white on the dark well.
+  files with their own colours, which is right for a page that has one theme.
 
 ## v4: what changed from the first build (7 Dec 2026)
 
@@ -94,10 +94,16 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 5. **"Get started" is white on orange on this page** (v4, 7 Dec: Sam changed it back from the dark ink v3 had). It is 3.16:1,
    below the 4.5:1 the product holds its text to. It is this page's ruling only: the product's buttons keep `text/on-primary`.
 
+6. **The landing page is light only** (7 Dec). Its root carries `light`, the scope that holds the light tokens, so a visitor who
+   chose dark inside the product still gets the page as drawn. The product's own theme is untouched. Seen with a stored dark
+   theme: the page, the hero, a card and the FAQ all compute to their light colours.
+7. **"Sign in" is in the header on a phone too** (7 Dec). At 360 the bar holds the logo, Sign in and Get started with room to
+   spare; at 320, below the product's floor, Get started runs 13px past the bar's edge.
+
 ## Still open
 
 - **The walkthrough recording** (above). Who records it is not settled.
-- **A phone header has no "Sign in"**, and there is no v4 frame at phone width: the phone layout is the build's own.
+- There is no v4 frame at phone width: the phone layout is the build's own.
 - Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
 - "Grasp runs in your phone's browser" is said on the page.
 - Inside the showcase and phone mocks, the frame still draws the older app screens (Search, Projects, the ask box). The build's mocks do not.
@@ -133,7 +139,6 @@ its frame) never reports that it has come into view, so it must not be watched i
 - No sideways overflow at 360, 390, 480, 640, 768, 820, 900, 1024, 1100, 1280 or 1440. No console errors.
 - Measured against v4 at 1440: the seven cards sit within 2px of the frame's positions; "How it works" is 904px tall (frame 904),
   Features 1714 (1727), Trust 485 (476), the FAQ 661 (659). The quiz, the flashcard and an FAQ row were pressed and answered.
-  Under reduced motion nothing animates and nothing is hidden. The dark theme was looked at for the hero, How it works, Features,
-  Trust and the FAQ.
+  Under reduced motion nothing animates and nothing is hidden.
 - **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); a handset; Safari and Firefox (`inert`, `animation-timeline`); the reveals under a real
   slow connection; a deployed build; a screen reader. There are no tests of the landing components themselves.

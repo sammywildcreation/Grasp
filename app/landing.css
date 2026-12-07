@@ -5,6 +5,7 @@
    radius scale stops short of at 18. They are declared once, below, so one edit moves all of them. */
 
 .landing {
+  color-scheme: light; /* The page is light only: its root also carries `.light`. */
   --landing-radius-section: 32px;
   --landing-radius-card: 24px;
   --landing-ease: cubic-bezier(0.16, 1, 0.3, 1);
