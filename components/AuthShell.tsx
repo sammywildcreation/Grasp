@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Logo } from "./Logo";
 import { AuthCarousel } from "./AuthCarousel";
 
@@ -26,16 +27,22 @@ import { AuthCarousel } from "./AuthCarousel";
  * redrawn by hand. Its heading and body are real text on top of it, so they
  * stay selectable and readable to a screen reader instead of being baked into
  * the image.
+ *
+ * **The logo and the name are a link to `/` (Sam, 7 Dec 2026).** Everyone on these screens is signed out, and for a signed-out
+ * visitor `/` is the landing page, so the mark is the way back to it. (Someone who signs in meanwhile and presses it is sent on
+ * to Home by the proxy, which is right too.) The link hugs the mark and the name; the row around it is not clickable.
  */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-dvh bg-bg-white-0 sm:h-auto sm:min-h-dvh sm:gap-3 sm:p-3">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex shrink-0 items-center gap-2.5 px-5 pt-4 pb-2 sm:p-5">
-          <Logo />
-          <span className="text-body-large font-semibold leading-5 text-text-strong-950">
-            Grasp
-          </span>
+        <div className="flex shrink-0 items-center px-5 pt-4 pb-2 sm:p-5">
+          <Link href="/" className="flex items-center gap-2.5 rounded-10">
+            <Logo />
+            <span className="text-body-large font-semibold leading-5 text-text-strong-950">
+              Grasp
+            </span>
+          </Link>
         </div>
 
         {/* Scrolls under the header below sm; at sm and up the page grows
