@@ -439,7 +439,7 @@ export function LandingHow() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
         <h2 data-reveal="head" className="landing-title text-cal-4xl sm:text-cal-5xl lg:text-[56px] lg:leading-[60px]">How it works</h2>
         <p className="max-w-[440px] text-body text-surface-inverse-text/60 sm:text-onest-regular-md">
-          A 90-second walkthrough on a six-page sample PDF, one feature at a time. It has captions and no sound.
+          A walkthrough of the app on a six-page sample PDF, one feature at a time, with a voice and captions.
         </p>
       </div>
       <LandingWalkthrough still={<LandingAppMock />} />

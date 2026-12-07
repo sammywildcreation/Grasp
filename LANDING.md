@@ -56,7 +56,8 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 app picture under a scrim, the play control is drawn as designed but DISABLED, and the chapters are a list, not buttons. To turn
 it on: put `walkthrough.webm`, `walkthrough.mp4` and `walkthrough-poster.jpg` in `public/landing/`, set the chapter start times
 to the real cut, and set the flag. A test fails if the flag is on with a file missing, or a recording is in the repo with the
-flag off. The recording is meant to be silent (the element is `muted`); its captions are the chapter sentences on the page.
+flag off. **The recording is narrated (Sam, 7 Dec 2026)**, so it never starts by itself and it carries a captions track
+(`walkthrough.vtt`) of the same words; the chapter sentences stay on the page for anyone who never presses play.
 **Not built:** autoplay when the section comes into view, a second recording at phone size (a desktop recording at 326px wide
 is unreadable), and stills per chapter. **Never played: the player has not run with a real file.**
 

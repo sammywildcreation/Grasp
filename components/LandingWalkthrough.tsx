@@ -7,9 +7,10 @@ import { WALKTHROUGH, WALKTHROUGH_CHAPTERS, WALKTHROUGH_READY, chapterAt, clock 
 /**
  * The walkthrough player and its chapters ("How it works"), from the Figma frame "Grasp — One-page landing v4".
  *
- * The recording is silent and its captions are the chapter sentences, which are on the page whether or not anything plays, so the
- * section explains the product to someone who never presses play. Until the recording exists (`WALKTHROUGH_READY`), the picture is
- * the still passed in, the play control is disabled and the chapters are a list, not buttons: there is nothing to jump in.
+ * The recording has a voice, so it never starts by itself: it plays when someone presses play or a chapter. It carries a captions
+ * track of the same words, and the chapter sentences are on the page whether or not anything plays, so the section explains the
+ * product to someone who never presses play. Without a recording (`WALKTHROUGH_READY` false) the picture is the still passed in,
+ * the play control is disabled and the chapters are a list, not buttons: there is nothing to jump in.
  */
 export function LandingWalkthrough({ still }: { still: ReactNode }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -37,7 +38,6 @@ export function LandingWalkthrough({ still }: { still: ReactNode }) {
             className="size-full object-cover"
             poster={WALKTHROUGH.poster}
             preload="none"
-            muted
             playsInline
             controls={started}
             onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
@@ -45,6 +45,7 @@ export function LandingWalkthrough({ still }: { still: ReactNode }) {
           >
             <source src={WALKTHROUGH.webm} type="video/webm" />
             <source src={WALKTHROUGH.mp4} type="video/mp4" />
+            <track kind="captions" src={WALKTHROUGH.captions} srcLang="en" label="English" default />
           </video>
         ) : (
           <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">

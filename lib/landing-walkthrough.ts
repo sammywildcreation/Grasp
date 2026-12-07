@@ -12,6 +12,8 @@ export const WALKTHROUGH = {
   webm: "/landing/walkthrough.webm",
   mp4: "/landing/walkthrough.mp4",
   poster: "/landing/walkthrough-poster.jpg",
+  /** The narration's words, timed, for anyone who cannot hear it or has the sound off. */
+  captions: "/landing/walkthrough.vtt",
   /** Seconds. Shown on the play control before the file has loaded. */
   length: 90,
 } as const;
