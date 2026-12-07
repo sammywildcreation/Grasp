@@ -4,8 +4,7 @@ Built 7 Dec 2026 on the `landing-page` branch. **It now follows the Figma frame 
 (file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review", node `6451:3935`): Sam's own edit of v3, which was v2 with two
 reviewers' proposals applied. It was first built from v2 (`6421:3839`); see "v4" below for what changed.
 **Built; seen in a real Chrome at eleven widths from 360 to 1440. The page is LIGHT ONLY (below). Never opened on a handset,
-never in Safari or Firefox, never deployed. THE WALKTHROUGH RECORDING DOES NOT EXIST YET: do not merge this to production until it
-does (see "The walkthrough").**
+never in Safari or Firefox, never deployed. The walkthrough is recorded and switched on (see "The walkthrough").**
 
 This file is the record for the landing page so that `CLAUDE.md` did not have to change on a side branch.
 
@@ -40,6 +39,7 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
   Record, Paste. Each card is placed by its centre, from the frame's own positions and tilts (14, 9, 4 and 0 degrees). Below
   1100px the two outer cards go; below 760px the notes are the short ones (a phone has about 90px of clear text per card).
 - **How it works** is a dark section with the walkthrough and six chapters. It replaced the three written steps.
+  Its poster is a frame of the real app, not the drawn mock.
 - **Features** is the four tiles (summary, quiz, flashcards, record) under "Try a question and a card", then four smaller
   ones ("Also in Grasp") and a Get started button. The mock video player is gone: the walkthrough is the page's one player.
 - **Trust** is dark, three numbered columns on hairlines; the third is now "Keeps going if you close the tab".
@@ -52,14 +52,38 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 
 ## The walkthrough
 
-`WALKTHROUGH_READY` in `lib/landing-walkthrough.ts` is `false`: **there is no recording.** Until there is, the section shows the
-app picture under a scrim, the play control is drawn as designed but DISABLED, and the chapters are a list, not buttons. To turn
-it on: put `walkthrough.webm`, `walkthrough.mp4` and `walkthrough-poster.jpg` in `public/landing/`, set the chapter start times
-to the real cut, and set the flag. A test fails if the flag is on with a file missing, or a recording is in the repo with the
-flag off. **The recording is narrated (Sam, 7 Dec 2026)**, so it never starts by itself and it carries a captions track
-(`walkthrough.vtt`) of the same words; the chapter sentences stay on the page for anyone who never presses play.
-**Not built:** autoplay when the section comes into view, a second recording at phone size (a desktop recording at 326px wide
-is unreadable), and stills per chapter. **Never played: the player has not run with a real file.**
+**Recorded 7 Dec 2026 and switched on** (`WALKTHROUGH_READY` is `true`). 1 minute 51 seconds, six chapters, narrated, with
+captions. Files in `public/landing/`: `walkthrough.webm` (6.8 MB, VP9 and Opus), `walkthrough.mp4` (7.9 MB, H.264 and AAC),
+`walkthrough-poster.jpg`, `walkthrough.vtt`. The picture is 1728 by 1080.
+
+**What is real.** It was recorded on the live app (`graspapp.vercel.app`) signed in as a demo account made for it
+(`balosammy+graspdemo@gmail.com`, shown name Samuel Balogun), on the shipped sample PDF. Every result on screen is the product's
+own: a real upload, a real summary with its page numbers, a real quiz and deck, a real search, and a real recording that the app
+transcribed and divided into chapters.
+
+**What was helped along, so nobody is misled about how it was made:**
+- **The pointer is drawn.** The recording browser has no visible pointer, so one is drawn on the page and follows the real mouse.
+- **The account's email is replaced on screen** with `samuel@example.com`. Nothing else on screen is altered.
+- **Waits are fast-forwarded** (the upload, the summary, quiz and deck being written, the recording itself, transcription), and
+  some stretches run 5 to 50 per cent fast. Nothing is reordered within a chapter.
+- **The zoom** is a camera move added at recording time.
+- **Read aloud:** the recording browser has no speech voices, so the app's read-aloud was fed the word timings a voice would
+  send. The highlighting is the app's own; no reading voice is heard in the film.
+- **The microphone** was fed a 29-second two-voice "planning meeting" generated for this, which the app really transcribed.
+- **The narration** is a synthetic voice (Kokoro, the "af_heart" voice). Sam had not picked one of the four samples when it was cut.
+
+**The player** never starts by itself (it has a voice), shows the browser's own controls once started, and the chapter list
+follows the film and jumps on a press. Seen working in Chrome at 1440 and 390: it plays, the captions load (20 cues), a chapter
+press lands on its time. **Not seen:** Safari or Firefox, a real phone, a slow connection.
+
+**The gate was changed for it.** `proxy.ts` now leaves `landing/` alone. Before, a signed-out visitor was redirected to `/login`
+for the `.webm`, the `.mp4` and the `.vtt` (only image extensions were let through), so the film would never have loaded for
+the people the page is for. A test holds it, and checks pages are still gated. **This is the one change outside the landing
+page's own files; mind it when merging.**
+
+**Not built:** a second cut at phone size (on a phone the desktop recording is small, though it can go full screen), starting
+by itself when the section comes into view, and stills per chapter. To cut it again: the chapter starts and `length` in
+`lib/landing-walkthrough.ts` have to follow the new film, and the captions file with them.
 
 ## Where the build departs from the frame, and why
 
@@ -103,7 +127,8 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 
 ## Still open
 
-- **The walkthrough recording** (above). Who records it is not settled.
+- **The narrator's voice.** Four samples went to Sam; the film uses the first until he says which.
+- **The demo account** (`balosammy+graspdemo@gmail.com`) is still on the live project with the sample PDF and one recording in it.
 - There is no v4 frame at phone width: the phone layout is the build's own.
 - Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
 - "Grasp runs in your phone's browser" is said on the page.
