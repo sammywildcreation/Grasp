@@ -20,10 +20,10 @@ export function isStyleguidePath(pathname: string): boolean {
 }
 
 /**
- * Where `/` sends a visitor. The root has no page of its own: a signed-in
- * visitor goes to Home, anyone else (including a deployment with no auth
- * configured) goes to the sign-in screen.
+ * What `/` does (Sam, 7 Dec 2026). The root is the landing page for anyone without a session (a deployment with no auth
+ * configured included: the page needs nothing from a session). A signed-in visitor goes straight to Home, as they always
+ * have. `null` means "render the page, no redirect".
  */
-export function rootDestination(signedIn: boolean): "/home" | "/login" {
-  return signedIn ? "/home" : "/login";
+export function rootDestination(signedIn: boolean): "/home" | null {
+  return signedIn ? "/home" : null;
 }

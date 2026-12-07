@@ -18,6 +18,10 @@ export const config = {
     // the RSC chunk routes were matching, so the auth check ran on every hot
     // reload and every code chunk. Those are not navigations and carry no
     // session decision.
-    "/((?!_next/|favicon.ico|icons/|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2|ico|txt)$).*)",
+    //
+    // landing/ is the landing page's own files (public/landing). Its walkthrough is a .webm, an .mp4 and a .vtt, none of
+    // which the extension list below lets through, so a signed-out visitor was sent to /login for the video: the very
+    // person the page is for (found 7 Dec 2026 by fetching them signed out).
+    "/((?!_next/|favicon.ico|icons/|brand/|landing/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2|ico|txt)$).*)",
   ],
 };

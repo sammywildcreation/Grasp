@@ -133,6 +133,46 @@ running, say so and wait for an answer.
 
 ---
 
+## The landing page (7 Dec 2026, Sam's rulings). LIVE at `/`
+
+**`LANDING.md` is the full record** (what was built, where it departs from the frame, how the walkthrough was recorded, what
+was and was not proved). This section is what anyone touching the rest of the product needs to know.
+
+- **`/` is the landing page for a visitor with no session.** A signed-in visitor still goes straight to Home
+  (`rootDestination` in `lib/route-gate.ts`; the proxy redirects only when it answers `/home`). The page reads no cookies and no
+  headers, so it is prerendered as static. There is no `/welcome`.
+- **Built from the Figma frame "Grasp — One-page landing v4"** (file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review",
+  node `6451:3935`), Sam's own edit of a reviewed v3. Order: hero, showcase, audience, How it works (the walkthrough), Features,
+  phones, Trust, FAQ, closing.
+- **Files:** `app/page.tsx`, `app/landing.css`, `components/Landing*.tsx`, `lib/landing-walkthrough.ts` (and its test),
+  `public/landing/`. Nothing else in the product imports them.
+- **FOUR THINGS THIS PAGE DOES THAT THE PRODUCT DOES NOT, each ruled by Sam for this page only. Do not carry them into the app,
+  and do not "fix" them here:**
+  1. **It is light only.** Its root carries `.light`, so a visitor who chose dark inside the product still gets the page as
+     drawn. This is a third use of `.light` outside the style guide (the second is the theme thumbnails in Settings).
+  2. **"Get started" is WHITE on `fill/primary`** (3.16:1), as the frame draws it. Everywhere else the rule stands: nothing white
+     on orange at body size, `text/on-primary` on the product's buttons. The class is `text-surface-inverse-text`, the token
+     that is white in both themes.
+  3. **Every Cal Sans heading is weight 600.** Figma's one cut of Cal Sans is heavier than this font file's 400. The product's
+     screens keep the ramp's 400.
+  4. **Sizes off the scales:** the hero line up to 104px (the ramp stops at 72) and radii of 32 and 24 (the scale stops at 18),
+     declared once at the top of `landing.css`.
+- **The gate leaves `landing/` alone** (`proxy.ts`, the matcher). The walkthrough is a `.webm`, an `.mp4` and a `.vtt`, and the
+  matcher's extension list lets only images through, so a signed-out visitor was being sent to `/login` for the video. **If a
+  public page ever needs another kind of file from `public/`, it meets the same wall:** put it under `landing/` or add its
+  folder to the matcher, and fetch it signed out to prove it. A test holds this one (`lib/landing-walkthrough.test.mjs`).
+- **The walkthrough ("How it works")** is a recording of the live app in six chapters, narrated by Sam, in two cuts: a desktop
+  one and one recorded on the phone layout, which a screen narrower than 640px plays in an upright box. It never starts by
+  itself, and carries captions. `WALKTHROUGH_READY` is the switch; a test fails unless the switch and all eight files agree.
+  **The recording tools and the raw takes are not in this repo:** they lived in the session that made them. A new cut means
+  recording again (LANDING.md says what the film shows and what was helped along).
+- **The page's copy follows the product's rules:** "source" for the thing Grasp works on, professional examples from the sample
+  document, a link is a web page (nothing says YouTube), nothing offers to answer questions about a source, the file line is
+  "PDF, DOCX or TXT, up to 20MB.", no prices, no testimonials, no Privacy or Terms link until those pages exist. **If the
+  product changes one of those facts, this page says the old thing until someone changes it too.**
+- **Not proved:** a real handset, Safari and Firefox, a slow connection, a screen reader. Chrome only, at eleven widths from 360
+  to 1440.
+
 ## Mobile
 
 Decided screen by screen in Figma against real frames. Not open to
@@ -1211,7 +1251,8 @@ it needs no border to read against the page.
   function is `proxy`.
 - **Routes**: `/login`, `/register`, `/verify` are the auth group; the app lives
   at `/home` behind an `(app)` group that is `force-dynamic`. `/` is still the
-  Phase 0 stub and `/styleguide` still exists.
+  Phase 0 stub and `/styleguide` still exists. **SUPERSEDED 7 Dec 2026: `/` is the
+  landing page for anyone without a session. See "The landing page" near the top.**
 - **Auth inputs are not product inputs.** The frames draw them on `bg/white-0`
   with a border at radius 10 and a leading icon. `AuthField` is separate from
   `Input` on purpose.
