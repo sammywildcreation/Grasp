@@ -36,7 +36,7 @@ async function verifyClaims(supabase: SupabaseClient) {
 }
 
 /** Routes a signed-out visitor may see. Everything else needs a session. */
-const PUBLIC_PATHS = ["/", "/welcome", "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth/callback", "/styleguide"];
+const PUBLIC_PATHS = ["/", "/login", "/register", "/verify", "/forgot-password", "/reset-password", "/auth/callback", "/styleguide"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(
@@ -67,12 +67,7 @@ export async function updateSession(request: NextRequest) {
   // the app shell can render. Send protected routes to /login, which says so,
   // rather than letting them 500 with a generic server error.
   if (!isSupabaseConfigured()) {
-    if (request.nextUrl.pathname === "/") {
-      const redirect = request.nextUrl.clone();
-      redirect.pathname = rootDestination(false);
-      redirect.search = "";
-      return NextResponse.redirect(redirect);
-    }
+    // "/" is public and needs no session, so with no auth configured the landing page renders as it does for any signed-out visitor.
     if (!isPublic(request.nextUrl.pathname)) {
       const redirect = request.nextUrl.clone();
       redirect.pathname = "/login";
@@ -137,10 +132,14 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (pathname === "/") {
-    const redirect = request.nextUrl.clone();
-    redirect.pathname = rootDestination(Boolean(user));
-    redirect.search = "";
-    return NextResponse.redirect(redirect);
+    // Signed in: straight to Home, unchanged. Signed out: no redirect, the landing page renders.
+    const destination = rootDestination(Boolean(user));
+    if (destination) {
+      const redirect = request.nextUrl.clone();
+      redirect.pathname = destination;
+      redirect.search = "";
+      return NextResponse.redirect(redirect);
+    }
   }
 
   if (user && (pathname === "/login" || pathname === "/register")) {

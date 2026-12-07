@@ -23,7 +23,7 @@ import {
  * - The examples are the sample document's and other professional subjects, never school science.
  * - A link is "a link", read as a web page. Nothing says YouTube, and the FAQ says what a video page gives.
  * - Nothing offers to answer questions about a source, and nothing says a transcript can be edited (neither is built).
- * - The file line is the product's own: "PDF, DOCX or TXT, up to 20MB."
+ * - The line about file types is the product's own: "PDF, DOCX or TXT, up to 20MB."
  * - The footer has no Privacy or Terms link: there are no such pages yet, and a link that opens nothing is not shipped.
  */
 
@@ -59,7 +59,7 @@ export function LandingNav() {
   return (
     <header className="landing-nav sticky top-3 z-40 mx-auto w-full max-w-[1120px] px-1 sm:top-5">
       <div className="flex items-center justify-between gap-3 rounded-full border border-stroke-soft-200 bg-bg-white-0/90 py-2 pl-4 pr-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.18)] backdrop-blur">
-        <Link href="/welcome" className="flex items-center gap-2" aria-label="Grasp">
+        <Link href="/" className="flex items-center gap-2" aria-label="Grasp">
           <Logo className="size-8" />
           <span className="landing-title text-cal-xl text-text-strong-950">Grasp</span>
         </Link>
@@ -153,7 +153,7 @@ export function LandingShowcase() {
   return (
     <section className="landing-section overflow-hidden bg-surface-inverse px-4 py-16 text-surface-inverse-text sm:px-12 sm:py-24">
       <div className="mx-auto flex max-w-[760px] flex-col items-center gap-5 text-center">
-        <h2 data-reveal="head" className="landing-title text-cal-4xl sm:text-cal-5xl lg:text-cal-7xl">Grasp works beside the file you&apos;re reading</h2>
+        <h2 data-reveal="head" className="landing-title text-cal-4xl sm:text-cal-5xl lg:text-cal-7xl">Grasp works beside the source you&apos;re reading</h2>
         <p className="max-w-[560px] text-body text-surface-inverse-text/75 sm:text-onest-regular-md">
           Ask for a summary, a quiz or flashcards from the panel next to your document. Grasp keeps writing while you read.
         </p>
@@ -317,7 +317,7 @@ const MORE: { icon: IconName; title: string; body: string }[] = [
 export function LandingTools() {
   return (
     <section id="features" className={`${section} flex scroll-mt-24 flex-col gap-10 sm:gap-14`}>
-      <SectionHead title="Four ways to work through a file">Two of them you can try here: pick an answer, turn the card.</SectionHead>
+      <SectionHead title="Four ways to work through a source">Two of them you can try here: pick an answer, turn the card.</SectionHead>
       <div className="landing-stagger grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Tile
           className="lg:col-span-7"
@@ -329,7 +329,7 @@ export function LandingTools() {
             <LandingSummaryPoints />
           </div>
         </Tile>
-        <Tile className="lg:col-span-5" title="A quiz written from your file" body="Choose how many questions. Each answer comes with the page behind it.">
+        <Tile className="lg:col-span-5" title="A quiz written from your source" body="Choose how many questions. Each answer comes with the page behind it.">
           <LandingQuizDemo />
         </Tile>
         <Tile
@@ -419,7 +419,7 @@ export function LandingTools() {
 }
 
 const STEPS = [
-  { title: "Add a file", body: "Upload a PDF, add a recording or paste a link. Grasp saves it to your library before it does anything else." },
+  { title: "Add a source", body: "Upload a PDF, add a recording or paste a link. Grasp saves it to your library before it does anything else." },
   { title: "Pick a tool", body: "Choose a summary, a quiz or flashcards. It keeps writing if you close the tab." },
   { title: "Come back to it", body: "Open the deck when cards are due. The ones you missed come first." },
 ];
@@ -430,7 +430,7 @@ export function LandingSteps() {
       <div className="flex flex-col gap-6">
         <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">How it works</h2>
         <p className="text-body text-text-sub-600 sm:text-onest-regular-md">
-          Most of the work happens once, when you add a file. After that it&apos;s a few minutes with your cards.
+          Most of the work happens once, when you add a source. After that it&apos;s a few minutes with your cards.
         </p>
         <div className="landing-card relative mt-2 aspect-square overflow-hidden bg-bg-weak-50">
           <Photo src="/landing/phone.jpg" alt="A hand holding a phone that shows a Grasp summary" />
@@ -490,7 +490,7 @@ export function LandingPhones() {
 
 const TRUST = [
   { title: "Saved first", body: "Uploads and recordings go to your library before anything else happens." },
-  { title: "Retry, don't restart", body: "If a step fails, your file is still there. Try again without uploading it twice." },
+  { title: "Retry, don't restart", body: "If a step fails, your source is still there. Try again without uploading it twice." },
   { title: "Every answer has a page", body: "Summaries, questions and cards link back to the page they came from, so you can check them." },
 ];
 
@@ -515,7 +515,7 @@ export function LandingFaq() {
     <section id="faq" className={`${section} grid scroll-mt-24 grid-cols-1 gap-8 lg:grid-cols-[420px_1fr] lg:gap-16`}>
       <div className="flex flex-col gap-4">
         <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl">Common questions</h2>
-        <p className="text-body text-text-sub-600 sm:text-onest-regular-md">Short answers about files, accuracy and flashcards.</p>
+        <p className="text-body text-text-sub-600 sm:text-onest-regular-md">Short answers about sources, accuracy and flashcards.</p>
       </div>
       <div className="landing-stagger flex flex-col gap-3">
         <LandingFaqItem question="What can I add?" defaultOpen>
@@ -540,8 +540,8 @@ export function LandingFaq() {
           upload the file.
         </LandingFaqItem>
         <LandingFaqItem question="What if an upload fails?">
-          If the connection drops, you can try again without choosing the file a second time. A file that has uploaded stays in
-          your library even if a later step fails.
+          If the connection drops, you can try again without choosing the file a second time. A source that has uploaded stays
+          in your library even if a later step fails.
         </LandingFaqItem>
       </div>
     </section>
@@ -554,7 +554,7 @@ export function LandingClosing() {
       <div className="flex flex-col gap-6 px-2 pt-8 sm:px-8 lg:px-12 lg:py-10">
         <h2 data-reveal="head" className="landing-title text-cal-4xl text-text-strong-950 sm:text-cal-5xl lg:text-cal-7xl">What do you need to know by Friday?</h2>
         <p className="max-w-[440px] text-body text-text-sub-600 sm:text-onest-regular-md">
-          Add the file and have a summary, a quiz or a deck to work from today.
+          Add a source and have a summary, a quiz or a deck to work from today.
         </p>
         <div className="flex flex-col items-start gap-4">
           <Link href="/register" className={`${primary} min-h-14 w-full px-8 text-onest-semibold-sm sm:w-auto`}>

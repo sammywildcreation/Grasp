@@ -9,14 +9,18 @@ This file is the record for the landing page so that `CLAUDE.md` did not have to
 
 ## Where it lives
 
-- **`/welcome`, not `/`.** The root keeps its rule (a signed-in visitor goes to Home, anyone else to sign-in,
-  `lib/route-gate.ts`). **Whether `/` should show this page to a signed-out visitor is Sam's decision and is not made here.**
-- `/welcome` was added to `PUBLIC_PATHS` in `lib/supabase/proxy.ts`. That one word is the only change to an existing file.
+- **`/` is the landing page for anyone without a session (Sam, 7 Dec 2026).** A signed-in visitor still goes straight to Home.
+  `rootDestination(false)` is `null` ("render the page"), `app/page.tsx` is the page, and a deployment with no auth configured
+  shows it too. This is the same change the parked branch made on 1 Dec; `lib/route-gate.test.mjs` moved with it on purpose.
+- **There is no `/welcome`.** The page was built there first, while the root was undecided, and moved. A test fails if the proxy
+  grows a second public address for it.
 - The page is static. It reads no session and no data.
+- **`CLAUDE.md` still says the root has no screen** (the proxy and scope sections). This file is the newer record; `CLAUDE.md`
+  was left alone on this branch to keep it from conflicting with the main line, and should be brought up to date when this merges.
 
 ## Files
 
-- `app/welcome/page.tsx`, `app/welcome/landing.css`
+- `app/page.tsx`, `app/landing.css`
 - `components/LandingSections.tsx` (the sections), `LandingMocks.tsx` (pictures of the product, in markup),
   `LandingDemos.tsx` (the quiz question, the flashcard and the FAQ rows: the only client components besides the next one),
   `LandingMotion.tsx` (scroll reveals and the nav hiding on scroll)
@@ -39,15 +43,22 @@ Each one follows a rule this repo already has. The frame should catch up, or Sam
 - **The footer has no Privacy or Terms link.** There are no such pages, and a link that opens nothing is not shipped.
 - **One floating nav bar** holds the logo, the section links and the two actions. The frame draws the links in their own pill.
 
-## For Sam to rule on
+## Ruled by Sam, 7 Dec 2026
 
-1. Should `/` show this page to signed-out visitors?
-2. **Sizes off the scales.** The hero line runs to 104px (the ramp stops at 72) and the big surfaces use radii of 32 and 24
-   (the scale stops at 18). Both are declared once, at the top of `landing.css`.
-3. The orange "Get started" button. In the app, New source is the one orange button; the landing page is outside the app.
-4. The marketing copy says "file" where the product says "source".
-5. Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
-6. "Grasp runs in your phone's browser" is said on the page.
+1. **`/` shows this page to signed-out visitors.** Built (above).
+2. **The sizes off the scales stay for now**: the hero line up to 104px (the ramp stops at 72) and the 32 and 24 radii (the scale
+   stops at 18). Both are declared once, at the top of `landing.css`.
+3. **The copy says "source", not "file"**, wherever it means the thing Grasp works on. "File" stays where it means a file
+   (the file types, "upload the file").
+4. **This page replaces the parked attempt of 1 Dec.** The `landing-page` branch now holds this work; the parked commit
+   (`7a24ebb`) is kept on `landing-page-parked` so nothing is lost.
+
+## Still open
+
+- The orange "Get started" button. In the app, New source is the one orange button; the landing page is outside the app.
+- Pricing, a privacy statement and proof from real users are not on the page. Nothing was invented for them.
+- "Grasp runs in your phone's browser" is said on the page.
+- The Figma frame still says "file" and draws the older examples; it has not been brought in line with the build.
 
 ## Motion
 
@@ -79,5 +90,5 @@ its frame) never reports that it has come into view, so it must not be watched i
 
 - `npm test` (1,732 pass), `tsc --noEmit`, `eslint` on the new files and `next build` are clean. `/welcome` prerenders as static.
 - No sideways overflow at 360, 390, 768, 1024, 1280 or 1440. No console errors.
-- **Not proved:** a handset; Safari and Firefox (container units on the hand-held phone mock, `inert`); the reveals under a real
+- **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); a handset; Safari and Firefox (container units on the hand-held phone mock, `inert`); the reveals under a real
   slow connection; a deployed build; a screen reader. There are no tests of the landing components themselves.
