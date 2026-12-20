@@ -50,3 +50,8 @@ next-env.d.ts
 
 # Real PDFs used to compare extractors: confidential, never committed
 test-pdfs/
+
+# Local working files, not part of the product.
+/Claude outputs/
+/start-art-dark.png
+/start-art-light.png
