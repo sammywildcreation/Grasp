@@ -3,8 +3,8 @@
 Built 7 Dec 2026 on the `landing-page` branch. **It now follows the Figma frame "Grasp — One-page landing v4"**
 (file `wPNvQdnmloIjURczoFkr4r`, page "Landing Page — for review", node `6451:3935`): Sam's own edit of v3, which was v2 with two
 reviewers' proposals applied. It was first built from v2 (`6421:3839`); see "v4" below for what changed.
-**Built; seen in a real Chrome at eleven widths from 360 to 1440. The page is LIGHT ONLY (below). Never opened on a handset,
-never in Safari or Firefox, never deployed. The walkthrough is recorded and switched on (see "The walkthrough").**
+**Built; seen in a real Chrome at eleven widths from 360 to 1440. The page is LIGHT ONLY (below). Used on Sam's own phone, where it works
+with nothing missing. Never in Safari or Firefox. Live at graspapp.vercel.app. The walkthrough is recorded and switched on (see "The walkthrough").**
 
 This file is the detailed record for the landing page. `CLAUDE.md` carries the short version.
 
@@ -93,7 +93,7 @@ transcribed and divided into chapters.
 **The player** never starts by itself (it has a voice), shows the browser's own controls once started, and the chapter list
 follows the film and jumps on a press. Seen working in Chrome at 1440 and 390: it plays, the captions load (20 cues), a chapter
 press lands on its time, a 360 or 390 screen gets the phone cut and 768 or 1440 the desktop one. **Not seen:** Safari or
-Firefox, a real phone, a slow connection.
+Firefox, a slow connection.
 
 **The gate was changed for it.** `proxy.ts` now leaves `landing/` alone. Before, a signed-out visitor was redirected to `/login`
 for the `.webm`, the `.mp4` and the `.vtt` (only image extensions were let through), so the film would never have loaded for
@@ -191,5 +191,5 @@ its frame) never reports that it has come into view, so it must not be watched i
 - Measured against v4 at 1440: the seven cards sit within 2px of the frame's positions; "How it works" is 904px tall (frame 904),
   Features 1714 (1727), Trust 485 (476), the FAQ 661 (659). The quiz, the flashcard and an FAQ row were pressed and answered.
   Under reduced motion nothing animates and nothing is hidden.
-- **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); a handset; Safari and Firefox (`inert`, `animation-timeline`); the reveals under a real
-  slow connection; a deployed build; a screen reader. There are no tests of the landing components themselves.
+- **Not proved:** the redirect to Home for a signed-in visitor at `/` (no session here; it is the proxy's unchanged branch and is pinned by the test); Safari and Firefox (`inert`, `animation-timeline`); the reveals under a real
+  slow connection; a screen reader. There are no tests of the landing components themselves.
