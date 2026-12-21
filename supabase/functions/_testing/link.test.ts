@@ -82,7 +82,9 @@ scenario("REAL PAGE, an article that works: Wikipedia becomes a preview with its
   assert.equal(await n(`select 1 from public.sources`), 0, "a preview writes nothing: nothing dead lands in the Library");
 });
 
-scenario("REAL PAGE, a paywall-marked article that is readable: Scientific American declares isAccessibleForFree false, Grasp still reads the full text, and the kind is article with a picture", async ({ w }) => {
+// The two Scientific American fixtures are a real page's MARKUP with the article prose replaced by sample text (content/sample/measuring-social-impact.md). The structure is what is under
+// test (the paywall marker, the og: tags, the nesting Readability reads); the original prose was removed before the repo went public.
+scenario("A REAL PAGE'S MARKUP, prose replaced, a paywall-marked article that is readable: the page declares isAccessibleForFree false, Grasp still reads the full text, and the kind is article with a picture", async ({ w }) => {
   await ensureProfile(USER_A);
   const raw = page("sciam-best-ways-to-study.html");
   assert.match(raw, /"isAccessibleForFree":false/, "the fixture really is marked as paywalled");
@@ -128,7 +130,8 @@ scenario("REAL PAGE, a YouTube URL: the watch page has a title, a description an
   assert.ok(!/youtube|youtu\.be|\bcaptions?\b|transcript|timedtext/i.test(src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "")), "no YouTube-specific logic anywhere in the code");
 });
 
-scenario("REAL PAGE, example.com and a short article: too little text is refused at the preview, by the generators' own measure (five askable chunks)", async ({ w }) => {
+// example.com is a real page. The short Scientific American fixture is a real page's markup with its prose replaced by sample text, trimmed to 672 words (see the note above the paywall scenario).
+scenario("A REAL PAGE (example.com) and a real page's markup with its prose replaced (a short article): too little text is refused at the preview, by the generators' own measure (five askable chunks)", async ({ w }) => {
   await ensureProfile(USER_A);
   w.web.set(EXAMPLE, html(page("example-com.html")));
   w.web.set(SHORT, html(page("sciam-how-we-learn-short.html")));
